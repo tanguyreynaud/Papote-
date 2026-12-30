@@ -28,7 +28,7 @@ const crypto = require('node:crypto');
 const { HttpsError } = require('firebase-functions/v2/https');
 const { Timestamp } = require('firebase-admin/firestore');
 const sessions = require('./sessions');
-const { estAdresseDemo, UID: UID_DEMO } = require('./compte-demo');
+const { estAdresseDemo, UID: UID_DEMO, assurerCompte } = require('./compte-demo');
 
 const LIMITES_CONNEXION = { parAdresse: 3, parIp: 10, total: 300, parJour: 1000 };
 const HEURE_MS = 60 * 60 * 1000;
@@ -254,6 +254,7 @@ function creerParCode({ db, auth, logger }) {
     // Le code fixe ne rend que le compte de démonstration, jamais celui qui porterait cette adresse.
     if (verdict === 'demo') {
       try {
+        await assurerCompte(auth, email);
         return { jeton: await auth.createCustomToken(UID_DEMO) };
       } catch (e) {
         logger.error('Compte de démonstration : jeton impossible', e);

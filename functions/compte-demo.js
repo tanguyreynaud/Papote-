@@ -24,6 +24,7 @@ const UID = 'demo-magasins-examinateur';
 const UID_TABLETTE = 'demo-magasins-tablette';
 const DOCUMENT = 'reglages/compte-demo';
 const REMISE_MS = 20 * 3600 * 1000;
+const VERROU_MS = 2 * 60e3;
 const HEURE = 3600e3;
 const JOUR = 24 * HEURE;
 
@@ -60,25 +61,32 @@ const ENVOIS = [
 const RAPPEL = { kind: 'autre', title: 'Arroser les fleurs', time: '18:00', repeat: 'daily', days: [], avanceMin: 15, createdBy: 'Julie' };
 const ANNIVERSAIRE = { name: 'Léo', day: 2, month: 11, year: 2018, createdBy: 'Julie' };
 
+// Ce qu'un responsable peut régler et que la famille inventée n'a pas : remis comme au départ.
+const REGLAGES = ['alertePasVueJours', 'forfaitSim', 'meteoVille', 'sansRaccrocher', 'sonAppel', 'sonArrivee', 'sosOrdre', 'textSize', 'volumeAppel'];
+
 /** Pose la famille, ou la remet à neuf. Les fiches des membres ne sont jamais effacées puis recréées : l'appli ouverte de
  *  l'examinateur croirait qu'il a été retiré de la famille. */
-async function remettre({ db, email, maintenant = Date.now() }) {
+async function remettre({ db, email, maintenant = Date.now(), codeNeuf = false }) {
   const { FieldValue } = require('firebase-admin/firestore');
   const { regles } = require('./installation');
   const famille = db.doc(`families/${FID}`);
   const arrivee = new Date(maintenant - 40 * JOUR);
   const avant = await famille.get();
-  let code = avant.get('code');
-  if (!code) {
+  const ancien = avant.get('code');
+  let code = ancien;
+  if (!code || codeNeuf) {
     code = regles.codeAuHasard();
     for (let i = 0; i < 5 && (await db.doc(`invites/${code}`).get()).exists; i++) code = regles.codeAuHasard();
   }
-  await famille.set({
+  const champs = {
     name: 'Mamie Jeanne', demo: true, code, createdBy: UID, admins: [], createdAt: arrivee, rev: (avant.get('rev') || 0) + 1,
     options: regles.OPTIONS_PAR_DEFAUT, veille: regles.VEILLE_NOUVELLE_FAMILLE, volume: regles.VOLUME_NOUVELLE_FAMILLE,
     volumeSonnerie: 100, luminosite: regles.LUMINOSITE_PAR_DEFAUT, reglee: true, naissance: { day: 14, month: 5, year: 1941 },
     installation: { etape: 'fini' }, abonnement: { statut: 'offert', majLe: FieldValue.serverTimestamp() },
-  }, { merge: true }); // ce que le serveur calcule (nombre de proches, voix, stockage) reste
+    ...Object.fromEntries(REGLAGES.map((c) => [c, FieldValue.delete()])),
+  };
+  await famille.set(champs, { mergeFields: Object.keys(champs) }); // ce que le serveur calcule (nombre de proches, voix, stockage) reste
+  if (ancien && ancien !== code) await db.doc(`invites/${ancien}`).delete();
   await db.doc(`invites/${code}`).set({ fid: FID, createdBy: UID });
 
   const gardes = { members: [UID_TABLETTE, ...PROCHES.map((p) => p.uid)], posts: ENVOIS.map((e) => e.id) };
@@ -114,22 +122,34 @@ async function remettre({ db, email, maintenant = Date.now() }) {
 
 // ---------- Ouvrir, fermer (admin) ----------
 
+const siAbsent = (e) => { if (e.code !== 'auth/user-not-found') throw e; };
+
+/** Le compte de l'examinateur tel qu'il doit être. Aussi à chaque connexion par le code fixe (connexion.js) : effacé ou
+ *  changé par un examinateur, il se répare, sans nouveau code à donner aux magasins. */
+async function assurerCompte(auth, email) {
+  const compte = { email, emailVerified: true, displayName: 'Julie', disabled: false };
+  try {
+    await auth.updateUser(UID, compte);
+  } catch (e) {
+    siAbsent(e);
+    await auth.createUser({ uid: UID, ...compte });
+  }
+}
+
 /** Ouvre l'accès : { email, code }, montrés une seule fois. Rouvrir remplace les deux (les anciens ne marchent plus). */
 async function ouvrir({ db, auth, par, maintenant = Date.now() }) {
   const { empreinte } = require('./connexion');
   const email = nouvelleAdresse();
   const code = nouveauCode();
-  const compte = { email, emailVerified: true, displayName: 'Julie', disabled: false };
   await db.doc(DOCUMENT).delete(); // l'ancien code ne vaut plus dès maintenant, même si la suite échoue
-  await auth.revokeRefreshTokens(UID_TABLETTE).catch((e) => { if (e.code !== 'auth/user-not-found') throw e; });
-  try {
-    await auth.updateUser(UID, compte);
-    await auth.revokeRefreshTokens(UID);
-  } catch (e) {
-    if (e.code !== 'auth/user-not-found') throw e;
-    await auth.createUser({ uid: UID, ...compte });
-  }
-  await remettre({ db, email, maintenant });
+  await auth.revokeRefreshTokens(UID_TABLETTE).catch(siAbsent);
+  // Compte refait de zéro : un compte Google ou un mot de passe ajouté par quelqu'un qui avait l'ancien code part avec.
+  await auth.deleteUser(UID).catch(siAbsent);
+  await assurerCompte(auth, email);
+  await auth.revokeRefreshTokens(UID);
+  await require('./sessions').oublierTelephones(db, UID, maintenant);
+  await db.recursiveDelete(db.collection(`families/${FID}/members/${UID}/private`)); // plus de notification aux anciens téléphones
+  await remettre({ db, email, maintenant, codeNeuf: true });
   // En dernier : le code n'existe que si la famille est en place.
   await db.doc(DOCUMENT).set({ email, h: empreinte(email, code), le: new Date(maintenant), remisLe: new Date(maintenant), par: par || null });
   return { email, code };
@@ -139,7 +159,7 @@ async function ouvrir({ db, auth, par, maintenant = Date.now() }) {
 async function fermer({ db, auth, effacerFamille, par }) {
   await db.doc(DOCUMENT).delete();
   for (const uid of [UID, UID_TABLETTE]) {
-    await auth.deleteUser(uid).catch((e) => { if (e.code !== 'auth/user-not-found') throw e; });
+    await auth.deleteUser(uid).catch(siAbsent);
   }
   const snap = await db.doc(`families/${FID}`).get();
   if (snap.exists) await effacerFamille({ fid: FID, snap, commandes: [], par });
@@ -148,7 +168,9 @@ async function fermer({ db, auth, effacerFamille, par }) {
 const ms = (v) => (v && v.toMillis ? v.toMillis() : null);
 async function etat(db) {
   const s = await db.doc(DOCUMENT).get();
-  return s.exists ? { ouvert: true, email: s.get('email'), le: ms(s.get('le')), par: s.get('par') || null, visiteLe: ms(s.get('visiteLe')) } : { ouvert: false };
+  return s.exists ? { ouvert: true, email: s.get('email'), le: ms(s.get('le')), par: s.get('par') || null, visiteLe: ms(s.get('visiteLe')) }
+    // Fermeture interrompue : « Fermer » reste proposé tant que la famille est là.
+    : { ouvert: false, ...((await db.doc(`families/${FID}`).get()).exists ? { reste: true } : {}) };
 }
 
 /** Appel de l'admin, une fois le droit vérifié (index.js, gestionDemo). */
@@ -171,27 +193,40 @@ async function gestion({ db, auth, effacerFamille, HttpsError, logger }, request
 
 // ---------- La tablette inventée (appli) ----------
 
-function brancherTablette({ db, auth, HttpsError, logger }) {
+function brancherTablette({ db, auth, HttpsError, logger, effacerFamille }) {
   return async (request) => {
     const refus = () => new HttpsError('permission-denied', 'Réservé au compte de démonstration.');
     if (!request.auth || request.auth.uid !== UID) throw refus();
     const ref = db.doc(DOCUMENT);
     const maintenant = Date.now();
-    // Une seule remise à neuf, même si deux téléphones s'ouvrent ensemble.
+    // Une seule remise à neuf, même si deux téléphones s'ouvrent ensemble. Ratée, elle est refaite à l'ouverture suivante.
     const r = await db.runTransaction(async (tx) => {
       const s = await tx.get(ref);
       if (!s.exists) return null;
-      const aRemettre = maintenant - (ms(s.get('remisLe')) || 0) > REMISE_MS;
-      tx.update(ref, { visiteLe: new Date(maintenant), ...(aRemettre ? { remisLe: new Date(maintenant) } : {}) });
+      const aRemettre = maintenant - (ms(s.get('remisLe')) || 0) > REMISE_MS && maintenant - (ms(s.get('remiseEnCours')) || 0) > VERROU_MS;
+      tx.update(ref, { visiteLe: new Date(maintenant), ...(aRemettre ? { remiseEnCours: new Date(maintenant) } : {}) });
       return { aRemettre, email: s.get('email') };
     });
     if (!r) throw refus();
     if (r.aRemettre) {
-      await remettre({ db, email: r.email, maintenant })
-        .catch((e) => logger.error('Famille de démonstration : remise à neuf incomplète', e));
+      try {
+        await remettre({ db, email: r.email, maintenant });
+        // Fermée ou rouverte pendant ce temps : rien ne doit rester de l'ancienne.
+        const s = await ref.get();
+        if (!s.exists) {
+          const famille = await db.doc(`families/${FID}`).get();
+          if (famille.exists) await effacerFamille({ fid: FID, snap: famille, commandes: [], par: 'démonstration' });
+          throw refus();
+        }
+        if (s.get('email') !== r.email) throw refus();
+        await ref.update({ remisLe: new Date(maintenant) });
+      } catch (e) {
+        if (e instanceof HttpsError) throw e;
+        logger.error('Famille de démonstration : remise à neuf incomplète', e);
+      }
     }
     return { jeton: await auth().createCustomToken(UID_TABLETTE) };
   };
 }
 
-module.exports = { FID, UID, UID_TABLETTE, DOCUMENT, REMISE_MS, estAdresseDemo, nouvelleAdresse, nouveauCode, remettre, ouvrir, fermer, etat, gestion, brancherTablette };
+module.exports = { FID, UID, UID_TABLETTE, DOCUMENT, REMISE_MS, estAdresseDemo, nouvelleAdresse, nouveauCode, assurerCompte, remettre, ouvrir, fermer, etat, gestion, brancherTablette };

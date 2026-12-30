@@ -66,16 +66,40 @@ test('ouvrir, se connecter, remettre à neuf, rouvrir, fermer', async () => {
   await s.db.doc(`families/${demo.FID}/members/${demo.UID_TABLETTE}`).update({ lastOnline: new Date(Date.now() - 5 * 86400e3) });
   assert.ok((await require('../alertes').famillesEnPause(s.db, Date.now())).has(demo.FID));
 
+  // Rien ne part vers des inconnus : ni e-mail d'invitation, ni SMS.
+  const mailsAvant = s.boite ? s.boite.length : 0;
+  assert.deepStrictEqual(await s.appeler('inviterParEmail', { fid: demo.FID, email: 'inconnu@exemple.fr' }, examinateur), { ok: true });
+  await assert.rejects(s.appeler('demanderCodeTelephone', { fid: demo.FID, tel: '0612345678' }, examinateur), /aucun SMS/);
+  await assert.rejects(s.appeler('demanderCodeTelephone', { tel: '0612345678', code: fam.code }, julie), /aucun SMS/);
+  assert.strictEqual(s.boite ? s.boite.length : 0, mailsAvant);
+  assert.ok((await s.db.collection('smsSimules').get()).empty);
+  // Réglages changés : comme au départ après une remise à neuf.
+  await s.db.doc(`families/${demo.FID}`).update({ textSize: 'grande', 'options.accueil': 'visages' });
+  // Compte effacé par l'examinateur : le même code le répare.
+  await admin.auth().deleteUser(demo.UID);
+  assert.strictEqual(uidDu(await entrer(email, code)), demo.UID);
+  assert.strictEqual((await admin.auth().getUser(demo.UID)).email, email);
+  await s.db.doc(`families/${demo.FID}/members/${demo.UID}/private/push`).set({ jetons: ['ancien'] });
+  await admin.auth().updateUser(demo.UID, { password: 'connu-de-l-autre' });
+
   // Rouvrir : l'ancien couple ne vaut plus.
   const neuf = await s.appeler('gestionDemo', { action: 'ouvrir' }, TANGUY);
   assert.notStrictEqual(neuf.email, email);
   await assert.rejects(entrer(email, code));
   assert.strictEqual(uidDu(await entrer(neuf.email, neuf.code)), demo.UID);
+  await s.calme();
+  assert.strictEqual(await existe(`families/${demo.FID}/members/${demo.UID}/private/push`), false);
+  assert.deepStrictEqual((await admin.auth().getUser(demo.UID)).providerData.filter((x) => x.providerId === 'password'), []);
+  const famNeuve = await s.lire(`families/${demo.FID}`);
+  assert.strictEqual(famNeuve.textSize, undefined);
+  assert.strictEqual(famNeuve.options.accueil, undefined);
+  assert.notStrictEqual(famNeuve.code, fam.code);
+  assert.strictEqual(await existe(`invites/${fam.code}`), false);
 
   await s.appeler('gestionDemo', { action: 'fermer' }, TANGUY);
   await s.calme();
   await assert.rejects(entrer(neuf.email, neuf.code));
-  for (const c of [demo.DOCUMENT, `families/${demo.FID}`, `families/${demo.FID}/posts/demo-photo-1`, `families/${demo.FID}/members/${demo.UID}`, `invites/${fam.code}`]) {
+  for (const c of [demo.DOCUMENT, `families/${demo.FID}`, `families/${demo.FID}/posts/demo-photo-1`, `families/${demo.FID}/members/${demo.UID}`, `invites/${famNeuve.code}`]) {
     assert.strictEqual(await existe(c), false, c);
   }
   for (const uid of [demo.UID, demo.UID_TABLETTE]) await assert.rejects(admin.auth().getUser(uid));

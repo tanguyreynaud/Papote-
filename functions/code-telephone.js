@@ -18,6 +18,7 @@ const { HttpsError } = require('firebase-functions/v2/https');
 const { FieldValue, Timestamp } = require('firebase-admin/firestore');
 const { telNormalise } = require('./tel-unique');
 const { jourParis } = require('./limites');
+const demo = require('./compte-demo');
 
 const VALIDITE_MS = 24 * 3600 * 1000; // 24 h, 5 essais, 5 codes par jour (Tanguy, 17/12)
 const ATTENTE_MS = 60 * 1000; // « Renvoyer un code » : au moins une minute entre deux SMS (Tanguy, 17/12)
@@ -117,6 +118,12 @@ async function lienFamille(db, { fiche, codeFamille, email }) {
 async function demander({ db, uid, email, fid, codeFamille, tel, envoyerSms, alerter = () => {}, compterFamilles = async () => 0, entree = false, maintenant = Date.now(), tirer = () => crypto.randomInt(0, 1000000) }) {
   const t = telNormalise(tel);
   if (!t) throw new HttpsError('invalid-argument', 'Numéro de portable français attendu (06 ou 07).');
+  // Démonstration des magasins (compte-demo.js), partagée avec des inconnus : aucun SMS ne part d'elle, ni avec son code famille.
+  const codeDemo = async () => typeof codeFamille === 'string' && /^[A-Za-z0-9_-]{4,64}$/.test(codeFamille)
+    && (await db.doc(`invites/${codeFamille}`).get()).get('fid') === demo.FID;
+  if (uid === demo.UID || fid === demo.FID || await codeDemo()) {
+    throw new HttpsError('failed-precondition', 'Dans la démonstration, aucun SMS ne part : le numéro reste le même.', { raison: 'demo' });
+  }
   let nomFamille = '';
   let actif = false;
   let aSaFiche = false;

@@ -498,6 +498,8 @@ exports.inviterParEmail = onCall({ secrets: [MAIL_MOT_DE_PASSE], maxInstances: 2
     }
     limites.forEach((l, i) => tx.set(l, { jour, n: nombres[i] + 1 }));
   });
+  // Compte de démonstration des magasins, partagé avec des inconnus : l'invitation se voit dans l'appli, aucun e-mail ne part.
+  if (fid === compteDemo.FID) return { ok: true };
   const code = String(fam.code).toUpperCase().replace(/[^A-Z0-9]/g, '');
   const lien = `${APPLI_FAMILLE}?code=${code.length === 8 ? regles.afficherCode(code) : code}`
     + (require('./nom-famille').nomDonne(fam) ? `&pour=${encodeURIComponent(fam.name)}` : '')
@@ -4362,7 +4364,9 @@ exports.gestionDemo = onCall({ maxInstances: 1, timeoutSeconds: 120 }, async (re
     db, auth: admin.auth(), HttpsError, logger, effacerFamille: (d) => require('./gestion').effacerFamille(d),
   }, request);
 });
-exports.tabletteDemo = onCall({ maxInstances: 2, timeoutSeconds: 60 }, compteDemo.brancherTablette({ db, auth: () => admin.auth(), HttpsError, logger }));
+exports.tabletteDemo = onCall({ maxInstances: 2, timeoutSeconds: 60 }, compteDemo.brancherTablette({
+  db, auth: () => admin.auth(), HttpsError, logger, effacerFamille: (d) => require('./gestion').effacerFamille(d),
+}));
 // Vraies photos de la famille dans l'invitation, pour la personne invitée et connectée seulement (photos-invitation.js).
 exports.photosInvitation = onCall({ region: 'europe-west1', maxInstances: 5 }, (request) => require('./photos-invitation')
   .photosInvitation({ db }, request.auth && request.auth.token, request.data || {}));
