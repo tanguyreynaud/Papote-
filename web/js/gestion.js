@@ -1769,23 +1769,24 @@ async function remplirCommande(id) {
     arreter: c.fid && tabletteDansLaFamille(c) && !c.resiliationLe && !annulableApresEnvoi(c) ? () => lancerActionCommande(() => arreterAbonnement(c)) : null,
   }) : null;
   // Le rare de la fiche (Tanguy 29/12) : dans les trois points, ouvert dans une fenêtre.
+  const ligneLiv = (k, v) => (v ? [k, v] : null);
   const detailLivraison = [
-    ...(relais ? [ligne('Point relais', `${liv.nom || ''} (n° ${liv.id || '?'})`),
-      ligne('Adresse', [liv.adresse, `${liv.cp || ''} ${liv.ville || ''}`.trim(), liv.pays && liv.pays !== 'FR' ? liv.pays : null].filter(Boolean).join(', ')),
-      ligne('Retrait par', liv.destinataire)] : [ligne('Livraison', livraisonTexte(c))]),
-    ligne('Chez le proche', c.proche && c.proche.adresse),
-    ligne('Suivi', c.suivi ? `${c.suivi}${c.envoyeeLe ? `, envoyée le ${jour(c.envoyeeLe)}` : ''}` : null),
-    ligne('Reçue le', c.preparation && c.preparation.recuLe ? `${jour(c.preparation.recuLe)}${c.preparation.recuPar ? ` (${c.preparation.recuPar})` : ''}` : null),
-    ligne('Étiquettes', etiquettesDe(c)),
-    ligne('Accessoires', t && (t.accessoires || []).length ? t.accessoires.join(', ') : null),
-  ].flat();
+    ...(relais ? [ligneLiv('Point relais', `${liv.nom || ''} (n° ${liv.id || '?'})`),
+      ligneLiv('Adresse', [liv.adresse, `${liv.cp || ''} ${liv.ville || ''}`.trim(), liv.pays && liv.pays !== 'FR' ? liv.pays : null].filter(Boolean).join(', ')),
+      ligneLiv('Retrait par', liv.destinataire)] : [ligneLiv('Livraison', livraisonTexte(c))]),
+    ligneLiv('Chez le proche', c.proche && c.proche.adresse),
+    ligneLiv('Suivi', c.suivi ? `${c.suivi}${c.envoyeeLe ? `, envoyée le ${jour(c.envoyeeLe)}` : ''}` : null),
+    ligneLiv('Reçue le', c.preparation && c.preparation.recuLe ? `${jour(c.preparation.recuLe)}${c.preparation.recuPar ? ` (${c.preparation.recuPar})` : ''}` : null),
+    ligneLiv('Étiquettes', etiquettesDe(c)),
+    ligneLiv('Accessoires', t && (t.accessoires || []).length ? t.accessoires.join(', ') : null),
+  ].filter(Boolean);
   const raresCommande = [
     { libelle: c.offerte ? 'Paiements (commande offerte)' : 'Paiements et factures', faire: async () => {
       const place = factures.parentNode;
       await montrerListe('Paiements et factures', factures);
       if (place) place.append(factures);
     } },
-    { libelle: 'Livraison et colis', faire: () => montrerListe('Livraison et colis', h('dl', { class: 'fiche kv' }, ...detailLivraison)) },
+    { libelle: 'Livraison et colis', faire: () => montrerListe('Livraison et colis', grossesLignes(detailLivraison) || h('p', {}, 'Rien à dire sur la livraison.')) },
     { libelle: 'Historique des changements', faire: () => { const d = carteHistorique('commande', c.id, { traduire: traduireHistorique }); montrerListe('Historique des changements', d); d.open = true; } },
   ];
   $('dc-corps').replaceChildren(...[
@@ -6367,15 +6368,18 @@ function grosChiffres(chiffres) {
 function grossesLignes(lignes, classe = '') {
   const vues = lignes.filter(Boolean);
   if (!vues.length) return null;
+  // Une valeur longue : toute la liste en poids normal, pour ne pas mélanger gras et maigre (30/12).
+  const poids = vues.some(([, v]) => classeValeur(v).includes('long')) ? 'fg-valeur long' : 'fg-valeur';
   return h('div', { class: `fg-lignes ${classe}`.trim() }, ...vues.map(([k, v, lien, externe]) => h(lien ? 'a' : 'div', {
     class: 'fg-ligne', href: lien || null, target: externe ? '_blank' : null, rel: externe ? 'noopener' : null,
-  }, h('span', { class: 'fg-libelle' }, k), h('b', { class: classeValeur(v) }, v instanceof Node && v.tagName === 'A' ? v.textContent : v),
+  }, h('span', { class: 'fg-libelle' }, k), h('b', { class: poids }, v instanceof Node && v.tagName === 'A' ? v.textContent : v),
   lien ? h('span', { class: 'fg-fleche', 'aria-hidden': 'true' }, externe ? '↗' : '›') : null)));
 }
 
 function classeValeur(v) {
   const t = v instanceof Node ? v.textContent : String(v ?? '');
-  return t.length > 48 ? 'fg-valeur long' : 'fg-valeur';
+  // Au-delà d'environ deux lignes de téléphone (balayage --mesures « gras sur 3 lignes », 30/12) : poids normal.
+  return t.length > 32 ? 'fg-valeur long' : 'fg-valeur';
 }
 
 // À faire : vérifier la dépense lue dans un e-mail. Le résumé, le document, puis « Tout est juste » ou « Corriger ».

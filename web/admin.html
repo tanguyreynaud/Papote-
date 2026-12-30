@@ -1002,12 +1002,11 @@
   <dialog id="d-installer" class="fenetre">
     <div class="fenetre-tete"><h2>Tablette d'essai par QR code</h2><button type="button" class="fermer" aria-label="Fermer">✕</button></div>
     <form id="f-installer" class="grille" autocomplete="off">
-      <p class="large avertissement-qr" role="note">Pour une tablette de client, prenez « Installer une tablette », avec le câble.</p>
-      <p class="large small">Le QR ne pose ni la limite de charge à 70 %, ni la mini-appli de charge, ni la mise à jour du moteur des pages. Gardez-le pour une tablette d'essai.</p>
-      <p class="large small muted"><strong>Sans Wi-Fi : carte SIM sans code PIN</strong> L'installation passe alors par la 4G.</p>
-      <label>Nom du Wi-Fi (facultatif) <input name="wifi" autocomplete="off" spellcheck="false" autocapitalize="off"></label>
-      <label>Mot de passe du Wi-Fi <input name="motDePasse" type="password" autocomplete="new-password" spellcheck="false" autocapitalize="off"></label>
-      <p class="large small muted">Le Wi-Fi est seulement mis dans le QR code : il n'est jamais enregistré.</p>
+      <!-- Le QR ne pose ni la limite de charge à 70 %, ni la mini-appli de charge, ni la mise à jour du moteur des pages :
+           seulement pour une tablette d'essai (30/12 : dit en une phrase, le détail était un pavé). -->
+      <p class="large avertissement-qr" role="note">Seulement pour une tablette d'essai. Une tablette de client s'installe avec le câble.</p>
+      <label>Nom du Wi-Fi <input name="wifi" autocomplete="off" spellcheck="false" autocapitalize="off" placeholder="Vide : par la 4G, SIM sans code PIN"></label>
+      <label>Mot de passe du Wi-Fi <input name="motDePasse" type="password" autocomplete="new-password" spellcheck="false" autocapitalize="off" placeholder="Jamais enregistré"></label>
       <label>Canal des mises à jour
         <select name="canal"><option value="stable">Stable (toutes les tablettes)</option><option value="test">Test (nouvelles versions en premier)</option></select>
       </label>

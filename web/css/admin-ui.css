@@ -1178,7 +1178,7 @@ body:has([data-panneau].attend:not([hidden])) #periode { visibility: hidden; }
    1lh = la hauteur d'une ligne du texte, quelle que soit la taille du texte. */
 .admin-body .pc-case:has(> input:is([type=checkbox], [type=radio])), .admin-body .grille .case { align-items: flex-start; }
 .admin-body .pc-case > input:is([type=checkbox], [type=radio]) { font: inherit; margin-top: calc((1lh - 32px) / 2); }
-.admin-body .grille .case > input:is([type=checkbox], [type=radio]) { font: inherit; width: 13px; height: 13px; margin-top: calc((1lh - 13px) / 2); }
+.admin-body .grille .case > input:is([type=checkbox], [type=radio]) { font: inherit; width: 32px; height: 32px; margin-top: calc((1lh - 32px) / 2); flex: none; accent-color: var(--accent, #4f46e5); }
 
 /* Fiche SIM (Tanguy 08/12, « pas aligné ») :
    - en saisie, le libellé est centré sur la hauteur du champ (pas collé en haut) ; une zone de texte garde le haut ;
@@ -1312,7 +1312,7 @@ body:has([data-panneau].attend:not([hidden])) #periode { visibility: hidden; }
 .dialog-personne .cases-espaces { display: flex; flex-direction: column; }
 .dialog-personne .case-espace { display: flex; gap: 12px; align-items: flex-start; padding: 9px 0; border-top: 1px solid #ecebf3; cursor: pointer; }
 .dialog-personne .case-espace:last-child { border-top: 1px dashed #dcdae6; }
-.dialog-personne .case-espace input { width: 18px; height: 18px; margin-top: 2px; accent-color: var(--accent, #4f46e5); }
+.dialog-personne .case-espace input { width: 32px; height: 32px; margin-top: calc((1lh - 32px) / 2); flex: none; accent-color: var(--accent, #4f46e5); }
 .dialog-personne .case-espace > span { display: flex; flex-direction: column; }
 .dialog-personne .case-espace input:disabled + span { opacity: .6; }
 .dialog-personne .erreur-champ { color: #c0262d; font-size: 13px; font-weight: 400; margin: 0; }
@@ -2065,3 +2065,8 @@ html .admin-body button.fg-ligne-bouton .fg-valeur { font-size: 18px; }
 /* Lien qui a l'air d'un bouton (« Racheter ↗ », 30/12). */
 html .admin-body a.fg-bouton { display: inline-flex; align-items: center; justify-content: center; min-height: 52px; padding: 0 24px; font-size: 17px; font-weight: 600; border-radius: 14px; text-decoration: none; }
 html .admin-body .seuil-stock { margin-top: 16px; }
+/* Fenêtres d'ajout (achat, SIM, commande offerte, QR, 30/12) : boutons du bas comme les fenêtres « Modifier » :
+   grands, côte à côte, « Annuler » à gauche et l'action à droite. */
+html .admin-body dialog.fenetre .boutons { display: flex; gap: 12px; }
+html .admin-body dialog.fenetre .boutons:has(> .primary:first-child) { flex-direction: row-reverse; }
+html .admin-body dialog.fenetre .boutons > button { flex: 1 1 0; min-height: 52px; font-size: 17px; border-radius: 14px; }
