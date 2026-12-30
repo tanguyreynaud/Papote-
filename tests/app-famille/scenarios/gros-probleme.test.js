@@ -1,4 +1,4 @@
-// « Un gros problème avec la tablette ? » (ap59, Tanguy 21/12) : sur la page Aide, trois lignes (écran cassé, ne
+// « Un gros problème avec la tablette ? » (ap59, Tanguy 21/12) : sur la page Aide, trois tuiles (écran cassé, ne
 // s'allume plus, perdue ou volée) mènent tout droit à la demande à l'équipe, sur le bon sujet. « Elle ne s'allume
 // plus » montre d'abord les deux gestes à faire sur place. Vraie bulle de main (vitrine/chat-support.js et
 // chat-declaration.js) ; sans papoteChat.contacter (main d'avant), l'assistant reçoit la question toute prête.

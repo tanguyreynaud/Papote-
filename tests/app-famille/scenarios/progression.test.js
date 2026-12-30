@@ -210,13 +210,17 @@ test('« Vos informations » à moitié remplies, appli fermée : prénom, numé
   await g.seConnecter(paul, 'paul@exemple.fr');
   await g.attendreVue(paul, 'view-moi');
   await paul.page.fill('#moi-prenom', 'Paul');
-  await paul.page.fill('#moi-tel', '0611223344');
   await paul.page.click('#form-moi .genre-btn[data-genre="homme"]');
+  await g.moiSuite(paul);
+  await paul.page.click('#moi-sans');
+  await paul.page.fill('#moi-tel', '0611223344');
+  await g.moiSuite(paul); // sans famille : pas de code SMS
+  await g.moiPage(paul, 'anniv');
   await paul.page.selectOption('#moi-jour', '7');
   await paul.page.selectOption('#moi-mois', '3');
   await pause(300);
   await fermerPuisRouvrir(paul);
-  await g.attendreVue(paul, 'view-moi');
+  await g.moiPage(paul, 'anniv'); // la page où il en était
   assert.strictEqual(await paul.page.inputValue('#moi-prenom'), 'Paul');
   assert.strictEqual(await paul.page.inputValue('#moi-tel'), '0611223344');
   assert.strictEqual(await paul.page.inputValue('#moi-jour'), '7');

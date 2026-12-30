@@ -230,17 +230,23 @@ test('Tanguy 17/11 : 2e compte Google invité dans la famille, même numéro, pu
   // Il donne le même numéro que Julie.
   await g.remplirMoi(julie, { prenom: 'Marc', genre: 'homme', tel: g.telDe('Julie') });
   await g.attendreVue(julie, 'view-invited');
-  await julie.page.click('#invitations button[type=submit]');
+  await julie.page.click('#invited-rejoindre');
   await g.attendreVue(julie, 'view-moi', 30_000);
   const erreur = await julie.page.locator('#moi-error').innerText();
-  assert.match(erreur, /Ce numéro est déjà celui de Julie dans la famille\. Indiquez votre propre numéro de portable, ou laissez le champ vide\./);
-  assert.strictEqual(await julie.page.locator('#moi-photo').isVisible(), true, 'sa photo est toujours là');
+  assert.match(erreur, /C'est déjà le numéro de Julie/);
+  await g.moiPage(julie, 'tel');
   const marc = await fiche(fid, 'marc.google@exemple.fr');
   assert.ok(marc && !marc.telephone, 'rien d\'écrit');
   // Il change sa photo ET son numéro.
-  await julie.page.setInputFiles('#moi-in', await g.photo({ largeur: 700, hauteur: 700, texte: 'Marc 2' }));
-  await julie.page.waitForFunction(() => document.querySelector('#moi-error').hidden);
+  await julie.page.click('#moi-retour');
+  await g.moiPage(julie, 'photo');
+  assert.strictEqual(await julie.page.locator('#moi-photo').isVisible(), true, 'sa photo est toujours là');
+  const anciennePhoto = await visageAffiche(julie.page);
+  await julie.page.setInputFiles('#in-moi-gallery', await g.photo({ largeur: 700, hauteur: 700, texte: 'Marc 2' }));
+  await julie.page.waitForFunction((a) => localStorage.getItem('papote.visage') !== a, anciennePhoto);
   const nouvellePhoto = await visageAffiche(julie.page);
+  await g.moiSuite(julie);
+  await g.moiPage(julie, 'tel');
   await julie.page.fill('#moi-tel', g.telDe('Marc'));
   await julie.page.click('#form-moi button[type=submit]');
   await g.etapeCode(julie); // « Confirmez votre numéro » pour le nouveau numéro (17/12)
