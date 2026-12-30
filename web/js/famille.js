@@ -8985,7 +8985,7 @@ $('sepa-encart').addEventListener('click', async () => {
         showError(err, '');
         try {
           // La page Stripe met quelques secondes à s'ouvrir : la promesse rendue fait tourner le bouton (retour.js).
-          await passerAuSepa(fid);
+          await ouvrirPaiement(passerAuSepa(fid)); // occupé jusqu'à la page Stripe : un 2e toucher en demandait une autre
         } catch (e) {
           console.error(e);
           showError(err, messageServeur(e) || "La page n'a pas pu s'ouvrir. Réessayez dans un instant.");
@@ -8994,7 +8994,7 @@ $('sepa-encart').addEventListener('click', async () => {
       ...(carte ? [{ label: 'Changer de carte', cls: 'secondary', action: (b) => occupe(b, 'Un instant…', async () => {
         showError(err, '');
         try {
-          await ouvrirPortail(fid);
+          await ouvrirPaiement(ouvrirPortail(fid));
         } catch (e) {
           console.error(e);
           showError(err, messageServeur(e) || "La page n'a pas pu s'ouvrir. Réessayez dans un instant.");

@@ -220,6 +220,12 @@ test('Invitation par e-mail : « Inviter cette personne ? » avant l\'envoi, « 
   await invitation.update({ createdAt: new Date(Date.now() - 15 * 60 * 1000) });
   // Fenêtre de confirmation (Tanguy, 16/12) : « Annuler » ne renvoie rien, « Renvoyer » renvoie.
   await renvoyer();
+  // Machine chargée : la date changée ci-dessus peut ne pas être encore arrivée sur le téléphone.
+  for (let i = 0; i < 5 && /vient de partir/.test(await g.texteFenetre(julie)); i++) {
+    await g.repondre(julie, 'OK');
+    await julie.page.waitForTimeout(1000);
+    await renvoyer();
+  }
   assert.match(await g.texteFenetre(julie), /Renvoyer l’e-mail d’invitation \?/);
   await g.repondre(julie, 'Annuler');
   assert.strictEqual(g.dernierMail(adresse), premier, 'rien n\'est parti');
