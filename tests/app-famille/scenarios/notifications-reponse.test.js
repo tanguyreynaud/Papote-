@@ -59,7 +59,7 @@ test('Question jamais affichée par le téléphone : au bout de quelques seconde
   assert.strictEqual(await ligneOccupee(julie), 'true', 'la ligne pâlit tout de suite');
   await fenetre(julie).waitFor({ state: 'visible', timeout: 10000 });
   const texte = await fenetre(julie).innerText();
-  assert.match(texte, /Autoriser les notifications/);
+  assert.match(texte, /Activez les notifications/);
   assert.match(texte, /n'a pas affiché la demande/);
   assert.doesNotMatch(texte, /Gérer/, 'jamais un bouton qui n\'existe peut-être pas');
   assert.strictEqual(await ligneOccupee(julie), null, 'la ligne redevient touchable');
@@ -85,7 +85,7 @@ test('Fenêtre du téléphone fermée sans choisir : la marche à suivre s\'affi
   await ligneReglages(julie);
   await toucherLigne(julie);
   await fenetre(julie).waitFor({ state: 'visible', timeout: 3000 });
-  assert.match(await fenetre(julie).innerText(), /pas encore autorisées/);
+  assert.match(await fenetre(julie).innerText(), /Activez les notifications[\s\S]*sonne quand Mamie Emma appelle/);
   assert.strictEqual(await julie.page.evaluate(() => window.__demandes), 1);
 });
 

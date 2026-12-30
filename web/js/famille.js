@@ -29,6 +29,7 @@ import {
   choisirBase, bucketUrl, auth, viderCacheLocal, suivreConnexion,
 } from './firebase.js';
 import { listeReactions, ligneReactions, fenetreQuiAReagi, barreReactions, reagir, doubleToucher, montrerCoeur, COEUR, MAMIE } from './reactions.js';
+import { habillerCarte, sceneInstaller, sceneDemande, sceneNumero, sceneCode, sceneContact, scenePhoto, sceneNotifs, scenePrelevement, scenePaiementRegle, sceneCarteExpire } from './scenes.js';
 import { choisirAccueil, ACCUEILS, fenetreEtapes, fenetreReessayer, fenetreAutoriser, askConfirm, demanderSuppression, notice, noticeAide, avantDePartir, chooseAction, choisirPhoto, fermerFenetre, toujoursEnAppel, demanderQuitter, demanderEnregistrer, fenetreSos, fenetreSosSuivie, lireEtatTablette, fenetreEtatTablette, fenetreCamera, fenetreEcranTablette, fenetreDepanner, direReponseTablette, queFaireTablette, etapesInstaller, fonduNouveaux, glisserDebut, partir, heureFr, deOuD, hauteurDouce, voileSortie, appuiLong, fenetreForfait, fenetreChamp, fenetreContinuerSans, tenirLaMain } from './ui.js';
 import { showGuideOnce, guideVu } from './guide.js';
 import { habillerLesListes, fermerListeOuverte } from './listes.js';
@@ -44,7 +45,7 @@ import {
 } from './abonnement.js';
 import { etatRetard, dessinerRetard, sommeRetard } from './retard.js';
 import { reglerReceptionSim, startCall, watchTabletBusy, watchIncomingCalls, answerIncoming, annoncerReponse, marquerPriseIci, warmUpCalls, heureServeur, declineIncoming, reportCallIncident, MEDIA_APPEL, MEDIA_MICRO, MEDIA_CAMERA } from './appel.js';
-import { demanderMedia, autorisationManquante, bloqueParLeTelephone, messageMedia, messageNotifications, appareil, appareilPhotoNoirPossible, etatCamera } from './autorisations.js';
+import { demanderMedia, autorisationManquante, bloqueParLeTelephone, messageMedia, messageNotifications, etapesCourtes, appareil, appareilPhotoNoirPossible, etatCamera } from './autorisations.js';
 import { pushSupported, pushAllowed, pushRefused, enablePush, closeCallNotification, rememberNativeToken, inNativeApp, launchFromAndroidApp, inIosApp, appliIosPrete, nativeNotificationsOff, forgetThisPhone, sonnerieAVerifier, noterSonnerieVerifiee, jetonCeTelephone, raisonEchecPush, notifsNativesAutorisees } from './push.js';
 import { prepareVideo, unlockVideo, apercuVideo } from './video.js';
 import { startAgenda, stopAgenda, limiteDuJour, agendaCommence, pageAgendaCommence, ongletAgenda, majAnniversaireSoi, rouvrirAgendaCommence, oublierAgendaCommence } from './agenda.js';
@@ -181,6 +182,27 @@ function poserBadges(dus) {
   for (const n of $('badges-liste').querySelectorAll('.badges-nombre')) n.textContent = String(dus.length);
   badgesPoses = dus.join(' ');
   pointerBadge();
+  habillerBientot();
+}
+// La petite scène de chaque carte (js/scenes.js), avec le vrai visage du proche et la vraie date de la carte bancaire.
+let habillagePrevu = false;
+function habillerBientot() { // une fois les textes des cartes posés
+  if (habillagePrevu) return;
+  habillagePrevu = true;
+  queueMicrotask(() => { habillagePrevu = false; habillerCartes(); });
+}
+function habillerCartes() {
+  if (!session?.family) return;
+  const proche = { nom: nomDuProche() || 'Votre proche', photo: photoTablette() };
+  const expire = raisonSepa(session.family) === 'expire';
+  const sortes = {
+    'btn-install': 'installer', 'carte-encart': 'carte', 'contact-encart': 'contact', 'pause-nudge': 'pause', 'face-nudge': 'photo',
+    'tel-encart': telAVerifier() && !/^Confirmez|^Ajoutez/.test($('tel-titre').textContent) ? 'code' : 'numero', 'sepa-encart': expire ? 'expire' : 'prelevement',
+  };
+  for (const id of BADGES) if (!$(id).hidden) habillerCarte($(id), sortes[id], { ...proche, fin: session.family.paiement?.carteExpire });
+  for (const carte of document.querySelectorAll('#badges-liste > .join-card')) {
+    habillerCarte(carte, 'demande', { qui: carte.dataset.nom, visage: carte.querySelector('.af-icone img')?.src });
+  }
 }
 let badgesPoses = '';
 // Le point de la carte à l'écran.
@@ -285,6 +307,7 @@ function glisserCase(depart) {
 }
 
 function majBadges() {
+  habillerBientot();
   const slot = $('badges');
   // Sans connexion, pas d'installation possible : la carte « Installer Papote » sort de la liste, son point avec.
   const horsLigne = !$('hors-ligne-bandeau').hidden;
@@ -5113,6 +5136,7 @@ function renderTabletFace() {
   $('tface-changer-texte').textContent = face ? 'Changer la photo' : 'Ajouter une photo';
   $('tface-remove').hidden = !face;
   montrerAttente('tface-attente', 'family-name-card');
+  habillerBientot(); // son visage sur les cartes de l'accueil
 }
 
 async function saveTabletFace(face) {
@@ -5153,10 +5177,20 @@ $('face-img').addEventListener('click', (e) => { e.stopPropagation(); ouvrirPort
 $('in-face-camera').addEventListener('change', onFaceChosen);
 $('in-face-gallery').addEventListener('change', onFaceChosen);
 // Le Profil s'ouvre sous le doigt : le 2e appui d'un double appui n'y touche rien (sinon « Galerie » s'ouvrait).
-$('face-nudge').addEventListener('click', () => {
+// Depuis le 29/12, une fenêtre montre d'abord à quoi elle sert ; « Choisir ma photo » ouvre le Profil, sa carte en
+// modification, et le même choix Appareil photo / Galerie que « Changer la photo ».
+$('face-nudge').addEventListener('click', async () => {
+  const ouverte = session;
+  const nom = nomDuProche() || 'Votre proche';
+  const oui = await fenetreChamp('Ajoutez votre photo', `${nom} vous reconnaîtra tout de suite.`, null, [
+    { label: 'Choisir ma photo', value: true, cls: 'primary' },
+    { label: 'Plus tard', value: false, cls: 'link' },
+  ], 'user', { scene: scenePhoto() });
+  if (!oui || session !== ouverte) return;
   document.documentElement.classList.add('sans-appui');
   setTimeout(() => document.documentElement.classList.remove('sans-appui'), 400);
   ouvrirReglages('profil');
+  menuMaPhoto();
 });
 
 // ---------- Nettoyage : rester dans le quota gratuit de Firebase ----------
@@ -5353,7 +5387,7 @@ $('phone-push').closest('.toggle-row').addEventListener('click', (e) => {
     if (Date.now() - (ouvrirReglageNotifs.le || 0) < 3000) return;
     ouvrirReglageNotifs.le = Date.now();
     ouvrirReglageNotifs();
-  } else if (!pushAllowed() && pushRefused()) fenetreEtapes(messageNotifications(session.family.name));
+  } else if (!pushAllowed() && pushRefused()) fenetreEtapes(fenetreNotifs(session.family.name));
   else if (push.disabled) toast($('phone-push-text').textContent);
   else if (sonnerieAVerifier()) $('phone-essai-btn').click(); // « Pas encore vérifié » : le toucher lance l'essai (11/12)
   else if (pushAllowed()) toast('Pour couper les notifications, passez par les réglages du téléphone.');
@@ -6468,6 +6502,12 @@ let fenetrePush = null; // fenêtre « pas de réponse » ou « Réessayer » ou
 // chaque issue se voit : autorisé (message), non autorisé ou pas de question affichée (où les autoriser + Réessayer),
 // inscription ratée (Réessayer). Sans réponse au bout de quelques secondes, on montre déjà où les autoriser.
 const PUSH_ATTENTE_MS = 6000;
+// « Activez les notifications » en images (29/12) : les étapes de ce téléphone, l'image du même chemin.
+function fenetreNotifs(nom) {
+  const a = appareil();
+  const par = a.ios || (a.android && a.nav === 'autre' && !a.installee) || (a.android && a.appli) ? 'reglages' : a.android && a.installee ? 'icone' : 'adresse';
+  return { ...messageNotifications(nom), etapes: etapesCourtes(messageNotifications(nom, a).etapes), titre: 'Activez les notifications', texte: `Pour que votre téléphone sonne quand ${nom} appelle.`, scene: sceneNotifs({ nom, par, chrome: a.nav === 'Chrome' }) };
+}
 async function activerNotifications() {
   if (pushEnCours || !session) return;
   pushEnCours = true;
@@ -6483,11 +6523,9 @@ async function activerNotifications() {
   const sansReponse = (enAttente = false) => {
     // Seulement des chemins qui existent à coup sûr sur ce téléphone (Tanguy 14/12 : « il n'y a pas de bouton Gérer ») :
     // appli installée, les infos de l'appli ; navigateur, les réglages du site. Rien sur ce que Chrome affiche ou non.
-    const etapes = messageNotifications(nom).etapes;
     fenetrePush = fenetreReessayer({
-      titre: 'Autoriser les notifications',
-      texte: `${enAttente ? 'Votre téléphone n\'a pas affiché la demande.' : 'Les notifications ne sont pas encore autorisées.'} Pour qu'il sonne quand ${nom} appelle :`,
-      etapes,
+      ...fenetreNotifs(nom),
+      texte: enAttente ? `Votre téléphone n'a pas affiché la demande. Pour qu'il sonne quand ${nom} appelle :` : `Pour que votre téléphone sonne quand ${nom} appelle.`,
     }, activerNotifications);
   };
   // Pas de réponse du téléphone : la carte redevient touchable et la marche à suivre s'affiche.
@@ -6531,7 +6569,7 @@ async function activerNotifications() {
   if (raison === 'refuse' || pushRefused()) {
     fenetrePush?.fermer();
     fenetrePush = null;
-    fenetreEtapes(messageNotifications(nom));
+    fenetreEtapes(fenetreNotifs(nom));
   } else if (raison === 'jeton') {
     fenetrePush?.fermer();
     fenetrePush = fenetreReessayer({
@@ -7628,6 +7666,7 @@ function requestCard(m) {
     img.alt = '';
     rond.append(img);
   } else rond.textContent = (m.name || '?').trim().charAt(0).toUpperCase();
+  card.dataset.nom = m.name || '';
   card.querySelector('strong').textContent = `${m.name} veut nous rejoindre`;
   card.addEventListener('click', () => fenetreDemande(m));
   return card;
@@ -7659,7 +7698,7 @@ async function fenetreDemande(m) {
       });
     } },
     { label: 'Refuser', value: 'refuser', cls: 'secondary' },
-  ], 'user-plus');
+  ], 'user-plus', { scene: sceneDemande({ nom: m.name, photo: m.face }) });
   if (r !== 'refuser') return;
   // Un autre responsable a pu accepter pendant que la fenêtre était ouverte (audit du 19/11) : on ne retire jamais
   // un proche déjà entré, seulement une demande encore en attente.
@@ -8537,6 +8576,14 @@ function renderSepa() {
   }
   badgeDu('sepa-encart', voir);
 }
+// Les trois prochains mois, pour l'image du prélèvement (« Janvier », « Février », « Mars »).
+function moisSuivants() {
+  const d = new Date();
+  return [1, 2, 3].map((n) => {
+    const m = new Date(d.getFullYear(), d.getMonth() + n, 1).toLocaleDateString('fr-FR', { month: 'long' });
+    return m[0].toUpperCase() + m.slice(1);
+  });
+}
 $('carte-encart').addEventListener('click', () => { ouvrirReglages('profil'); $('btn-abo-page').click(); });
 // La carte compacte ouvre la question en petite fenêtre (Tanguy, 23/12) : les deux boutons d'avant, la phrase en dessus.
 $('sepa-encart').addEventListener('click', async () => {
@@ -8571,8 +8618,9 @@ $('sepa-encart').addEventListener('click', async () => {
           showError(err, messageServeur(e) || "La page n'a pas pu s'ouvrir. Réessayez dans un instant.");
         }
       }) }] : []),
-      { label: 'Plus tard', value: 'plus-tard', cls: 'secondary' },
-    ], 'carte');
+      { label: 'Plus tard', value: 'plus-tard', cls: 'link' },
+    ], 'carte', { corpsApres: true, scene: carte ? sceneCarteExpire({ fin: session.family.paiement.carteExpire })
+      : raison === 'refus' ? scenePaiementRegle() : scenePrelevement({ mois: moisSuivants() }) });
   if (r !== 'plus-tard' || session?.fid !== fid) return;
   ecrireSepa(SEPA_PLUS_TARD_KEY, fid, Date.now() + SEPA_PLUS_TARD_MS);
   renderSepa();
@@ -11302,8 +11350,8 @@ async function installerApp() {
     if (outcome) return;
   }
   // Pas d'invitation du navigateur (iPhone, Firefox, ou Chrome qui ne l'a pas proposée) : on montre le chemin.
-  const [ou, etapes, autre, secours] = cheminInstaller(navigator.userAgent, isIos());
-  if (await etapesInstaller(ou, etapes, secours ? 'secours' : !!autre) !== 'copier') return;
+  const [ou, etapes, autre, secours, image] = cheminInstaller(navigator.userAgent, isIos());
+  if (await etapesInstaller(ou, etapes, secours ? 'secours' : !!autre, 'Installer Papote', sceneInstaller(image)) !== 'copier') return;
   try {
     await navigator.clipboard.writeText(location.origin);
     toast(`Lien copié. Collez-le dans ${autre}.`, 4000);
@@ -11315,40 +11363,44 @@ async function installerApp() {
 // Où se trouve « Ajouter à l'écran d'accueil ». Huit navigateurs ont leurs étapes (Tanguy, 30/11 et 1/12) : Chrome,
 // Samsung Internet, Firefox, Edge et Opera sur Android ; Safari, Chrome et Firefox sur iPhone. Tous les autres (Edge
 // sur iPhone, dont le chemin n'a pas pu être confirmé, DuckDuckGo, page ouverte dans Facebook ou WhatsApp…) : un seul message, passer par Chrome ou Safari, avec « Copier le lien ».
+// Rend [phrase, étapes, autre navigateur, secours, image] ; image : où est le bouton et ce qu'on choisit (js/scenes.js).
 function cheminInstaller(ua, iphone) {
+  const POURQUOI = iphone ? 'Pour que votre téléphone sonne.' : 'Pour l\'ouvrir d\'un toucher.';
+  const ECRAN = 'Ajouter à l\'écran d\'accueil';
   const e = (icone, titre, texte) => ({ icone, titre, texte });
   const autre = /FxiOS|EdgiOS|OPiOS|OPT\/|OPR\/|EdgA|Firefox|DuckDuckGo|MiuiBrowser|HuaweiBrowser|YaBrowser|UCBrowser|; wv\)|FBAN|FBAV|FB_IAB|Instagram|GSA\//.test(ua);
   const repli = (nav, intro, detail) => [intro, [
     e('i-copie', `Copiez le lien, puis ouvrez ${nav}`, detail),
     e('i-haut', 'Collez le lien dans la barre d\'adresse', 'Puis touchez « Installer Papote » : Papote vous guide.'),
-  ], nav];
+  ], nav, false, { ligne: '' }];
   if (iphone) {
-    const fin = e('i-check', 'Touchez « Ajouter »', 'Papote arrive avec vos autres applis.');
+    const fin = e('i-check', 'Touchez « Ajouter »', '');
     // Page ouverte depuis Gmail ou une autre appli : elle se présente comme Safari, mais « Sur l'écran d'accueil » n'y
     // est pas proposé. La boussole, en bas à droite, l'ouvre dans le vrai Safari.
-    const ecran = e('i-home', 'Choisissez « Sur l\'écran d\'accueil »', 'Plus bas dans la liste. Absent ? Touchez d\'abord la boussole, en bas à droite.');
+    const ecran = e('i-home', '« Sur l\'écran d\'accueil »', 'Plus bas dans la liste. Absent\u00a0? Touchez d\'abord la boussole, en bas à droite.');
     // Chrome et Firefox : même feuille de partage que Safari, mais « Sur l'écran d'accueil » n'y est pas toujours
     // (iPhone d'avant iOS 16.4, version du navigateur) : secours par Safari, avec le lien copié.
-    const ailleurs = e('i-home', 'Choisissez « Sur l\'écran d\'accueil »', 'Plus bas dans la liste, faites-la défiler.');
-    if (/CriOS/.test(ua)) return ['Sur iPhone, dans Chrome :', [e('i-haut', 'Touchez le bouton Partager de Chrome', 'Le carré avec une flèche, au bout de la barre d\'adresse.'), ailleurs, fin], 'Safari', true];
+    const ailleurs = e('i-home', '« Sur l\'écran d\'accueil »', 'Plus bas dans la liste.');
+    const partage = { signe: 'partage', ligne: 'Sur l\'écran d\'accueil' };
+    if (/CriOS/.test(ua)) return [POURQUOI, [e('i-haut', 'Touchez le bouton Partager de Chrome', 'Le carré avec une flèche, au bout de l\'adresse.'), ailleurs, fin], 'Safari', true, partage];
     // Aide de Mozilla (« Add a website shortcut to your home screen on iOS ») : Partager est dans la barre d'adresse.
-    if (/FxiOS/.test(ua)) return ['Sur iPhone, dans Firefox :', [e('i-haut', 'Touchez le bouton Partager de Firefox', 'Le carré avec une flèche, dans la barre d\'adresse.'), ailleurs, fin], 'Safari', true];
+    if (/FxiOS/.test(ua)) return [POURQUOI, [e('i-haut', 'Touchez le bouton Partager de Firefox', 'Le carré avec une flèche, dans la barre d\'adresse.'), ailleurs, fin], 'Safari', true, partage];
     if (autre || !/Safari\//.test(ua)) return repli('Safari', 'Le plus simple sur iPhone : passez par Safari.', 'Safari, c\'est la boussole bleue.');
-    return ['Sur iPhone, dans Safari :', [e('i-haut', 'Touchez le bouton Partager de Safari', 'Le carré avec une flèche, en bas. Absent ? Touchez d\'abord « ⋯ ».'), ecran, fin]];
+    return [POURQUOI, [e('i-haut', 'Touchez le bouton Partager de Safari', 'Le carré avec une flèche, en bas. Absent\u00a0? Touchez d\'abord « ⋯ ».'), ecran, fin], undefined, false, { ...partage, place: 'bas' }];
   }
   if (/SamsungBrowser/.test(ua)) {
-    return ['Dans Samsung Internet :', [e('i-menu', 'Touchez le menu ☰ de Samsung Internet', 'Les trois traits, en bas à droite.'),
-      e('i-home', 'Choisissez « Ajouter à », puis « Écran d\'accueil »', 'Le mot peut être « Ajouter la page à ».'),
-      e('i-check', 'Touchez « Ajouter »', 'Papote arrive avec vos autres applis.')]];
+    return [POURQUOI, [e('i-menu', 'Touchez le menu ☰ de Samsung Internet', 'Les trois traits, en bas à droite.'),
+      e('i-home', 'Choisissez « Ajouter à », puis « Écran d\'accueil »', 'Ou « Ajouter la page à ».'),
+      e('i-check', 'Touchez « Ajouter »', '')], undefined, false, { place: 'bas', signe: '☰', ligne: 'Ajouter à' }];
   }
-  const ajouter = e('i-check', 'Touchez « Ajouter »', 'Papote arrive avec vos autres applis.');
-  if (/Firefox/.test(ua)) return ['Dans Firefox :', [e('i-points', 'Touchez le menu ⋮ de Firefox', 'Les trois points, à droite de l\'adresse.'), e('i-home', 'Choisissez « Ajouter à l\'écran d\'accueil »', 'Le mot peut être « Ajouter l\'appli à l\'écran d\'accueil ».'), ajouter]];
-  if (/EdgA/.test(ua)) return ['Dans Edge :', [e('i-points', 'Touchez le menu d\'Edge', 'En bas à droite : trois traits ou trois points, selon la version.'), e('i-home', 'Choisissez « Ajouter au téléphone »', 'Le mot peut être « Ajouter à l\'écran d\'accueil ».'), ajouter]];
-  if (/OPR\//.test(ua)) return ['Dans Opera :', [e('i-points', 'Touchez le menu ⋮ d\'Opera', 'Les trois points, à côté de l\'adresse.'), e('i-home', 'Choisissez « Ajouter à », puis « Écran d\'accueil »', 'Faites défiler le menu s\'il le faut.'), ajouter]];
+  const ajouter = e('i-check', 'Touchez « Ajouter »', '');
+  if (/Firefox/.test(ua)) return [POURQUOI, [e('i-points', 'Touchez le menu ⋮ de Firefox', 'Les trois points, à droite de l\'adresse.'), e('i-home', '« Ajouter à l\'écran d\'accueil »', 'Ou « Ajouter l\'appli à l\'écran d\'accueil ».'), ajouter], undefined, false, { ligne: ECRAN }];
+  if (/EdgA/.test(ua)) return [POURQUOI, [e('i-points', 'Touchez le menu d\'Edge', 'En bas à droite : trois traits ou trois points.'), e('i-home', '« Ajouter au téléphone »', 'Ou « Ajouter à l\'écran d\'accueil ».'), ajouter], undefined, false, { place: 'bas', signe: '☰', ligne: 'Ajouter au téléphone' }];
+  if (/OPR\//.test(ua)) return [POURQUOI, [e('i-points', 'Touchez le menu ⋮ d\'Opera', 'Les trois points, à côté de l\'adresse.'), e('i-home', 'Choisissez « Ajouter à », puis « Écran d\'accueil »', 'Faites défiler le menu s\'il le faut.'), ajouter], undefined, false, { ligne: 'Ajouter à' }];
   if (autre || !/Chrome\//.test(ua)) return repli('Chrome', 'Le plus simple : passez par Chrome.', 'Pas de Chrome ? Cherchez « Ajouter à l\'écran d\'accueil » dans le menu de ce navigateur.');
-  return ['Dans Chrome :', [e('i-points', 'Touchez le menu ⋮ de Chrome', 'Les trois points, en haut à droite.'),
-    e('i-home', 'Choisissez « Ajouter à l\'écran d\'accueil »', 'Le mot peut être « Installer l\'application ».'),
-    e('i-check', 'Touchez « Installer »', 'Papote arrive avec vos autres applis.')]];
+  return [POURQUOI, [e('i-points', 'Touchez le menu ⋮ de Chrome', 'Les trois points, en haut à droite.'),
+    e('i-home', '« Ajouter à l\'écran d\'accueil »', 'Ou « Installer l\'application ».'),
+    e('i-check', 'Touchez « Installer »', '')], undefined, false, { ligne: ECRAN }];
 }
 for (const id of ['btn-install', 'login-install', 'phone-install']) $(id).addEventListener('click', installerApp);
 // Dès l'ouverture : la connexion et la fin de l'installation le proposent aussi (Tanguy, 27/10).
@@ -12042,7 +12094,7 @@ async function fenetreMonNumero() {
         rememberTel(tel);
         api.fermer('code');
       }) },
-    ]);
+    ], 'phone', { scene: sceneNumero({ nom, photo: photoTablette() }) });
   if (r === 'code') fenetreCodeTel();
 }
 async function fenetreCodeTel() {
@@ -12064,7 +12116,7 @@ async function fenetreCodeTel() {
         const erreur = await demanderCodeTel(telAVerifier());
         if (erreur) showError(err, erreur); else toast('Nouveau code envoyé par SMS.');
       }).then(() => attenteRenvoi(b)) },
-    ]);
+    ], 'phone', { scene: sceneCode() });
 }
 // « Confirmez votre numéro » en petite fenêtre à l'ouverture (Tanguy, 23/12 : son frère n'avait pas vu la carte, il
 // faisait ce qu'il voulait sans la regarder). Une phrase et un bouton ; « Plus tard » la ferme et la carte reste sur
@@ -12107,7 +12159,7 @@ async function fenetreConfirmerNumero() {
       api.fermer('code');
     }) },
     { label: 'Plus tard', value: false, cls: 'link' },
-  ]);
+  ], 'phone', { scene: sceneNumero({ nom, photo: photoTablette() }) });
   if (r !== 'code' || session !== ouverte) return;
   if (erreur) toast(erreur, 5000);
   else if (telAVerifier()) fenetreCodeTel();
@@ -12168,15 +12220,16 @@ $('contact-encart').addEventListener('click', async () => {
   if (!tel || !session?.fid) return;
   const fid = session.fid;
   const nom = session.family.name;
-  const r = await fenetreChamp(`${nom} vous appelle du ${tel.replace(/ /g, '\u00a0')}`,
-    'Enregistrez ce numéro dans vos contacts pour reconnaître ses appels.', null, [
+  const numero = tel.replace(/ /g, '\u00a0');
+  const r = await fenetreChamp('Reconnaissez ses appels',
+    `${nom} vous appelle du ${numero}. Enregistrez-le dans vos contacts.`, null, [
       { label: 'Enregistrer', cls: 'primary', action: (b, api) => {
         enregistrerContact(nom, tel, b);
         noterContact(fid, tel);
         setTimeout(() => { api.fermer('oui'); renderContact(); }, 600);
       } },
-      { label: 'C\'est déjà fait', value: 'fait', cls: 'secondary' },
-    ], 'user-plus');
+      { label: 'C\'est déjà fait', value: 'fait', cls: 'link' },
+    ], 'user-plus', { gras: numero, scene: sceneContact({ nom, photo: photoTablette(), tel }) });
   if (r !== 'fait' || session?.fid !== fid) return;
   contactSuiteVue = null;
   noterContact(fid, tel);
@@ -12516,6 +12569,7 @@ function identiteDuCompte(uid) {
 // (thème, guide vu, cartes fermées par famille, jeton de l'app Android) reste.
 // Écrans de la famille vidés : rien d'elle ne reste dans la page, même caché (déconnexion, retrait de la famille).
 function viderEcransFamille() {
+  for (const s of document.querySelectorAll('.af-scene')) s.remove(); // petites scènes : elles portent le nom et le visage du proche
   for (const id of ['members', 'invitations', 'photos', 'videos', 'messages', 'notifs', 'birthdays', 'reminders', 'invitations-sent', 'factures-liste', 'sos-ordre-value', 'sos-ordre-liste', 'sos-ordre-annonce', 'sos-ordre-sans', 'opt-raccrocher-sous']) $(id)?.replaceChildren();
   document.querySelectorAll('main img[src^="data:"], main img[src^="blob:"]').forEach((img) => img.removeAttribute('src'));
   zipOublier();
