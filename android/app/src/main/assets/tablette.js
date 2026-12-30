@@ -3565,7 +3565,9 @@
     renderCall('ended', title, sub, uid, nom);
     setTimeout(function () {
       if (!gsm && /state-ended/.test(callScreen.className)) {
-        if (urgence && urgenceTextes && (!urgence.attente || sosEtat)) sosEcranUrgence(urgence.title, urgence.sub, urgence.attente);
+        if (/\bsos-urgence\b/.test(callScreen.className)) return; // l'écran du SOS est arrivé entre-temps : il reste
+        if (sosEcranSonne && sosEssai) sosEcranSonne();
+        else if (urgence && urgenceTextes && (!urgence.attente || sosEtat)) sosEcranUrgence(urgence.title, urgence.sub, urgence.attente, urgence.sansInternet);
         else if (backToList && CALL_MODE === 'personne') showPickerApresAppel(); else closeCallScreen();
       }
     }, 4000);
@@ -3831,6 +3833,8 @@
       }
       gsm.enLigne = true;
       sosArmerReponseSure();
+      // Mamie a décroché un proche qui la rappelait : le SOS a sa réponse, il ne repart pas après la conversation.
+      if (!gsm.sortant && sosEtat) { noterAppel('SOS : ' + gsm.who + ' rappelle et Mamie décroche, le SOS est fini'); sosFini(); }
       // Appel parti de la tablette (SOS ou ordinaire) : c'est peut-être une messagerie, pas de « a répondu » ici.
       appelAbouti(gsm.uid, gsm.name, !!gsm.sos || !!gsm.sortant);
       if (android() && android().ring) android().ring(false);
@@ -4122,6 +4126,8 @@
   var SOS_INTERNET_MS = 15000;
   // Personne n'a répondu (Tanguy, 27/11) : l'écran de fin lui dit quoi faire, et reste plus longtemps.
   var SOS_SI_GRAVE = 'Si c’est grave, appelez le 15 avec un téléphone.';
+  // Tablette sur la box, internet coupé (30/12). Le voisin : un téléphone fixe passe souvent par la même box, coupé aussi.
+  var SOS_BOX_FAIRE = 'Appelez votre famille avec un téléphone, ou demandez à un voisin.';
   // Personne n'a répondu au SOS (ap16, Tanguy 18/12) : « Appeler le 15 » en grand et en rouge en haut, « Fermer » en bas,
   // sans confirmation. Le 15 (SAMU) plutôt que le 18 : malaise, chute, douleur.
   // Sans carte SIM, pas de bouton : la phrase « Si c'est grave, appelez le 15 avec un téléphone. » reste.
@@ -4137,13 +4143,23 @@
     closeCallScreen();
   }
   // attente : le SOS n'est pas fini (la tablette réessaie, voir sosPasParti), les 2 minutes ne comptent pas encore.
-  function sosEcranUrgence(title, sub, attente) {
-    urgenceTextes = { title: title, sub: sub, attente: attente === true };
+  // sansInternet : { titre, panne }, les mots de la tablette sans carte SIM (titre vide : le même titre).
+  function sosEcranUrgence(title, sub, attente, sansInternet) {
+    urgenceTextes = { title: title, sub: sub, attente: attente === true, sansInternet: sansInternet };
     clearTimeout(urgenceTimer);
+    // Un proche rappelle : son « Décrocher » (ou « En ligne ») reste, cet écran attend la fin de l'appel (gsmFinish).
+    if (gsm && !gsm.sortant) return;
     if (!attente) urgenceTimer = setTimeout(urgenceSeFerme, URGENCE_DUREE_MS);
     var sim = simPresente() && !!(android() && android().phoneEmergency);
-    renderCall('ended', title, sim ? sub : sub + ' ' + SOS_SI_GRAVE);
+    // Rien ne part, et pas de carte SIM (tablette sur la box) : quoi faire d'abord, la panne ensuite.
+    var box = !sim && sansInternet;
+    renderCall('ended', box && box.titre ? box.titre : title, sim ? sub : box ? SOS_BOX_FAIRE : sub + ' ' + SOS_SI_GRAVE);
     callScreen.className += ' sos-urgence';
+    if (box) {
+      callScreen.className += ' sos-box';
+      callScreen.appendChild(el2('p', 'sos-box-15', SOS_SI_GRAVE));
+      callScreen.appendChild(el2('p', 'sos-box-panne', box.panne));
+    }
     var montre = Date.now();
     var boutons = el2('div', 'urgence-boutons');
     if (sim) {
@@ -4205,6 +4221,7 @@
 
   function sosFini() {
     sosEtat = null;
+    sosEcranSonne = null;
     clearInterval(sosVeilleGsm);
     sosVeilleGsm = null;
     clearInterval(sosVeilleReseau);
@@ -4533,9 +4550,9 @@
     var connecte = false;
     var parti = false; // l'appel est arrivé au serveur : les téléphones sonnent
     var appel = null;
-    var departTimer = null, abandonTimer = null, veille = null;
-    function arreter() { clearTimeout(departTimer); clearTimeout(abandonTimer); clearInterval(veille); if (sosEssai === essai) sosEssai = null; }
-    var essai = sosEssai = { abandonner: abandonner };
+    var departTimer = null, coupeTimer = null, abandonTimer = null, veille = null;
+    function arreter() { clearTimeout(departTimer); clearTimeout(coupeTimer); clearTimeout(abandonTimer); clearInterval(veille); if (sosEssai === essai) sosEssai = null; }
+    var essai = sosEssai = { abandonner: abandonner, internet: internetLa() }; // internet : vu au départ de l'essai
     sosArreterInternet = function () { finished = true; arreter(); };
     function finish(title, sub, ms) {
       if (finished) return;
@@ -4569,6 +4586,17 @@
       // Rien n'est parti : l'écran le dit. Cet essai garde sa chance (réseau très lent), sans rien montrer.
       if (!discret) { discret = true; outCall = null; sosPasParti(); }
     }, SOS_INTERNET_MS);
+    // Tablette sans carte SIM, Android sait déjà qu'internet est coupé (box éteinte) : dit au bout de 4 s, pas de 15. Pas
+    // tout de suite : Android se trompe parfois, et l'appel arrivé entre-temps affiche « Ça sonne… ». L'essai continue.
+    // Jamais avec une carte SIM : après les deux tours, l'écran de fin arrêterait un essai qui a encore sa chance.
+    if (!discret && !essai.internet && !simPresente()) {
+      coupeTimer = setTimeout(function () {
+        if (finished || parti || connecte || discret || internetLa()) return;
+        discret = true;
+        outCall = null;
+        sosPasParti();
+      }, SOS_COUPE_MS);
+    }
     abandonTimer = setTimeout(function () { if (!parti) abandonner(); }, SOS_ESSAI_MS);
     if (attendreGsm) {
       // Le réseau téléphonique revient pendant que ça sonne : les appels par la carte SIM partent aussitôt.
@@ -4599,8 +4627,13 @@
                 noterAppel('SOS : le réseau est revenu, l’appel est parti');
               }
             }
-            renderCall('ringing', attempt === 1 ? 'Ça sonne…' : 'Ça sonne encore…',
-              info.names && info.names.length ? 'Chez ' + info.names.join(', ') : 'Chez toute la famille');
+            var sonne = function () {
+              sosEcranSonne = null;
+              renderCall('ringing', attempt === 1 ? 'Ça sonne…' : 'Ça sonne encore…',
+                info.names && info.names.length ? 'Chez ' + info.names.join(', ') : 'Chez toute la famille');
+            };
+            // Un proche rappelle par téléphone : son « Décrocher » reste ; pas décroché, « Ça sonne » revient ensuite.
+            if (gsm && !gsm.sortant) sosEcranSonne = sonne; else sonne();
           } else if (state === 'connected') {
             // Quelqu'un a décroché : le SOS est fini (une relance ne refait pas sonner la famille).
             connecte = true;
@@ -4664,8 +4697,10 @@
   // au plus, et la tablette réessaie toute seule jusqu'à 10 minutes après l'appui : la carte SIM ou internet, le premier
   // qui revient. L'écran reste pendant ce temps (« Fermer » le ferme, les essais continuent) ; il change dès que ça sonne.
   // Toujours rien au bout des 10 minutes : il le dit aussi, et se ferme comme tout écran de fin du SOS.
+  var SOS_COUPE_MS = 4000;     // Android dit déjà qu'internet est coupé
   var SOS_ESSAI_MS = 45000;    // un essai qui ne répond pas est abandonné, un neuf le remplace
   var SOS_REESSAI_MS = 15000;  // entre deux essais ; tout de suite quand Android dit qu'internet revient
+  var sosEcranSonne = null;    // « Ça sonne » retenu pendant l'appel reçu d'un proche
   var sosEssai = null;         // essai par internet en cours, { abandonner }
   // Tablette verrouillée : l'écran du SOS repasse par-dessus le verrou (« Fermer » l'avait remis).
   function sosSurVerrou() {
@@ -4676,6 +4711,9 @@
   function sosLacherEssai() { if (sosEssai) sosEssai.abandonner(); }
   function internetLa() {
     try { return !!JSON.parse(android().wifiStatus()).internet; } catch (e) { return false; }
+  }
+  function sosBoxPanne() {
+    return (internetLa() ? 'L’appel ne passe pas.' : 'Internet est coupé.') + ' La tablette réessaie toute seule.';
   }
   function sosPasParti() {
     if (!sosEtat) return;
@@ -4688,11 +4726,13 @@
     var deja = sosEtat.sonne || sosEtat.telFait; // les téléphones ont sonné avant la coupure
     sosNoter({ phase: 'attente-reseau' });
     noterAppel('SOS : pas parti, ni internet ni téléphone ; la tablette réessaie');
-    sosEcranUrgence(deja ? 'Personne n’a encore répondu' : 'SOS pas encore parti', 'Pas de réseau. La tablette réessaie.', true);
+    sosEcranUrgence(deja ? 'Personne n’a encore répondu' : 'SOS pas encore parti', 'Pas de réseau. La tablette réessaie.', true,
+      { titre: deja ? '' : 'Votre SOS n’est pas parti', panne: sosBoxPanne() });
     sosAttendreReseau();
   }
   function sosAttendreReseau() {
-    var dernier = Date.now(), internet = internetLa();
+    // Essai parti pendant la coupure, box déjà revenue : c'est un retour, un essai neuf part tout de suite.
+    var dernier = Date.now(), internet = sosEssai ? sosEssai.internet : internetLa();
     clearInterval(sosVeilleReseau);
     sosVeilleReseau = setInterval(function () {
       var enAppel = gsm || (etatAppelsInternet() && !sosEssai);
@@ -4702,7 +4742,8 @@
         sosSurVerrou();
         sosFini();
         noterAppel('SOS : toujours pas de réseau 10 min après, la tablette arrête d’essayer');
-        sosEcranUrgence(deja ? 'Personne n’a pu répondre' : 'SOS pas parti', deja ? 'Réessayez dans un moment.' : 'Pas de réseau. Réessayez plus tard.');
+        sosEcranUrgence(deja ? 'Personne n’a pu répondre' : 'SOS pas parti', deja ? 'Réessayez dans un moment.' : 'Pas de réseau. Réessayez plus tard.', false,
+          { titre: deja ? '' : 'Votre SOS n’est pas parti', panne: (internetLa() ? 'L’appel ne passe pas.' : 'Internet est toujours coupé.') + ' La tablette a arrêté d’essayer.' });
         return;
       }
       if (enAppel) { sosLacherEssai(); return; } // le 15, ou un proche qui appelle : on attend la fin
@@ -4718,6 +4759,8 @@
       }
       var la = internetLa(), revient = la && !internet;
       internet = la;
+      var panne = callScreen && callScreen.querySelector('.sos-box-panne');
+      if (panne && panne.textContent !== sosBoxPanne()) panne.textContent = sosBoxPanne();
       if (revient) sosLacherEssai(); // un essai lancé dans la coupure peut rester muet : un neuf part aussitôt
       if (sosEssai) { dernier = Date.now(); return; }
       if (!revient && Date.now() - dernier < SOS_REESSAI_MS) return;
@@ -4764,6 +4807,8 @@
     if (callScreen && /\bsos-urgence\b/.test(callScreen.className)) decrocheA = Date.now();
     clearTimeout(sosEntreTours);
     sosEntreTours = null;
+    clearInterval(sosVeilleReseau); // sinon elle relançait la chaîne entre les deux tours
+    sosVeilleReseau = null;
     var gens = phonePeople();
     if (!gens.length && sosEtat && (sosEtat.tous || sosEtat.liste)) gens = sosEtat.tous || sosEtat.liste;
     var liste = [];

@@ -55,8 +55,8 @@ test('1. Vrai appels.js : sans serveur, l’écran le dit ; au retour, l’appel
     await b.toucher('#sos-btn');
     await b.avancer(5500);
     await b.patienter(1500);
-    assert.match(await ecran(b), /SOS pas encore parti.*Pas de réseau\. La tablette réessaie\./);
-    assert.match(await ecran(b), /appelez le 15 avec un téléphone/);
+    assert.match(await ecran(b), /Votre SOS n’est pas parti.*La tablette réessaie toute seule\./);
+    assert.match(await ecran(b), /Si c’est grave, appelez le 15 avec un téléphone\./);
     assert.deepStrictEqual(await appelsEcrits(b), [], 'rien n’est gardé en attente dans la base');
     await retablir(b);
     await b.etat({ reseau: { ...BOX.reseau, internet: true } });
@@ -92,7 +92,7 @@ test('3. Tablette verrouillée, « Fermer » pendant l’attente : le SOS part a
     await b.toucher('.perdue-sos');
     await b.avancer(5500);
     await b.patienter(1500);
-    assert.match(await ecran(b), /SOS pas encore parti/);
+    assert.match(await ecran(b), /Votre SOS n’est pas parti/);
     await b.avancer(1000);
     await b.toucher('.urgence-fermer');
     assert.ok(await b.visible('.perdue-screen'), '« Fermer » : le verrou revient');

@@ -79,9 +79,9 @@ test('SOS par internet (sans carte SIM), visio qui ne répond jamais : l\'écran
     assert.ok(await b.page.evaluate(() => window.__visio.appels) >= 1, 'le SOS appelle par internet');
     assert.ok(await ecranAppel(b), 'un écran de SOS est ouvert');
     await b.avancer(20000);
-    assert.match(await b.texte('.call-out'), /SOS pas encore parti/);
+    assert.match(await b.texte('.call-out'), /Votre SOS n’est pas parti/);
     await b.avancer(5 * MIN);
-    assert.match(await b.texte('.call-out'), /SOS pas encore parti/, 'l\'écran reste pendant les essais');
+    assert.match(await b.texte('.call-out'), /Votre SOS n’est pas parti/, 'l\'écran reste pendant les essais');
     assert.ok(await b.page.evaluate(() => window.__visio.appels) >= 4, 'un essai muet est remplacé par un neuf');
     let revenu = false;
     for (let i = 0; i < 18 && !revenu; i++) { // 10 min d'essais après l'appui, puis 2 min d'écran de fin
