@@ -775,6 +775,7 @@ final class Sync {
         if (fid == null) return;
 
         long now = System.currentTimeMillis();
+        final long revAvant = lastRev;
         boolean full = true;
         JSONArray result;
         try {
@@ -885,10 +886,18 @@ final class Sync {
             }
             changements = lastRev == Long.MIN_VALUE ? 0 : rev - lastRev;
             lastRev = rev;
+            // Réseau perdu ICI (entre la fiche de la famille et ses envois) : le changement n'est pas lu, le prochain tour
+            // le relit. Avant (30/12), il comptait comme lu : la photo attendait un autre envoi, ou 6 h.
+            boolean lu = false;
+            try {
             runCommands(fid); // ordres envoyés depuis l'appli famille (wifi, redémarrage, état)
             lastReminders = 0; // les rappels ont peut-être changé aussi
             lastFamilyExtras = 0; // et les anniversaires
             result = firebase.runQuery("families/" + fid, postsQuery(true));
+            lu = true;
+            } finally {
+                if (!lu && lastRev == rev) lastRev = revAvant;
+            }
         } catch (Firebase.ApiException e) {
             // On n'oublie la famille que si la fiche de la tablette a vraiment disparu (famille
             // supprimée ou tablette retirée), jamais parce que le code famille a changé.
@@ -3035,8 +3044,9 @@ final class Sync {
         return wifi;
     }
 
-    private void runCommands(String fid) {
+    private void runCommands(String fid) throws IOException {
         repondreWifiEnAttente(2);
+        IOException reseauPerdu = null;
         try {
             JSONObject q = new JSONObject()
                     .put("from", new JSONArray().put(new JSONObject().put("collectionId", "commands")))
@@ -3046,7 +3056,15 @@ final class Sync {
                                     .put(eq("target", firebase.uid()))
                                     .put(eq("state", "pending")))))
                     .put("limit", 5);
-            JSONArray rows = firebase.runQuery("families/" + fid, q);
+            JSONArray rows;
+            try {
+                rows = firebase.runQuery("families/" + fid, q);
+            } catch (Firebase.ApiException e) {
+                throw new IllegalStateException(e); // refusé par le serveur : noté dessous, ne bloque jamais les envois
+            } catch (IOException e) {
+                reseauPerdu = e; // tout est relu au prochain tour (syncPosts), l'ordre n'est pas oublié
+                rows = new JSONArray();
+            }
             for (int i = 0; i < rows.length(); i++) {
                 JSONObject doc = rows.getJSONObject(i).optJSONObject("document");
                 if (doc != null) runCommand(doc);
@@ -3054,6 +3072,7 @@ final class Sync {
         } catch (Exception e) {
             Log.w(TAG, "Ordres de la famille", e);
         }
+        if (reseauPerdu != null) throw reseauPerdu; // rien n'a été exécuté
     }
 
     private static JSONObject eq(String field, String value) throws JSONException {

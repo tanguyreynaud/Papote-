@@ -132,7 +132,20 @@ final class CallAudio {
         }
     }
 
+    /**
+     * Page neuve (relancée par le chien de garde, ou après une panne du navigateur) : elle ne sait plus qu'un appel vidéo
+     * sonnait ou était en cours. Avant (30/12), la sonnerie tournait sans fin et le son restait en mode « appel ». S'il
+     * sonne encore, la page redemande la sonnerie.
+     */
+    void pageNeuve() {
+        ring(false);
+        if (!inCall) return;
+        if (AppelGsm.enCours()) inCall = false; // le téléphone garde son mode
+        else inCall(false);
+    }
+
     void release() {
+        if (inCall) pageNeuve(); // écran refait pendant un appel vidéo : le son ne reste pas en mode « appel »
         handler.removeCallbacksAndMessages(null);
         stopRinging();
     }

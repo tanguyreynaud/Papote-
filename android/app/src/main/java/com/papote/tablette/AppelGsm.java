@@ -347,6 +347,7 @@ public class AppelGsm extends InCallService {
         if (courant != null && courant != call) {
             // Déjà en ligne : le deuxième appel est refusé (l'appelant entend « occupé »).
             Journal.log(this, "Appel téléphone pendant un appel : refusé");
+            if (call.getState() == Call.STATE_RINGING) direRefuse(numero(call));
             try { if (call.getState() == Call.STATE_RINGING) call.reject(false, null); else call.disconnect(); } catch (Exception ignored) { }
             return;
         }
@@ -365,6 +366,22 @@ public class AppelGsm extends InCallService {
             Log.w(TAG, "Écran d'appel", e);
         }
         publier(call);
+    }
+
+    /**
+     * Un proche vient d'être refusé parce que Mamie est déjà en ligne : la page garde « Julie a essayé de vous appeler »
+     * (30/12). Avant, seul le journal le savait. L'écran de l'appel en cours ne change pas (dernierEtat non plus).
+     */
+    private void direRefuse(String numero) {
+        try {
+            JSONObject proche = Telephone.proche(getApplicationContext(), numero);
+            Ecouteur e = ecouteur;
+            if (proche == null || e == null) return;
+            e.onGsm(new JSONObject().put("etat", "refuse").put("sortant", false).put("numero", numero)
+                    .put("uid", proche.optString("uid")).put("name", proche.optString("name")));
+        } catch (Exception ex) {
+            Log.w(TAG, "Appel refusé", ex);
+        }
     }
 
     /** Dans l'heure après un appel du 15, un numéro inconnu ou masqué : sans doute le SAMU. */

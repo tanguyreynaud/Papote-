@@ -2933,6 +2933,12 @@
     sosRelancerApresAppelManque(); // appel manqué qui avait annulé un SOS : le SOS repart
     noterEssai(uid, name);
   }
+  // Écarté parce que Mamie était déjà en appel : la carte, et la cloche des proches s'il appelait par téléphone (parTel).
+  // Le SOS en cours n'est jamais touché.
+  function appelEcarte(uid, name, parTel) {
+    noterEssai(uid, name);
+    if (parTel) noterAppelSim({ uid: uid, name: name }, parTel, false);
+  }
   function noterEssai(uid, name) {
     if (!name && uid) { var p = personOf(uid); name = p ? p.name : ''; }
     if (!name) return;
@@ -3736,6 +3742,8 @@
     if (e === 'place') { sosAttendreRappel(etat); return; }
     if (etat.dessous) { if (e === 'fin') finDessous(etat); return; }
     if (e === 'fin' && etat.enPlus) { rappel15Manque(); return; }
+    // Un proche a appelé pendant un autre appel par téléphone : Android l'a refusé (occupé), on garde la trace.
+    if (e === 'refuse') { appelEcarte(etat.uid, etat.name, etat); return; }
     if (e === 'sonne') {
       if ((etat.rappel || etat.enPlus) && rappel15Sonne(etat)) return;
       clearTimeout(sosPlace);
@@ -3764,7 +3772,11 @@
         sosARelancer = Date.now();
       }
       // Déjà en visio par internet : pas de deuxième appel par-dessus, le proche entend « occupé ».
-      if (!gsm && !etat.rappel && ((($('call-view') && isShown('call-view')) || ($('call-ring') && isShown('call-ring'))))) { gsmHangup(); return; }
+      if (!gsm && !etat.rappel && ((($('call-view') && isShown('call-view')) || ($('call-ring') && isShown('call-ring'))))) {
+        gsmHangup();
+        appelEcarte(etat.uid, etat.name, etat);
+        return;
+      }
       if (!gsm) gsm = { uid: etat.uid || null, name: etat.name || '', sortant: false, enLigne: false, timer: null, who: etat.name || 'Un proche', rappel: !!etat.rappel, dessus: !!etat.enPlus && !etat.rappel };
       // Redit sans enPlus quand la conversation d'avant est finie : plus personne à couper, le visage décroche de nouveau.
       gsm.auDoigt = !!etat.enPlus && !etat.rappel;
@@ -5844,6 +5856,7 @@
     connexionFermee: connexionFermee,
     verifCamera: verifCamera,
     essaiAppel: essaiAppel,
+    appelEcarte: appelEcarte,
     appelAbouti: appelAbouti,
     goHome: function () { showView('view-home'); },
     // Chargeur branché ou retiré (événement Android, aucune vérification en boucle).

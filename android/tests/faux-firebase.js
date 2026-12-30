@@ -98,6 +98,9 @@ const fs = window.__fs || (window.__fs = (() => {
       });
     },
     resultat,
+    // Réseau coupé (essai) : comme le vrai SDK, une lecture rend une liste VIDE de la mémoire, sans erreur.
+    coupe: false,
+    vide: () => ({ docs: [], size: 0, empty: true, forEach() {}, exists: () => false, data: () => undefined, metadata: { fromCache: true } }),
     compte: null,
   };
 })());
@@ -148,12 +151,16 @@ export function where(champ, op, valeur) { return { champ, op, valeur }; }
 export function query(coll, ...filtres) { return { type: 'coll', path: coll.path, filtres }; }
 export function serverTimestamp() { return { __serverTimestamp: true }; }
 export async function getDoc(ref) { return fs.resultat(ref); }
-export async function getDocs(q) { return fs.resultat(q); }
+export async function getDocs(q) { return fs.coupe ? fs.vide() : fs.resultat(q); }
 export async function setDoc(ref, data) { fs.ecrire(ref.path, data); }
 export async function updateDoc(ref, data) { fs.modifier(ref.path, data); }
 export async function addDoc(coll, data) { const ref = doc(coll); fs.ecrire(ref.path, data); return ref; }
 export async function deleteDoc(ref) { fs.effacer(ref.path); }
-export function onSnapshot(cible, suivant, erreur) { return fs.ecouter(cible, suivant, erreur); }
+export function onSnapshot(cible, suivant, erreur) {
+  if (fs.coupe) Promise.resolve().then(() => suivant(fs.vide()));
+  if (fs.coupeApresLecture) { fs.coupeApresLecture = false; fs.coupe = true; Promise.resolve().then(() => suivant(fs.vide())); return () => {}; }
+  return fs.ecouter(cible, suivant, erreur);
+}
 // Transaction : lectures puis écritures d'un coup (une seule page, rien en concurrence ici).
 export async function disableNetwork() {}
 export async function enableNetwork() {}

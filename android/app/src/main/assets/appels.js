@@ -457,6 +457,7 @@ let active = null;   // { id, pc, stream, stops }
 // Appel décroché, pas encore dans « active » : la caméra s'ouvre et le relais se demande (jusqu'à 8 s en 4G). Sans lui,
 // un deuxième appel arrivé à ce moment-là sonnait par-dessus « Connexion… » (relecture du 30/12).
 let enReponse = null; // id
+let enReponseAvec = null; // uid de l’appelant qu’on est en train de décrocher
 let finEcran = null;  // minuterie qui ferme l'écran d'un appel fini
 
 
@@ -798,6 +799,8 @@ function showRing(id, data) {
   if (modePush) {
     ringing.stop = onSnapshot(doc(db, 'families', fid, 'calls', id), (snap) => {
       const d = snap.data();
+      // Réseau perdu un instant : le SDK dit « ce document n'existe pas » sans avoir joint le serveur. Ça continue de sonner.
+      if (!d && horsLigne(snap)) return;
       if (ringing && ringing.id === id && (!d || d.state !== 'ringing')) { hideRing(); noteEssai(data); }
     }, () => {});
   }
@@ -829,6 +832,15 @@ async function showCallerFace(callId, uid) {
 // vous appeler » sur l'accueil (A49, tablette.js) ; Mamie décroche : celle de l'appelant s'en va.
 function noteEssai(data) {
   try { if (data && window.Papote && window.Papote.essaiAppel) window.Papote.essaiAppel(data.callerUid || null, data.callerName || ''); } catch (e) { /* rien */ }
+}
+// Deuxième proche écarté pendant que Mamie est déjà en appel : la même carte, sans toucher à l'appel ni au SOS en cours.
+// Rien si c'est la personne avec qui elle parle (ou qui sonne) déjà.
+function noteEcarte(d, avec) {
+  try {
+    const data = d.data();
+    if (avec && data.callerUid === avec) return;
+    if (window.Papote && window.Papote.appelEcarte) window.Papote.appelEcarte(data.callerUid || null, data.callerName || '');
+  } catch (e) { /* rien */ }
 }
 function noteAbouti(data) {
   try { if (data && window.Papote && window.Papote.appelAbouti) window.Papote.appelAbouti(data.callerUid || null, data.callerName || ''); } catch (e) { /* rien */ }
@@ -1383,9 +1395,23 @@ function watchVersion() {
 let stopCalls = null;
 const appelsQuiSonnent = () => query(collection(db, 'families', fid, 'calls'), where('state', '==', 'ringing'));
 // Réveil par le serveur (« un proche appelle ») : une seule lecture au lieu d'une écoute ouverte.
-function lireAppels() {
+// Si la connexion a été perdue depuis la dernière fois (réseau qui vient de changer, box qui redémarre), le SDK ne le dit
+// pas : il rend une liste VIDE tirée de sa mémoire. Avant (30/12), l'appel ne sonnait alors jamais. On relit toutes les
+// 2 s, le temps que dure la sonnerie d'un proche.
+const RELIRE_MS = 2000;
+let relireTimer = null;
+const horsLigne = (snap) => !!(snap.metadata && snap.metadata.fromCache);
+function lireAppels(depuis = Date.now()) {
   if (!fid) return Promise.resolve();
-  return getDocs(appelsQuiSonnent()).then(traiterAppels).catch((e) => console.warn('Appels : lecture', e && e.code));
+  clearTimeout(relireTimer);
+  const encore = () => {
+    clearTimeout(relireTimer);
+    if (Date.now() - depuis < FRESH_MS) relireTimer = setTimeout(() => lireAppels(depuis), RELIRE_MS);
+  };
+  return getDocs(appelsQuiSonnent()).then((snap) => {
+    if (horsLigne(snap)) { encore(); return; }
+    traiterAppels(snap);
+  }).catch((e) => { console.warn('Appels : lecture', e && e.code); encore(); });
 }
 function watchCalls() {
   if (stopCalls) stopCalls();
@@ -1397,6 +1423,7 @@ function watchCalls() {
   });
 }
 function traiterAppels(snap) {
+    if (!snap.docs.length && horsLigne(snap)) return; // liste vide de la mémoire, serveur pas joint : ne dit rien
     const now = heureServeur();
     const fresh = snap.docs.filter((d) => {
       const data = d.data({ serverTimestamps: 'estimate' });
@@ -1410,14 +1437,15 @@ function traiterAppels(snap) {
     }
     // Au téléphone par la carte SIM (tablette.js) : pas de visio par-dessus, l'appelant voit « Pas de réponse ».
     if (window.Papote && window.Papote.gsmEnCours && window.Papote.gsmEnCours()) {
-      fresh.forEach((d) => refuseCall(d.id));
+      fresh.forEach((d) => { refuseCall(d.id); noteEcarte(d); });
       return;
     }
     // L'appel qui sonnait a été annulé par l'appelant.
     if (ringing && !fresh.some((d) => d.id === ringing.id)) { const { data } = ringing; hideRing(); noteEssai(data); }
     // Déjà en communication : un deuxième appel est refusé tout de suite (« Pas de réponse »).
     const current = (active && active.id) || enReponse || (ringing && ringing.id);
-    if (current) fresh.filter((d) => d.id !== current).forEach((d) => refuseCall(d.id));
+    const avec = ringing ? ringing.data.callerUid : active ? active.avec : enReponseAvec;
+    if (current) fresh.filter((d) => d.id !== current).forEach((d) => { refuseCall(d.id); noteEcarte(d, avec); });
     if (!ringing && !enReponse && !active && fresh.length) {
       const latest = fresh[fresh.length - 1];
       // Décompte du SOS à l'écran (tablette.js) : le SOS est annulé, l'appel du proche sonne normalement (Tanguy, 19/11).
@@ -1428,7 +1456,7 @@ function traiterAppels(snap) {
       // Deux appels lus d'un coup : les autres sont refusés tout de suite (« Pas de réponse »), comme pendant une
       // sonnerie. Avant, seulement à la lecture suivante, qui n'a jamais lieu avec le réveil par le serveur : l'autre
       // appelant attendait dans le vide (Gestion, 19/11).
-      fresh.filter((d) => d.id !== latest.id).forEach((d) => refuseCall(d.id));
+      fresh.filter((d) => d.id !== latest.id).forEach((d) => { refuseCall(d.id); noteEcarte(d, latest.data().callerUid); });
     }
 }
 
@@ -1551,6 +1579,7 @@ async function answer() {
   if (!ringing || paused()) return;
   const { id, data } = ringing;
   enReponse = id;
+  enReponseAvec = data.callerUid || null;
   clearTimeout(finEcran); // l'appel d'avant vient de finir : sa fermeture n'emporte pas l'écran de celui-ci
   $('call-remote').srcObject = null;
   let stream = hideRing(true);
@@ -1602,7 +1631,7 @@ async function connectAnswer(id, data, callRef, stream) {
   const relais = await iceServers();
   if (enReponse !== id) { stream.getTracks().forEach((t) => t.stop()); return; }
   const pc = new RTCPeerConnection(relais);
-  active = { id, pc, stream, stops: [] };
+  active = { id, pc, stream, stops: [], avec: data.callerUid || null };
   enReponse = null;
   // Forfait presque épuisé : la caméra de Mamie reste éteinte, et l'image du proche n'est pas demandée.
   let audioSeul = regime() === 'audio';
@@ -2358,7 +2387,7 @@ async function verifierCamera(d0) {
   // Quoi qu'il arrive (caméra muette, page figée sur une image) : l'accueil revient au bout de 2 minutes.
   v.fin = setTimeout(() => fermerVerif('duree'), VERIF_MAX_MS);
   // Le téléphone retire l'ordre (« Terminer », fenêtre fermée, téléphone parti) : l'écran se ferme.
-  v.stop = onSnapshot(d0.ref, (snap) => { if (verif === v && !snap.exists()) fermerVerif(''); }, () => {});
+  v.stop = onSnapshot(d0.ref, (snap) => { if (verif === v && !snap.exists() && !horsLigne(snap)) fermerVerif(''); }, () => {});
   let stream;
   try {
     stream = await navigator.mediaDevices.getUserMedia({ video: CAMERA.video });

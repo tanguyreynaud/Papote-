@@ -308,6 +308,7 @@ public class MainActivity extends Activity implements Sync.Listener {
                 AppelGsm.raccrocher(); // Papote en pause (abonnement) ou tablette verrouillée : pas d'appel (« occupé »)
                 return;
             }
+            if (enPause() && "refuse".equals(etat.optString("etat"))) return;
             callPage("onGsm", etat);
         });
     }
@@ -457,6 +458,7 @@ public class MainActivity extends Activity implements Sync.Listener {
         @JavascriptInterface
         public void ready() {
             sync.resend();
+            handler.post(callAudio::pageNeuve);
             // Page neuve (rechargée en pleine vidéo, par le chien de garde ou un ordre) : elle ne sait plus
             // rien de la vidéo, qui restait par-dessus une page masquée. On range tout.
             handler.post(() -> {
