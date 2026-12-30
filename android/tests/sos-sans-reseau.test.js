@@ -395,3 +395,68 @@ test('Box revenue juste après l’appui, premier essai muet : un essai neuf par
     await sansErreur(b);
   } finally { await b.fermer(); }
 });
+
+const raccrocheSeule = async (b) => { await b.etat({ appelGsm: {} }); await b.android('onGsm', { ...JULIE, etat: 'fin' }); };
+const sonneJulie = async (b) => { await b.etat({ appelGsm: JULIE }); await b.android('onGsm', JULIE); };
+for (const smsKo of [false, true]) {
+  for (const duree of [9000, 20000]) {
+    test('Julie rappelle ' + duree / 1000 + ' s, pas décrochée, toujours pas d’internet, SMS ' + (smsKo ? 'pas parti' : 'parti') + ' : l’écran du SOS vient et reste', async () => {
+      const b = await apresDeuxTours({ smsKo });
+      try {
+        await b.avancer(3000);
+        await sonneJulie(b);
+        await b.avancer(duree);
+        assert.match(await ecran(b), /Décrocher/);
+        await raccrocheSeule(b);
+        await b.avancer(9000);
+        const attendu = smsKo ? /Personne n’a encore répondu.*Appeler le 15/ : /La famille a reçu votre SOS.*Appeler le 15/;
+        assert.match(await ecran(b), attendu);
+        await b.avancer(60000);
+        assert.match(await ecran(b), attendu, 'elle reste');
+        await sansErreur(b);
+      } finally { await b.fermer(); }
+    });
+  }
+}
+
+test('« Ça sonne » chez la famille et Julie rappelle : rien ne recouvre son appel, ni la fin de l’essai', async () => {
+  const b = await apresDeuxTours();
+  try {
+    await b.avancer(1000);
+    await sonneJulie(b);
+    await b.avancer(1000);
+    await b.page.evaluate(() => window.__fin('ringing', { names: ['Julie', 'Paul'] }));
+    assert.match(await ecran(b), /Julie.*Décrocher/);
+    await b.page.evaluate(() => window.__fin('missed'));
+    assert.match(await ecran(b), /Julie.*Décrocher/);
+    await raccrocheSeule(b);
+    await b.avancer(5000);
+    assert.match(await ecran(b), /La famille est prévenue/);
+    await sansErreur(b);
+  } finally { await b.fermer(); }
+});
+
+test('« Ça sonne » retenu par l’appel de Julie : il revient si elle raccroche ; décrochée, la famille ne sonne plus', async () => {
+  const b = await apresDeuxTours();
+  try {
+    await b.avancer(1000);
+    await b.page.evaluate(() => window.__fin('ringing', { names: ['Paul'] }));
+    await sonneJulie(b);
+    await b.page.evaluate(() => window.__fin('ringing', { names: ['Julie', 'Paul'] }));
+    await b.avancer(3000);
+    assert.match(await ecran(b), /Julie.*Décrocher/);
+    await raccrocheSeule(b);
+    await b.avancer(5000);
+    assert.match(await ecran(b), /Ça sonne encore….*Chez Julie, Paul/);
+    await sonneJulie(b);
+    await b.etat({ appelGsm: { ...JULIE, etat: 'enLigne' } });
+    await b.android('onGsm', { ...JULIE, etat: 'enLigne' });
+    assert.deepStrictEqual(await internet(b), [2, 'abandon']);
+    await b.avancer(70000);
+    assert.match(await ecran(b), /En ligne avec Julie.*Raccrocher/);
+    await raccrocheSeule(b);
+    await b.avancer(30000);
+    assert.strictEqual(await ecran(b), '(accueil)');
+    await sansErreur(b);
+  } finally { await b.fermer(); }
+});
