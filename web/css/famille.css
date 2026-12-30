@@ -1475,7 +1475,7 @@ body:not(.on-support) .ps-bouton, body:not(.on-support):not(.chat-libre) .ps-pan
 .setting-value { margin: 6px 0 0; font-size: 17px; font-weight: 600; overflow-wrap: anywhere; }
 .setting-edit { margin-top: 10px; }
 .setting-edit label { display: block; margin: 8px 0; }
-.setting-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 14px; }
+.setting-actions { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; margin-top: 14px; }
 
 /* Valeurs des réglages en texte normal, pour les distinguer des titres. */
 .setting-value { font-weight: 400; }
@@ -1747,7 +1747,7 @@ body:not(.on-support) .ps-bouton, body:not(.on-support):not(.chat-libre) .ps-pan
 .dialog-reglage .setting-edit { margin: 0; }
 .dialog-reglage .setting-edit > :first-child { margin-top: 0; }
 .dialog-reglage .setting-edit p { margin: 0 0 12px; font-size: 16px; line-height: 1.4; }
-.dialog-reglage .setting-edit input + .muted, .dialog-reglage .setting-edit select + .muted, .dialog-reglage .setting-edit .liste-papote + .muted { margin-top: 8px; }
+.dialog-reglage .setting-edit input + .muted, .dialog-reglage .setting-edit select + .muted, .dialog-reglage .setting-edit .liste-papote + .muted, .dialog-reglage .setting-edit .error + .muted { margin-top: 8px; }
 .dialog-reglage .setting-actions { margin-top: 18px; }
 .dialog-reglage .setting-edit .quitter-mot { margin: 18px 0 -6px; font-weight: 700; }
 .dialog-reglage .setting-edit .reglage-rate { margin: 14px 0 0; }
@@ -2590,9 +2590,11 @@ details.card.rg > p:last-child { margin-bottom: 16px; }
 .photo-coeur.un { left: -44px; top: 26px; width: 34px; height: 34px; transform: rotate(-14deg); }
 .photo-coeur.deux { right: -36px; bottom: 22px; width: 24px; height: 24px; fill: #ff8fa3; transform: rotate(12deg); }
 .sans-coeur > .photo-coeur { display: none; }
-.rg-qui-photo .face-buttons { display: flex; flex-flow: row wrap; gap: 10px; }
-.rg-qui-photo .photo-changer { flex: 1 1 auto; min-height: 50px; padding: 8px 12px; display: inline-flex; align-items: center; justify-content: center; gap: 8px; border: 0; border-radius: 14px; background: color-mix(in srgb, var(--accent) 12%, var(--surface)); color: var(--accent); font: inherit; font-size: 16px; font-weight: 700; touch-action: manipulation; }
+.rg-qui-photo .face-buttons { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; }
+/* Le dessin au-dessus du mot : deux boutons de même taille, « Appareil photo » sur une ligne même en 320 px. */
+.rg-qui-photo .photo-changer { min-height: 62px; padding: 8px 4px; display: inline-flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; border: 0; border-radius: 14px; background: color-mix(in srgb, var(--accent) 12%, var(--surface)); color: var(--accent); font: inherit; font-size: 16px; font-weight: 700; touch-action: manipulation; }
 .rg-qui-photo .photo-changer svg { flex: none; width: 21px; height: 21px; color: inherit; stroke: currentColor; }
+@media (max-width: 349px) { .rg-qui-photo .photo-changer { font-size: 14px; } }
 .rg-qui-photo .photo-changer:active { background: color-mix(in srgb, var(--accent) 22%, var(--surface)); }
 .dialog.avec-croix { position: relative; }
 .dialog-croix { position: absolute; top: 10px; right: 10px; width: 44px; height: 44px; color: var(--muted); }
