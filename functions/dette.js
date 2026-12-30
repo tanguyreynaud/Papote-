@@ -29,9 +29,16 @@ function etape(dette, maintenant) {
   return null;
 }
 
-// Factures de l'abonnement encore à payer (Stripe), les plus anciennes d'abord.
+// Factures de l'abonnement encore à payer (Stripe), les plus anciennes d'abord. Abonnement fini : le dernier mois aussi, prélevé
+// à part (index.js, prelevementDernierMois) et que Stripe ne relie pas à l'abonnement.
 async function facturesOuvertes(stripe, abonnementId) {
   const { data } = await stripe.invoices.list({ subscription: abonnementId, status: 'open', limit: 20 });
+  const abo = await stripe.subscriptions.retrieve(abonnementId);
+  if (abo.status === 'canceled') {
+    const client = typeof abo.customer === 'string' ? abo.customer : abo.customer.id;
+    const autres = (await stripe.invoices.list({ customer: client, status: 'open', limit: 50 })).data;
+    data.push(...autres.filter((f) => (f.metadata || {}).dernierMois === '1' && f.metadata.commande === abonnementId && !data.some((x) => x.id === f.id)));
+  }
   return data.filter((f) => f.amount_due > 0).sort((a, b) => (a.created || 0) - (b.created || 0));
 }
 
@@ -64,6 +71,21 @@ async function noter({ stripe, ref, abonnementId, maintenant = Date.now() }) {
   return { montant: r.montant, lien: await require('./regler').lienPour(ref) };
 }
 
+// Abonnement fini alors qu'un mois n'est pas payé (résilié par le client pendant son retard, dernier mois refusé par la
+// banque) : réclamé par le même chemin que l'arrêt automatique. Rejouable : une dette déjà notée est seulement remise à jour.
+// Un prélèvement SEPA encore à la banque n'est pas une dette ; refusé, le message de Stripe ramène ici.
+async function noterALaFin({ stripe, ref, maintenant = Date.now() }) {
+  const c = (await ref.get()).data();
+  if (!c || c.offerte || c.retractation || c.expedition === 'annulee' || c.motif === 'deces') return;
+  if (c.dette && c.dette.statut === 'a-voir') return;
+  // Des mois seulement : jamais la mise en service (commande ou reprise refusée par la banque).
+  const mois = (await require('./regler').trier(stripe, ref.id)).aPayer.filter((f) => f.billing_reason === 'subscription_cycle' || (f.metadata || {}).dernierMois === '1');
+  if (!mois.length) return;
+  const r = resume(mois);
+  if (c.dette && c.dette.statut === 'due') await ref.update({ 'dette.montant': r.montant, 'dette.factures': r.factures, 'dette.liens': r.liens });
+  else await ref.set({ dette: { statut: 'due', montant: r.montant, factures: r.factures, liens: r.liens, le: maintenant, relances: 0 } }, { merge: true });
+}
+
 // Chaque matin (restitutions, 9 h) : chaque dette « due » est relue chez Stripe, réessayée et rappelée à son heure.
 // envoyerMail(a, contenu), prevenirPapote(titre, snap, detail), mail : mail.js. Ne lève pas pour une commande.
 async function reclamer({ db, stripe, mail, envoyerMail, prevenirPapote, logger, maintenant = Date.now() }) {
@@ -75,6 +97,15 @@ async function reclamer({ db, stripe, mail, envoyerMail, prevenirPapote, logger,
       if (!factures.length) {
         await snap.ref.update({ 'dette.statut': 'reglee', 'dette.regleeLe': maintenant });
         logger.info(`Commande ${snap.id} : mois impayés réglés.`);
+        continue;
+      }
+      // Après un décès (comme pour la tablette pas rendue) : ni nouvel essai ni rappel, Papote décide.
+      if (c.motif === 'deces') {
+        await snap.ref.update({ 'dette.statut': 'a-voir', 'dette.aVoirLe': maintenant });
+        await prevenirPapote(`Mois impayés après un décès : ${c.nom || c.email || snap.id} (${mail.euros(c.dette.montant)})`, snap, [
+          'Rien n\'est réclamé ni prélevé tout seul : à vous de décider.',
+          'Pour ne rien demander à la famille : annuler la facture dans Stripe, la ligne disparaît d\'elle-même.',
+        ]);
         continue;
       }
       const quoi = etape(c.dette, maintenant);
@@ -131,4 +162,4 @@ const enCours = (c) => !!(c && c.dette && ['due', 'a-voir'].includes(c.dette.sta
 // Pour un e-mail : { montant, lien } de la dette encore ouverte, ou null.
 const pourMail = async (ref, c) => (enCours(c) ? { montant: c.dette.montant, lien: await require('./regler').lienPour(ref) } : null);
 
-module.exports = { pourMail, etape, noter, reclamer, enCours, facturesOuvertes, rendrePayables, resume, RELANCES_JOURS, A_VOIR_JOURS };
+module.exports = { pourMail, etape, noter, noterALaFin, reclamer, enCours, facturesOuvertes, rendrePayables, resume, RELANCES_JOURS, A_VOIR_JOURS };

@@ -31,7 +31,7 @@ function monde({ ouvertes, payable = false, relances = 0, le = T0, statut = 'due
   };
   let factures = ouvertes.map((id) => ({ id, amount_due: 2500, created: 1, hosted_invoice_url: `https://invoice.stripe.com/${id}` }));
   const essais = [];
-  const stripe = { invoices: {
+  const stripe = { subscriptions: { retrieve: async () => ({ id: 'sub_1', status: 'active' }) }, invoices: {
     list: async () => ({ data: factures }),
     pay: async (id) => { essais.push(id); if (payable) { factures = factures.filter((f) => f.id !== id); return {}; } throw new Error('carte refusée'); },
   } };
@@ -86,4 +86,15 @@ test('dette : les e-mails ne disent plus « plus rien ne sera prélevé » tant 
   assert.match(arret, /Régler 50 € : https:\/\/mapapote\.fr\/regler/);
   assert.strictEqual(dette.enCours({ dette: d }), true);
   assert.strictEqual(dette.enCours({ dette: { ...d, statut: 'reglee' } }), false);
+});
+
+test('dette : après un décès, ni essai ni rappel ; Papote décide, prévenu une seule fois', async () => {
+  const m = monde({ ouvertes: ['in_1'] });
+  m.doc.motif = 'deces';
+  await m.lancer(T0 + 1 * J);
+  await m.lancer(T0 + 7 * J);
+  await m.lancer(T0 + 30 * J);
+  assert.deepStrictEqual([m.essais.length, m.envois.length, m.alertes.length], [0, 0, 1]);
+  assert.match(m.alertes[0], /après un décès : Julie/);
+  assert.strictEqual(m.doc.dette.statut, 'a-voir');
 });
