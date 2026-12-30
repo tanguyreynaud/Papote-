@@ -152,6 +152,12 @@ test('appli : étapes de la bulle, dans l\'ordre et seulement quand elles ont li
     if (c.type === 'added' && d.type === 'status' && d.state === 'pending') c.doc.ref.update({ state: 'done', result: 'Batterie 80 %, branchée, 4G' }).catch(() => {});
   }));
   try {
+  // Question sans rapport (Tanguy, 30/12) : ni « Papote vérifie la tablette… », ni attente, même après une panne restée
+  // sans réponse (les deux messages arrivent à la suite). Avant toute demande : rien n'est encore gardé 2 min.
+  for (const messages of [[{ role: 'user', content: 'Comment vous appeler ?' }], [{ role: 'user', content: 'La tablette ne répond plus' }, { role: 'user', content: 'Comment vous contacter ?' }]]) {
+    const r0 = await s.requete('supportChat', { depuis: `198.18.1.${ipSuivante++ % 250 + 1}`, entetes: { authorization: `Bearer ${await jeton(paul.uid)}` }, corps: { messages, page: 'appli', famille: fid, etapes: true } });
+    assert.deepStrictEqual(r0.texte.trim().split('\n').map((l) => JSON.parse(l)).filter((l) => l.etape).map((l) => l.etape), ['recu', 'ecrit']);
+  }
     const r = await s.requete('supportChat', {
       depuis: `198.18.1.${ipSuivante++ % 250 + 1}`,
       entetes: { authorization: `Bearer ${await jeton(paul.uid)}` },

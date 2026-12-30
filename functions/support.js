@@ -238,7 +238,7 @@ async function texteDuCompte(req, messages, ip, page, etape = () => {}) {
       const bloc = fiche.blocFiche(fiche.resumeFamille(d, qui, maintenant), maintenant);
       // Question sur la tablette : on lui demande de ses nouvelles maintenant (10 s au plus), au lieu du dernier
       // état connu (Tanguy, 20/12). Même ordre que « Vérifier la tablette » (Dépanner) ; etat-frais.js.
-      const frais = await etatDeLaTablette(qui.fid, d, messages, etape);
+      const frais = await etatDeLaTablette(qui.fid, d, messages, etape, req.body.messages);
       return frais ? `${bloc}\n\n${frais}` : bloc;
     }
   } catch (e) {
@@ -257,9 +257,12 @@ async function texteDuCompte(req, messages, ip, page, etape = () => {}) {
 }
 
 // Nouvelles fraîches de la tablette quand la dernière question en parle ; '' sinon. Jamais d'exception.
-async function etatDeLaTablette(fid, d, messages, etape = () => {}) {
+// recus : la conversation telle qu'envoyée. Deux messages à la suite sont réunis par nettoyer() : seul le tout dernier
+// décide, sinon une question d'avant, restée sans réponse, ferait interroger la tablette (30/12). Le danger, lui, compte partout.
+async function etatDeLaTablette(fid, d, messages, etape = () => {}, recus = messages) {
   const derniere = messages[messages.length - 1].content;
-  if (!etatFrais.aInterroger(derniere)) return '';
+  const seule = String(((Array.isArray(recus) ? recus : messages).at(-1) || {}).content || derniere);
+  if (etatFrais.danger(derniere) || !etatFrais.aInterroger(seule)) return '';
   const enMs = (t) => (t && typeof t.toMillis === 'function' ? t.toMillis() : 0);
   const tablette = (d.tablettes || []).slice().sort((x, y) => enMs(y.lastOnline) - enMs(x.lastOnline))[0];
   if (!tablette) return '';
@@ -865,4 +868,4 @@ exports.chiffresSemaine = async () => {
 };
 
 
-exports._test = { ATTENTE, avecLe15, messageRemarque, imageValide, MENTION_IMAGE, CONSIGNE_IMAGE, CONSIGNE_IMAGE_VUE, requeteChat, noterUsage, bilanIA, PRIX_IA, CONSIGNES, sansPersonne, sansBalises, QUOTAS, QUOTAS_JOUR, plafondQuestions, tablettesDuParc, QUESTIONS_BASE, QUESTIONS_MAX, nettoyer, coordonneesValides, lireReponse, ACTIONS, consigneActions, consigneMain, etatMain, PHRASE_RAPPEL, PHRASE_DECLARATION, MOTIFS_CHAT, devinerMotif, inscriptionValide, STOCK_DISPONIBLE, STOCK_EPUISE, STOCK_SUCCES, STOCK_BIENTOT, texteDuStock, actionsDuSite };
+exports._test = { etatDeLaTablette, ATTENTE, avecLe15, messageRemarque, imageValide, MENTION_IMAGE, CONSIGNE_IMAGE, CONSIGNE_IMAGE_VUE, requeteChat, noterUsage, bilanIA, PRIX_IA, CONSIGNES, sansPersonne, sansBalises, QUOTAS, QUOTAS_JOUR, plafondQuestions, tablettesDuParc, QUESTIONS_BASE, QUESTIONS_MAX, nettoyer, coordonneesValides, lireReponse, ACTIONS, consigneActions, consigneMain, etatMain, PHRASE_RAPPEL, PHRASE_DECLARATION, MOTIFS_CHAT, devinerMotif, inscriptionValide, STOCK_DISPONIBLE, STOCK_EPUISE, STOCK_SUCCES, STOCK_BIENTOT, texteDuStock, actionsDuSite };
