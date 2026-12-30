@@ -312,7 +312,8 @@ function majBadges() {
   const slot = $('badges');
   // Sans connexion, pas d'installation possible : la carte « Installer Papote » sort de la liste, son point avec.
   const horsLigne = !$('hors-ligne-bandeau').hidden;
-  const autres = BADGES.filter((id) => badgesDus.has(id) && !(horsLigne && id === 'btn-install'));
+  // Avant l'arrivée de la tablette, seule une demande à accepter se montre.
+  const autres = avantArrivee() ? [] : BADGES.filter((id) => badgesDus.has(id) && !(horsLigne && id === 'btn-install'));
   const dus = session?.member?.role === 'tablette' ? []
     : autres[0] === 'btn-install' ? ['btn-install', ...demandesDues, ...autres.slice(1)] : [...demandesDues, ...autres];
   const cle = dus.join(' ');
@@ -1425,8 +1426,12 @@ window.addEventListener('popstate', (e) => {
   // (07/12). Une ancienne bulle n'a pas estOuvert : rien ne change.
   // Retour (Tanguy, 17/12) : la demande à l'équipe ouverte dans le chat se referme d'abord (retour()), puis le chat.
   try { if (window.papoteChat?.estOuvert?.()) { if (window.papoteChat.retour) window.papoteChat.retour(); else window.papoteChat.fermer(); annulerRetour(); return; } } catch (err) { /* bulle pas chargée */ }
-  // Appel en cours ou qui sonne, guide de départ : « retour » ne fait rien (Raccrocher, Passer…).
-  if (!$('call').hidden || !$('incoming').hidden || document.querySelector('.guide-back')) { annulerRetour(); return; }
+  // Appel en cours ou qui sonne : « retour » ne fait rien (Raccrocher).
+  if (!$('call').hidden || !$('incoming').hidden) { annulerRetour(); return; }
+  // Pages pleines posées sur l'accueil (« Configurer », petit guide, « Réglons la tablette ») : leur flèche s'il y en a
+  // une ; à la première page, « retour » ne fait rien.
+  const pleine = document.querySelector('.guide-back') || $('configurer');
+  if (pleine) { const b = pleine.querySelector('.pas-retour'); if (b && !b.hidden) b.click(); annulerRetour(); return; }
   // Une feuille ou la visionneuse ouverte se ferme d'abord.
   if (!$('viewer').hidden || !$('sheet-post').hidden || !$('sheet-reminder').hidden || !$('sheet-wifi').hidden || !$('sheet-zip').hidden) {
     closeSheets();
@@ -2739,9 +2744,8 @@ function showIntroTablette() {
   back.innerHTML = `<form class="guide intro" role="dialog" aria-modal="true" novalidate>
       <div class="guide-dots"></div>
       <div class="intro-step" data-step="0">
-        <span class="guide-icon"><svg><use href="#i-settings"/></svg></span>
-        <h2>Réglons la tablette</h2>
-        <p></p>
+        <div class="pas-haut"><h2 class="pas-titre"></h2><p class="pas-phrase">Réglons-la ensemble, une minute suffit.</p></div>
+        <div class="pas-scene"></div>
       </div>
       <div class="intro-step" data-step="2" hidden>
         <h2>La nuit</h2>
@@ -2763,9 +2767,8 @@ function showIntroTablette() {
         </div>
       </div>
       <div class="intro-step" data-step="5" hidden>
-        <span class="guide-icon illustre t-invite"><svg><use href="#il-invite"/></svg></span>
-        <h2>C'est prêt</h2>
-        <p></p>
+        <div class="pas-haut"><h2 class="pas-titre"></h2><p class="pas-phrase"></p></div>
+        <div class="pas-scene"></div>
       </div>
       <p class="error small intro-error" hidden></p>
       <div class="guide-buttons">
@@ -2776,7 +2779,6 @@ function showIntroTablette() {
   const $i = (sel) => back.querySelector(sel);
   const steps = [...back.querySelectorAll('.intro-step')];
   $i('.guide-dots').innerHTML = steps.map(() => '<span></span>').join('');
-  $i('[data-step="0"] p').textContent = 'Une minute. Tout reste modifiable dans Réglages.';
   back.querySelectorAll('.intro-nom').forEach((e) => { e.textContent = nom; });
   $i('#intro-de').value = valeurHeure(choix.veille.de, choix.veille.deMin);
   $i('#intro-a').value = valeurHeure(choix.veille.a, choix.veille.aMin);
@@ -2803,15 +2805,23 @@ function showIntroTablette() {
     $i('.intro-next').textContent = i === 0 ? 'Commencer' : i === steps.length - 1 ? 'Inviter' : 'Suivant';
     $i('.intro-prev').textContent = i === 0 ? 'Plus tard' : i === steps.length - 1 ? 'Terminer' : 'Retour';
     $i('.intro-error').hidden = true;
+    // Première et dernière page en grand, avec leur scène (Tanguy, 29/12) ; les réglages restent dans la fenêtre.
+    const pleine = i === 0 || i === steps.length - 1;
+    for (const c of ['pas', 'pas-plein']) back.classList.toggle(c, pleine);
+    if (i === 0) {
+      poserTitre($i('[data-step="0"] h2'), 'La tablette est arrivée');
+      poserScene($i('[data-step="0"] .pas-scene'), 'boite');
+    }
     // Le dernier mot dit le vrai (testeur, V7 du 17/11) : « est réglée » seulement si la tablette est là ; en route,
     // les réglages l'attendent.
     if (i === steps.length - 1) {
       // Fiches pas encore données par le serveur : on ne dit pas « dès son arrivée » (vrai essai du 05/12).
       const arrivee = tabletMembers.length > 0 || membresDuCache;
-      $i('[data-step="5"] h2').textContent = arrivee ? "C'est prêt" : "C'est noté";
+      poserTitre($i('[data-step="5"] h2'), arrivee ? "C'est prêt !" : "C'est noté !");
       $i('[data-step="5"] p').textContent = arrivee
-        ? "Invitez la famille pour qu'elle envoie des photos."
-        : `La tablette ${deOuD(nom)}${nom} prendra ces réglages dès son arrivée. Invitez la famille pour qu'elle envoie des photos.`;
+        ? `Invitez la famille pour que ${nom} reçoive des photos de tout le monde.`
+        : `La tablette prendra ces réglages dès son arrivée. Invitez la famille pour que ${nom} reçoive des photos.`;
+      poserScene($i('[data-step="5"] .pas-scene'), 'proches');
     }
   };
   back.addEventListener('click', (e) => {
@@ -2865,9 +2875,9 @@ function showIntroTablette() {
     i++;
     render();
   });
+  document.body.append(back); // d'abord dans la page : la scène se mesure
   render();
   changeeLe = -Infinity; // la première page répond tout de suite
-  document.body.append(back);
   majEcouter();
   return true;
 }
@@ -9790,7 +9800,7 @@ function renderRemote() {
   const vue = tablet?.lastOnline ? toDate(tablet.lastOnline) : null;
   const joignable = !!tablet && tabletteJoignable();
   $('tablette-etat').className = `rg-etat${joignable ? ' en-ligne' : ''}`;
-  $('tablette-etat').textContent = !tablet ? 'Pas encore de tablette reliée'
+  if (!avantArrivee()) $('tablette-etat').textContent = !tablet ? 'Pas encore de tablette reliée'
     : joignable ? `En ligne${vue ? ` ${ago(vue.getTime())}` : ''}`
       : tabletteEnLigne() ? 'Ne répond pas pour le moment'
         : membresDuCache ? 'Mise à jour…' // pas « Hors ligne » sur une vieille copie (25/12)
@@ -11195,43 +11205,61 @@ function renderPreparee() {
   $('nom-prepare').hidden = !nomADonner;
   // Seulement d'après les fiches du serveur (vrai essai du 05/12 : la carte s'affichait à l'ouverture de l'appli
   // de l'écran d'accueil, avant les fiches, alors que la tablette était dans la famille).
-  $('tablette-en-route').hidden = nomADonner || !tabletteEnRoute();
-  if (!$('tablette-en-route').hidden) renderColis(fam);
+  const enRoute = !nomADonner && tabletteEnRoute();
+  // En réparation : la petite carte, l'accueil reste entier. Première tablette : l'accueil n'est que cette attente.
+  const reparation = enRoute ? texteReparation(fam) : null;
+  $('tablette-en-route').hidden = !reparation;
+  $('tablette-en-route').textContent = reparation || '';
+  renderAttente(enRoute && !reparation, fam);
 }
+// Avant l'arrivée de la tablette (Tanguy, 29/12) : « je veux juste qu'elle puisse envoyer des photos ou inviter ».
+// Restent aussi un problème de paiement, un envoi pas parti et une demande à accepter. La barre du bas ne change pas.
+function avantArrivee() { return document.body.classList.contains('attente-tab'); }
+function renderAttente(oui, fam) {
+  if (oui !== avantArrivee()) { document.body.classList.toggle('attente-tab', oui); majBadges(); }
+  $('attente-tablette').hidden = !oui;
+  // Réglages de la tablette : montrés en grisé, à régler dès son arrivée.
+  $('rg-avant-arrivee').hidden = !oui;
+  let apres = false;
+  for (const e of $('group-tablet').children) { if (apres) e.inert = oui; if (e === $('rg-avant-arrivee')) apres = true; }
+  if (!oui) return;
+  const colis = fam.colis || {};
+  const etape = ATTENTE[colis.etape] ? colis.etape : 'en-route';
+  const { titre, phrase, scene, etat } = ATTENTE[etape];
+  const prenom = (session.member?.name || savedPrenom() || '').trim().split(' ')[0];
+  if (titre) poserTitre($('attente-titre'), titre); else poserTitre($('attente-titre'), prenom ? `Bienvenue ${prenom}` : 'Bienvenue sur Papote', prenom || 'Papote');
+  $('attente-phrase').textContent = phrase;
+  $('attente-phrase').hidden = !phrase;
+  $('tablette-etat').textContent = etat;
+  // « lien » : un autre site (Mondial Relay), vérifié juste ici ; tests/liens-onglet.test.js reconnaît ce nom.
+  const lien = etape === 'en-route' && typeof colis.suivi === 'string' && /^https:\/\/www\.mondialrelay\.fr\//.test(colis.suivi) ? colis.suivi : null;
+  $('attente-suivi').hidden = !lien;
+  if (lien) $('attente-suivi').href = lien; else $('attente-suivi').removeAttribute('href');
+  if (!lien && etape === 'en-route') { $('attente-phrase').textContent = 'Envoyez déjà vos photos.'; $('attente-phrase').hidden = false; }
+  poserScene($('attente-tablette').querySelector('.pas-scene'), scene);
+}
+$('attente-photos').addEventListener('click', () => openAdd('photo'));
+$('attente-inviter').addEventListener('click', () => openPage('invite'));
+$('group-tablet').addEventListener('click', (e) => {
+  if (e.target === $('group-tablet') && avantArrivee()) $('rg-avant-arrivee').animate?.([{ transform: 'none' }, { transform: 'scale(1.03)' }, { transform: 'none' }], { duration: 260 });
+});
 
 // Où en est vraiment le colis (families/{fid}.colis, recopié par le serveur à chaque étape de la commande,
 // functions/colis-famille.js). Avant le 09/12 la carte disait toujours « La tablette est en route », même pas encore
 // partie ou déjà retirée au point relais. Famille d'avant (pas de champ) : la phrase d'avant.
-const TEXTES_COLIS = {
-  paiement: () => 'Votre commande est enregistrée. La tablette partira dès que la banque aura confirmé le prélèvement, d\'ici quelques jours.',
-  preparation: (nom) => `Nous préparons la tablette ${deOuD(nom)}${nom}. Cette carte vous dira quand elle part.`,
-  'en-route': () => 'La tablette est en route. À son arrivée, branchez-la : elle retrouve la famille toute seule.',
-  arrivee: () => 'La tablette est arrivée. Branchez-la : elle retrouve la famille toute seule.',
+const ATTENTE = {
+  paiement: { phrase: 'La tablette partira dès que la banque aura confirmé, d\'ici quelques jours. Envoyez déjà vos photos.', scene: 'preparation', etat: 'Tablette en préparation' },
+  preparation: { phrase: 'Nous préparons la tablette. Envoyez déjà vos photos.', scene: 'preparation', etat: 'Tablette en préparation' },
+  'en-route': { titre: 'La tablette est en route', phrase: '', scene: 'route', etat: 'Tablette en route' },
+  arrivee: { titre: 'La tablette est arrivée', phrase: 'Branchez-la : elle retrouve la famille toute seule.', scene: 'boite', etat: 'Tablette à brancher' },
 };
 // En réparation chez Papote, ou une autre part à sa place : le colis d'origine (fam.colis) ne parle plus de celle-ci.
 function texteReparation(fam) {
   const e = Object.values(fam.chezPapote || {}).find((x) => x.motif === 'reparation' || x.motif === 'remplacement');
   if (!e) return null;
-  if (e.renvoyeeLe) return TEXTES_COLIS['en-route']();
+  if (e.renvoyeeLe) return 'La tablette est en route. À son arrivée, branchez-la : elle retrouve la famille toute seule.';
   return e.motif === 'reparation' ? `La tablette ${deOuD(fam.name)}${fam.name} est chez Papote pour une réparation. Vos envois l'attendent.`
     : `Nous préparons une autre tablette pour ${fam.name}. Vos envois l'attendent.`;
-}
-function renderColis(fam) {
-  const reparation = texteReparation(fam);
-  const colis = reparation ? {} : fam.colis || {};
-  const texte = reparation || (TEXTES_COLIS[colis.etape] || TEXTES_COLIS['en-route'])(fam.name);
-  const carte = $('tablette-en-route');
-  // « lien » : un autre site (Mondial Relay), vérifié juste ici ; tests/liens-onglet.test.js reconnaît ce nom.
-  const lien = colis.etape === 'en-route' && typeof colis.suivi === 'string' && /^https:\/\/www\.mondialrelay\.fr\//.test(colis.suivi) ? colis.suivi : null;
-  const cle = `${texte}|${lien || ''}`;
-  if (carte.dataset.cle === cle) return;
-  carte.dataset.cle = cle;
-  carte.replaceChildren(texte);
-  if (lien) {
-    // Lien proposé pendant qu'on fait autre chose : nouvel onglet (règle du 05/12).
-    const a = Object.assign(document.createElement('a'), { href: lien, target: '_blank', rel: 'noopener', textContent: 'Suivre le colis', className: 'colis-suivi' });
-    carte.append(a);
-  }
 }
 
 $('nom-prepare').addEventListener('submit', async (e) => {
@@ -12234,6 +12262,7 @@ function configurationTelephone() {
     nom: nomDuProche() || session?.family?.name || '',
     photo: () => photoTablette(),
     monNumero: () => telPropre(session?.member?.telephone),
+    sansNumero: () => savedTel() === SANS_TEL,
     ajouterNumero: () => (telAVerifier() ? fenetreCodeTel() : fenetreMonNumero()),
     contactAFaire: () => {
       const tel = numeroTablette();

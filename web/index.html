@@ -101,6 +101,7 @@
     <symbol id="i-batterie" viewBox="0 0 24 24"><rect x="2.5" y="8" width="16" height="9" rx="2.5"/><path d="M21.5 11v3"/></symbol>
     <symbol id="i-forfait" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18a14 14 0 0 1 0-18z"/></symbol>
     <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></symbol>
+    <symbol id="i-cadenas" viewBox="0 0 24 24"><rect x="5" y="10.500" width="14" height="10" rx="3"/><path d="M8 10.500V8a4 4 0 0 1 8 0v2.500"/></symbol>
     <symbol id="i-back" viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></symbol>
     <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
     <symbol id="i-camera" viewBox="0 0 24 24"><path d="M3 9a2 2 0 0 1 2-2h2.5L9 4.5h6L16.5 7H19a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><circle cx="12" cy="13" r="3.5"/></symbol>
@@ -514,6 +515,15 @@
         <button type="submit" class="primary wide" id="nom-prepare-btn">Enregistrer</button>
       </form>
       <p id="tablette-en-route" class="card small" hidden>La tablette est en route. À son arrivée, branchez-la : elle retrouve la famille toute seule.</p>
+      <!-- Avant l'arrivée de la tablette (Tanguy, 29/12) : seulement envoyer des photos et inviter la famille. -->
+      <div id="attente-tablette" class="attente-tablette" hidden>
+        <h2 class="pas-titre" id="attente-titre"></h2>
+        <p class="pas-phrase" id="attente-phrase"></p>
+        <a class="attente-suivi" id="attente-suivi" target="_blank" rel="noopener" hidden>Suivre le colis</a>
+        <div class="pas-scene"></div>
+        <button type="button" class="primary" id="attente-photos">Envoyer des photos</button>
+        <button type="button" class="secondary" id="attente-inviter">Inviter la famille</button>
+      </div>
       <p id="activity" class="activity" hidden></p>
       <p id="outbox" class="outbox" hidden></p>
       <!-- Choses à faire de l'accueil, au-dessus de « Envoyer une photo » (Tanguy 17/11). Depuis le 03/12 : une seule
@@ -754,6 +764,7 @@
             </form>
           </div>
           </div>
+          <p id="rg-avant-arrivee" class="rg-avant-arrivee" hidden><svg aria-hidden="true"><use href="#i-cadenas"/></svg>À régler dès l'arrivée de la tablette</p>
           <h3 class="settings-group">Son</h3>
           <div class="rg-liste rg-rose">
           <div id="volume-card" class="card setting rg" hidden>

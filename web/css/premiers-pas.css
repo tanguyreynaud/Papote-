@@ -14,10 +14,11 @@
 .pas-corps { flex: 1 1 auto; display: flex; flex-direction: column; min-height: 0; }
 .pas-corps[hidden] { display: none; }
 .pas-haut { position: relative; z-index: 4; flex: none; padding: 8px 24px 0; }
-.pas h1, .pas .pas-titre { margin: 0; font: 800 36px/1.08 var(--display); letter-spacing: -.02em; color: var(--text); text-wrap: balance; overflow-wrap: anywhere; text-align: center; }
-.pas h1 em { font-style: normal; color: var(--accent); }
-.pas .pas-phrase { margin: 10px 0 0; color: var(--lueur-texte); font-size: 18px; line-height: 1.38; text-wrap: balance; overflow-wrap: anywhere; }
-.pas .pas-phrase strong { color: var(--text); }
+/* .pas-titre et .pas-phrase servent aussi sur l'accueil d'attente. */
+:is(.pas h1, .pas-titre, .intro h2.pas-titre) { margin: 0; font: 800 36px/1.08 var(--display); letter-spacing: -.02em; color: var(--text); text-wrap: balance; overflow-wrap: anywhere; text-align: center; }
+:is(.pas h1, .pas-titre) em { font-style: normal; color: var(--accent); }
+:is(p.pas-phrase, .intro p.pas-phrase) { margin: 10px 0 0; color: var(--lueur-texte); font-size: 18px; line-height: 1.38; text-wrap: balance; overflow-wrap: anywhere; }
+.pas-phrase strong { color: var(--text); }
 .pas .pas-carte { position: relative; z-index: 4; flex: none; margin: 18px 18px 0; padding: 16px; border-radius: 20px; background: var(--surface); box-shadow: 0 1px 2px rgba(36, 33, 47, .05), 0 8px 26px rgba(80, 60, 140, .12); text-align: center; }
 @media (min-width: 560px) { .pas > .pas-carte { width: calc(100% - 36px); max-width: 394px; } }
 .pas-scene { position: relative; z-index: 1; flex: 1 1 0; min-height: 210px; pointer-events: none; }
@@ -112,7 +113,7 @@
 .pp-tirage { width: var(--w); z-index: var(--pl); padding: 6px 6px 18px; border-radius: 8px; background: #fff; box-shadow: 0 10px 24px rgba(50, 35, 90, .24); animation: pp-sort 1.5s var(--t) cubic-bezier(.16, 1, .3, 1) both; }
 .pp-tirage { transform: rotate(var(--r)); }
 .pp-tirage img { display: block; width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 4px; }
-.pp-objet { width: var(--w); z-index: var(--pl, 1); animation: pp-glisse 1.5s var(--t) cubic-bezier(.16, 1, .3, 1) both; }
+.pp-objet { width: var(--w); z-index: var(--pl, auto); animation: pp-glisse 1.5s var(--t) cubic-bezier(.16, 1, .3, 1) both; }
 .pp-objet.fixe { animation: none; }
 .pp-enveloppe { width: 390px; height: 400px; animation: pp-glisse 1.4s var(--t) cubic-bezier(.16, 1, .3, 1) both; }
 .pp-boite { width: 320px; height: 270px; animation: pp-glisse 1.4s var(--t) cubic-bezier(.16, 1, .3, 1) both; }
@@ -126,7 +127,7 @@
 .pp-avion { z-index: 4; width: 92px; animation: pp-avion 1.7s var(--t) cubic-bezier(.3, .1, .2, 1) both; }
 .pp-camion { width: 258px; animation: pp-roule 2.4s var(--t) cubic-bezier(.16, 1, .3, 1) both; }
 .pp-camion > i { position: absolute; top: 152px; width: 45px; animation: pp-roue 2.4s var(--t) cubic-bezier(.16, 1, .3, 1) both; }
-.pp-sol { left: 0; top: 196px; width: 390px; height: 4px; background: repeating-linear-gradient(90deg, #cfc8e6 0 26px, transparent 26px 42px); }
+.pp-sol { left: 0; top: 268px; width: 390px; height: 4px; background: repeating-linear-gradient(90deg, #cfc8e6 0 26px, transparent 26px 42px); }
 .pp-doigt { width: 44px; height: 44px; margin: -22px; z-index: 4; border-radius: 50%; background: rgba(36, 33, 47, .32); opacity: 0; animation: pp-doigt 1.2s var(--t) ease-out both; }
 
 .pp-appel { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 40px 10px 0; color: #fff; text-align: center; font-size: 14px; background: linear-gradient(165deg, #5b52ee, #312e81 75%); }
@@ -187,7 +188,7 @@
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --pas-gris: #3d3a45; --pas-gris-texte: #b9b4c6; --pas-rose: #3d2329; --pas-rose-bord: #57303a; } }
 
 /* Petits écrans, texte agrandi, clavier ouvert : la saisie et le bouton d'abord. */
-@media (max-height: 700px) { .pas { padding-top: calc(34px + env(safe-area-inset-top)); } .pas h1 { font-size: 31px; } .pas .pas-phrase { font-size: 17px; margin-top: 6px; } .pas-scene { min-height: 170px; } .pas .pas-carte { margin-top: 12px; padding: 12px; } .pas-pied { padding-top: 34px; } .portrait .moi-rond, .moi-visage.portrait { width: 118px; height: 118px; } }
+@media (max-height: 700px) { .pas { padding-top: calc(34px + env(safe-area-inset-top)); } .pas h1 { font-size: 31px; } :is(p.pas-phrase, .intro p.pas-phrase) { font-size: 17px; margin-top: 6px; } .pas-scene { min-height: 170px; } .pas .pas-carte { margin-top: 12px; padding: 12px; } .pas-pied { padding-top: 34px; } .portrait .moi-rond, .moi-visage.portrait { width: 118px; height: 118px; } }
 @media (max-width: 340px) { .pas h1 { font-size: 29px; } }
 .clavier-ouvert .pas { min-height: 0; }
 .clavier-ouvert .pas-scene { flex: 0 0 24px; min-height: 0; visibility: hidden; }
@@ -218,3 +219,38 @@
 .pas-invitation strong, .pas-invitation span { display: block; overflow-wrap: anywhere; }
 .pas-invitation span { color: var(--muted); font-size: 15px; }
 .pas-invitation .primary { flex: none; width: auto; min-height: 46px; margin: 0; padding: 0 16px; }
+
+/* Pages pleines posées sur l'accueil : « Configurer votre téléphone », petit guide, « Réglons la tablette ». */
+.pas-plein { position: fixed; inset: 0; z-index: 35; min-height: 0; overflow: hidden auto; animation: fade-in .22s ease-out; }
+@media (min-width: 560px) { .pas-plein { width: auto; margin-left: 0; } }
+.guide-back.pas { align-items: stretch; justify-content: flex-start; padding: calc(44px + env(safe-area-inset-top)) 0 calc(14px + env(safe-area-inset-bottom)); }
+.pas-plein > .pas-corps, .pas-plein > .pas-pied { flex-shrink: 0; }
+.pas-plein .pas-scene { flex-basis: 240px; }
+#configurer h1 { outline: none; }
+#configurer .configurer-action.attente { pointer-events: none; }
+#configurer .configurer-action.fait { background: var(--ok); color: #fff; }
+#configurer.configurer-sort { animation: configurer-sort .2s ease-in forwards; }
+@keyframes configurer-sort { to { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .pas-plein, #configurer.configurer-sort { animation: none; } }
+.pas-pied .secondary { border: 2px solid color-mix(in srgb, var(--accent) 35%, var(--line)); background: var(--surface); color: var(--accent); }
+
+/* « Réglons la tablette » : la première et la dernière page prennent tout l'écran. */
+.guide-back.intro-back.pas { padding: calc(24px + env(safe-area-inset-top)) 0 calc(14px + env(safe-area-inset-bottom)); }
+.pas > .intro { display: flex; flex: 1 0 auto; height: auto; max-height: none; max-width: 430px; padding: 0; overflow: visible; background: none; border-radius: 0; box-shadow: none; animation: none; text-align: center; }
+.pas > .intro .intro-step:not([hidden]) { flex: 1 1 auto; display: flex; flex-direction: column; overflow: visible; -webkit-mask-image: none; mask-image: none; }
+.pas > .intro .intro-step > * { margin-top: 0; }
+.pas > .intro .guide-dots { margin: 0 0 8px; }
+.pas > .intro .guide-buttons { position: relative; z-index: 5; padding: 44px 22px 0; background: linear-gradient(transparent, var(--lueur-fond) 42px); }
+
+/* ---------- L'accueil avant l'arrivée de la tablette ---------- */
+#view-home > .attente-tablette:not([hidden]) { flex: 1 0 auto; display: flex; flex-direction: column; margin: 0 -16px; padding: clamp(8px, 5vh, 44px) 22px 0; overflow: hidden; text-align: center; }
+.attente-tablette .pas-scene { flex-basis: 250px; margin: 0 -22px; }
+.attente-tablette > button { width: 100%; max-width: 440px; min-height: 58px; margin: 10px auto 0; justify-content: center; border-radius: 16px; font-size: 18px; font-weight: 700; }
+.attente-tablette > .primary { margin-top: 0; box-shadow: 0 8px 20px color-mix(in srgb, var(--accent) 30%, transparent); }
+.attente-suivi { align-self: center; margin-top: 6px; padding: 10px 16px; color: var(--accent); font-size: 18px; font-weight: 700; text-decoration: none; }
+.attente-suivi[hidden] { display: none; }
+/* Réglages de la tablette, avant son arrivée : montrés en grisé. */
+.rg-avant-arrivee { display: flex; align-items: center; justify-content: center; gap: 10px; margin: 14px 0 0; padding: 14px 16px; border-radius: 16px; background: color-mix(in srgb, var(--accent) 12%, var(--surface)); color: var(--accent); font-weight: 700; text-align: center; }
+.rg-avant-arrivee[hidden] { display: none; }
+.rg-avant-arrivee svg { flex: none; width: 22px; height: 22px; }
+.rg-avant-arrivee:not([hidden]) ~ * { opacity: .5; filter: grayscale(1); pointer-events: none; }
