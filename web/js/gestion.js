@@ -2837,7 +2837,10 @@ function ficheGrosCommande(c, t, relais, liv) {
 
 // Échanges avec la famille, du plus récent au plus ancien : ce qui s'est passé (parcours), les appels et relances
 // notés, les remarques et demandes du chat. « Joint » / « Pas de réponse » se notent ici après un appel.
-const ECHANGES_COURT = 6;
+// Listes posées sur une fiche (Tanguy 30/12 « la liste est trop longue, il faut un voir plus ») : 3 lignes, puis
+// « Voir 15 de plus ».
+const LIGNES_FICHE = 3;
+const ECHANGES_COURT = LIGNES_FICHE;
 // sansBoutons : la carte « À faire » (impayé) a déjà « Appeler » et « E-mail », pas deux fois.
 // Appel noté encore annulable, par commande. Un 2e appui pendant l'« Annuler » du premier (« Pas de réponse » puis
 // « Joint ») le corrige : une seule relance. Gardé hors de la carte, redessinée à chaque note.
@@ -4243,7 +4246,7 @@ function remplirPageService(id) {
   const proche = !x.auto && j != null && j <= SERVICE_PREVENIR_JOURS;
   const siennes = depensesService(x);
   const [derniere] = siennes;
-  const DEPENSES_MONTREES = 5;
+  const DEPENSES_MONTREES = LIGNES_FICHE;
   const menu = menuPoints([
     { libelle: 'Historique des changements', faire: () => { const d = carteHistorique('service', x.id, { traduire: traduireHistorique }); montrerListe('Historique des changements', d); d.open = true; } },
     { section: '' },
@@ -8067,7 +8070,7 @@ async function remplirClient(email) {
     chiffrePaye.textContent = `${Math.round(total / 100).toLocaleString('fr-FR')} €`;
     const texte = (p) => [euros(p.montant), (p.description || (p.facture ? 'Abonnement' : 'Paiement')).toLowerCase(),
       p.rembourse ? `${euros(p.rembourse)} remboursés` : null, p.statut === 'succeeded' ? null : (p.statut === 'failed' ? 'refusé' : p.statut)].filter(Boolean).join(', ');
-    let n = PAR_PAGE;
+    let n = LIGNES_FICHE;
     const dessiner = () => {
       const vues = lignes.slice(0, n);
       const bloc = grossesLignes(vues.map((p) => [jour(p.le), texte(p), p.recu || null, !!p.recu]));
