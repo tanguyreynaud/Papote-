@@ -2372,7 +2372,7 @@ function boutonRenvoyerCode(c) {
     msg.className = 'small muted';
     try {
       const r = await patienter('Envoi du code…', () => appeler('gestionRenvoyerCode', { commande: c.id, email }));
-      msg.textContent = `Code envoyé à ${r.a}.`;
+      msg.textContent = `Code envoyé à ${(r && r.a) || email}.`;
     } catch (err) {
       msg.className = 'small error';
       afficherErreur(msg, err);
@@ -3947,7 +3947,7 @@ function remplirPageAccessoire(id) {
       ...ligneLue('Prix', estGratuit(a) ? 'Gratuit' : a.prixAchat != null ? `${euros(a.prixAchat)}${(a.quantite || 0) > 1 ? ' pièce' : ''}` : 'pas noté'),
       ...(achat ? ligneLue('Achat', h('a', { href: `#depense/${encodeURIComponent(achat.id)}` }, [achat.fournisseur, jour(achat.date)].filter(Boolean).join(', '))) : [])),
     h('div', { class: 'gf-boutons no-print' },
-      h('button', { type: 'button', class: 'primary', onclick: () => modifierCarte(a.nom, souvent) }, 'Modifier'),
+      h('button', { type: 'button', class: 'secondary', onclick: () => modifierCarte(a.nom, souvent) }, 'Modifier'),
       a.commandes ? h('a', { class: 'bouton secondary', href: '#colis/recu' }, 'J\'ai reçu un colis') : null,
       racheter(a.lien),
       a.quantite ? h('button', { type: 'button', class: 'secondary', onclick: () => sortirArticle(a) }, 'Cassé ou perdu') : null)));
@@ -6075,7 +6075,7 @@ function afficherCompta() {
 // vendeur en gros, ce qui a été acheté dessous, la date, le montant. 3 lignes par bloc, puis « Voir les N autres ».
 // Rien ne change dans les chiffres ni l'export.
 const moisOuverts = new Set();
-const blocsEnEntier = new Set();
+const blocsEnEntier = new Map();
 let chercheDepenses = '';
 const sansAccents = (t) => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 function depensesParMois(deps) {
@@ -6099,11 +6099,13 @@ function depensesParMois(deps) {
     h('span', { class: 'gl-montant' }, euros(d.montant)),
     h('span', { class: 'gl-fleche', 'aria-hidden': 'true' }, '›'));
   const bloc = (cle, lignes, avecEtat) => {
-    const tout = q || blocsEnEntier.has(cle) || lignes.length <= 4;
-    const montrees = tout ? lignes : lignes.slice(0, 3);
+    // 15 lignes, puis « Voir 15 de plus » (Tanguy 30/12, même règle que toutes les listes).
+    const n = q ? lignes.length : (blocsEnEntier.get(cle) || PAR_PAGE);
+    const montrees = lignes.slice(0, n);
+    const reste = lignes.length - montrees.length;
     return h('div', { class: 'gl-bloc' }, montrees.map((d) => ligne(d, avecEtat)),
-      tout ? null : h('button', { type: 'button', class: 'gl-ligne gl-plus', onclick: () => { blocsEnEntier.add(cle); afficherCompta(); } },
-        `Voir les ${lignes.length - 3} autres`, h('span', { class: 'gl-fleche', 'aria-hidden': 'true' }, '›')));
+      reste <= 0 ? null : h('button', { type: 'button', class: 'gl-ligne gl-plus', onclick: () => { blocsEnEntier.set(cle, n + PAR_PAGE); afficherCompta(); } },
+        `Voir ${Math.min(PAR_PAGE, reste)} de plus`, h('span', { class: 'gl-fleche', 'aria-hidden': 'true' }, '›')));
   };
   const total = deps.reduce((t, d) => t + (d.montant || 0), 0);
   const nomPeriode = $('p-choix') ? ($('p-choix').selectedOptions[0]?.textContent || '').toLowerCase() : '';
@@ -8013,7 +8015,6 @@ async function remplirClient(email) {
   zone.replaceChildren(
     h('div', { class: 'tete-fiche' }, h('h2', {}, c.nom || c.email), h('span', { class: 'espace' }),
       h('div', { class: 'tete-actions no-print' }, menuPoints([
-        commandes.length ? { libelle: 'Paiements', faire: async () => { const place = paiements.parentNode; await montrerListe('Paiements', paiements); if (place) place.append(paiements); } } : null,
         { libelle: accepte ? 'Retirer son accord pour les e-mails' : 'Noter son accord pour les e-mails', faire: () => changerAccord(c) },
       ], `Actions pour ${c.nom || c.email}`, { menu: true }))),
     h('div', { class: 'fg-chiffres' },
@@ -8022,7 +8023,8 @@ async function remplirClient(email) {
       h('div', { class: 'fg-chiffre' }, h('b', {}, String(commandes.length)), h('span', {}, commandes.length > 1 ? 'commandes' : 'commande'))),
     h('div', { class: 'fg-lignes' }, ...lignes.map(([k, v, lien]) => h(lien ? 'a' : 'div', { class: 'fg-ligne', href: lien || null },
       h('span', { class: 'fg-libelle' }, k), h('b', { class: classeValeur(v) }, v), lien ? h('span', { class: 'fg-fleche', 'aria-hidden': 'true' }, '›') : null))),
-    h('div', { hidden: true }, paiements),
+    commandes.length ? h('h3', { class: 'fg-titre' }, 'Paiements') : null,
+    commandes.length ? paiements : null,
   );
   zone.classList.add('fiche-gros');
   const payantes = commandes.filter((x) => !x.offerte);
@@ -8033,19 +8035,24 @@ async function remplirClient(email) {
   try {
     const lus = await Promise.all(payantes.map((x) => appeler('gestionCommande', { commande: x.id })));
     const lignes = lus.flatMap((r) => r.paiements).sort((a, b) => b.le - a.le);
-    const table = h('table');
-    remplirTable(table, [{ titre: 'Date' }, { titre: 'Paiement' }, { titre: 'Montant', n: 1 }, { titre: 'Remboursé', n: 1 }, { titre: 'Statut' }, { titre: '' }],
-      lignes.map((p) => [jour(p.le), p.description || (p.facture ? 'Abonnement' : 'Paiement'), euros(p.montant),
-        p.rembourse ? euros(p.rembourse) : '', p.statut === 'succeeded' ? badge('payé', 'ok') : badge(p.statut, 'ko'),
-        p.recu ? h('a', { href: p.recu, target: '_blank', rel: 'noopener' }, 'Reçu') : '']),
-      { vide: 'Aucun paiement pour l\'instant.' });
+    // Sur la fiche, en lignes (relecture à neuf 30/12 : liste qui grandit = jamais dans une petite fenêtre) :
+    // la date, puis le montant et ce que c'est ; un reçu s'ouvre d'un toucher. 15, puis « Voir 15 de plus ».
     const total = lignes.filter((p) => p.statut === 'succeeded').reduce((s, p) => s + p.montant - (p.rembourse || 0), 0);
-    // Beaucoup de paiements (un par mois) : 15, puis 15 de plus (remplirTable, 30/12).
-    const voir = null;
-    const nPayes = lignes.filter((p) => p.statut === 'succeeded').length;
-    chiffrePaye.textContent = euros(total);
-    paiements.replaceChildren(h('p', { class: 'total-paiements' }, h('strong', {}, `${pluriel(nPayes, 'prélèvement')} · ${euros(total)} payés au total`)),
-      h('div', { class: 'table cartes paiements-courts' }, table), ...(voir ? [voir] : []));
+    // Gros chiffre : arrondi à l'euro (« 179,2… » coupé, relecture 30/12) ; le détail est dans les lignes.
+    chiffrePaye.textContent = `${Math.round(total / 100).toLocaleString('fr-FR')} €`;
+    const texte = (p) => [euros(p.montant), (p.description || (p.facture ? 'Abonnement' : 'Paiement')).toLowerCase(),
+      p.rembourse ? `${euros(p.rembourse)} remboursés` : null, p.statut === 'succeeded' ? null : (p.statut === 'failed' ? 'refusé' : p.statut)].filter(Boolean).join(', ');
+    let n = PAR_PAGE;
+    const dessiner = () => {
+      const vues = lignes.slice(0, n);
+      const bloc = grossesLignes(vues.map((p) => [jour(p.le), texte(p), p.recu || null, !!p.recu]));
+      if (bloc) [...bloc.children].forEach((el, i) => { if (vues[i].statut !== 'succeeded') el.classList.add('fg-ko'); });
+      const reste = lignes.length - vues.length;
+      paiements.replaceChildren(bloc || h('p', { class: 'fg-note' }, 'Aucun paiement pour l\'instant.'),
+        reste > 0 ? h('div', { class: 'fg-boutons' }, h('span', { class: 'voir-compte' }, `${vues.length} sur ${lignes.length}`),
+          h('button', { type: 'button', class: 'secondary voir-plus-bouton', onclick: () => { n += PAR_PAGE; dessiner(); } }, `Voir ${Math.min(PAR_PAGE, reste)} de plus`)) : '');
+    };
+    dessiner();
   } catch (e) {
     paiements.replaceChildren(h('p', { class: 'error small' }, messageErreur(e)));
   }

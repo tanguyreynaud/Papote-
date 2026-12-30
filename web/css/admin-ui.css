@@ -2108,3 +2108,21 @@ html .admin-body dialog.fenetre .boutons > button { flex: 1 1 0; min-height: 52p
 @media (max-width: 860px) { .admin-body .table tr.voir-suite td { display: block; width: 100%; } }
 /* Personnes : la case de 32 px centrée sur la 1re ligne de son texte (19,5 px). */
 html .admin-body .dialog-personne .case-espace > input { margin-top: -6px; margin-bottom: 0; }
+/* Relecture à neuf 30/12 : au téléphone un gros chiffre ne se coupe jamais (« 20 m… », « 179,2… ») : il passe à la
+   ligne plutôt que de perdre sa fin. */
+@media (max-width: 860px) {
+  html .admin-body .fg-chiffre b { white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: normal; font-size: 24px; }
+  html .admin-body .fg-chiffre { padding: 12px 10px; }
+}
+/* Message du renvoi de code : lisible. */
+html .admin-body p.small.muted:has(+ button), html .admin-body .renvoi-code { font-size: 16px; }
+html .admin-body .fg-ligne.fg-ko .fg-valeur { color: #b91c1c; }
+html .admin-body .fg-boutons .voir-compte { color: var(--muted); font-size: 15px; align-self: center; margin-right: 8px; }
+html .admin-body .fg-boutons .voir-plus-bouton { min-height: 48px; padding: 0 24px; font-size: 17px; border-radius: 12px; }
+/* Relecture à neuf 30/12 : une rangée de boutons = des boutons de même taille, même police. */
+html .admin-body .gf-boutons > :is(button, a), html .admin-body .fg-boutons.carte-tablette-client > button,
+html .admin-body .boutons-fiche > :is(button, a) { flex: 1 1 0; min-height: 52px; font-size: 17px; font-weight: 700; border-radius: 14px; display: inline-flex; align-items: center; justify-content: center; padding: 0 18px; }
+html .admin-body .gf-boutons, html .admin-body .fg-boutons.carte-tablette-client, html .admin-body .boutons-fiche { display: flex; gap: 12px; flex-wrap: wrap; }
+html .admin-body .gf-boutons > a.racheter { color: inherit; }
+/* Matériel : « Faire l'inventaire » à la taille de « + Ajouter ». */
+html .admin-body a.petit-inventaire { min-height: 40px; display: inline-flex; align-items: center; font-size: 14px; }
