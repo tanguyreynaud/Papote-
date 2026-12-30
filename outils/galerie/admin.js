@@ -692,6 +692,18 @@ const SCENES = [
   { groupe: 'Clients', titre: 'E-mail d’information', page: '#clients/email', tailles: ['pc'], plein: true, donnees: () => donnees() },
 
   { groupe: 'Stock', titre: 'Stock : tablettes', page: '#stock/tablettes', tailles: ['pc', 'tel'], plein: true, donnees: () => donnees() },
+  // Liste longue (Tanguy 30/12 : « pas de voir 15 de plus, pas de tri, pas de filtre ») : 60 tablettes.
+  { groupe: 'Stock', titre: 'Stock : 60 tablettes (liste longue)', page: '#stock/tablettes', tailles: ['pc', 'tel'], plein: true, donnees: () => {
+    const d = gestionDonnees();
+    const etats = ['en-stock', 'chez-client', 'envoyee', 'revenue', 'preparee', 'a-reparer'];
+    const noms = ['Martin', 'Bernard', 'Dubois', 'Thomas', 'Robert', 'Richard', 'Petit', 'Durand', 'Leroy', 'Moreau'];
+    for (let i = 14; i < 74; i++) {
+      const n = String(i).padStart(3, '0');
+      d.stock.push({ id: `T-${n}`, ref: `T-${n}`, numero: `BV60P-0${n}`, modele: 'Blackview Tab 60 Pro', etat: etats[(i * 7) % etats.length], prixAchat: 12999, acheteeLe: il(i * 3), depense: 'D-A0', creeLe: il(i * 3),
+        ...(i % 5 === 0 ? { notes: `Rayure légère, client ${noms[i % noms.length]}` } : {}) });
+    }
+    return donnees({ donnees: d });
+  } },
   { groupe: 'Stock', titre: 'Tablette chez le client (batterie, SIM, famille)', page: '#tablette/T-001', tailles: ['pc', 'tel'], plein: true, donnees: () => donnees() },
   { groupe: 'Stock', titre: 'Tablette chez le client, carte SIM sans réseau ici (antennes)', page: '#tablette/T-006', tailles: ['pc', 'tel'], plein: true, donnees: () => donnees() },
   { groupe: 'Stock', titre: 'Tablette chez le client : « Modifier » (carte SIM et notes seulement)', page: '#tablette/T-001', tailles: ['pc', 'tel'], note: 'Fiche en gros (Tanguy 29/12) : chez le client, seuls la carte SIM et les notes changent encore.', donnees: () => donnees(), faire: async (p) => { await toucher('[data-modifier-tablette]')(p); await p.locator('dialog[open]').last().waitFor({ timeout: 5000 }); await p.waitForTimeout(400); } },
