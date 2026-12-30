@@ -3,7 +3,7 @@
 import {
   db, doc, getDoc, collection, onSnapshot, serverTimestamp, writeBatch, bumpRev, deleteField, updateDoc, increment,
 } from './firebase.js';
-import { askConfirm, notice, chooseAction, fonduNouveaux, glisserDebut, hauteurDouce, partir, heureFr, deOuD } from './ui.js';
+import { notice, chooseAction, fonduNouveaux, glisserDebut, hauteurDouce, partir, heureFr, deOuD, questionFaire, Rate, GARDE } from './ui.js';
 import { ajouterAMonAgenda, noteAgenda, premierJour } from './mon-agenda.js';
 
 const $ = (id) => document.getElementById(id);
@@ -203,9 +203,19 @@ async function remove(kind, id) {
   batch.delete(doc(db, 'families', session.fid, kind, id));
   bumpRev(batch, session.fid);
   const parti = await ecrireSansAttendre(batch.commit());
-  // Toute action faite se dit, comme « Message supprimé » (cohérence, 23/11).
-  toastAgenda(!parti ? GARDE_SANS_RESEAU : kind === 'reminders' ? 'Rappel supprimé' : 'Anniversaire supprimé');
+  // Toute action faite se dit, comme « Message supprimé » (cohérence, 23/11), dans la fenêtre de la question (29/12).
+  const mot = kind === 'reminders' ? 'Rappel supprimé' : 'Anniversaire supprimé';
+  return parti ? [mot, '', { bref: true }] : GARDE;
 }
+const supprimer = (question, kind, id, li) => questionFaire(question, async () => {
+  const depart = partir(li);
+  await depart.fini;
+  try { return await remove(kind, id); } catch (err) {
+    depart.revenir();
+    console.error(err);
+    throw new Rate(kind === 'reminders' ? 'Le rappel est toujours là' : 'L\'anniversaire est toujours là', 'La suppression n\'a pas marché. Vérifiez la connexion de ce téléphone.');
+  }
+});
 
 // Ligne touchée hors de ses boutons : comme « Modifier » (audit des touchers, 17/11 : rien ne se passait).
 // Icône illustrée à gauche de la ligne (Tanguy, 24/12), dans le style des tuiles de l'accueil. Un rendez-vous à une
@@ -294,11 +304,7 @@ async function menuRappel(r, li, gere, copiable) {
   if (choix === 'modifier') openEdit('reminders', r);
   else if (choix === 'pause') pause(r).catch((err) => { console.error(err); notice('La modification a échoué. Vérifiez la connexion.'); });
   else if (choix === 'agenda' && !noteAgenda(r)) ajouterAMonAgenda(r, session.family.name);
-  else if (choix === 'supprimer' && await askConfirm(`Supprimer le rappel « ${r.title} » ?`)) {
-    const depart = partir(li);
-    await depart.fini;
-    await remove('reminders', r.id).catch((e) => { depart.revenir(); throw e; });
-  }
+  else if (choix === 'supprimer') await supprimer(`Supprimer le rappel « ${r.title} » ?`, 'reminders', r.id, li);
 }
 
 function renderReminders() {
@@ -384,11 +390,7 @@ async function menuAnniversaire(b, li = null) {
   if (!b.soi) options.push({ label: 'Supprimer', value: 'supprimer', icone: 'trash', danger: true });
   const choix = await chooseAction(`Anniversaire ${deOuD(b.name)}${b.name}`, options);
   if (choix === 'modifier') { if (b.soi) ouvrirSoi(); else openEdit('birthdays', b); }
-  else if (choix === 'supprimer' && await askConfirm(`Supprimer l'anniversaire ${deOuD(b.name)}${b.name} ?`)) {
-    const depart = partir(li);
-    await depart.fini;
-    await remove('birthdays', b.id).catch((e) => { depart.revenir(); throw e; });
-  }
+  else if (choix === 'supprimer') await supprimer(`Supprimer l'anniversaire ${deOuD(b.name)}${b.name} ?`, 'birthdays', b.id, li);
 }
 
 function renderBirthdays() {

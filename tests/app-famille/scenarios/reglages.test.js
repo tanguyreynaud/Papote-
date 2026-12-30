@@ -67,7 +67,7 @@ test('Réglages de la tablette : nom, options et jeux, volume, nuit, météo, ph
   assert.strictEqual(await julie.page.locator('.dialog-back:not(.closing)').count(), 1, 'double appui : une seule fenêtre');
   assert.strictEqual(await julie.page.isChecked('#opt-lecture'), false, 'pendant la question, l\'interrupteur montre le choix');
   await g.repondre(julie, 'Couper');
-  await g.toast(julie, 'Lecture à voix haute coupée');
+  await g.faitBref(julie, 'Lecture à voix haute coupée');
   await g.attendreBase(async () => (await g.lire(`families/${fid}`)).options.lecture === false, 'lecture coupée');
   await julie.page.waitForTimeout(600);
   assert.strictEqual((await g.lire(`families/${fid}`)).rev, rev0 + 1, 'double appui : une seule écriture');
@@ -96,7 +96,7 @@ test('Réglages de la tablette : nom, options et jeux, volume, nuit, météo, ph
   await julie.page.click('#opt-rappels-accueil-ligne .toggle-text');
   assert.match(await g.texteFenetre(julie), /Enlever le prochain rappel de l'accueil \?/);
   await g.repondre(julie, 'Enlever');
-  await g.toast(julie, 'Prochain rappel enlevé de l\'accueil');
+  await g.faitBref(julie, 'Prochain rappel enlevé de l\'accueil');
   // Rallumer ne demande rien (Tanguy, 12/12) ; puis on l'enlève de nouveau pour la suite.
   await julie.page.waitForTimeout(2800); // le toast précédent s'en va
   await julie.page.click('#opt-rappels-accueil-ligne .toggle-text');
@@ -105,7 +105,7 @@ test('Réglages de la tablette : nom, options et jeux, volume, nuit, météo, ph
   await julie.page.waitForTimeout(2800);
   await julie.page.click('#opt-rappels-accueil-ligne .toggle-text');
   await g.repondre(julie, 'Enlever');
-  await g.toast(julie, 'Prochain rappel enlevé de l\'accueil');
+  await g.faitBref(julie, 'Prochain rappel enlevé de l\'accueil');
   // Météo : l'interrupteur seul, sans changer de ville.
   await modifier(julie, 'meteo-card');
   assert.strictEqual(await julie.page.isChecked('#opt-meteo'), true);
@@ -380,7 +380,7 @@ test('Réglages de la tablette : nom, options et jeux, volume, nuit, météo, ph
   const redem = (await g.liste(`families/${fid}/commands`)).find((c) => c.type === 'restart');
   await s.db.doc(`families/${fid}/commands/${redem.id}`).update({ state: 'done', result: 'La tablette a redémarré : Papote est revenue en 12 s, verrouillée sur Papote.', doneAt: s.FieldValue.serverTimestamp() });
   // Dans une fenêtre, jamais en texte sous les boutons (Tanguy, 14/12).
-  const fin = julie.page.locator('.dialog-etat-tablette');
+  const fin = julie.page.locator('.dialog-back:not(.closing) .dialog'); // la même fenêtre (29/12)
   await fin.locator('.dialog-title', { hasText: 'La tablette a redémarré' }).waitFor();
   assert.match(await fin.innerText(), /Papote est de retour\./);
   assert.doesNotMatch(await fin.innerText(), /12 s|verrouillée/);

@@ -61,7 +61,8 @@ async function repondre(t, libelle) {
   const fenetre = await t.page.locator('.dialog-back:not(.closing)', { has: t.page.locator('button', { hasText: libelle }) }).first().elementHandle();
   await t.page.waitForFunction(() => performance.now() - (window.__dernierToucher ?? -Infinity) >= 520, null, { timeout: 2000 });
   await t.page.locator('.dialog-back:not(.closing) .dialog button', { hasText: libelle }).first().click();
-  await fenetre.waitForElementState('hidden');
+  // Fermée, ou l'action et sa réponse s'y affichent (29/12).
+  await t.page.waitForFunction((f) => !f.isConnected || (!f.classList.contains('closing') && f.querySelector('.dialog[aria-busy=true], .dialog-fait, .dialog-rate')), fenetre);
 }
 
 const membre = (t, prenom) => t.page.click(`button[aria-label="Actions pour ${prenom}"]`);
