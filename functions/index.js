@@ -1193,10 +1193,10 @@ exports.payerALaPlace = onCall({ secrets: [STRIPE_SECRET], maxInstances: 2 }, as
     // Son adresse postale, comme à la commande, et les mêmes conditions : sans son accord, il ne devrait rien à Papote en
     // cas d'impayé (payer pour un autre n'engage pas ; Tanguy, 29/12).
     billing_address_collection: 'required',
-    custom_text: { submit: { message: `En validant, vous reprenez l'abonnement à votre nom et vous acceptez les [conditions générales de vente](${SITE_VITRINE.value()}/cgv.html).` } },
+    // En retard, la page dit aussi la somme prélevée (un seul texte : sinon la somme effaçait l'accord sur les conditions).
+    custom_text: { submit: { message: `${retard ? `${retard.texte} ` : ''}En validant, vous reprenez l'abonnement à votre nom et vous acceptez les [conditions générales de vente](${SITE_VITRINE.value()}/cgv.html).` } },
     customer: abo.stripeCustomerId,
     locale: 'fr',
-    ...(retard ? { custom_text: { submit: { message: retard.texte } } } : {}),
     metadata: { payeur: '1', ...(retard ? { factures: retard.factures } : {}), fid, uid, abonnement: abo.stripeSubscriptionId },
     success_url: `${APPLI_FAMILLE}?payeur=ok`,
     cancel_url: `${APPLI_FAMILLE}?abonnement=1`,
