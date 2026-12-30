@@ -110,7 +110,8 @@ test('Examinateur : ouvert dans l\'admin, connexion sans e-mail, photo vue, appe
 
   // Appel parti avant que la tablette simulée soit prête (appli Android : la page d'appel s'ouvre en appelant) : elle décroche
   // quand même. Un vieil appel jamais raccroché ne bloque pas.
-  await s.db.doc('families/demo-magasins/calls/oublie').set({ callerUid: 'demo-magasins-examinateur', callerName: 'Julie', state: 'accepted', offer: null, answer: null, endedAt: null, createdAt: s.Timestamp.fromMillis(Date.now() - 3 * 60e3) });
+  await s.db.doc('families/demo-magasins/calls/oublie').set({ callerUid: 'demo-magasins-examinateur', callerName: 'Julie', state: 'accepted', offer: null, answer: null, endedAt: null, createdAt: s.Timestamp.fromMillis(Date.now() - 20e3) });
+  await t.page.evaluate(() => localStorage.setItem('papote.demo.appel', 'oublie')); // l'appli avait été tuée en plein appel
   await t.context.route('**/tabletteDemo', async (r) => { await new Promise((ok) => setTimeout(ok, 4_000)); await r.continue(); });
   await t.page.reload();
   await g.attendreVue(t, 'view-home', 30_000);

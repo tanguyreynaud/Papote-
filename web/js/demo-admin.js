@@ -12,7 +12,7 @@ let ouvert = false;
 
 function montrer(d) {
   ouvert = !!d.ouvert;
-  $('demo-etat').textContent = !ouvert ? (d.reste ? 'La fermeture n\'est pas allée au bout. Touchez « Fermer » pour finir.' : 'Fermée.')
+  $('demo-etat').textContent = !ouvert ? (d.reste ? 'Pas ouverte : la dernière demande n\'est pas allée au bout. Touchez « Ouvrir », ou « Fermer » pour tout effacer.' : 'Fermée.')
     : `Ouverte depuis le ${leJour(d.le)}. ${d.visiteLe ? `Dernière visite le ${leJour(d.visiteLe)}.` : 'Aucune visite pour le moment.'}`;
   $('demo-adresse').textContent = ouvert ? `Adresse : ${d.email}` : '';
   $('demo-adresse').hidden = !ouvert;

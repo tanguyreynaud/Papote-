@@ -14,12 +14,12 @@ import {
 } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-firestore.js';
 import { getFunctions, httpsCallable } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-functions.js';
 import { jetonsRest, reglagesBase } from './firebase.js';
-import { iceServers, dernierAppel } from './appel.js';
+import { iceServers, dernierAppel, heureServeur } from './appel.js';
 
 const BATTEMENT_MS = 60_000;
 const VU_MS = 5_000; // le temps qu'une photo arrive et se montre
 const SONNE_MS = 3_000; // sonne, puis décroche
-const OUBLIE_DEPART_MS = 2 * 60_000;
+const APPEL_CLE = 'papote.demo.appel'; // appel en cours sur ce téléphone
 const OUBLIE_MS = 15 * 60_000; // un autre examinateur peut être en plein appel
 const FIN = ['ended', 'declined', 'missed'];
 const VERSION = '2.99.999'; // jamais « en retard » dans l'admin (functions/maj-tablettes.js)
@@ -39,15 +39,18 @@ function appCheckDeLaPage() {
       const lire = async (r) => {
         const { appli } = await jetonsRest(r);
         if (!appli) throw new Error('Pas de jeton App Check');
-        const { exp } = JSON.parse(atob(appli.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')));
-        return { token: appli, expireTimeMillis: exp * 1000 };
+        const { iat, exp } = JSON.parse(atob(appli.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')));
+        return { token: appli, expireTimeMillis: exp * 1000, vieux: Date.now() / 1000 > (iat + exp) / 2 };
       };
       const jeton = await lire();
-      // Presque fini : un neuf, sinon celui-ci serait redemandé en boucle.
-      return jeton.expireTimeMillis - Date.now() > 10 * 60_000 ? jeton : lire({ appliNeuve: true });
+      // Moitié passée : un neuf, sinon Firebase redemanderait celui-ci en boucle.
+      return jeton.vieux ? lire({ appliNeuve: true }) : jeton;
     },
   });
 }
+
+const appelGarde = () => { try { return localStorage.getItem(APPEL_CLE); } catch (e) { return null; } };
+const garderAppel = (id) => { try { localStorage.setItem(APPEL_CLE, id); } catch (e) { /* rien */ } };
 
 async function enDataUrl(adresse) {
   const image = await (await fetch(adresse)).blob();
@@ -109,6 +112,7 @@ function jouer(db, fid, uid, arrets) {
   const famille = doc(db, 'families', fid);
   const moi = doc(famille, 'members', uid);
   let wifi = WIFI;
+  const enCours = new Set(); // appels décrochés par cette page
   const ecouter = (cible, f) => arrets.push(onSnapshot(cible, f, (err) => console.warn('Tablette de démonstration', err)));
 
   // En ligne.
@@ -116,15 +120,18 @@ function jouer(db, fid, uid, arrets) {
     updateDoc(moi, { lastOnline: serverTimestamp(), lastSeen: serverTimestamp(), battery: { level: 100, charging: true }, ...plus }).catch(rien);
   };
   battre({ lastActive: serverTimestamp(), appVersion: VERSION, wifi: { ssid: wifi } });
-  // Appli fermée en plein appel : la tablette simulée est partie avec elle, personne n'a raccroché. Passé un délai, elle le
-  // fait, sinon la visio dirait « déjà en appel » pendant 2 h (appel.js, isBusyCall).
-  const raccrocherOublies = async (plusDe) => {
+  // Appli fermée en plein appel : la tablette simulée est partie avec elle, personne n'a raccroché, et la visio dirait
+  // « déjà en appel » pendant 2 h (appel.js, isBusyCall). L'appel de ce téléphone est raccroché dès le retour ; ceux des
+  // autres seulement s'ils sont vieux : un autre examinateur peut être en plein appel.
+  const raccrocher = (ref) => updateDoc(ref, { state: 'ended', endedAt: serverTimestamp() }).catch(rien);
+  const raccrocherOublies = async (mien = null) => {
     const s = await getDocs(query(collection(famille, 'calls'), where('state', 'in', ['ringing', 'accepted'])));
-    s.docs.filter((d) => d.get('createdAt') && Date.now() - d.get('createdAt').toMillis() > plusDe)
-      .forEach((d) => updateDoc(d.ref, { state: 'ended', endedAt: serverTimestamp() }).catch(rien));
+    s.docs.filter((d) => (d.id === mien && !enCours.has(d.id) && d.id !== dernierAppel?.id)
+      || (d.get('createdAt') && heureServeur() - d.get('createdAt').toMillis() > OUBLIE_MS)).forEach((d) => raccrocher(d.ref));
   };
-  raccrocherOublies(OUBLIE_DEPART_MS).catch(rien);
-  const battement = setInterval(() => { battre(); raccrocherOublies(OUBLIE_MS).catch(rien); }, BATTEMENT_MS);
+  // Au départ seulement : dans l'appli Android, l'appel en cours peut être celui de l'autre page (écran d'appel).
+  raccrocherOublies(appelGarde()).catch(rien);
+  const battement = setInterval(() => { battre(); if (!enCours.size) raccrocherOublies().catch(rien); }, BATTEMENT_MS);
   const retour = () => { if (!document.hidden) battre(); };
   document.addEventListener('visibilitychange', retour);
   arrets.push(() => { clearInterval(battement); document.removeEventListener('visibilitychange', retour); });
@@ -184,11 +191,11 @@ function jouer(db, fid, uid, arrets) {
   });
 
   // Appels : ceux de CETTE page seulement (appel.js les annonce). Deux examinateurs en même temps ne se mélangent pas.
-  const appelsPris = new Set();
   const decrocher = (a) => {
-    if (!a || a.fid !== fid || appelsPris.has(a.id)) return;
-    appelsPris.add(a.id);
-    repondre(db, doc(famille, 'calls', a.id), arrets).catch((err) => console.warn('Appel de démonstration', err));
+    if (!a || a.fid !== fid || enCours.has(a.id)) return;
+    enCours.add(a.id);
+    garderAppel(a.id);
+    repondre(db, doc(famille, 'calls', a.id), arrets, () => enCours.delete(a.id)).catch((err) => console.warn('Appel de démonstration', err));
   };
   const appel = (e) => decrocher(e.detail);
   window.addEventListener('papote-appel-ecrit', appel);
@@ -231,7 +238,7 @@ async function imageDeMamie() {
   return { flux, arreter: () => { clearInterval(minuterie); flux.getTracks().forEach((p) => p.stop()); if (son) son.close().catch(rien); } };
 }
 
-async function repondre(db, ref, arrets) {
+async function repondre(db, ref, arrets, surFin) {
   let fini = false;
   let pc = null;
   let image = null;
@@ -242,6 +249,7 @@ async function repondre(db, ref, arrets) {
     ecoutes.forEach((f) => f());
     if (pc) pc.close();
     if (image) image.arreter();
+    surFin();
   };
   arrets.push(finir);
   ecoutes.push(onSnapshot(ref, (snap) => { if (!snap.exists() || FIN.includes(snap.get('state'))) finir(); }, finir));
