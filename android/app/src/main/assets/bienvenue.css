@@ -13,7 +13,7 @@
   --w-danger: #b91c1c;
   position: fixed;
   top: 0; right: 0; bottom: 0; left: 0;
-  z-index: 900;
+  z-index: 865; /* sous tous les écrans d'appel et le SOS (880, 900) : un appel qui sonne passe toujours devant */
   overflow: hidden;
   display: flex;
   align-items: center;
@@ -387,7 +387,7 @@
 .welcome-sheet-actions .welcome-btn { box-shadow: none; }
 .welcome-sheet-actions .welcome-btn:not(.no) { border-color: #dcd8f8; }
 
-.welcome-depart { position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 899; opacity: 0; pointer-events: none; }
+.welcome-depart { position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 864; opacity: 0; pointer-events: none; }
 @media (prefers-reduced-motion: no-preference) {
   .welcome-depart { animation: welcome-depart .45s ease-out; }
 }

@@ -1199,9 +1199,20 @@
   function envoiAttend() {
     return ecranAppelOuvert() || asleep || isShown('reminder-alert') || fenetreDessus() || bonjourOuvert();
   }
-  // Carte d'anniversaire ou « Redémarrer la tablette ? » ouverte.
+  // Carte d'anniversaire, « Redémarrer la tablette ? » ou réglage de la connexion ouverts.
   function fenetreDessus() {
-    return (!!$('bday-alert') && isShown('bday-alert')) || redemarrerOuvert() || verifOuvert();
+    return (!!$('bday-alert') && isShown('bday-alert')) || redemarrerOuvert() || verifOuvert() || connexionOuverte();
+  }
+  // « Pas de connexion » touché : la bulle (2 minutes au plus) ou l'écran du Wi-Fi (3 minutes sans toucher). Un rappel ou un
+  // envoi attend : il s'ouvrait dessous, sonnait et comptait ses essais sans que personne le voie (relecture du 30/12).
+  function connexionOuverte() {
+    return !!sansConnexion || !!(window.PapoteBienvenue && window.PapoteBienvenue.wifiOuvert && window.PapoteBienvenue.wifiOuvert());
+  }
+  function connexionFermee() {
+    setTimeout(function () {
+      checkReminders();
+      if (!overlayPost && overlayQueue.length && !envoiAttend()) nextOverlay();
+    }, 0);
   }
   // « Vérifier la caméra » à l'écran (2 minutes au plus) : un envoi ou un rappel attend sa fermeture, comme sous
   // « Redémarrer la tablette ? » ; un appel ou un SOS la referme et passe devant.
@@ -2196,8 +2207,22 @@
     return r.date === key;
   }
 
+  // Une marque (« vu », « annonce passée », « déjà montré ») vaut pour l'heure où elle a été posée : si la famille déplace
+  // le rappel plus tard le même jour, il sonne à sa nouvelle heure (relecture du 30/12 : il ne sonnait plus du tout).
+  // `true` : vaut pour toute la journée (médicament confirmé : jamais deux prises ; marques d'une version d'avant).
+  function marqueVaut(marque, r) {
+    return !!marque && (typeof marque !== 'string' || minutesOf(r.time) <= minutesOf(marque));
+  }
+
   function isDone(r, key) {
-    return handled[r.id + '|' + key] || (r.lastAck && r.lastAck.indexOf(key) === 0);
+    var marque = handled[r.id + '|' + key];
+    if (typeof marque === 'string') return marqueVaut(marque, r);
+    return !!marque || !!(r.lastAck && r.lastAck.indexOf(key) === 0);
+  }
+
+  function essaisDe(r, key) {
+    var e = essais[r.id + '|' + key];
+    return e && (!e.h || marqueVaut(e.h, r)) ? e : null;
   }
 
   function kindIcon(kind) {
@@ -2298,11 +2323,14 @@
       for (var f = 0; f < reminders.length; f++) if (reminders[f].id === alerting.r.id) frais = reminders[f];
       if (!frais || !happensOn(frais, now)) {
         if (alerting.hidden) alerting = null; else closeReminder();
+      } else if (frais.time !== alerting.r.time && minutesOf(frais.time) > nowMin) {
+        // Déplacé plus tard par la famille pendant qu'il est ouvert ou mis de côté : il revient à sa nouvelle heure.
+        if (alerting.hidden) alerting = null; else closeReminder();
       }
     }
     // « Bonjour » à l'écran : le rappel attend sa fin (6 s), il ne sonne pas dessous (5e passe, 10/12).
     if (bonjourOuvert()) return;
-    if (ecranAppelOuvert() || redemarrerOuvert() || verifOuvert() || window.papotePaused) {
+    if (ecranAppelOuvert() || redemarrerOuvert() || verifOuvert() || connexionOuverte() || window.papotePaused) {
       if (alerting && !alerting.hidden) {
         unwatchSeen('reminder');
         stopSpeaking(); // sa lecture à voix haute se tait aussi
@@ -2347,7 +2375,7 @@
       if (avantArrivee(minutesOf(r.time))) continue;
       if (delta <= 0 && -delta <= REMINDER_WINDOW_MIN + callMinutesSince(key, minutesOf(r.time))) {
         // Déjà montré sans être vu : il revient 15 minutes après, une seule fois (ESSAIS_MAX).
-        var e = essais[r.id + '|' + key];
+        var e = essaisDe(r, key);
         // Rappel encore à l'écran quand Papote s'est relancé (mise à jour, redémarrage) : il revient tout de suite, sans
         // compter un essai de plus (journée de Mamie rejouée, 10/12 : il attendait 15 minutes).
         var coupe = !!(e && e.ouvert);
@@ -2355,7 +2383,7 @@
         openReminder(r, key, nowMin, false, coupe);
         return;
       }
-      if (delta > 0 && delta <= earlyMin(r) && !announced[r.id + '|' + key] && !avantArrivee(minutesOf(r.time) - earlyMin(r))) { openReminder(r, key, nowMin, true); return; }
+      if (delta > 0 && delta <= earlyMin(r) && !marqueVaut(announced[r.id + '|' + key], r) && !avantArrivee(minutesOf(r.time) - earlyMin(r))) { openReminder(r, key, nowMin, true); return; }
     }
   }
 
@@ -2365,8 +2393,8 @@
     closeOverlayForCall();
     alerting = { r: r, key: key, early: early };
     if (!early && !reprise) {
-      var fait = essais[r.id + '|' + key];
-      essais[r.id + '|' + key] = { n: (fait ? fait.n : 0) + 1, a: nowMin, ouvert: true };
+      var fait = essaisDe(r, key);
+      essais[r.id + '|' + key] = { n: (fait ? fait.n : 0) + 1, a: nowMin, ouvert: true, h: r.time };
       saveMarks();
     }
     var delta = minutesOf(r.time) - nowMin;
@@ -2401,7 +2429,7 @@
     }, function () {
       if (!alerting) return;
       var id = alerting.r.id + '|' + alerting.key;
-      if (alerting.early) announced[id] = true; else handled[id] = true;
+      if (alerting.early) announced[id] = alerting.r.time; else handled[id] = alerting.r.time;
       saveMarks();
       closeReminder();
       setTimeout(checkReminders, 500);
@@ -2409,7 +2437,7 @@
       // Personne pendant la durée d'affichage : il se ferme sans être « vu » ni « fait ». L'annonce
       // « Dans… » ne passe qu'une fois ; à l'heure, il reviendra (voir ESSAIS_MAX).
       if (!alerting || alerting.r !== r) return;
-      if (alerting.early) { announced[alerting.r.id + '|' + alerting.key] = true; saveMarks(); }
+      if (alerting.early) { announced[alerting.r.id + '|' + alerting.key] = alerting.r.time; saveMarks(); }
       closeReminder();
       setTimeout(checkReminders, 500);
     }, function () { return speech !== 'idle'; });
@@ -2432,8 +2460,9 @@
     // « C'est fait » dès l'annonce « Dans 15 minutes » : c'est fait pour aujourd'hui, il ne sonne plus à l'heure ni
     // ensuite, et la famille le voit comme à l'heure (Tanguy, 11/12 : « ça sert à rien de rappeler à nouveau »).
     var now = new Date();
-    if (alerting.early) announced[id] = true;
-    handled[id] = true;
+    if (alerting.early) announced[id] = alerting.r.time;
+    // Un rendez-vous noté puis repoussé par la famille est annoncé à sa nouvelle heure ; un médicament pris, jamais.
+    handled[id] = alerting.r.kind === 'rdv' ? alerting.r.time : true;
     if (android()) android().ackReminder(alerting.r.id, dateKey(now) + ' ' + pad(now.getHours()) + ':' + pad(now.getMinutes()));
     saveMarks();
     closeReminder();
@@ -2569,7 +2598,7 @@
     if (avantArrivee(9 * 60) && dateKey(new Date(arrivee())) === dateKey(new Date())) return;
     // Tout écran d'appel (« Qui voulez-vous appeler ? », décompte du SOS, appel par la carte SIM) : elle attend sa fermeture
     // (avant, seuls les appels vidéo étaient vus, et elle s'ouvrait cachée dessous : 3e passe, 10/12).
-    if (isShown('overlay') || isShown('reminder-alert') || ecranAppelOuvert() || redemarrerOuvert() || bonjourOuvert()) return;
+    if (isShown('overlay') || isShown('reminder-alert') || ecranAppelOuvert() || redemarrerOuvert() || connexionOuverte() || bonjourOuvert()) return;
     var today = todaysBirthdays();
     for (var i = 0; i < today.length; i++) {
       if (alreadyShown(today[i])) continue;
@@ -2716,7 +2745,7 @@
     // remplacement arrivée chez le client) : l'écran du wifi s'ouvre tout de suite, une fois.
     if (!st.internet && !st.mobile && !hasData && !wifiAutoOpened && window.PapoteBienvenue) {
       wifiAutoOpened = true;
-      window.PapoteBienvenue.openWifi();
+      window.PapoteBienvenue.openWifi(true);
     }
     // Une petite étiquette « Pas d'internet » sur la photo, comme « Tablette débranchée » : Mamie garde
     // ses photos et le diaporama (Tanguy, 02/11). Sur une tablette à wifi, la toucher ouvre le wifi.
@@ -2781,8 +2810,10 @@
   }
   function fermerSansConnexion() {
     clearTimeout(sansConnexionTimer);
-    if (sansConnexion && sansConnexion.parentNode) sansConnexion.parentNode.removeChild(sansConnexion);
+    if (!sansConnexion) return;
+    if (sansConnexion.parentNode) sansConnexion.parentNode.removeChild(sansConnexion);
     sansConnexion = null;
+    connexionFermee();
   }
 
   // « Pas d'internet » se pose sous « Tablette débranchée », quelle que soit la taille de celle-ci : la
@@ -5293,7 +5324,7 @@
   function fenetreOuverte() {
     var ids = ['overlay', 'reminder-alert', 'bday-alert', 'redemarrer', 'verif-camera'];
     for (var i = 0; i < ids.length; i++) if ($(ids[i]) && isShown(ids[i])) return true;
-    if (inCall()) return true;
+    if (inCall() || connexionOuverte()) return true;
     return !!callScreen && !callScreen.hasAttribute('hidden') && !pickerOpen();
   }
   setInterval(function () {
@@ -5721,7 +5752,7 @@
     } catch (e) { }
     try {
       if (alerting || isShown('reminder-alert')) {
-        if (alerting && alerting.early) { announced[alerting.r.id + '|' + alerting.key] = true; saveMarks(); }
+        if (alerting && alerting.early) { announced[alerting.r.id + '|' + alerting.key] = alerting.r.time; saveMarks(); }
         closeReminder();
       }
     } catch (e) { }
@@ -5794,6 +5825,7 @@
     // Une visio sonne pendant le décompte du SOS (appels.js) : le SOS est annulé, la visio s'affiche (Tanguy 19/11).
     sosAnnuleParVisio: function (name) { if (sosDecompteEnCours()) sosAnnulerParAppel(name || '', 'par internet'); },
     closeOverlayForCall: closeOverlayForCall,
+    connexionFermee: connexionFermee,
     verifCamera: verifCamera,
     essaiAppel: essaiAppel,
     appelAbouti: appelAbouti,

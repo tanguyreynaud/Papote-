@@ -472,6 +472,7 @@
 
   function closeRepair() {
     repair = false;
+    if (window.Papote && window.Papote.connexionFermee) window.Papote.connexionFermee(); // un rappel attend peut-être
     connexionEnCours = false;
     clearInterval(wifiTimer);
     clearInterval(repairWatch);
@@ -485,17 +486,26 @@
   // Internet revenu tout seul (la box redémarrait plus lentement que la tablette, après une coupure de
   // courant) : l'écran du wifi se referme, Mamie n'a rien à toucher.
   var repairWatch = null;
+  // Ouvert puis laissé là : l'accueil (SOS, « Appeler ») revient au bout de 3 minutes sans toucher (relecture du 30/12 :
+  // il restait des heures, tant qu'internet manquait). Pas au premier démarrage sans famille : l'accueil serait vide.
+  var REPAIR_MS = 3 * 60000;
+  var repairTouche = 0;
+  function noteTouche() { repairTouche = Date.now(); }
+  document.addEventListener('touchstart', noteTouche, true);
+  document.addEventListener('input', noteTouche, true);
 
-  function openRepair() {
+  function openRepair(premierDemarrage) {
     // Déjà ouvert (réglage du wifi, ou installation en cours) : on ne touche à rien, la saisie en cours reste.
     if (repair || (root && !root.hasAttribute('hidden') && current)) return;
     ensureRoot();
     repair = true;
+    noteTouche();
     current = 'repair';
     root.removeAttribute('hidden');
     clearInterval(repairWatch);
     repairWatch = setInterval(function () {
-      if (repair && !connexionEnCours && wifiState().internet) closeRepair();
+      if (!repair || connexionEnCours) return;
+      if (wifiState().internet || (!premierDemarrage && Date.now() - repairTouche >= REPAIR_MS)) closeRepair();
     }, 5000);
     // Pas de code : le bouton n'apparaît que lorsqu'internet est déjà coupé, il n'y a rien à casser.
     showWifi();
@@ -770,6 +780,7 @@
     repos: repos,
     clavier: clavier,
     openWifi: openRepair,
+    wifiOuvert: function () { return repair; },
     bonjour: showBonjour,
     attendSuivant: attendSuivant,
     hide: function () {

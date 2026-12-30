@@ -454,6 +454,10 @@ function heureServeur() {
 let fid = null;
 let ringing = null;  // { id, data }
 let active = null;   // { id, pc, stream, stops }
+// Appel décroché, pas encore dans « active » : la caméra s'ouvre et le relais se demande (jusqu'à 8 s en 4G). Sans lui,
+// un deuxième appel arrivé à ce moment-là sonnait par-dessus « Connexion… » (relecture du 30/12).
+let enReponse = null; // id
+let finEcran = null;  // minuterie qui ferme l'écran d'un appel fini
 
 
 function user() {
@@ -1226,14 +1230,14 @@ setInterval(() => {
 }, PRESENCE_VEILLE_MS);
 
 async function startPresence() {
-  if (presence.stream || presence.starting || ringing || active || verif) return;
+  if (presence.stream || presence.starting || ringing || enReponse || active || verif) return;
   if (presenceEchec && Date.now() - presenceEchec < PRESENCE_PAUSES_MS[Math.min(presenceEchecs, PRESENCE_PAUSES_MS.length) - 1]) return;
   if (!presenceAttendue()) return;
   presence.starting = true;
   try {
     // « ideal » seulement : une caméra qui ne sait pas faire 5 images par seconde donne ce qu'elle peut.
     const stream = await navigator.mediaDevices.getUserMedia({ video: { ...CAMERA.video, frameRate: { ideal: PRESENCE_IMAGES_S } }, audio: false });
-    if (!presence.watchers.size || ringing || active || verif) {
+    if (!presence.watchers.size || ringing || enReponse || active || verif) {
       stream.getTracks().forEach((t) => t.stop());
       return;
     }
@@ -1412,9 +1416,9 @@ function traiterAppels(snap) {
     // L'appel qui sonnait a été annulé par l'appelant.
     if (ringing && !fresh.some((d) => d.id === ringing.id)) { const { data } = ringing; hideRing(); noteEssai(data); }
     // Déjà en communication : un deuxième appel est refusé tout de suite (« Pas de réponse »).
-    const current = (active && active.id) || (ringing && ringing.id);
+    const current = (active && active.id) || enReponse || (ringing && ringing.id);
     if (current) fresh.filter((d) => d.id !== current).forEach((d) => refuseCall(d.id));
-    if (!ringing && !active && fresh.length) {
+    if (!ringing && !enReponse && !active && fresh.length) {
       const latest = fresh[fresh.length - 1];
       // Décompte du SOS à l'écran (tablette.js) : le SOS est annulé, l'appel du proche sonne normalement (Tanguy, 19/11).
       try { if (window.Papote && window.Papote.sosAnnuleParVisio) window.Papote.sosAnnuleParVisio(latest.data().callerName || ''); } catch (e) { /* rien */ }
@@ -1546,6 +1550,9 @@ function setStatus(text) {
 async function answer() {
   if (!ringing || paused()) return;
   const { id, data } = ringing;
+  enReponse = id;
+  clearTimeout(finEcran); // l'appel d'avant vient de finir : sa fermeture n'emporte pas l'écran de celui-ci
+  $('call-remote').srcObject = null;
   let stream = hideRing(true);
   noteAbouti(data);
   const callRef = doc(db, 'families', fid, 'calls', id);
@@ -1564,12 +1571,14 @@ async function answer() {
     }
   } catch (e) {
     console.error(e);
+    if (enReponse === id) enReponse = null;
     reportCallIncident('camera', `${e && e.name}: ${e && e.message}`, id);
     setStatus('La caméra ne répond pas.');
     updateDoc(callRef, { state: 'ended', endedAt: serverTimestamp() }).catch(() => {});
-    setTimeout(closeView, 3000);
+    finEcran = setTimeout(closeView, 3000);
     return;
   }
+  if (enReponse !== id) { stream.getTracks().forEach((t) => t.stop()); return; } // refermé entre-temps (papoteAppelsReset)
   $('call-local').srcObject = stream;
   try {
     await connectAnswer(id, data, callRef, stream);
@@ -1580,17 +1589,21 @@ async function answer() {
     reportCallIncident('reponse', `${e && e.name}: ${e && e.message}`, id);
     if (active && active.id === id) hangup('L’appel n’a pas pu se faire.');
     else {
+      if (enReponse === id) enReponse = null;
       stream.getTracks().forEach((t) => t.stop());
       updateDoc(callRef, { state: 'ended', endedAt: serverTimestamp() }).catch(() => {});
       setStatus('L’appel n’a pas pu se faire.');
-      setTimeout(closeView, 3000);
+      finEcran = setTimeout(closeView, 3000);
     }
   }
 }
 
 async function connectAnswer(id, data, callRef, stream) {
-  const pc = new RTCPeerConnection(await iceServers());
+  const relais = await iceServers();
+  if (enReponse !== id) { stream.getTracks().forEach((t) => t.stop()); return; }
+  const pc = new RTCPeerConnection(relais);
   active = { id, pc, stream, stops: [] };
+  enReponse = null;
   // Forfait presque épuisé : la caméra de Mamie reste éteinte, et l'image du proche n'est pas demandée.
   let audioSeul = regime() === 'audio';
   stream.getTracks().forEach((t) => {
@@ -1743,16 +1756,18 @@ function hangup(message, remoteEnded) {
   }
   $('call-out-hangup').hidden = true;
   setStatus(message || 'Appel terminé');
-  setTimeout(closeView, 2000);
+  clearTimeout(finEcran);
+  finEcran = setTimeout(closeView, 2000);
 }
 
 function closeView() {
+  clearTimeout(finEcran);
   setTimeout(startPresence, 500);
   $('call-view').hidden = true;
   $('call-wait').hidden = false;
   $('call-remote').srcObject = null;
   $('call-local').srcObject = null;
-  if (android()) android().inCall(false);
+  if (android() && !active) android().inCall(false); // un SOS déjà reparti garde le son en mode appel
 }
 
 // ---------- Appel de Mamie vers la famille (audio seulement) ----------
@@ -1822,7 +1837,7 @@ window.papoteCallFamily = ({ to = null, toName = null, sos = 0, onState = () => 
       return;
     }
     if ((!sos && paused()) || !fid || !auth.currentUser) { finish('failed'); return; }
-    if (active || ringing) { finish('busy'); return; }
+    if (active || enReponse || ringing) { finish('busy'); return; }
     stopPresence();
     call = { ref: null, pc: null, stream: null, stops: [], timer: null, liaison: null, audio: null, video: null, cam: null };
     active = { id: null, outgoing: true, sos: !!sos, finish, stops: call.stops, call };
@@ -2046,12 +2061,13 @@ window.papoteAppelsEtat = () => {
   const pc = active && (active.outgoing ? active.call && active.call.pc : active.pc);
   if (pc && pc.connectionState === 'connected') return 'connecte';
   if (ringing) return 'sonne';
-  return active ? 'actif' : '';
+  return active || enReponse ? 'actif' : '';
 };
 // Écran d'appel resté bloqué sans conversation : tout est refermé, caméra et micro compris,
 // comme à la fin d'un appel (l'appel est marqué terminé pour l'appelant).
 window.papoteAppelsReset = () => {
   if (ringing) { const id = ringing.id; hideRing(); refuseCall(id); }
+  if (enReponse) { refuseCall(enReponse); enReponse = null; }
   if (active && active.outgoing && active.finish) active.finish('ended', 'ended');
   else if (active) hangup('Appel terminé');
   $('call-out-hangup').hidden = true;
@@ -2209,7 +2225,7 @@ function traiterOrdres(docs) {
     if (cameras.length) verifierCamera(cameras[cameras.length - 1]);
     const essais = nouveaux.map((d0) => d0.data()).filter((d) => essaiDeVolume(d) && heureServeur() - quand(d) < 120_000);
     const dernier = essais.reduce((a, d) => (!a || quand(d) >= quand(a) ? d : a), null);
-    if (dernier && !ringing && !active && android() && android().testSon) {
+    if (dernier && !ringing && !enReponse && !active && android() && android().testSon) {
       const d = dernier;
       android().testSon(d.quoi === 'sonnerie' || d.quoi === 'appel' ? d.quoi : 'voix', Number(d.volume) || 80, typeof d.parle === 'string' ? d.parle : '');
       motEssaiSon(d);
@@ -2329,7 +2345,7 @@ async function verifierCamera(d0) {
   if (heureServeur() - quand(d) > VERIF_FRAIS_MS) { repondreVerif(d0.ref, 'failed', 'ancienne'); return; }
   // Une vérification déjà à l'écran : la nouvelle demande la remplace (le proche a touché « Réessayer »).
   if (verif) fermerVerif('ancienne', 'failed');
-  let libre = !ringing && !active && !paused();
+  let libre = !ringing && !enReponse && !active && !paused();
   try { if (libre && window.Papote && window.Papote.verifCamera) libre = window.Papote.verifCamera(true) !== false; } catch (e) { /* page sans cette aide : on continue */ }
   if (!libre) { repondreVerif(d0.ref, 'failed', 'occupee'); return; }
   const v = { ref: d0.ref, id: d0.id, stream: null, timer: null, fin: null, stop: null, ecriture: null, dit: '', aDire: '', montre: '', depuis: 0, bien: 0, suite: '', pareil: 0, debut: Date.now(), coups: 0, plusGrand: 0 };
@@ -2550,7 +2566,7 @@ function surveillerPush() {
   }
   // Relu chaque minute (relecture Fable 07/12) : la page démarre souvent déjà en mode push, et Firestore rallume le
   // renouvellement en se branchant. Pendant une sonnerie ou un appel, il reste allumé (flux ouverts).
-  renouvellementJeton(!modePush || !!ringing || !!active);
+  renouvellementJeton(!modePush || !!ringing || !!enReponse || !!active);
   clearTimeout(surveillanceTimer);
   surveillanceTimer = setTimeout(surveillerPush, 60_000);
 }
