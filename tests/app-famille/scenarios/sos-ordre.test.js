@@ -62,7 +62,7 @@ test('Ordre d\'appel SOS : monter, double appui, enregistré, relu après actual
   assert.deepStrictEqual(await lignes(julie), ['Julie', 'Léa', 'Paul']);
   // SMS et appels aux 5 premiers seulement (Tanguy, 22/12) : dit sur l'écran ; à 3 proches, personne n'est
   // « Dernier recours », et plus aucun « SMS seulement ».
-  await julie.page.locator('#sos-ordre-zone', { hasText: 'un SMS part aux 5 premiers, puis la tablette les appelle un par un.' }).waitFor();
+  await julie.page.locator('#sos-ordre-zone', { hasText: 'Le SOS envoie un SMS aux 5 premiers, puis les appelle un par un.' }).waitFor();
   assert.strictEqual(await julie.page.locator('#sos-ordre-liste .sos-ordre-apres').count(), 0);
   assert.strictEqual(await julie.page.locator('#sos-ordre-zone', { hasText: 'SMS seulement' }).count(), 0);
   // Une seule flèche par personne, pour monter (Tanguy, 29/12) ; le premier n'en a pas, il est marqué « En premier ».

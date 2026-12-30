@@ -242,7 +242,7 @@ test('App Android : numéro → pause → photo → prélèvement, une carte à 
   assert.strictEqual(await g.vue(julie), 'view-home', 'le 2e appui n\'a pas ouvert la photo de profil');
 
   // 4. « Ajoutez votre photo » (29/12) : double appui, sa fenêtre s'ouvre, rien d'autre. « Plus tard » la laisse due ;
-  // « Choisir ma photo » ouvre le Profil et le choix Appareil photo / Galerie.
+  // « Choisir ma photo » ouvre le Profil et sa fenêtre « Photo et prénom », avec Appareil photo et Galerie.
   let fichiers = 0;
   julie.page.on('filechooser', () => { fichiers++; });
   await g.doubleAppui(julie, '#face-nudge');
@@ -255,11 +255,10 @@ test('App Android : numéro → pause → photo → prélèvement, une carte à 
   await g.ouvrirCarte(julie, '#face-nudge');
   await g.repondre(julie, 'Choisir ma photo');
   await g.attendreVue(julie, 'view-profile');
-  assert.match(await g.texteFenetre(julie), /Ma photo[\s\S]*Galerie/);
-  await julie.page.click('.dialog-back:not(.closing) .dialog-croix');
+  await julie.page.locator('[data-reglage="my-name-card"] #face-galerie').waitFor({ state: 'visible' });
   await julie.page.waitForTimeout(500);
   assert.strictEqual(fichiers, 0, 'aucun choix de fichier sans le demander');
-  assert.strictEqual(await g.fenetresOuvertes(julie), 0);
+  assert.strictEqual(await g.fenetresOuvertes(julie), 1, 'une seule fenêtre');
   await julie.page.setInputFiles('#in-face-gallery', await g.photo({ texte: 'Julie' }));
   await julie.page.locator('#face-img').waitFor({ state: 'visible' });
   // Écrite au toucher de « Enregistrer » (Tanguy, 14/12).
