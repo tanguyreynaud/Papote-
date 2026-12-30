@@ -1855,6 +1855,19 @@ async function remplirCommande(id) {
     const r = await appeler('gestionCommande', { commande: c.id });
     r.factures = r.factures || [];
     r.paiements = r.paiements || [];
+    // Adresse donnée à la commande, puis celle du compte prélevé s'il est à quelqu'un d'autre (à qui écrire en cas d'impayé).
+    const qui = (x) => (x ? [x.nom, x.adresse || 'adresse pas donnée'].filter(Boolean).join(', ') : '');
+    const [commandee, prelevee] = [qui(r.aCommande), qui(r.comptePreleve)];
+    const lignesClient = $('dc-corps').querySelector('.fg-lignes');
+    if (lignesClient && commandeAffichee && !lignesClient.dataset.adresses) {
+      lignesClient.dataset.adresses = '1';
+      const rang = (k) => [...lignesClient.children].find((x) => x.firstChild.textContent === k);
+      const apres = rang('E-mail') || rang('Téléphone') || rang('Client');
+      apres.after(...[['Adresse', commandee], ['Compte prélevé', prelevee !== commandee && prelevee]].filter(([, v]) => v)
+        .map(([k, v]) => h('div', { class: 'fg-ligne' }, h('span', { class: 'fg-libelle' }, k), h('b', { class: classeValeur(v) }, v))));
+      const iban = prelevee && rang('Titulaire de l\'IBAN');
+      if (iban) iban.remove();
+    }
     const table = h('table');
     remplirTable(table, [{ titre: 'Date' }, { titre: 'N°' }, { titre: 'Détail' }, { titre: 'Montant', n: 1 }, { titre: 'Statut' }, { titre: '' }],
       r.factures.sort((a, b) => b.le - a.le).map((f) => {
