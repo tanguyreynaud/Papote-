@@ -571,7 +571,7 @@ exports.verifierCodeTelephone = onCall({ maxInstances: 2 }, async (request) => {
 exports.connexionParCode = onCall({ maxInstances: 2 }, require('./connexion').creerParCode({
   db, logger, auth: {
     getUserByEmail: (e) => admin.auth().getUserByEmail(e), createUser: (c) => admin.auth().createUser(c),
-    updateUser: (uid, c) => admin.auth().updateUser(uid, c), createCustomToken: (uid) => admin.auth().createCustomToken(uid),
+    getUser: (uid) => admin.auth().getUser(uid), updateUser: (uid, c) => admin.auth().updateUser(uid, c), createCustomToken: (uid) => admin.auth().createCustomToken(uid),
     revokeRefreshTokens: (uid) => admin.auth().revokeRefreshTokens(uid),
     setCustomUserClaims: (uid, c) => admin.auth().setCustomUserClaims(uid, c),
   },

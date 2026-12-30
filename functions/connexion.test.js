@@ -202,6 +202,7 @@ function bancCode() {
   const auth = {
     getUserByEmail: async (e) => { if (!comptes.has(e)) throw Object.assign(new Error('absent'), { code: 'auth/user-not-found' }); return comptes.get(e); },
     createUser: async (c) => { const u = { uid: `u${comptes.size + 1}`, ...c }; comptes.set(c.email, u); return u; },
+    getUser: async (uid) => { const u = [...comptes.values()].find((x) => x.uid === uid); if (!u) throw Object.assign(new Error('absent'), { code: 'auth/user-not-found' }); return u; },
     updateUser: async (uid, c) => { for (const u of comptes.values()) if (u.uid === uid) Object.assign(u, c); },
     revokeRefreshTokens: async (uid) => { fermes.push(uid); },
     createCustomToken: async (uid) => `jeton-${uid}`,

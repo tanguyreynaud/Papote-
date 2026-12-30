@@ -106,7 +106,7 @@ async function lienFamille(db, { fiche, codeFamille, email }) {
   }
   if (email) {
     const invitations = await db.collectionGroup('invitations').where('email', '==', String(email).toLowerCase()).get();
-    if (!invitations.empty) return true;
+    if (invitations.docs.some((d) => d.ref.parent.parent.id !== demo.FID)) return true;
   }
   return false;
 }

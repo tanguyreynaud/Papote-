@@ -71,6 +71,9 @@ test('ouvrir, se connecter, remettre à neuf, rouvrir, fermer', async () => {
   assert.deepStrictEqual(await s.appeler('inviterParEmail', { fid: demo.FID, email: 'inconnu@exemple.fr' }, examinateur), { ok: true });
   await assert.rejects(s.appeler('demanderCodeTelephone', { fid: demo.FID, tel: '0612345678' }, examinateur), /aucun SMS/);
   await assert.rejects(s.appeler('demanderCodeTelephone', { tel: '0612345678', code: fam.code }, julie), /aucun SMS/);
+  const bob = await s.compte('Bob', 'bob@exemple.fr'); // invité par l'examinateur : pas de SMS non plus
+  await s.db.doc(`families/${demo.FID}/invitations/bob`).set({ email: 'bob@exemple.fr', fid: demo.FID });
+  await assert.rejects(s.appeler('demanderCodeTelephone', { tel: '0612345678' }, bob), /sans-famille/);
   assert.strictEqual(s.boite ? s.boite.length : 0, mailsAvant);
   assert.ok((await s.db.collection('smsSimules').get()).empty);
   // Réglages changés : comme au départ après une remise à neuf.

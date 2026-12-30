@@ -129,6 +129,9 @@ const siAbsent = (e) => { if (e.code !== 'auth/user-not-found') throw e; };
 async function assurerCompte(auth, email) {
   const compte = { email, emailVerified: true, displayName: 'Julie', disabled: false };
   try {
+    // Rien à réparer : on n'y touche pas (changer l'adresse ferme les connexions des autres examinateurs).
+    const u = await auth.getUser(UID);
+    if (u.email === email && u.emailVerified && !u.disabled) return;
     await auth.updateUser(UID, compte);
   } catch (e) {
     siAbsent(e);
@@ -141,7 +144,9 @@ async function ouvrir({ db, auth, par, maintenant = Date.now() }) {
   const { empreinte } = require('./connexion');
   const email = nouvelleAdresse();
   const code = nouveauCode();
-  await db.doc(DOCUMENT).delete(); // l'ancien code ne vaut plus dès maintenant, même si la suite échoue
+  // L'ancien code ne vaut plus dès maintenant, même si la suite échoue. Le document reste, sans code : une remise à neuf
+  // en cours ne croit pas la démonstration fermée.
+  await db.doc(DOCUMENT).set({ ouverture: true });
   await auth.revokeRefreshTokens(UID_TABLETTE).catch(siAbsent);
   // Compte refait de zéro : un compte Google ou un mot de passe ajouté par quelqu'un qui avait l'ancien code part avec.
   await auth.deleteUser(UID).catch(siAbsent);
@@ -168,9 +173,9 @@ async function fermer({ db, auth, effacerFamille, par }) {
 const ms = (v) => (v && v.toMillis ? v.toMillis() : null);
 async function etat(db) {
   const s = await db.doc(DOCUMENT).get();
-  return s.exists ? { ouvert: true, email: s.get('email'), le: ms(s.get('le')), par: s.get('par') || null, visiteLe: ms(s.get('visiteLe')) }
-    // Fermeture interrompue : « Fermer » reste proposé tant que la famille est là.
-    : { ouvert: false, ...((await db.doc(`families/${FID}`).get()).exists ? { reste: true } : {}) };
+  return s.exists && s.get('email') ? { ouvert: true, email: s.get('email'), le: ms(s.get('le')), par: s.get('par') || null, visiteLe: ms(s.get('visiteLe')) }
+    // Ouverture ou fermeture interrompue : « Fermer » reste proposé tant que la famille est là.
+    : { ouvert: false, ...(s.exists || (await db.doc(`families/${FID}`).get()).exists ? { reste: true } : {}) };
 }
 
 /** Appel de l'admin, une fois le droit vérifié (index.js, gestionDemo). */
@@ -202,7 +207,7 @@ function brancherTablette({ db, auth, HttpsError, logger, effacerFamille }) {
     // Une seule remise à neuf, même si deux téléphones s'ouvrent ensemble. Ratée, elle est refaite à l'ouverture suivante.
     const r = await db.runTransaction(async (tx) => {
       const s = await tx.get(ref);
-      if (!s.exists) return null;
+      if (!s.exists || !s.get('email')) return null;
       const aRemettre = maintenant - (ms(s.get('remisLe')) || 0) > REMISE_MS && maintenant - (ms(s.get('remiseEnCours')) || 0) > VERROU_MS;
       tx.update(ref, { visiteLe: new Date(maintenant), ...(aRemettre ? { remiseEnCours: new Date(maintenant) } : {}) });
       return { aRemettre, email: s.get('email') };
