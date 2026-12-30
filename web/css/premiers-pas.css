@@ -243,9 +243,10 @@
 .pas > .intro .guide-buttons { position: relative; z-index: 5; padding: 44px 22px 0; background: linear-gradient(transparent, var(--lueur-fond) 42px); }
 
 /* ---------- L'accueil avant l'arrivée de la tablette ---------- */
-#view-home > .attente-tablette:not([hidden]) { flex: 1 0 auto; display: flex; flex-direction: column; margin: 0 -16px; padding: clamp(8px, 5vh, 44px) 22px 0; overflow: hidden; text-align: center; }
-.attente-tablette .pas-scene { flex-basis: 250px; margin: 0 -22px; }
-.attente-tablette > button { width: 100%; max-width: 440px; min-height: 58px; margin: 10px auto 0; justify-content: center; border-radius: 16px; font-size: 18px; font-weight: 700; }
+/* Trois fois la classe : passe devant « tuiles souples » (famille.css), qui fige les enfants de l'accueil. */
+#view-home > .attente-tablette.attente-tablette.attente-tablette:not([hidden]) { flex: 1 0 auto; display: flex; flex-direction: column; margin: 0 -16px; padding: clamp(8px, 5vh, 44px) 22px 0; overflow: hidden; text-align: center; }
+.attente-tablette .pas-scene { flex-basis: 250px; margin: 0 -22px 30px; }
+.attente-tablette > button { position: relative; z-index: 5; width: 100%; max-width: 440px; min-height: 58px; margin: 10px auto 0; justify-content: center; border-radius: 16px; font-size: 18px; font-weight: 700; }
 .attente-tablette > .primary { margin-top: 0; box-shadow: 0 8px 20px color-mix(in srgb, var(--accent) 30%, transparent); }
 .attente-suivi { align-self: center; margin-top: 6px; padding: 10px 16px; color: var(--accent); font-size: 18px; font-weight: 700; text-decoration: none; }
 .attente-suivi[hidden] { display: none; }

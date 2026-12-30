@@ -3615,23 +3615,6 @@ html.page-figee, html.page-figee body { overflow: hidden; overscroll-behavior: n
 @keyframes reac-barre { from { opacity: 0; transform: translateY(8px) scale(.9); } }
 @media (prefers-reduced-motion: reduce) { .reac-voile, .reac-copie, .reac-barre, .reac-grille { animation-duration: .01s; } }
 
-/* Double toucher : le grand cœur, un instant, au milieu de l'image (reactions.js, montrerCoeur). */
-.coeur-double {
-  position: fixed; z-index: 940; width: 1.2em; margin: -.6em 0 0 -.6em; text-align: center; font-size: 104px; line-height: 1.2;
-  pointer-events: none; filter: drop-shadow(0 6px 18px rgba(20, 16, 30, .35));
-  animation: coeur-double .85s ease-out both;
-}
-@keyframes coeur-double {
-  0% { opacity: 0; transform: scale(.4); }
-  22% { opacity: 1; transform: scale(1.12); }
-  36%, 68% { opacity: 1; transform: scale(1); }
-  100% { opacity: 0; transform: scale(1.06); }
-}
-@media (prefers-reduced-motion: reduce) {
-  .coeur-double { animation-name: coeur-double-calme; }
-  @keyframes coeur-double-calme { 0%, 100% { opacity: 0; } 22%, 68% { opacity: 1; } }
-}
-
 /* Cloche : « Julie a réagi ❤️ à votre photo », l'emoji dans la pastille. */
 .n-reaction, .n-coeur { --c: var(--surface); }
 .notif:is(.n-reaction, .n-coeur) .notif-pastille { font-size: 13px; line-height: 1; box-shadow: 0 1px 3px rgba(0, 0, 0, .18); }

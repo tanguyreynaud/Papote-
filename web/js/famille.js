@@ -28,7 +28,9 @@ import {
   MAX_VIDEO_CHUNKS, VIDEO_CHUNK,
   choisirBase, bucketUrl, auth, viderCacheLocal, suivreConnexion,
 } from './firebase.js';
-import { listeReactions, ligneReactions, fenetreQuiAReagi, barreReactions, reagir, doubleToucher, montrerCoeur, COEUR, MAMIE } from './reactions.js';
+import { listeReactions, ligneReactions, fenetreQuiAReagi, barreReactions, reagir, doubleToucher, COEUR, MAMIE } from './reactions.js';
+import { montrerCoeur, montrerEnvoi, montrerAdore, monterBulle, coeursBulle, fermerEnvol } from './envols.js';
+import { feteAMontrer, montrerFete } from './fete.js';
 import { habillerCarte, sceneInstaller, sceneDemande, sceneNumero, sceneCode, sceneContact, scenePhoto, sceneNotifs, scenePrelevement, scenePaiementRegle, sceneCarteExpire } from './scenes.js';
 import { choisirAccueil, ACCUEILS, fenetreEtapes, fenetreReessayer, fenetreAutoriser, askConfirm, demanderSuppression, notice, noticeAide, avantDePartir, chooseAction, choisirPhoto, fermerFenetre, toujoursEnAppel, demanderQuitter, demanderEnregistrer, fenetreSos, fenetreSosSuivie, lireEtatTablette, fenetreEtatTablette, fenetreCamera, fenetreEcranTablette, fenetreDepanner, direReponseTablette, queFaireTablette, etapesInstaller, fonduNouveaux, glisserDebut, partir, heureFr, deOuD, hauteurDouce, voileSortie, appuiLong, fenetreForfait, fenetreChamp, fenetreContinuerSans, tenirLaMain } from './ui.js';
 import { showGuideOnce, guideVu } from './guide.js';
@@ -566,7 +568,7 @@ function toast(text, duree = 2500) {
 // Une fenêtre ou l'écran d'appel s'ouvre : le petit mot d'avant s'efface, il cachait « Appeler » ou « Raccrocher » (25/12).
 // « La tablette applique le réglage… » reste : il attend une réponse.
 const effacerToast = () => { if (!$('toast').classList.contains('attente')) $('toast').hidden = true; };
-['call', 'incoming'].forEach((id) => new MutationObserver(() => { if (!$(id).hidden) effacerToast(); })
+['call', 'incoming'].forEach((id) => new MutationObserver(() => { if (!$(id).hidden) { effacerToast(); fermerEnvol(); } })
   .observe($(id), { attributes: true, attributeFilter: ['hidden'] }));
 tenirLaMain({
   auDessus: () => !$('call').hidden || !$('incoming').hidden || !!document.querySelector('.guide-back'),
@@ -1431,7 +1433,7 @@ window.addEventListener('popstate', (e) => {
   // Pages pleines posées sur l'accueil (« Configurer », petit guide, « Réglons la tablette ») : leur flèche s'il y en a
   // une ; à la première page, « retour » ne fait rien.
   const pleine = document.querySelector('.guide-back') || $('configurer');
-  if (pleine) { const b = pleine.querySelector('.pas-retour'); if (b && !b.hidden) b.click(); annulerRetour(); return; }
+  if (pleine) { const b = pleine.querySelector('.pas-retour, .fete-tard'); if (b && !b.hidden) b.click(); annulerRetour(); return; }
   // Une feuille ou la visionneuse ouverte se ferme d'abord.
   if (!$('viewer').hidden || !$('sheet-post').hidden || !$('sheet-reminder').hidden || !$('sheet-wifi').hidden || !$('sheet-zip').hidden) {
     closeSheets();
@@ -1784,7 +1786,8 @@ function galleryItem(post, what, onOpen) {
 // Double toucher (Tanguy, 27/12) : ❤️, à la place de ma réaction s'il y en avait une autre. Déjà ❤️ : le cœur se montre, la
 // réaction reste (deux doubles touchers de suite ne l'enlèvent pas) ; elle se retire par la ligne « ❤️ Vous » ou l'appui long.
 function aimer(post, el) {
-  montrerCoeur(el);
+  // Le cœur va se poser sur la ligne « ❤️ Vous » de la carte, écrite entre-temps.
+  montrerCoeur(el, () => [...document.querySelectorAll(`li[data-post="${CSS.escape(post.id)}"] .shot-reac-pastille.mien`)].find((e) => e.offsetParent));
   try { navigator.vibrate?.(12); } catch { /* rien */ }
   // En grand, l'envoi affiché date de son ouverture : la liste, elle, est à jour.
   const frais = [...dernieresPhotos, ...dernieresVideos].find((p) => p.id === post.id) || post;
@@ -1844,6 +1847,7 @@ function renderPhotos(posts) {
   $('photos-empty').hidden = posts.length > 0;
   // Rien à télécharger sur une page vide (testeur, V14 du 17/11) : le bouton revient avec la première photo.
   $('btn-photos-zip').hidden = !posts.length;
+  annoncerCoeur();
 }
 
 function renderVideos(posts) {
@@ -1852,7 +1856,50 @@ function renderVideos(posts) {
   $('videos').replaceChildren(...posts.map((p) => galleryItem(p, 'cette vidéo', () => openVideo(p))));
   fonduNouveaux($('videos'), posts.map((p) => p.id));
   $('videos-empty').hidden = posts.length > 0;
+  annoncerCoeur();
 }
+
+// « Mamie a adoré votre photo » (Tanguy, 30/12) : montré en grand une seule fois, pour MES envois aimés depuis moins de
+// deux jours, dès que rien d'autre n'est à l'écran. Plusieurs d'un coup : le dernier seulement, la cloche a les autres.
+const COEURS_VUS_KEY = 'papote.coeursVus';
+function annoncerCoeur() {
+  clearTimeout(annoncerCoeur.minuteur);
+  annoncerCoeur.minuteur = setTimeout(() => {
+    if (!session || document.visibilityState !== 'visible' || enDeuil()) return;
+    if (!$('call').hidden || !$('incoming').hidden || !$('viewer').hidden
+      || document.querySelector('.sheet:not([hidden]), .dialog-back:not(.closing), .guide-back, #configurer, .envol')) return;
+    if ($('view-home').hidden && $('photos').offsetParent === null && $('videos').offsetParent === null) return;
+    const quand = (p) => toDate(p.seenAt)?.getTime?.() || 0;
+    const aimes = [...dernieresPhotos, ...dernieresVideos]
+      .filter((p) => p.hearts > 0 && p.authorUid === session.uid && Date.now() - quand(p) < 2 * UN_JOUR_MS)
+      .sort((a, b) => quand(b) - quand(a));
+    let vus = [];
+    try { vus = JSON.parse(localStorage.getItem(COEURS_VUS_KEY) || '[]'); } catch (e) { /* rien */ }
+    const neufs = aimes.filter((p) => !vus.includes(p.id));
+    if (!neufs.length) return;
+    try { localStorage.setItem(COEURS_VUS_KEY, JSON.stringify([...neufs.map((p) => p.id), ...vus].slice(0, 60))); } catch (e) { return; }
+    const p = neufs[0];
+    montrerAdore({ kind: p.type, image: p.thumb || p.image, texte: p.text || '', auteur: session.member?.name || '', nom: session.family.name });
+  }, 900);
+}
+document.addEventListener('visibilitychange', () => { if (session && document.visibilityState === 'visible') annoncerCoeur(); });
+
+// Le jour de son anniversaire, à la première ouverture (fete.js). Seulement sur l'accueil nu, tablette arrivée.
+function annoncerFete() {
+  const fam = session?.family;
+  if (!fam || !accueilLibre() || document.querySelector('#configurer, .envol') || enDeuil() || !abonnementOk(fam) || sansAbonnement() || tabletteEnRoute()) return;
+  const nom = nomDuProche();
+  if (!nom || !feteAMontrer(session.fid, fam.naissance)) return;
+  montrerFete({
+    fid: session.fid,
+    nom,
+    photo: photoTablette(),
+    photos: dernieresPhotos.map((p) => p.thumb || p.image).filter(Boolean).slice(0, 2),
+    appeler: appelImpossible() ? null : () => $('tile-call').click(),
+    envoyer: () => openAdd('photo'),
+  });
+}
+document.addEventListener('visibilitychange', () => { if (session && document.visibilityState === 'visible') annoncerFete(); });
 
 // ---------- Visionneuse ----------
 
@@ -2399,8 +2446,17 @@ function fonduMesMessages(list, mesCartes) {
   const maintenant = performance.now();
   for (const [li, id] of mesCartes) {
     if (!mesMessagesVus.has(id)) mesMessagesVus.set(id, premiere ? -Infinity : maintenant);
-    fonduDepuis(li, mesMessagesVus.get(id));
+    if (!premiere && montee && maintenant - montee < MONTEE_MS && mesMessagesVus.get(id) >= montee) monterQuandPose(li);
+    else fonduDepuis(li, mesMessagesVus.get(id));
   }
+}
+// Le message que je viens d'envoyer monte du champ de saisie (Tanguy, 30/12) : la bulle « Envoi… », puis la vraie qui la
+// remplace en plein vol, continuent le même mouvement.
+let montee = null; // performance.now() de l'envoi
+const MONTEE_MS = 1000;
+function monterQuandPose(li) {
+  const depart = montee;
+  requestAnimationFrame(() => monterBulle(li, $('form-message'), performance.now() - depart, MONTEE_MS));
 }
 
 function renderMessages(posts) {
@@ -2634,7 +2690,9 @@ async function envoyerMessage(text) {
   updateCount();
   const bulle = { text, li: bulleEnRoute(text, 'Envoi…'), depuis: Date.now() };
   bullesEnRoute.push(bulle);
+  montee = performance.now();
   montrerBullesEnRoute();
+  monterQuandPose(bulle.li);
   try {
     if (!navigator.onLine) throw new Error('hors ligne');
     const envoi = envoyerGarde(item);
@@ -2651,6 +2709,7 @@ async function envoyerMessage(text) {
       });
       return;
     }
+    coeursBulle([...$('messages').querySelectorAll('.msg.mine')].pop());
     // La base renvoie le message tout de suite après : la vraie bulle prend la place de celle-ci.
     setTimeout(() => retirerBulleEnRoute(bulle), 1500);
   } catch (err) {
@@ -4178,6 +4237,7 @@ $('form-post').addEventListener('submit', async (e) => {
   const items = kind === 'video'
     ? [{ kind, text, video: pendingVideo, author, pid: brouillonPid }]
     : [{ kind, text, photos: pendingPhotos.slice(0, MAX_PHOTOS), author, pid: brouillonPid }];
+  const photosEnvoyees = pendingPhotos.slice(0, MAX_PHOTOS); // l'envoi vide sa liste au fur et à mesure
   let sent = 0;
   // Feuille fermée pendant « Envoi… » (croix, retour du téléphone) : l'envoi continue derrière. Il ne doit alors plus
   // toucher à l'écran : ni revenir une page de trop en arrière à la fin (04/12 : on se retrouvait sur l'accueil, ou
@@ -4205,6 +4265,9 @@ $('form-post').addEventListener('submit', async (e) => {
       }
       sent++;
     }
+    // Où était l'image dans la feuille : elle s'envole de là (envols.js). Feuille déjà refermée : le petit mot suffit.
+    const depuis = ici() ? $(kind === 'video' ? 'video-preview' : 'previews').querySelector('img, video')?.getBoundingClientRect() || $('video-preview').getBoundingClientRect() : null;
+    const apercu = kind === 'video' ? pendingVideo?.thumb : photosEnvoyees[0]?.thumb || photosEnvoyees[0]?.full;
     fermer();
     // Dit quoi et à qui, et reste 5 s : en 2,5 s, une personne qui lit lentement ou voit mal le ratait et croyait
     // que rien n'était parti (banc utilisateurs du 19/11).
@@ -4213,6 +4276,7 @@ $('form-post').addEventListener('submit', async (e) => {
     // qu'au retour du Wi-Fi ou du forfait (Forfait.java). Le dire tout de suite (Tanguy, 07/12 : sinon « pas vu » sans raison).
     const attente = kind === 'video' ? videosEnAttenteWifi(Date.now()) : null;
     if (attente) toast(texteAttenteVideo(attente, 'envoi'), 7000);
+    else if (depuis && montrerEnvoi({ kind, image: apercu, texte: text, auteur: session?.member?.name || '', nom: qui, nombre: photosEnvoyees.length, depuis })) { /* l'animation le dit */ }
     else toast(kind === 'video' ? `Vidéo envoyée à ${qui}` : (items[0]?.photos?.length || 0) > 1 ? `Photos envoyées à ${qui}` : `Photo envoyée à ${qui}`, 4000);
     pruneOld(kind);
   } catch (err) {
@@ -14025,6 +14089,8 @@ async function entrerDansLAppli() {
     const config = configurationTelephone();
     if (configurerAFaire(config)) ouvrirConfigurer(config).then(() => { if (session === ouverte && accueilLibre()) accueilPremiereFois(); });
     else accueilPremiereFois();
+    // Un instant pour les photos de la famille ; rien ne s'ouvre par-dessus autre chose (accueilLibre).
+    setTimeout(() => { if (session === ouverte) annoncerFete(); }, 700);
   }
   // Là où l'on en était (04/12) : la feuille d'envoi, le rappel ou le message commencés reviennent à l'écran.
   if (!parLien) reprendreEcran(messageRecent);

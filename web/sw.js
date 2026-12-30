@@ -22,6 +22,8 @@ const PRECACHE = [
   // Fenêtres « À faire » illustrées (29/12) : leurs images aussi, pour qu'elles s'ouvrent d'un coup, même sans réseau.
   'js/scenes.js', 'css/scenes.css',
   ...['accueil', 'plage', 'pluie', 'qui-0', 'qui-1', 'visage'].map((n) => `scenes/${n}.jpg`),
+  // Premiers pas illustrés et grands moments animés (30/12) ; leurs images sont gardées à leur première apparition.
+  'js/premiers-pas.js', 'css/premiers-pas.css', 'js/envols.js', 'css/envols.css', 'js/fete.js',
   // Sonneries à écouter sur le téléphone (Réglages, Sonneries) : gardées, pour un « Écouter » sans attente.
   ...['sonnerie_autrefois', 'sonnerie_classique', 'sonnerie_titania', 'sonnerie_defaut'].map((n) => `sons/${n}.mp3`),
   'polices/bricolage.woff2', 'polices/atkinson-400.woff2', 'polices/atkinson-700.woff2',

@@ -46,7 +46,7 @@ const LOGO_COLIS = (tr) => `<g transform="${tr}"><rect width="38" height="38" rx
 const COLIS = `<path d="M30 0h140l22 44H8z" fill="#f0d0aa"/><path d="M8 44h184l-7 112a9 9 0 0 1-9 9H24a9 9 0 0 1-9-9z" fill="#d6a676"/><path d="M8 44h184l-.5 7H8.500z" fill="#b98753" opacity=".45"/><path d="M89 0h22v84H89z" fill="#fbeeda"/>${LOGO_COLIS('translate(34 96) scale(1.150)')}`;
 const ROUE = '<svg viewBox="0 0 50 50"><circle cx="25" cy="25" r="25" fill="#24212f"/><circle cx="25" cy="25" r="12" fill="#e9e5f3"/><path d="M25 15v20M15 25h20" stroke="#8f89a3" stroke-width="3"/></svg>';
 const CAMION = `<svg viewBox="0 0 290 230"><g stroke="#b9b1dd" stroke-width="5" stroke-linecap="round"><path d="M0 98h16M0 128h12M0 158h14"/></g><g transform="translate(34 30) scale(.86)">${COLIS}</g><path d="M22 172h176v24H30a8 8 0 0 1-8-8z" fill="#3730a3"/><path d="M198 92h34c8 0 13 3 17 10l19 34c4 6 6 10 6 18v34a8 8 0 0 1-8 8h-68z" fill="#5b52ee"/><path d="M212 106h18c4 0 7 2 9 5l14 27h-41z" fill="#dff1ff"/><path d="M264 164h10v12h-10z" fill="#fde047"/></svg>`;
-const MAISON = '<svg viewBox="0 0 108 152"><path d="M10 62 54 22l44 40v86H10z" fill="#fff"/><path d="M0 66 54 14l54 52" fill="none" stroke="#4f46e5" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"/><path d="M42 148v-40a12 12 0 0 1 24 0v40z" fill="#c9c4e6"/><path d="M54 90c-15-10-10-20-5-20 2.400 0 4 1.200 5 3 1-1.800 2.600-3 5-3 5 0 10 10-5 20z" fill="#ff4d6d"/></svg>';
+const MAISON = '<svg viewBox="0 0 108 152"><path d="M10 62 54 22l44 40v86H10z" fill="#f1eefe"/><path d="M0 66 54 14l54 52" fill="none" stroke="#4f46e5" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"/><path d="M42 148v-40a12 12 0 0 1 24 0v40z" fill="#c9c4e6"/><path d="M54 90c-15-10-10-20-5-20 2.400 0 4 1.200 5 3 1-1.800 2.600-3 5-3 5 0 10 10-5 20z" fill="#ff4d6d"/></svg>';
 const BOITE_DOS = '<svg viewBox="-40 0 400 270"><path d="M42 62h236l-20-50H62z" fill="#edc9a0"/><path d="M62 12h196l3 8H59z" fill="#f6dcbc"/><path d="M42 62h236l22 38H20z" fill="#8f6137"/><path d="M20 100 42 62-14 38-38 78z" fill="#e3b98b"/><path d="M300 100 278 62l56-24 24 40z" fill="#d9ab7a"/></svg>';
 const BOITE_FACE = `<svg viewBox="-40 0 400 270"><path d="M20 100h280l-10 158a10 10 0 0 1-10 9H40a10 10 0 0 1-10-9z" ${CARTON}/><path d="M20 100h280l12 36H8z" fill="#efcda6"/><path d="M8 136h304l-1 5H9z" fill="#b98753" opacity=".5"/><path d="M146 136h28v131h-28z" fill="#f3dcc0" opacity=".55"/>${LOGO_COLIS('translate(48 158)')}</svg>`;
 const ENV_DOS = '<svg viewBox="0 0 300 208"><path d="M6 92 150 6 294 92 150 190z" fill="#4338ca"/><path d="M0 92h300v104H0z" fill="#3730a3"/></svg>';
@@ -112,6 +112,15 @@ const SCENES = {
   proches: [430, () => tablette(accueils(), 12, 60, -5, 0.4, { w: 366 })
     + ['julie', 'thomas', 'anne'].map((v, i) => el('rond pp-photo', { x: 30 + i * 86, y: 330 - i * 8, t: 1.4 + i * 0.7 }, image(`visage-${v}`))).join('')
     + rond(286, 306, 3.6, '<svg viewBox="0 0 30 30"><path d="M15 4v22M4 15h22" class="pp-trait" style="stroke-width:5"/></svg>') + coeur(330, 22, 42, 14, 4) + coeur(18, 40, 26, -14, 4.2, PALE)],
+
+  // L'anniversaire du proche (js/fete.js) : son visage, les dernières photos de la famille, sa tablette.
+  fete: [440, (d) => {
+    const p = [0, 1].map((i) => d.photos?.[i] || `${IMG}photo-${['repas', 'pluie'][i]}.jpg`);
+    return tirage(p[0], 20, 62, -11, 1.5, 60, 40, 118) + tirage(p[1], 252, 70, 10, 1.8, -60, 40, 118)
+      + el('portrait', { x: 125, y: 4, w: 140, t: 0.9 }, d.photo ? `<img src="${propre(d.photo)}" alt="">` : propre(initialeDe(d.nom)))
+      + tablette(image('tab-fete'), 24, 214, -4, 2.1, { w: 342, dy: 220 }) + coeur(42, 14, 36, -14, 3.2) + coeur(312, 8, 28, 14, 3.4, PALE)
+      + envol(60, 230, 3) + envol(230, 240, 3.4);
+  }],
 };
 
 const jouees = new Set(); // une page joue une fois par ouverture de l'appli ; y revenir la montre finie
