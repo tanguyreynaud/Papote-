@@ -93,7 +93,25 @@ async function demander(deps, fid, tablette) {
   return resultat;
 }
 
-// Questions qui parlent de la tablette elle-même.
-const SUJET_TABLETTE = /tablette|écran|ecran|batterie|charg|réseau|reseau|wi-?fi|internet|hors ligne|(ne |n’|n')?r[ée]pond (plus|pas)|marche (plus|pas)|fonctionne (plus|pas)|bloqu|éteint|eteint|allum|noir|\bappel|sonne|n’arrive|n'arrive/i;
+// Questions où l'état de la tablette MAINTENANT change la réponse : une panne, ou une question sur son état. Le seul mot
+// « tablette » ou « appeler » ne suffit pas (Tanguy, 30/12 : « Papote vérifie la tablette » s'affichait pour une question
+// sans rapport, et la réponse attendait la tablette jusqu'à 10 s pour rien). Dans le doute, on n'interroge pas : la
+// fiche du compte donne déjà le dernier état connu.
+const ETAT_TABLETTE = /hors[ -]ligne|en ligne|batterie|(?:ne |n[’'])(?:se )?charge|d[ée]branch|[ée]cran (?:tout |reste |est )*(?:noir|fig|gel|blanc|bloqu)|[ée]teinte?s?(?![a-zà-ÿ])|(?:s[’']|se r|r)allume|red[ée]marr|sans (?:r[ée]seau|internet)|(?:pas|plus) (?:de |d[’'])(?:r[ée]seau|internet|connexion|son|image)|wi-?fi ?\?|tablette (?:est|a|va|marche|fonctionne|capte)(?:-t)?(?:-elle)? ?(?:bien|encore|toujours|branch|allum|du r|\?|$)|[ée]tat de la tablette/i;
+const PANNE = /(?:ne |n[’']|\b)(?:se |s[’'])?(?:r[ée]pond(?:ent)?|marche(?:nt)?|fonctionne(?:nt)?|sonne(?:nt)?|arrive(?:nt)?|affiche(?:nt)?|allume|capte|re[çc]oit|d[ée]croche|bouge)(?: toujours| encore)? (?:pas|plus|rien)|en panne|bloqu[ée]|fig[ée]e?(?![a-zà-ÿ])|(?:se |s[’'])(?:coupe|bloque|[ée]teint)|\bbug/i;
+// Pannes qui ne viennent pas de la tablette : paiement, compte, invitation, colis, l'équipe Papote, le téléphone d'un proche.
+const AUTRE_SUJET = /pa(?:ie|y)|carte (?:bancaire|bleue)|factur|pr[ée]l[èe]v|abonnement|r[ée]sili|rembours|command|colis|livr|relais|invit|connecter|mot de passe|\bcode|e-?mail|\bmails?\b|\bsms\b|\bliens?\b|contact|joindre|(?:vous|votre) (?:appel|[ée]quipe|num[ée]ro|t[ée]l[ée]phone)|\b(?:je|j[’']) ?n[’']?arrive|mon t[ée]l[ée]phone|mon iphone|notification|google/i;
 
-module.exports = { demander, blocEtat, lirePhrase, SUJET_TABLETTE, _vider: () => recents.clear(), ATTENTE_MS, GARDE_MS };
+// Quelqu'un est peut-être en danger (« maman est tombée, elle ne répond plus »). Une phrase qui nomme la tablette,
+// l'écran… parle d'elle, pas d'une personne. La réponse part alors sans attendre l'état de la tablette (10 s). Même règle dans vitrine/chat-support.js (parleDeDanger).
+const DANGER = /\btomb[ée]e?s?(?![a-zà-ÿ])|\bchute\b|malaise|inconscient|respire|\bsang\b|saigne|\bAVC\b|infarctus|étouff|convuls|évanoui|urgence|au secours/i;
+const NOMME_LA_TABLETTE = /tablette|écran|ecran|batterie|charg|wi-?fi/i;
+const danger = (q) => DANGER.test(q) && !NOMME_LA_TABLETTE.test(q);
+const aInterroger = (q) => {
+  if (danger(q)) return false;
+  if (ETAT_TABLETTE.test(q)) return true;
+  // « La tablette que j'ai commandée ne s'allume pas » : elle est nommée et en panne, l'autre sujet ne compte pas.
+  return PANNE.test(q) && (/tablette (?:ne|n[’']|est|se|s[’']|reste)/i.test(q) || !AUTRE_SUJET.test(q));
+};
+
+module.exports = { demander, blocEtat, lirePhrase, aInterroger, danger, _vider: () => recents.clear(), ATTENTE_MS, GARDE_MS };

@@ -19,9 +19,19 @@ test('état frais : bloc pour l\'IA, répondu ou muette', () => {
   assert.strictEqual(ef.blocEtat(null), '');
 });
 
-test('état frais : seules les questions sur la tablette demandent des nouvelles', () => {
-  for (const q of ['La tablette ne répond plus', 'les photos n’arrivent pas', 'écran noir', 'elle ne sonne pas', 'Wifi ?']) assert.ok(ef.SUJET_TABLETTE.test(q), q);
-  for (const q of ['Comment inviter un proche ?', 'Combien ça coûte ?', 'Changer mon e-mail', 'Ajouter un rappel de médicament', 'Mamie peut-elle répondre ?']) assert.ok(!ef.SUJET_TABLETTE.test(q), q);
+test('état frais : la tablette est interrogée pour une panne ou son état, pas pour le seul mot « tablette » ou « appeler »', () => {
+  const oui = ['La tablette ne répond plus','les photos n’arrivent pas',"Les photos n'arrivent plus",'écran noir','L’écran est noir','elle ne sonne pas','Wifi ?','La tablette est en ligne ?','La tablette est-elle allumée ?','Quelle est la batterie de la tablette ?','La tablette ne charge pas','ça ne marche pas','L’appel vidéo ne marche pas','La tablette est bloquée','Elle ne s’allume plus','La tablette que j’ai commandée ne s’allume pas','Il n’y a plus de son','La tablette marche ?','Pas d’internet chez Mamie','La tablette est tombée, elle ne répond plus','écran noir après une chute','La tablette est hors ligne depuis hier','l’image se coupe','Est-ce que la tablette va bien ?','mamie ne recoit plus mes photos','la tablette marche pas'];
+  const non = ['comment vous contacter','Comment vous contacter ?','Comment vous appeler ?','Quel est votre numéro pour vous appeler ?','Je n’arrive pas à vous joindre',"je n'arrive pas à payer",'Comment rendre la tablette ?','Combien coûte la tablette ?','Commander une deuxième tablette','Comment changer le nom de la tablette ?','Mamie peut-elle appeler un médecin ?','Comment lancer un appel vidéo ?','Quel est le forfait internet ?','Comment inviter un proche ?','Mon paiement ne marche pas','Le code reçu par SMS ne marche pas','Le lien ne marche pas','Mon téléphone ne sonne pas quand Mamie appelle','Je veux résilier et rendre la tablette','Comment écrire un message ?','La tablette est-elle étanche ?','Changer le volume de la tablette','Peut-on éteindre la tablette ?','Vous ne répondez pas ?','Combien ça coûte ?','Changer mon e-mail','Ajouter un rappel de médicament','Mamie peut-elle répondre ?','Je n’ai pas reçu l’e-mail','comment allumer les jeux','La tablette fonctionne-t-elle à l’étranger ?','Où acheter un chargeur ?','Mon colis n’arrive pas','Je n’arrive pas à me connecter'];
+  for (const q of oui) assert.ok(ef.aInterroger(q), q);
+  for (const q of non) assert.ok(!ef.aInterroger(q), q);
+});
+
+test('état frais : seul le dernier message décide, pas la question d\'avant restée sans réponse', async () => {
+  const { etatDeLaTablette, nettoyer } = require('./support')._test;
+  const recus = [{ role: 'user', content: 'La tablette ne répond plus' }, { role: 'user', content: 'Comment vous contacter ?' }];
+  const etapes = [];
+  assert.strictEqual(await etatDeLaTablette('f', { tablettes: [{ id: 't' }] }, nettoyer(recus), (e) => etapes.push(e), recus), '');
+  assert.deepStrictEqual(etapes, []);
 });
 
 // Faux Firestore : un ordre posé, une réponse de la tablette (ou rien), l'ordre effacé ensuite.
@@ -75,4 +85,26 @@ test('état frais : écriture impossible → null (le chat répond avec la fiche
   const db = { collection: () => ({ doc: () => ({ set: async () => { throw new Error('non'); } }) }) };
   assert.strictEqual(await ef.demander({ db, horodatage: () => 'H' }, 'F3', 'TAB'), null);
   assert.strictEqual(await ef.demander({ db, horodatage: () => 'H' }, 'F3', null), null);
+});
+
+test('danger : une personne, jamais la tablette', () => {
+  for (const q of ['Papa est tombé, il a très mal', 'Maman est tombée, elle ne répond plus', 'elle respire mal', 'au secours']) assert.ok(ef.danger(q), q);
+  for (const q of ['La tablette est tombée', 'écran noir après une chute', 'elle ne sonne pas', 'Comment envoyer une photo ?']) assert.ok(!ef.danger(q), q);
+});
+
+test('danger : même règle dans la bulle du chat (sans connexion) et sur le serveur', () => {
+  const lire = (f) => require('node:fs').readFileSync(require('node:path').join(__dirname, f), 'utf8');
+  const serveur = lire('etat-frais.js');
+  const bulle = lire('../vitrine/chat-support.js');
+  for (const nom of ['DANGER', 'NOMME_LA_TABLETTE']) {
+    const regle = serveur.match(new RegExp(`const ${nom} = (/.*/i);`))[1];
+    assert.ok(bulle.includes(`${regle}.test(q)`), nom);
+  }
+});
+
+test('quelqu\'un est peut-être en danger : la réponse n\'attend pas la tablette', () => {
+  for (const q of ['Papa est tombé et ne répond plus', 'Maman est tombée, elle ne répond plus', 'Mon père a fait un malaise il ne répond pas à mes appels', 'elle respire mal, je n’arrive pas à la joindre']) {
+    assert.ok(!ef.aInterroger(q), q);
+  }
+  for (const q of ['La tablette est tombée, elle ne répond plus', 'écran noir après une chute', 'La tablette ne répond plus', 'elle ne sonne pas']) assert.ok(ef.aInterroger(q), q);
 });

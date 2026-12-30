@@ -21,8 +21,8 @@ test('deux messages à la suite du même côté (correction avant la réponse) :
   assert.deepStrictEqual(r.map((m) => m.role), ['user', 'assistant', 'user']);
   assert.strictEqual(r[2].content, 'c\nd\ne');
   // Très longs : la fin (la correction) est gardée.
-  const longs = nettoyer([{ role: 'user', content: 'x'.repeat(1000) }, { role: 'user', content: 'y'.repeat(1000) }, { role: 'user', content: 'FIN' }]);
-  assert.ok(longs[0].content.endsWith('\nFIN') && longs[0].content.length <= 2000);
+  const longs = nettoyer([{ role: 'user', content: 'x'.repeat(2000) }, { role: 'user', content: 'y'.repeat(2000) }, { role: 'user', content: 'FIN' }]);
+  assert.ok(longs[0].content.endsWith('\nFIN') && longs[0].content.length <= 4000);
 });
 
 test('les consignes disent quoi faire quand la personne se corrige', () => {
@@ -39,7 +39,7 @@ test('ignore les rôles inconnus', () => {
 
 test('coupe les messages trop longs et trop nombreux', () => {
   const long = [{ role: 'user', content: 'x'.repeat(5000) }];
-  assert.strictEqual(nettoyer(long)[0].content.length, 1000);
+  assert.strictEqual(nettoyer(long)[0].content.length, 2000);
   const beaucoup = [];
   for (let i = 0; i < 30; i++) beaucoup.push({ role: i % 2 ? 'assistant' : 'user', content: 'm' + i });
   beaucoup.push({ role: 'user', content: 'fin' });
@@ -299,7 +299,7 @@ test('passage de main : une promesse « je transmets » sans formulaire affiche 
 
 test('le guide garde les erreurs déjà commises à ne pas refaire', () => {
   const guide = require('fs').readFileSync(require('path').join(__dirname, 'support-connaissances.md'), 'utf8');
-  for (const t of ['Qui appelle qui', 'pas la barre « Sonnerie »', 'ne jamais l\'envoyer vers « Commander »', 'Jamais pour une tablette en panne', 'TOUTES les tablettes Papote ont leur carte SIM']) assert.ok(guide.includes(t), t);
+  for (const t of ['Qui appelle qui', 'pas la barre « Sonnerie »', 'ne jamais l\'envoyer vers « Commander »', 'Jamais pour une tablette en panne', 'avec l\'offre à 29,90 €, la tablette a toujours sa carte SIM 4G', 'Avec l\'offre sur la box (19,90 €), il n\'y en a pas']) assert.ok(guide.includes(t), t);
 });
 
 // Réponses courtes par défaut (Tanguy, 1/12 : « souvent très longues ») ; plus de détails seulement si nécessaire.
@@ -358,9 +358,9 @@ test('cache : consignes + guide + site forment un préfixe identique pour tous, 
 
 test('cache : le contenu envoyé à l\'IA ne change pas (mêmes blocs, même ordre qu\'avant le 06/12)', () => {
   const r = req({ compte: '# Suivi de commande X' });
-  const { CONSIGNES, consigneActions, consigneMain } = require('./support')._test;
+  const { CONSIGNES, consigneActions, consigneChoix, consigneMain } = require('./support')._test;
   assert.deepStrictEqual(r.system.map((x) => x.text), [CONSIGNES, r.system[1].text, '# État du stock\n\nDisponible', '# Suivi de commande X', 'iPhone, Safari',
-    r.system[5].text, consigneActions('site'), consigneMain('site', false, '')]);
+    r.system[5].text, `${consigneActions('site')}\n\n${consigneChoix('site')}`, consigneMain('site', false, '')]);
   assert.ok(r.system[5].text.startsWith('La personne écrit depuis le site : elle découvre peut-être Papote.'));
   assert.strictEqual(r.model, 'claude-sonnet-5-5');
   assert.deepStrictEqual(r.output_config, { effort: 'low' });
@@ -467,7 +467,7 @@ test('17/12 : sujet deviné quand l\'assistant ne le donne pas', () => {
 
 // ---------- Image jointe (20/12) ----------
 test('image : jointe à la dernière question seulement, avec sa consigne ; rien ne change sans image', () => {
-  const { imageValide, MENTION_IMAGE, CONSIGNE_IMAGE } = require('./support')._test;
+  const { imageValide, MENTION_IMAGE, CONSIGNE_IMAGE, CONSIGNE_IMAGE_VUE } = require('./support')._test;
   const messages = [{ role: 'user', content: 'Bonjour' }, { role: 'assistant', content: 'Bonjour !' }, { role: 'user', content: `${MENTION_IMAGE} Que veut dire ce message ?` }];
   const image = imageValide({ type: 'image/jpeg', data: 'QUJD' }, messages);
   assert.deepStrictEqual(image, { type: 'image/jpeg', data: 'QUJD' });
@@ -477,10 +477,13 @@ test('image : jointe à la dernière question seulement, avec sa consigne ; rien
   assert.strictEqual(derniere.content[1].text, messages[2].content);
   assert.deepStrictEqual(r.messages.slice(0, 2), messages.slice(0, 2));
   assert.strictEqual(r.system[r.system.length - 1].text, CONSIGNE_IMAGE);
-  // Question suivante : l'image ne repart pas, la consigne reste (la mention est dans la conversation).
+  // Question suivante : l'image ne repart pas ; l'IA sait qu'elle l'a déjà vue (24/12 : elle pouvait la dire « pas arrivée »).
   const ensuite = req({ messages: [...messages, { role: 'assistant', content: 'C’est…' }, { role: 'user', content: 'Merci' }] });
   assert.ok(ensuite.messages.every((m) => typeof m.content === 'string'));
-  assert.strictEqual(ensuite.system[ensuite.system.length - 1].text, CONSIGNE_IMAGE);
+  assert.strictEqual(ensuite.system[ensuite.system.length - 1].text, CONSIGNE_IMAGE_VUE);
+  // Mention sans image (perdue en route, ou plus de quota) : là, elle n'est vraiment pas arrivée.
+  const perdue = req({ messages });
+  assert.strictEqual(perdue.system[perdue.system.length - 1].text, CONSIGNE_IMAGE);
   assert.ok(!req({}).system.some((b) => b.text === CONSIGNE_IMAGE));
 });
 
@@ -521,4 +524,42 @@ test('nombre de tablettes du chat : relu au plus une fois par heure, panne = der
   panne = true;
   assert.strictEqual(await tablettesDuParc(db, t0 + 61 * 60e3), 42);
   assert.strictEqual(lectures, 2);
+});
+
+// ---------- Danger, quand le chat ne peut pas répondre (Tanguy, 29/12) ----------
+test('limite du jour ou panne : la panne d\'abord, puis le 15 si la personne parle d\'un danger', () => {
+  const { avecLe15 } = require('./support')._test;
+  const texte = 'Je suis indisponible pour le moment. Touchez « Contacter l’équipe » juste en dessous : nous vous recontacterons.';
+  const dit = (content) => avecLe15(texte, [{ role: 'user', content: 'Bonjour' }, { role: 'assistant', content: 'Bonjour !' }, { role: 'user', content }]);
+  assert.strictEqual(dit('Papa est tombé, il a très mal'), 'Je suis indisponible pour le moment.\n\nSi quelqu’un est en danger, appelez le 15 ou le 112 tout de suite.');
+  assert.strictEqual(dit('La tablette est tombée'), texte);
+  assert.strictEqual(dit('Combien ça coûte ?'), texte);
+});
+
+// Deux boutons quand la demande peut vouloir dire deux choses (Tanguy, 30/12 : « je veux appeler »).
+test('choix : une question courte et deux boutons, avec le nom du proche ; mots tenus par le serveur', () => {
+  const { lireReponse, CHOIX, ACTIONS } = require('./support')._test;
+  const fiche = require('./fiche-chat');
+  const compte = (role) => fiche.blocFiche(fiche.resumeFamille({ nom: 'Mamie Emma', tablettes: [], membres: [], abonnement: {} }, { role }, Date.now()), Date.now());
+  const lire = (t, page, role) => lireReponse(t, page, true, '', '', 'je veux appeler', page === 'appli' ? compte(role) : '');
+  assert.deepStrictEqual(lire('Bien sûr !\n[CHOIX:appeler]', 'appli', 'responsable'), { reponse: 'Qui voulez-vous appeler ?', contact: true,
+    choix: [{ action: 'appeler', texte: 'Appeler Mamie Emma' }, { action: 'equipe', texte: 'Contacter l’équipe' }] });
+  assert.strictEqual(lire('[CHOIX:appeler]', 'site').choix[0].texte, 'Appeler votre proche');
+  assert.deepStrictEqual(lire('[CHOIX:son]', 'appli', 'responsable').actions, ['volumes', 'sonnerie'], 'bulle d\'avant : ses boutons habituels');
+  // Réglages fermés à un simple proche, cas inconnu, page qui ne l'a pas : la balise disparaît, rien d'autre.
+  for (const [t, page, role] of [['A. [CHOIX:son]', 'appli', 'membre'], ['A. [CHOIX:inconnu]', 'appli', 'responsable'], ['A. [CHOIX:son]', 'site']]) {
+    assert.deepStrictEqual(lire(t, page, role), { reponse: 'A.', contact: false });
+  }
+  for (const [nom, c] of Object.entries(CHOIX)) {
+    assert.strictEqual(c.boutons.length, 2, nom);
+    assert.ok(c.question.length <= 40, nom);
+    for (const [a, texte] of c.boutons) { assert.ok(['appeler', 'equipe'].includes(a) || Object.hasOwn(ACTIONS.appli, a), a); assert.ok(texte.length <= 24, texte); }
+  }
+});
+
+test('deux boutons en tout quand la main est passée', () => {
+  const { lireReponse } = require('./support')._test;
+  const lu = lireReponse('Voyez ici.\n[ALLER:abonnement] [ALLER:wifi]\n[CONTACT]', 'appli');
+  assert.ok(lu.contact);
+  assert.deepStrictEqual(lu.actions, ['abonnement']);
 });

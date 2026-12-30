@@ -22,8 +22,19 @@ const { jourParis } = require('./limites');
 const VALIDITE_MS = 24 * 3600 * 1000; // 24 h, 5 essais, 5 codes par jour (Tanguy, 17/12)
 const ATTENTE_MS = 60 * 1000; // « Renvoyer un code » : au moins une minute entre deux SMS (Tanguy, 17/12)
 const EXPEDITEUR = 'Papote';
-const texteSms = (code, nomFamille) => `Papote : votre code est ${code.slice(0, 3)} ${code.slice(3)}. Il confirme votre numéro`
-  + `${nomFamille ? ` pour la tablette de ${nomFamille}` : ''}.`;
+// L'alphabet des SMS (coding « 7bit » plus bas) n'a ni ê, ni ç, ni apostrophe courbe, ni émoji : le nom est écrit avec les
+// lettres qui existent (« François » → « Francois ») pour ne jamais arriver avec un « ? » au milieu. é, è, à, ù restent.
+const LETTRES_SMS = /[A-Za-z0-9 '.,()&+\-éèàùìòÉÄÖÜäöüÑñÅåÆæØøß]/;
+const enLettresSms = (t) => [...String(t || '').normalize('NFC').replace(/[’‘ʼ]/g, '\'').replace(/œ/g, 'oe').replace(/Œ/g, 'Oe')]
+  .map((c) => (LETTRES_SMS.test(c) ? c : c.normalize('NFD').replace(/[\u0300-\u036f]/g, '')))
+  .filter((c) => LETTRES_SMS.test(c)).join('').replace(/\s+/g, ' ').trim();
+// Au-delà, le message dépasserait 160 caractères (2 crédits) : le code part sans le nom.
+const NOM_SMS_MAX = 60;
+const texteSms = (code, nomFamille) => {
+  const nom = enLettresSms(nomFamille);
+  return `Papote : votre code est ${code.slice(0, 3)} ${code.slice(3)}. Il confirme votre numéro`
+    + `${nom && nom.length <= NOM_SMS_MAX ? ` pour la tablette ${require('./mail').deOuD(nom)}${nom}` : ''}.`;
+};
 
 // Envoi réel par l'API SMS d'OVH (choix de Tanguy 17/12, recharge automatique du crédit chez OVH). Clés dans le
 // secret OVH_SMS, un JSON { ak, as, ck, compte } : clé d'application, secret d'application, clé du client, et nom du
@@ -126,7 +137,7 @@ async function demander({ db, uid, email, fid, codeFamille, tel, envoyerSms, ale
     // Le nom de la famille n'est écrit dans le SMS que pour quelqu'un qui y a sa fiche (active ou en attente) : sinon
     // un inconnu qui devine un identifiant de famille lisait son nom dans le SMS, ou l'envoyait à qui il veut.
     aSaFiche = fam.exists && fiche.exists;
-    if (aSaFiche) nomFamille = String(fam.get('name') || '').trim();
+    if (aSaFiche) nomFamille = String(require('./nom-famille').nomDonne(fam) || '').trim();
     actif = !!(await membreActif(db, fid, uid));
     if (actif) {
       const ab = fam.get('abonnement');
