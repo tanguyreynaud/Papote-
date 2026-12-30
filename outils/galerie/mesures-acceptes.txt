@@ -80,3 +80,4 @@ vitrine | long | tel | div.alerte > p|Répondez simplement à notre e-mail avec 
 famille | coupe | tel | #badges-prec|Chose à faire précédente | flèche ronde de 32 px des choses à faire : la zone de toucher agrandie (::after à -6 px) compte dans la largeur mesurée, l'icône tient dans le rond (Tanguy, « oui pour les flèches même sur mobile »)
 famille | coupe | tel | #badges-suiv|Chose à faire suivante | flèche ronde de 32 px des choses à faire : la zone de toucher agrandie (::after à -6 px) compte dans la largeur mesurée, l'icône tient dans le rond (Tanguy, « oui pour les flèches même sur mobile »)
 admin | doublon | pc | N Blackview Tab N Pro | deux achats différents (D-A1, D-A2) au même libellé dans les dépenses ; visibles ensemble depuis les listes à 15 lignes (Tanguy 30/12)
+admin | doublon | tel | N Blackview Tab N Pro | deux achats différents (D-A1, D-A2) au même libellé dans les dépenses ; visibles ensemble depuis les listes à 15 lignes (Tanguy 30/12)
