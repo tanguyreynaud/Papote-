@@ -94,6 +94,10 @@ test('« Passer au prélèvement » : mandat SEPA signé, l\'abonnement est pré
   const client = s.stripe.etat.clients.get(abo.customer);
   assert.strictEqual(client.moyen.type, 'sepa_debit', 'le client sera prélevé sur son compte');
   assert.strictEqual(abo.default_payment_method, client.moyen.id, 'l\'abonnement aussi');
+  // L'IBAN vient avec l'adresse de son titulaire ; celle de la commande et des factures ne bouge pas (Tanguy, 29/12).
+  const fiche = await s.appeler('gestionCommande', { commande: id }, a.TANGUY);
+  assert.deepStrictEqual([fiche.aCommande.adresse, fiche.comptePreleve.adresse], ['3 rue des Lilas, 69006 Lyon', '5 cours Gambetta, 69003 Lyon']);
+  assert.strictEqual(client.address.line1, '3 rue des Lilas');
 
   // Le mois suivant est prélevé en SEPA, et aucun e-mail ne part plus.
   s.stripe.prelevementMensuel(id);

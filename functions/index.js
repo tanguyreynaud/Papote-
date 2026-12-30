@@ -221,8 +221,9 @@ async function sessionPaiement({ formule, tablette, fid, email, client, relais, 
     // 26/10) : codes créés par Tanguy dans Stripe (amis, collabs, mamies de la famille). La carte reste demandée même
     // à 0 € (payment_method_collection ci-dessous) ; le dernier mois à l'arrêt tient compte du code (prelevementDernierMois).
     allow_promotion_codes: true,
-    // Avec NOVA, l'adresse postale complète du payeur est demandée : elle va sur son attestation fiscale (attestations.js).
-    billing_address_collection: require('./nova').NUMERO ? 'required' : 'auto',
+    // Adresse postale complète, toujours (Tanguy, 29/12) : sans elle, ni lettre en cas d'impayé, ni attestation fiscale
+    // (attestations.js). Gardée avec la commande (commandes/{id}.facturation), jamais écrasée par celle d'un autre payeur.
+    billing_address_collection: 'required',
     phone_number_collection: { enabled: true },
     metadata,
     subscription_data: subscriptionData,
@@ -1157,6 +1158,8 @@ exports.passerAuSepa = onCall({ secrets: [STRIPE_SECRET], maxInstances: 2 }, asy
     mode: 'setup',
     currency: 'eur',
     payment_method_types: ['sepa_debit'],
+    // Souvent le compte d'un proche : son adresse reste sur ce moyen de paiement, celle du client ne bouge pas (Tanguy, 29/12).
+    billing_address_collection: 'required',
     customer: abo.stripeCustomerId,
     locale: 'fr',
     metadata: { sepa: '1', fid, abonnement: abo.stripeSubscriptionId },
@@ -1187,6 +1190,10 @@ exports.payerALaPlace = onCall({ secrets: [STRIPE_SECRET], maxInstances: 2 }, as
     mode: 'setup',
     currency: 'eur',
     payment_method_types: ['card', 'sepa_debit'],
+    // Son adresse postale, comme à la commande, et les mêmes conditions : sans son accord, il ne devrait rien à Papote en
+    // cas d'impayé (payer pour un autre n'engage pas ; Tanguy, 29/12).
+    billing_address_collection: 'required',
+    custom_text: { submit: { message: `En validant, vous reprenez l'abonnement à votre nom et vous acceptez les [conditions générales de vente](${SITE_VITRINE.value()}/cgv.html).` } },
     customer: abo.stripeCustomerId,
     locale: 'fr',
     ...(retard ? { custom_text: { submit: { message: retard.texte } } } : {}),
@@ -2264,6 +2271,8 @@ async function paiementTermine(session) {
       email,
       nom: details.name || null,
       telephone: details.phone || null,
+      // Nom et adresse de facturation donnés à la commande : gardés même si un autre reprend le paiement (payeur.js).
+      facturation: details.address ? { nom: details.name || null, adresse: details.address } : null,
       formule: meta.formule || null,
       ...(regles.payeurAnnonce(meta.paie) ? { paie: meta.paie } : {}),
       tablette: meta.tablette || null,
@@ -2638,7 +2647,11 @@ async function payeurEnregistre(session) {
   const suivie = await db.doc(`commandes/${abo.id}`).get();
   const note = suivie.get('carteAttendue') || null;
   const r = deja ? { ancien: null } : await require('./payeur').changer({ db, stripe: stripe(), fid: meta.fid, uid: meta.uid, nom, qui: `appli:${meta.uid}`, logger });
-  await stripe().customers.update(session.customer, { invoice_settings: { default_payment_method: pm } });
+  // L'adresse tapée avec sa carte devient celle du client (factures, attestation, lettre en cas d'impayé).
+  const tapee = [moyen && moyen.billing_details && moyen.billing_details.address, session.customer_details && session.customer_details.address]
+    .find((a) => a && a.line1 && a.postal_code && a.city);
+  const adresse = tapee && { line1: tapee.line1, line2: tapee.line2 || '', postal_code: tapee.postal_code, city: tapee.city, state: tapee.state || '', country: tapee.country || 'FR' };
+  await stripe().customers.update(session.customer, { invoice_settings: { default_payment_method: pm }, ...(adresse ? { address: adresse } : {}) });
   await stripe().subscriptions.update(abo.id, { default_payment_method: pm });
   // Les anciens moyens de paiement quittent la fiche : la carte de l'ancien payeur ne peut plus être prélevée, ni
   // choisie par le nouveau sur la page Stripe. Un échec ici ne défait rien (le sien est déjà celui de l'abonnement).
@@ -4425,6 +4438,7 @@ exports.gestionCourrielTraite = gestion.gestionCourrielTraite;
 exports.gestionHistorique = gestion.gestionHistorique;
 exports.gestionMailErreurRegle = gestion.gestionMailErreurRegle;
 exports.gestionCasse = gestion.gestionCasse;
+exports.gestionReclamation = gestion.gestionReclamation;
 exports.contesterCasse = gestion.contesterCasse;
 
 // Installation d'une nouvelle tablette depuis le téléphone du premier proche (installation.js).
