@@ -12382,8 +12382,8 @@ async function envoyerCodeMoi(encore = true) {
   if (erreur || encore) $('moi-code-plus-tard').hidden = false;
   if (erreur) { erreurCodeMoi(erreur); return; }
   codeMoiMort(false);
-  $('moi-code').value = '';
-  codeMoiTape();
+  if (encore) $('moi-code').value = ''; // premier envoi : ce qui est déjà tapé (SMS lu avant la réponse du serveur) reste
+  if (encore || !$('moi-code').value) codeMoiTape();
   garderBrouillonMoi();
   attenteRenvoi(b);
 }

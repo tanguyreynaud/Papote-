@@ -233,7 +233,7 @@ test('Tanguy 17/11 : 2e compte Google invité dans la famille, même numéro, pu
   await julie.page.click('#invited-rejoindre');
   await g.attendreVue(julie, 'view-moi', 30_000);
   const erreur = await julie.page.locator('#moi-error').innerText();
-  assert.match(erreur, /Ce numéro est déjà celui de Julie dans la famille\. Indiquez votre propre numéro de portable, ou laissez le champ vide\./);
+  assert.match(erreur, /C'est déjà le numéro de Julie/);
   await g.moiPage(julie, 'tel');
   const marc = await fiche(fid, 'marc.google@exemple.fr');
   assert.ok(marc && !marc.telephone, 'rien d\'écrit');
