@@ -2129,3 +2129,4 @@ html .admin-body a.petit-inventaire { min-height: 40px; display: inline-flex; al
 @media (max-width: 860px) {
   html .admin-body .fg-boutons.carte-tablette-client > button, html .admin-body .boutons-fiche > :is(button, a) { flex: 1 1 100%; }
 }
+html body.admin-body .boutons-fiche > :is(button, a), html body.admin-body .fg-boutons.carte-tablette-client > button { height: auto !important; min-height: 52px !important; }
