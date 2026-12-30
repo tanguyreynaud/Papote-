@@ -11713,7 +11713,7 @@ function renderPreparee() {
   renderAttente(enRoute && !reparation, fam);
   const sos = textesSos(surBox(fam.abonnement));
   $('sos-ordre-aide').textContent = sos.ordre;
-  $('sos-ordre-fin').hidden = surBox(session.family.abonnement); // toute la famille sonne déjà en même temps
+  $('sos-ordre-fin').hidden = surBox(session.family.abonnement); // box : les proches sont déjà tous appelés en même temps
   $('aide-sos').textContent = sos.aide;
 }
 // Avant l'arrivée de la tablette (Tanguy, 29/12) : « je veux juste qu'elle puisse envoyer des photos ou inviter ».
