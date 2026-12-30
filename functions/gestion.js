@@ -4040,6 +4040,12 @@ async function rapprocherStripe(bilan, maintenant) {
     familles: familles.docs.map((f) => ({ id: f.id, nom: f.get('name') || null, abonnement: f.get('abonnement') || null })),
     vivants, connus, maintenant,
   });
+  // Aucun impayé oublié : toute facture pas payée est réclamée, ou montrée ici (dette.js).
+  bilan.rapprochement.push(...await require('./dette').controler({
+    db: db(), stripe: stripe(), logger, maintenant, euros: mail.euros,
+    finis: new Set(abonnements.filter((a) => a.status === 'canceled').map((a) => a.id)),
+    familles: familles.docs.map((f) => ({ id: f.id, abonnement: f.get('abonnement') || null })),
+  }).catch((e) => { bilan.erreurs.push(`Contrôle des impayés : ${e.message}`); return []; }));
   if (bilan.rapprochement.length) logger.warn('Contrôle Stripe ↔ base', bilan.rapprochement.map((l) => l.texte));
 }
 

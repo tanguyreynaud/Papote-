@@ -239,3 +239,105 @@ test('box : aucun e-mail ne parle d\'une carte SIM ; Papote sait que l\'arrêt v
   assert.ok(siens.some((m) => m.startsWith('Pensez à nous rendre')));
   assert.ok(!siens.some((m) => /carte SIM/i.test(m)), siens.find((m) => /carte SIM/i.test(m)));
 });
+
+// ---------- Aucun impayé oublié (Tanguy, 30/12) : chaque somme due est réclamée, ou montrée dans « À faire » ----------
+const nuit = async () => { await s.tache('gestionAutomatique'); await s.calme(); return (await s.lire('gestion/automatique')).rapprochement.map((l) => l.texte); };
+const recap = async () => { s.boite.length = 0; await s.tache('gestionRecap'); return mails(PAPOTE).join('\n'); };
+
+test('décès avec un mois refusé : rien n\'est demandé à la famille, la somme reste dans « À faire » jusqu\'à la décision', async () => {
+  const paul = await s.compte('Paul', 'paul@exemple.fr');
+  const v = await abonne(paul);
+  await refus(v);
+  await s.appeler('resilierAbonnement', { fid: v.fid, motif: 'deces' }, paul);
+  await finir(v);
+  s.boite.length = 0;
+  await jours(40, 4);
+  const c = await commande(v.id);
+  assert.deepStrictEqual([c.dette.statut, c.dette.montant], ['a-voir', 5980]);
+  assert.ok(!mails(paul.email).some((m) => /59,80|29,90/.test(m)), 'rien à la famille');
+  assert.strictEqual(mails(PAPOTE).filter((m) => m.startsWith('Mois impayés après un décès')).length, 1);
+  assert.match(await recap(), /Mois impayés après un décès : décider pour Paul Martin \(59,80 € à régler\)/);
+  // Papote annule une facture chez Stripe : la somme suit ; la dernière : la ligne part.
+  const [f1, f2] = factures(v, 'open');
+  await s.stripe.api.invoices.voidInvoice(f1.id);
+  await jours(1);
+  assert.strictEqual((await commande(v.id)).dette.montant, 2990);
+  await s.stripe.api.invoices.voidInvoice(f2.id);
+  await jours(1);
+  assert.strictEqual((await commande(v.id)).dette.statut, 'reglee');
+});
+
+test('famille effacée 3 mois après l\'arrêt : la dette, la ligne et la réclamation restent', async () => {
+  const paul = await s.compte('Paul', 'paul@exemple.fr');
+  const v = await abonne(paul);
+  await enPause(v);
+  await jours(31, 3);
+  await finir(v);
+  await jours(40, 4);
+  s.avancer(30);
+  await s.tache('rappelsJumelage');
+  s.avancer(40);
+  await s.tache('purgeMensuelle');
+  await s.calme();
+  assert.strictEqual(await famille(v.fid), undefined, 'famille bien effacée');
+  await jours(2);
+  const c = await commande(v.id);
+  assert.deepStrictEqual([c.dette.statut, c.restitution.statut], ['a-voir', 'echec']);
+  assert.match(await recap(), /Mois impayés pas réglés : appeler Paul Martin/);
+  const r = await s.appeler('gestionReclamation', { action: 'lire', commande: v.id }, a.TANGUY);
+  assert.deepStrictEqual([r.visible, r.total], [true, 2990 + 20000]);
+});
+
+test('deuxième abonnement que la famille ne suit pas : son mois refusé est montré dans « À faire »', async () => {
+  const { abonnement: id } = await a.commanderEtPayer({ email: 'paul@exemple.fr' });
+  const t = await a.tablettePreparee();
+  await a.preparerEtEnvoyer(id, t);
+  s.avancer(35);
+  const { fid } = await commande(id);
+  await s.db.doc(`families/${fid}`).update({ 'abonnement.stripeSubscriptionId': 'sub_autre', 'abonnement.statut': 'actif' });
+  const abonnement = s.stripe.etat.abonnements.get(id);
+  s.stripe.etat.abonnements.set('sub_autre', { ...abonnement, id: 'sub_autre', status: 'active' });
+  s.stripe.banqueRefusePrelevement(id);
+  await s.calme();
+  assert.strictEqual((await famille(fid)).abonnement.statut, 'actif', 'la famille suit l\'autre');
+  assert.ok(!(await nuit()).some((l) => /Impayé/.test(l)), '3 jours de délai');
+  s.avancer(4);
+  assert.ok((await nuit()).some((l) => /^Impayé que rien ne réclame : appeler .* \(29,90 € depuis le/.test(l)), JSON.stringify(await nuit()));
+  assert.match(await recap(), /Impayé que rien ne réclame/);
+});
+
+test('mois SEPA refusé après la fin, message de Stripe perdu, ancien mois oublié : retrouvés, réclamés ou montrés', async () => {
+  const paul = await s.compte('Paul', 'paul@exemple.fr');
+  const v = await abonne(paul);
+  s.avancer(3);
+  await s.appeler('resilierAbonnement', { fid: v.fid }, paul);
+  await finir(v);
+  assert.strictEqual((await commande(v.id)).dette, undefined, 'tout est payé');
+  // Le mois d'abonnement revient impayé (la banque répond après la fin).
+  const f = [...s.stripe.etat.factures.values()].find((x) => x.subscription === v.id && x.billing_reason === 'subscription_cycle');
+  Object.assign(f, { status: 'open', amount_paid: 0, payment_intent: null });
+  s.stripe.etat.evenements.push({ id: 'evt_banque', type: 'invoice.payment_failed', data: { object: { ...f } } });
+  await s.calme();
+  assert.deepStrictEqual([(await commande(v.id)).dette.statut, (await commande(v.id)).dette.montant], ['due', 2990]);
+  // Le même, sans que le message arrive : la nuit suivante.
+  await s.db.doc(`commandes/${v.id}`).update({ dette: s.FieldValue.delete() });
+  assert.deepStrictEqual((await nuit()).filter((l) => /mpayé|facture/i.test(l)), [], 'réclamé tout seul : pas de ligne');
+  assert.strictEqual((await commande(v.id)).dette.statut, 'due');
+  s.boite.length = 0;
+  await jours(8, 8);
+  assert.ok(mails(paul.email).length || (await commande(v.id)).dette.statut === 'reglee');
+});
+
+test('un mois plus ancien resté impayé alors que la famille est active : montré dans « À faire », jamais deux fois réclamé', async () => {
+  const paul = await s.compte('Paul', 'paul@exemple.fr');
+  const v = await abonne(paul);
+  await refus(v);
+  assert.ok(!(await nuit()).some((l) => /Impayé/.test(l)));
+  abo(v).status = 'active'; // Stripe : seule la plus récente facture payée suffit
+  await s.db.doc(`families/${v.fid}`).update({ 'abonnement.statut': 'actif' });
+  s.avancer(5);
+  assert.strictEqual((await nuit()).filter((l) => /^Impayé que rien ne réclame : appeler Paul Martin/.test(l)).length, 1);
+  s.stripe.payerFacture(factures(v, 'open')[0].id);
+  await s.calme();
+  assert.ok(!(await nuit()).some((l) => /Impayé/.test(l)), 'réglé : plus de ligne');
+});

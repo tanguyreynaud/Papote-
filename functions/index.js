@@ -2233,6 +2233,7 @@ exports.stripeWebhook = onRequest(
         await abonnementModifie(event.data.object);
       } else if (['invoice.paid', 'invoice.payment_failed', 'payment_intent.payment_failed'].includes(event.type)) {
         await paiementAPart(event.type, event.data.object);
+        if (event.type === 'invoice.payment_failed') await moisRefuseApresLaFin(event.data.object);
         if (event.type === 'invoice.paid') {
           await noterMoyenPaiement(event.data.object);
           await noterAncienneCarte(event.data.object);
@@ -2804,6 +2805,14 @@ async function paiementAPart(type, objet) {
     });
     await prevenirPapote(`Prélèvement du matériel refusé : ${snap.get('nom') || snap.get('email') || snap.id}`, snap);
   }
+}
+
+// Prélèvement SEPA d'un mois, refusé par la banque après la fin de l'abonnement : Stripe n'en dit rien d'autre. Réclamé (dette.js).
+async function moisRefuseApresLaFin(facture) {
+  const id = abonnementDe(facture);
+  if (!id || !(await db.doc(`commandes/${id}`).get()).exists) return;
+  const abo = await stripe().subscriptions.retrieve(id);
+  if (abo.status === 'canceled' && !(abo.metadata && abo.metadata.annulation)) await noterDetteALaFin(db.doc(`commandes/${id}`));
 }
 
 const erreurPaiement = (e) => (e && (e.message || e.code)) || null;
