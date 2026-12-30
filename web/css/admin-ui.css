@@ -2053,6 +2053,11 @@ html .admin-body #prevenir input[type="text"] { height: 56px; }
 html .admin-body #prevenir textarea { min-height: 190px; resize: vertical; }
 html .admin-body #prevenir .pv-case { display: flex; align-items: center; gap: 14px; min-height: 52px; margin: 14px 0 0; font-size: 18px; font-weight: 600; cursor: pointer; }
 html .admin-body #prevenir .pv-case input { flex: none; width: 32px; height: 32px; min-height: 0; margin: 0; }
+#prevenir .pv-sos[hidden] { display: none; }
+#prevenir .pv-sos { margin: 12px 0 0; padding: 14px 18px; border-radius: 14px; background: #f1ece3; font-size: 16px; }
+#prevenir .pv-sos b, #prevenir .pv-sos span { display: block; }
+#prevenir .pv-sos span { margin-top: 4px; }
+#prevenir .pv-titre-choix { margin: 22px 0 10px; font-size: 17px; font-weight: 600; }
 #prevenir .error:empty { display: none; }
 #prevenir .pv-anciens { margin-top: 40px; }
 #prevenir .pv-anciens h2 { font-size: 22px; margin-bottom: 14px; }

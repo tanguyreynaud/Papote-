@@ -21,11 +21,19 @@ const combien = (n, mot) => `${n} ${mot}${n > 1 ? 's' : ''}`;
 const TITRE_MAX = 40;
 const TEXTE_MAX = 600;
 const MONTRES = 3;
+// Chaque panne dit ce qui ne marche pas ET ce qui marche (Tanguy, 30/12 : « on pense que plus rien ne fonctionne »).
 const MODELES = [
-  ['panne', 'Panne', 'Panne de Papote en cours', 'Papote a une panne en ce moment : nous la réparons. Vous n\'avez rien à faire.\n\nEn attendant, appelez votre proche au téléphone.'],
+  ['video', 'Appels vidéo', 'Appels vidéo en panne', 'Les appels vidéo ne marchent pas en ce moment. Nous les réparons.\n\nLes photos et les messages arrivent normalement.'],
+  ['photos', 'Photos et messages', 'Photos et messages en retard', 'Les photos et les messages n\'arrivent pas sur la tablette en ce moment. Nous réparons.\n\nLes appels vidéo marchent normalement. Inutile de renvoyer vos photos : après la réparation, ouvrez Papote et elles partiront toutes seules.'],
+  ['tout', 'Tout Papote', 'Papote est en panne', 'Les appels vidéo, les photos et les messages ne marchent pas en ce moment. Nous réparons.\n\nVous n\'avez rien à faire. Nous vous dirons quand ça remarche.'],
   ['repare', 'C\'est réparé', 'Papote remarche', 'La panne est réparée. Tout remarche normalement.\n\nMerci de votre patience.'],
   ['autre', 'Autre', '', ''],
 ];
+// « C'est réparé » parle de ce qui était en panne.
+const REPARES = {
+  video: ['Les appels vidéo remarchent', 'La panne est réparée : les appels vidéo remarchent, et tout le reste aussi.\n\nMerci de votre patience.'],
+  photos: ['Photos et messages : c\'est réparé', 'Les photos et les messages arrivent de nouveau sur la tablette.\n\nMerci de votre patience.'],
+};
 
 let etat = null;
 let luLe = 0;
@@ -39,26 +47,41 @@ let modele = null;
 let brouillons = {}; // ce qu'on a écrit dans chaque modèle : en changer n'efface rien
 let essaye = null; // { id, contenu } : le même envoi retenté garde son numéro, jamais deux messages pour un
 
-const contenu = () => ({ titre: form.titre.value.replace(/\s+/g, ' ').trim(), texte: form.texte.value.trim(), courriel: form.courriel.checked });
+const contenu = () => ({ titre: form.titre.value.replace(/\s+/g, ' ').trim(), texte: form.texte.value.trim(), courriel: form.courriel.checked, sorte: etat?.secours?.[modele] ? modele : null, pour: form.pour });
 
 function choisirModele(cle) {
   if (cle === modele) return;
   if (modele) brouillons[modele] = [form.titre.value, form.texte.value];
-  const [titre, texte] = brouillons[cle] || MODELES.find((m) => m[0] === cle).slice(2);
+  const [titre, texte] = brouillons[cle] || (cle === 'repare' && REPARES[etat?.enCours?.sorte]) || MODELES.find((m) => m[0] === cle).slice(2);
   modele = cle;
   form.modeles.forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.modele === cle)));
   form.titre.value = titre;
   form.texte.value = texte;
   form.erreur.textContent = '';
+  dessinerSos();
 }
 
-const recommencer = (cle) => { modele = null; brouillons = {}; choisirModele(cle); };
+// La phrase sur le SOS, ajoutée par le serveur selon la tablette de chaque famille : montrée, pas à écrire.
+function dessinerSos() {
+  const s = etat?.secours?.[modele];
+  form.sos.hidden = !s;
+  if (s) form.sos.replaceChildren(h('b', {}, 'Ajouté tout seul'), h('span', {}, `Avec carte SIM : ${s.sim}`), ...(s.box ? [h('span', {}, `Sur la box : ${s.box}`)] : []));
+}
+
+function choisirPour(cle) {
+  form.pour = cle;
+  form.qui.forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.pour === cle)));
+}
+
+const recommencer = (cle) => { modele = null; brouillons = {}; choisirPour('tous'); choisirModele(cle); };
 
 function creerFormulaire() {
   form = {};
   form.modeles = MODELES.map(([cle, nom]) => h('button', { type: 'button', class: 'pv-modele', 'data-modele': cle, 'aria-pressed': 'false', onclick: () => choisirModele(cle) }, nom));
   form.titre = h('input', { type: 'text', id: 'pv-titre', maxlength: TITRE_MAX, autocomplete: 'off' });
   form.texte = h('textarea', { id: 'pv-texte', rows: 6, maxlength: TEXTE_MAX });
+  form.sos = h('div', { class: 'pv-sos' });
+  form.qui = [['tous', 'Tous les proches'], ['responsables', 'Les responsables']].map(([cle, nom]) => h('button', { type: 'button', class: 'pv-modele', 'data-pour': cle, onclick: () => choisirPour(cle) }, nom));
   form.courriel = h('input', { type: 'checkbox', id: 'pv-courriel' });
   form.courriel.checked = true;
   form.aussi = h('span', {});
@@ -68,11 +91,13 @@ function creerFormulaire() {
   form.zone = h('div', { class: 'pv-form' },
     h('div', { class: 'pv-modeles', role: 'group', 'aria-label': 'Quel message ?' }, form.modeles),
     h('label', { for: 'pv-titre' }, 'Titre'), form.titre,
-    h('label', { for: 'pv-texte' }, 'Message'), form.texte,
+    h('label', { for: 'pv-texte' }, 'Message'), form.texte, form.sos,
+    h('p', { class: 'pv-titre-choix', id: 'pv-qui' }, 'Qui le voit dans l\'appli ?'),
+    h('div', { class: 'pv-modeles', role: 'group', 'aria-labelledby': 'pv-qui' }, form.qui),
     h('label', { class: 'pv-case' }, form.courriel, form.aussi),
     form.erreur,
     h('div', { class: 'pv-boutons' }, form.envoyer, h('button', { type: 'button', class: 'secondary', onclick: essai }, 'M\'envoyer un essai'), form.annuler));
-  choisirModele('panne');
+  recommencer('video');
 }
 
 function complet() {
@@ -109,6 +134,7 @@ function dessiner() {
   form.aussi.textContent = `Aussi par e-mail (${combien(etat.personnes, 'responsable')})`;
   form.envoyer.textContent = etat.familles ? `Envoyer à ${combien(etat.familles, 'famille')}` : 'Envoyer';
   form.zone.hidden = Boolean(vu) && !ecrire;
+  dessinerSos();
   form.annuler.hidden = !vu;
   // Le formulaire reste le même élément, à sa place : ce qu'on est en train d'écrire n'est jamais effacé.
   if (form.zone.parentNode !== zone) zone.replaceChildren(form.zone);
@@ -116,9 +142,10 @@ function dessiner() {
     h('p', { class: 'pv-etat' }, h('i', {}), 'En ce moment dans l\'appli'),
     h('h2', {}, vu.titre), h('p', { class: 'pv-texte' }, vu.texte),
     h('p', { class: 'pv-petit' }, `Envoyé ${quand(vu.le)}. Retiré tout seul ${quand(vu.jusqua)}.`),
+    h('p', { class: 'pv-petit' }, vu.pour === 'responsables' ? 'Vu par les responsables seulement.' : 'Vu par tous les proches.', vu.sorte ? ' Une phrase sur le SOS est ajoutée, selon la tablette.' : ''),
     m ? h('p', { class: 'pv-petit pv-compte', role: 'status' }) : null,
     h('div', { class: 'pv-boutons' },
-      ecrire || !/panne/i.test(vu.titre) ? null : h('button', { type: 'button', class: 'primary', onclick: () => preparer('repare') }, 'C\'est réparé'),
+      ecrire || !(vu.sorte || /panne/i.test(vu.titre)) ? null : h('button', { type: 'button', class: 'primary', onclick: () => preparer('repare') }, 'C\'est réparé'),
       h('button', { type: 'button', class: 'secondary', onclick: retirer }, 'Retirer'),
       ecrire ? null : h('button', { type: 'button', class: 'secondary', onclick: () => preparer('autre') }, 'Autre message'))), (el) => form.zone.before(el));
   const compte = zone.querySelector('.pv-compte');
@@ -134,6 +161,8 @@ function dessiner() {
 
 function preparer(cle) {
   ecrire = true;
+  if (cle === 'repare') { delete brouillons[cle]; if (modele === cle) modele = null; } // son texte dépend de la panne en cours
+  choisirPour(etat.enCours?.pour || 'tous'); // réparé : dit aux mêmes que la panne
   choisirModele(cle);
   dessiner();
   form.zone.scrollIntoView({ block: 'nearest' });
@@ -177,11 +206,11 @@ async function envoyer() {
     essaye = null;
     ecrire = false;
     suiviDepuis = 0;
-    if (JSON.stringify(contenu()) === cle) recommencer('panne'); // un autre texte commencé entre-temps reste là
+    if (JSON.stringify(contenu()) === cle) recommencer('video'); // un autre texte commencé entre-temps reste là
     recu(e);
     lancerCourriels();
   };
-  const fait = await confirmerEtFaire(`${form.envoyer.textContent} ?\n**${c.titre}**\n${c.texte}\n${c.courriel ? `Dans l'appli, et par e-mail à ${combien(etat.personnes, 'responsable')}.` : 'Dans l\'appli seulement, sans e-mail.'}`, {
+  const fait = await confirmerEtFaire(`${form.envoyer.textContent} ?\n**${c.titre}**\n${c.texte}\n${c.sorte ? 'Une phrase sur le SOS est ajoutée, selon la tablette de la famille.\n' : ''}${c.pour === 'responsables' ? 'Dans l\'appli des responsables' : 'Dans l\'appli de tous les proches'}${c.courriel ? `, et par e\u2011mail à ${combien(etat.personnes, 'responsable')}` : ', sans e\u2011mail'}.`, {
     oui: 'Envoyer', enCours: 'Envoi…', fait: 'Message envoyé', erreur: messageErreur,
     travail: async () => publie(await appeler('gestionAnnonce', { action: 'envoyer', id, ...c })),
   });

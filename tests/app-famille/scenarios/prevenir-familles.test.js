@@ -42,20 +42,20 @@ test('Une panne annoncée dans l\'admin arrive chez la famille, puis « C\'est r
   await p.locator('.pv-modele', { hasText: 'Autre' }).click();
   await p.locator('#pv-titre').fill('Mon texte');
   await p.locator('.pv-modele', { hasText: 'Autre' }).click();
-  await p.locator('.pv-modele', { hasText: 'Panne' }).click();
+  await p.locator('.pv-modele', { hasText: 'Tout Papote' }).click();
   await p.locator('.pv-modele', { hasText: 'Autre' }).click();
   assert.strictEqual(await p.locator('#pv-titre').inputValue(), 'Mon texte');
-  await p.locator('.pv-modele', { hasText: 'Panne' }).click();
+  await p.locator('.pv-modele', { hasText: 'Tout Papote' }).click();
   await p.locator('#prevenir .primary').click();
   await fenetre(admin).locator('button', { hasText: 'Envoyer' }).click();
   await p.keyboard.press('Escape'); // fenêtre fermée pendant l'envoi : les e-mails partent quand même
-  await p.locator('#prevenir .pv-vu h2', { hasText: 'Panne de Papote en cours' }).waitFor();
+  await p.locator('#prevenir .pv-vu h2', { hasText: 'Papote est en panne' }).waitFor();
   await p.locator('#prevenir .pv-vu', { hasText: '1 e-mail parti.' }).waitFor({ timeout: 15_000 });
-  assert.deepStrictEqual(s.boite.map((m) => [m.a, m.sujet || m.subject]), [['julie@exemple.fr', 'Panne de Papote en cours']]);
+  assert.deepStrictEqual(s.boite.map((m) => [m.a, m.sujet || m.subject]), [['julie@exemple.fr', 'Papote est en panne']]);
 
   // Chez Julie, sans rien recharger : la ligne, le message, et « J'ai compris » l'enlève pour de bon.
-  await ligne.filter({ hasText: 'Panne de Papote en cours' }).click();
-  await fenetre(julie).filter({ hasText: 'appelez votre proche au téléphone' }).locator('button', { hasText: 'J\'ai compris' }).click();
+  await ligne.filter({ hasText: 'Papote est en panne' }).click();
+  await fenetre(julie).filter({ hasText: 'SOS ne sont pas touchés' }).locator('button', { hasText: 'J\'ai compris' }).click();
   await ligne.waitFor({ state: 'hidden' });
   await julie.page.reload();
   await julie.page.locator(':text("Envoyer une photo"):visible').first().waitFor();
@@ -68,6 +68,14 @@ test('Une panne annoncée dans l\'admin arrive chez la famille, puis « C\'est r
   await p.locator('#prevenir .pv-form .primary').click();
   await fenetre(admin).locator('button', { hasText: 'Envoyer' }).click();
   await ligne.filter({ hasText: 'Papote remarche' }).waitFor();
+  // Réservé aux responsables : un simple proche ne le voit pas.
+  const famille = s.db.doc(`families/${fid}`);
+  const { createdBy } = (await famille.get()).data();
+  await s.db.doc('config/annonce').update({ pour: 'responsables' });
+  await famille.update({ createdBy: 'quelqu-un-d-autre', admins: [] });
+  await ligne.waitFor({ state: 'hidden' });
+  await famille.update({ createdBy });
+  await ligne.waitFor({ state: 'visible' });
   // Famille en deuil : rien.
   await s.db.doc(`families/${fid}`).update({ fin: { etat: 'deces' } });
   await ligne.waitFor({ state: 'hidden' });
