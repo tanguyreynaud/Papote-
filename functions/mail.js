@@ -1644,6 +1644,13 @@ function information({ objet, message: texte, nom, lienDesinscription }) {
   return message(String(objet).trim(), paragraphes, null, { desinscription: lienDesinscription, apercu: sansBalises(paragraphes[0] || '') });
 }
 
+// Message de Papote à toutes les familles (annonces.js, Tanguy 30/12), par exemple une panne : le titre et le texte écrits
+// dans l'admin. Sans bouton : l'appli est peut-être justement ce qui ne marche pas.
+function messageFamilles({ titre, texte, prenom }) {
+  const paragraphes = String(texte).split(/\n\s*\n/).map((p) => p.trim()).filter(Boolean).map((p) => echapper(p).replace(/\n/g, '<br>'));
+  return message(String(titre).trim(), [bonjour(prenom), ...paragraphes], null, { alerte: true });
+}
+
 // Récap du lundi pour Tanguy : lignes = [[titre, items], …] (Cette semaine, À faire, Franchise de TVA, Chat d'aide).
 function recapSemaine({ lignes, aFaire }) {
   return message(aFaire ? `Papote : ${aFaire} chose${aFaire > 1 ? 's' : ''} à faire cette semaine` : 'Papote : tout est à jour',
@@ -1807,7 +1814,7 @@ async function envoyer(options) {
 // sert d'utilisateur ET de mot de passe (secret MAIL_MOT_DE_PASSE, jamais dans le dépôt). Chaque e-mail part alors :
 //   - sans suivi des ouvertures ni des clics (X-PM-TrackOpens, X-PM-TrackLinks) : les liens restent ceux de Papote ;
 //   - dans le flux des e-mails de service (« outbound »), sauf les e-mails d'information (ceux qui ont un lien de
-//     désinscription : relances de panier, liste d'attente, lancement, campagne) qui partent dans le flux d'annonces
+//     désinscription : relances de panier, liste d'attente, lancement, campagne) et le message à toutes les familles, qui partent dans le flux d'annonces
 //     de Postmark (serveur smtp-broadcasts, flux MAIL_FLUX_ANNONCES, « broadcast » par défaut) : Postmark interdit les
 //     annonces dans le flux de service. Postmark y gère lui-même la désinscription (son en-tête et son lien) : notre
 //     en-tête List-Unsubscribe est alors retiré, notre lien en pied d'e-mail reste.
@@ -1818,7 +1825,7 @@ function reglagesEnvoi(smtp, motDePasse, expediteur, contenu) {
     return { hote, port: Number(port), utilisateur: utilisateur || expediteur, contenu };
   }
   const entetes = { ...(contenu.headers || {}) };
-  const annonce = Boolean(entetes['List-Unsubscribe']);
+  const annonce = Boolean(entetes['List-Unsubscribe']) || contenu.aTous === true;
   if (annonce) { delete entetes['List-Unsubscribe']; delete entetes['List-Unsubscribe-Post']; }
   entetes['X-PM-Message-Stream'] = annonce ? (process.env.MAIL_FLUX_ANNONCES || 'broadcast') : 'outbound';
   entetes['X-PM-TrackOpens'] = 'false';
@@ -1857,7 +1864,7 @@ module.exports = {
   // fin de contrat
   retourTablette, tabletteRepartie, etiquetteRetour, resiliationEnregistree, avantEffacement, resiliationAnnulee, payeurRemplace, payeurConfirme, payeurChange, carteDemandee, rappelRestitution, tabletteRecue, detteRappel, reglementRefuse, materielNonRendu, miseEnDemeure, remplacementPreleve, casseAnnoncee, cassePrelevee, casseAnnulee, casseRemboursee, lienContesterCasse, commandeAnnulee, colisRevenu, colisPerdu, annulationAvantEnvoi, resiliation, alerteAdmin, alerteForfait, alerteSimHorsService, alerteSimBloquee,
   // support et admin
-  rappelConfirme, declarationRecue, avisUnMois, attestationFiscale, demandeRappel, bilanSupport, information, recapSemaine, livresComptables, budget, heureParis,
+  rappelConfirme, declarationRecue, avisUnMois, attestationFiscale, demandeRappel, bilanSupport, information, messageFamilles, recapSemaine, livresComptables, budget, heureParis,
   // outils
   message, envoyer, expedier, surChaqueEnvoi, surEnvoiDeConfort, surEchec, surReussite, estConfort, CONFORT, MARKETING, DESINSCRIPTION, lienDesinscription, echapper, euros, dateEnClair, sansBalises,
 };
@@ -1875,6 +1882,11 @@ for (const nom of SANS_NOTIFICATION) {
 for (const nom of MARKETING) {
   const f = module.exports[nom];
   module.exports[nom] = (...args) => Object.defineProperty(f(...args), 'marketing', { value: true });
+}
+// Le même texte à toutes les familles : flux d'annonces de Postmark (il refuse les envois en nombre dans le flux de service).
+{
+  const f = module.exports.messageFamilles;
+  module.exports.messageFamilles = (...args) => Object.defineProperty(f(...args), 'aTous', { value: true });
 }
 const estMarketing = (contenu) => Boolean(contenu && contenu.marketing === true);
 module.exports.estMarketing = estMarketing;

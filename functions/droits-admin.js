@@ -84,6 +84,7 @@ const FONCTIONS = {
   gestionReglages: 'responsable',
   gestionBudget: 'responsable', // coupe-circuit des dépenses Google : « Relancer », « J'ai vu, ne coupe pas »
   gestionRecapMaintenant: 'responsable',
+  gestionAnnonce: 'responsable', // écrit à toutes les familles d'un coup
   adminPersonnes: 'responsable',
 };
 

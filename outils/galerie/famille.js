@@ -31,6 +31,7 @@ function membre(uid, name, extra = {}) {
 function famillePleine(o = {}) {
   const docs = {};
   docs['config/base'] = { database: '(default)' };
+  if (o.annonce) docs['config/annonce'] = { id: 'annonce-1', titre: 'Panne de Papote en cours', texte: 'Papote a une panne en ce moment : nous la réparons. Vous n\'avez rien à faire.\n\nEn attendant, appelez votre proche au téléphone.', le: ms('10:12').__ms, jusqua: ms('10:12').__ms + 3 * 864e5 };
   docs[`families/${FID}`] = {
     name: 'Mamie Jeanne', code: 'ABCD2345', createdBy: o.proprietaire === false ? 'u-thomas' : MOI.uid, createdAt: ilYa(30),
     admins: [], rev: 12,
@@ -293,6 +294,9 @@ const SCENES = [
   { groupe: 'Accueil', titre: 'Accueil en thème sombre', plein: true, donnees: () => connecte({ local: { 'papote.theme': 'dark' } }) },
   { groupe: 'Accueil', titre: 'Famille toute neuve (rien envoyé)', plein: true, donnees: () => connecte({ vide: true }) },
   { groupe: 'Accueil', titre: 'Quelqu’un demande à rejoindre', plein: true, donnees: () => connecte({ enAttente: true }) },
+  { groupe: 'Accueil', titre: 'Message de Papote à toutes les familles', plein: true, donnees: () => connecte({ annonce: true }) },
+  { groupe: 'Accueil', titre: 'Message de Papote, ouvert', donnees: () => connecte({ annonce: true }), faire: toucher('#annonce') },
+  { groupe: 'Accueil', titre: 'Message de Papote, ouvert, thème sombre', donnees: () => connecte({ annonce: true, local: { 'papote.theme': 'dark' } }), faire: toucher('#annonce') },
   { groupe: 'Accueil', titre: 'Tablette débranchée', plein: true, donnees: () => connecte({ debranchee: true }) },
   { groupe: 'Accueil', titre: 'Batterie faible', plein: true, donnees: () => connecte({ batterie: 9 }) },
   { groupe: 'Accueil', titre: 'Tablette qui ne répond plus (plus de 1 h 10)', plein: true, donnees: () => connecte({ tabletteHorsLigne: true }) },
@@ -680,7 +684,7 @@ async function capturer({ browser, base, dossierImages, progression }) {
   await p0.close();
   const travaux = [];
   let n = 0;
-  for (const scene of SCENES) for (const taille of TAILLES) travaux.push({ scene, taille, n: ++n });
+  for (const scene of SCENES.filter((s) => !process.env.SCENES || new RegExp(process.env.SCENES).test(s.titre))) for (const taille of TAILLES) travaux.push({ scene, taille, n: ++n });
   const n0 = travaux.length;
   const resultats = [];
   let faits = 0;
