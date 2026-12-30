@@ -4464,6 +4464,9 @@ exports.tachesHoraires = require('./taches').planifier({
   },
 });
 
+// Copie de secours de chaque nuit dans le coffre (coffre.js) : ne fait rien tant que BUCKET_COFFRE est vide.
+exports.copieCoffre = require('./coffre').planifier();
+
 // Page santé (surveillance.js) : « ok » (200) ou « en panne : … » (503), sans aucune donnée de famille. Une
 // vérification Google Cloud l'appelle toutes les 5 min et écrit au Gmail de Tanguy par Google, même si Brevo ou les
 // tâches planifiées sont en panne (docs/surveillance/A-FAIRE-UNE-FOIS.md).

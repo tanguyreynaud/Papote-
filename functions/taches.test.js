@@ -204,10 +204,10 @@ test('une tâche lente ne retarde pas le départ des autres', async () => {
   assert.deepStrictEqual(await course, { suivreChezPapote: 'ok', prevenirListeAttente: 'ok', relancesPaniers: 'ok', finDeGrace: 'ok', gestionCourrier: 'ok', alerteForfait: 'ok', alerteNonVus: 'ok', courrielsAReessayer: 'ok', bilanSurveillance: 'ok' });
 });
 
-test('index.js : deux fonctions planifiées seulement, alertesTablettes inchangée, toutes les tâches branchées', () => {
+test('index.js : trois fonctions planifiées seulement, alertesTablettes inchangée, toutes les tâches branchées', () => {
   const fonctions = require('./index');
   const planifiees = Object.keys(fonctions).filter((k) => fonctions[k] && fonctions[k].__endpoint && fonctions[k].__endpoint.scheduleTrigger);
-  assert.deepStrictEqual(planifiees.sort(), ['alertesTablettes', 'tachesHoraires']);
+  assert.deepStrictEqual(planifiees.sort(), ['alertesTablettes', 'copieCoffre', 'tachesHoraires']);
   const alertes = fonctions.alertesTablettes.__endpoint;
   assert.strictEqual(alertes.scheduleTrigger.schedule, 'every 5 minutes');
   assert.strictEqual(alertes.scheduleTrigger.timeZone, 'Europe/Paris');
@@ -221,7 +221,7 @@ test('index.js : deux fonctions planifiées seulement, alertesTablettes inchang�
   // Aucun autre onSchedule dans le code (au-delà de 3, Cloud Scheduler est payant).
   const appels = fs.readdirSync(__dirname).filter((f) => f.endsWith('.js') && !f.endsWith('.test.js'))
     .flatMap((f) => (fs.readFileSync(path.join(__dirname, f), 'utf8').match(/onSchedule\(/g) || []).map(() => f));
-  assert.deepStrictEqual(appels.sort(), ['alertes.js', 'taches.js']);
+  assert.deepStrictEqual(appels.sort(), ['alertes.js', 'coffre.js', 'taches.js']);
 });
 
 // ---------- Rattrapage (24/12) ----------

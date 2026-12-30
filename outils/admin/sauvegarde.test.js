@@ -235,7 +235,7 @@ function baseVirtuelle({ familles = 25, envois = 240, apercu = 100_000 }) {
       limit: (l) => ({ get: async () => lire(apres, l) }),
       startAfter: (d) => requete(Number(d.id.slice(1))),
     });
-    return { path: chemin, orderBy: () => requete(-1) };
+    return { path: chemin, orderBy: () => requete(-1), listDocuments: async () => lire(-1, n).docs.map((d) => d.ref) };
   };
   const nom = (i) => `f${String(i).padStart(3, '0')}`;
   return {

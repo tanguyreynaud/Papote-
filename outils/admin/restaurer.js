@@ -10,6 +10,8 @@
 //                                                                             et photos si copiées avec --photos)
 //   node restaurer.js ... --autre-base                                      : accepte une base différente de celle
 //                                                                             d'où vient la sauvegarde
+//   node restaurer.js ... --autre-projet                                    : accepte un autre projet Firebase (projet
+//                                                                             d'origine perdu : voir COFFRE.md)
 // La sauvegarde est un dossier papote-<date> (format 2) ou un ancien fichier papote-<date>.json (format 1).
 // Mauvaise base (audit A15-2) : la sauvegarde note la base d'où elle vient ; si la base visée (config/base ou
 // --base) est une autre, la restauration est REFUSÉE, sauf --autre-base (par exemple vers une base neuve « europe2 »).
@@ -43,7 +45,7 @@ const valeurs = new Set(['--base', '--confirmer-base'].map((o) => process.argv.i
 const chemin = process.argv.slice(2).find((a, i) => !a.startsWith('--') && !valeurs.has(i + 2));
 const keyPath = process.env.PAPOTE_CLE_ADMIN || path.join(os.homedir(), '.papote', 'cle-admin-firebase.json');
 if (!chemin || !fs.existsSync(chemin)) {
-  console.error('Usage : restaurer.bat <dossier papote-date | ancien fichier .json> [--oui] [--effacer] [--comptes] [--photos] [--base europe] [--autre-base] [--confirmer-base europe]');
+  console.error('Usage : restaurer.bat <dossier papote-date | ancien fichier .json> [--oui] [--effacer] [--comptes] [--photos] [--base europe] [--autre-base] [--autre-projet] [--confirmer-base europe]');
   process.exit(1);
 }
 if (!fs.existsSync(keyPath)) {
@@ -72,7 +74,7 @@ function demander(question) {
   const sauvegarde = await lireSauvegarde(chemin);
   const cle = require(keyPath);
   console.log(`Sauvegarde du ${sauvegarde.le} (projet ${sauvegarde.projet}, base « ${sauvegarde.base} ») : ${sauvegarde.nbDocuments} documents, ${sauvegarde.comptes.length} comptes.`);
-  if (sauvegarde.projet && sauvegarde.projet !== cle.project_id) {
+  if (sauvegarde.projet && sauvegarde.projet !== cle.project_id && !process.argv.includes('--autre-projet')) {
     console.error(`Elle vient du projet ${sauvegarde.projet}, la clé est celle de ${cle.project_id} : arrêt.`);
     process.exit(1);
   }

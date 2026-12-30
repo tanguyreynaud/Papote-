@@ -70,7 +70,7 @@ const QUOTA_ALERTE = PLAFOND_JOUR > 0 ? Math.round(PLAFOND_JOUR * 0.8) : ALERTE_
 const FENETRE_ALERTES = 26 * HEURE; // alertes relues à chaque bilan (un bilan sauté ne perd rien)
 // Sujet de chaque sorte de problème (début de sa clé) : quand ce sujet n'a pas pu être lu, ce qui était déjà signalé
 // est gardé (sinon une lecture ratée d'une heure faisait repartir tous les e-mails à l'heure suivante).
-const SUJET_DE_CLE = { tache: 'taches', 'tache-ratee': 'taches', muettes: 'tablettes', 'sans-telephone': 'notifications', courriels: 'courriels', quota: 'courriels', relais: 'incidents', impaye: 'paiements', 'sauvegarde-echec': 'sauvegarde', maj: 'maj', 'maj-test-personne': 'maj', 'maj-flux': 'maj', 'maj-releve': 'maj', 'depenses-jamais': 'depenses', 'depenses-silence': 'depenses', 'depenses-droit': 'depenses' };
+const SUJET_DE_CLE = { tache: 'taches', 'tache-ratee': 'taches', muettes: 'tablettes', 'sans-telephone': 'notifications', courriels: 'courriels', quota: 'courriels', relais: 'incidents', impaye: 'paiements', 'sauvegarde-echec': 'sauvegarde', coffre: 'sauvegarde', maj: 'maj', 'maj-test-personne': 'maj', 'maj-flux': 'maj', 'maj-releve': 'maj', 'depenses-jamais': 'depenses', 'depenses-silence': 'depenses', 'depenses-droit': 'depenses' };
 const ERREURS_APPLI = 'erreur-appli';
 // Appel dont la liaison ne s'est jamais faite (appli des proches et tablette : reportCallIncident).
 const LIAISON = ['liaison-video', 'liaison-audio'];
@@ -378,6 +378,13 @@ async function constat(db, { maintenant = Date.now(), lectures = lecturesPar(db)
     lignes.push({ sujet: 'sauvegarde', titre: 'Sauvegarde de la base', etat: ligne || echoue ? 'panne' : 'ok',
       texte: echoue ? `Échec le ${heureParis(echec)}${ligne ? ', et en retard (voir À faire)' : ''}.` : ligne ? 'En retard (voir À faire).'
         : reussie ? `À jour : dernière le ${heureParis(reussie)}.` : 'Pas encore de sauvegarde notée.' });
+  }
+
+  // 8 bis. Copie de secours de chaque nuit (coffre.js) : même document que la sauvegarde. Rien tant qu'elle n'est pas ouverte.
+  const coffre = sauvegarde.ok && sauvegarde.v ? require('./coffre').constat(sauvegarde.v.coffre, maintenant, { ms, heureParis }) : null;
+  if (coffre) {
+    lignes.push(coffre.ligne);
+    if (coffre.probleme) problemes.push(coffre.probleme);
   }
 
   // 9. Mises à jour des tablettes (maj-tablettes.js) : une tablette en ligne qui ne prend pas la version publiée.

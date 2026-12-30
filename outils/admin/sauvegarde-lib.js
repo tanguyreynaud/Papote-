@@ -37,7 +37,7 @@ function decoder(v, db) {
   if (v === null || typeof v !== 'object') return v;
   if (Array.isArray(v)) return v.map((x) => decoder(x, db));
   switch (v['@type']) {
-    case 'timestamp': return new Timestamp(Math.floor(v.ms / 1000), (v.ms % 1000) * 1_000_000 + (v.ns || 0));
+    case 'timestamp': return new Timestamp(Math.floor(v.ms / 1000), (((v.ms % 1000) + 1000) % 1000) * 1_000_000 + (v.ns || 0));
     case 'geo': return new GeoPoint(v.lat, v.lon);
     case 'ref': return db.doc(v.chemin);
     case 'bytes': return Buffer.from(v.base64, 'base64');
@@ -62,19 +62,20 @@ async function parcourir(db, surDocument, { progression = () => {}, parallele = 
     const collection = aVisiter.shift();
     let page = await collection.orderBy('__name__').limit(500).get();
     while (!page.empty) {
-      const refs = [];
       for (const d of page.docs) {
         await surDocument({ chemin: d.ref.path, donnees: encoder(d.data()) });
-        refs.push(d.ref);
         n++;
-      }
-      for (let i = 0; i < refs.length; i += parallele) {
-        const sous = await Promise.all(refs.slice(i, i + parallele).map((r) => r.listCollections()));
-        sous.forEach((liste) => aVisiter.push(...liste));
       }
       progression(n);
       if (page.size < 500) break;
       page = await collection.orderBy('__name__').startAfter(page.docs[page.docs.length - 1]).limit(500).get();
+    }
+    // listDocuments rend aussi les documents ABSENTS qui ont des sous-collections (30/12 : 17 documents de la vraie
+    // base, dont 4 de gestion/, n'étaient dans aucune sauvegarde parce que leur parent n'existe pas).
+    const refs = await collection.listDocuments();
+    for (let i = 0; i < refs.length; i += parallele) {
+      const sous = await Promise.all(refs.slice(i, i + parallele).map((r) => r.listCollections()));
+      sous.forEach((liste) => aVisiter.push(...liste));
     }
   }
   return n;
@@ -315,6 +316,9 @@ async function sauvegarderFichiers({ bucket, dossier, prefixe = '', progression 
     }));
     await fsp.writeFile(pathLib.join(dossier, INDEX), JSON.stringify(index));
   }
+  // meta : le jeton du lien de téléchargement. Les adresses écrites dans la base le contiennent : sans lui, un fichier
+  // remis ne s'ouvrirait plus.
+  for (const f of fichiers) if (index[f.name] && f.metadata.metadata) index[f.name].meta = f.metadata.metadata;
   await fsp.writeFile(pathLib.join(dossier, INDEX), JSON.stringify(index));
   return { total: fichiers.length, copies, octets, index };
 }
@@ -344,7 +348,7 @@ async function restaurerFichiers({ bucket, dossier, progression = () => {}, para
   let remis = 0;
   for (let i = 0; i < aRemettre.length; i += parallele) {
     await Promise.all(aRemettre.slice(i, i + parallele).map(async ([chemin, info]) => {
-      await bucket.upload(cheminLocal(dossier, chemin), { destination: chemin, contentType: info.type || undefined, resumable: false });
+      await bucket.upload(cheminLocal(dossier, chemin), { destination: chemin, contentType: info.type || undefined, resumable: false, ...(info.meta ? { metadata: { metadata: info.meta } } : {}) });
       remis++;
       progression(remis, aRemettre.length);
     }));
