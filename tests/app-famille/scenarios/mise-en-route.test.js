@@ -339,13 +339,11 @@ test('A43 : famille préparée : le nom, puis « Réglons la tablette » seuleme
   await julie.page.fill('#nom-prepare-input', 'Mamie Emma');
   assert.strictEqual(await julie.page.locator('#nom-prepare-error').isVisible(), false, 'le message part dès qu\'on corrige');
   await julie.page.click('#nom-prepare-btn');
-  // 2. Tablette pas encore reçue : le petit guide, qui le dit ; pas « Réglons la tablette ».
-  const guide = julie.page.locator('.guide-back');
-  await guide.waitFor({ timeout: 15_000 });
-  assert.strictEqual(await julie.page.locator('.intro-back').count(), 0, 'pas de réglages tablette pas reçue');
-  assert.match(await guide.locator('p').innerText(), /dès son arrivée/);
-  await guide.locator('.guide-skip').click();
-  await guide.waitFor({ state: 'detached' });
+  // 2. Tablette pas encore reçue : ni petit guide (Tanguy, 30/12 : l'accueil propose déjà d'envoyer des photos), ni
+  // « Réglons la tablette ».
+  await julie.page.locator('.attente-tablette:not([hidden])').waitFor({ timeout: 15_000 });
+  await julie.page.waitForTimeout(1500);
+  assert.strictEqual(await julie.page.locator('.guide-back').count(), 0, 'rien par-dessus l\'accueil');
   // Rouverte avant l'arrivée : toujours rien.
   await julie.page.reload();
   await g.attendreVue(julie, 'view-home', 30_000);
@@ -501,17 +499,14 @@ test('A43 : les e-mails des proches visibles des responsables seulement', async 
 });
 
 // V7 et V8 (testeur, 17/11) : la tablette est arrivée pendant les réglages : « C'est prêt », « est réglée ». Un
-// proche qui entre ensuite voit le petit guide, seule fenêtre, ses deux boutons de même taille et toujours à la même
-// place.
-test('V7, V8 : « C\'est prêt » seulement quand la tablette est là ; le petit guide d\'un proche ne bouge pas', async () => {
+// proche qui entre ensuite voit le petit guide : une seule page, qui mène à l'envoi d'une première photo.
+test('V7, V8 : « C\'est prêt » seulement quand la tablette est là ; le petit guide d\'un proche mène à sa première photo', async () => {
   const julie = await banc.telephone('Julie');
   await g.inscrire(julie, 'julie@exemple.fr', 'Julie');
   const tab = await g.tabletteAllumee({ commande: { email: 'julie@exemple.fr' } });
   const fid = await g.entrerFamillePreparee(julie, tab, { accueil: false });
-  // Tablette pas reçue : le petit guide (Tanguy, 06/12), puis la tablette entre dans la famille.
-  await julie.page.locator('.guide-back').waitFor({ timeout: 10_000 });
+  // Tablette pas reçue : rien par-dessus l'accueil, puis la tablette entre dans la famille.
   assert.strictEqual(await julie.page.locator('.intro-back').count(), 0);
-  await g.fermerAccueil(julie);
   await acteurs.entrerDansLaFamille(tab);
   await julie.page.locator('#attente-tablette').waitFor({ state: 'hidden' });
   // Julie revient sur l'appli (passée derrière puis revenue) : « Réglons la tablette ».
@@ -538,30 +533,14 @@ test('V7, V8 : « C\'est prêt » seulement quand la tablette est là ; le petit
   const guide = paul.page.locator('.guide-back');
   await guide.waitFor();
   assert.strictEqual(await guide.count(), 1, 'une seule fenêtre');
-  const place = async () => (await paul.page.evaluate(() => Promise.all(document.getAnimations().filter((a) => a.effect?.getTiming().iterations !== Infinity).map((a) => a.finished)).then(() => true))) && JSON.stringify(await Promise.all(['', '.guide-skip', '.guide-next'].map(async (sel) => {
-    const b = await (sel ? guide.locator(sel) : guide).boundingBox();
-    return b && [Math.round(b.x), Math.round(b.y), Math.round(b.width), Math.round(b.height)];
-  })));
-  const depart = await place();
-  const [, skip, suivant] = JSON.parse(depart);
-  assert.deepStrictEqual(skip.slice(2), suivant.slice(2), `deux boutons de même taille : ${depart}`);
-  await guide.locator('.guide-next').click();
-  assert.strictEqual(await place(), depart, 'étape 2 : rien ne bouge');
-  await guide.locator('.guide-next').click();
-  // Dernière étape : « Passer » s'efface.
-  assert.strictEqual(await guide.locator('.guide-skip').isVisible(), false);
-  const fin = JSON.parse(await place());
-  // Tanguy, 27/11 : « C'est parti » restait seul à droite. Il prend toute la largeur (de la gauche de « Passer » à la
-  // droite de « Suivant »), à la même hauteur ; la fenêtre ne bouge pas.
-  assert.deepStrictEqual(fin[0], JSON.parse(depart)[0], 'la fenêtre ne bouge pas');
-  // À 1 px près : sur un écran de 375 px les largeurs tombent sur des demi-pixels, arrondis chacun de leur côté.
-  const large = [fin[2][0], fin[2][1], fin[2][0] + fin[2][2], fin[2][3]];
-  const voulu = [skip[0], suivant[1], suivant[0] + suivant[2], suivant[3]];
-  assert.ok(large.every((v, i) => Math.abs(v - voulu[i]) <= 1), `« C'est parti » sur toute la largeur : ${large} au lieu de ${voulu}`);
-  // L'image est au milieu de la page.
-  const milieux = await guide.evaluate((b) => { const f = b.getBoundingClientRect(); const i = b.querySelector('.pas-scene').getBoundingClientRect(); return [Math.round(f.left + f.width / 2), Math.round(i.left + i.width / 2)]; });
-  assert.ok(Math.abs(milieux[0] - milieux[1]) <= 1, `image au milieu : ${milieux}`);
-  assert.strictEqual(await guide.locator('.guide-next').innerText(), "C'est parti");
-  await guide.locator('.guide-next').click();
+  // Une seule page (Tanguy, 30/12) : elle mène droit à l'envoi d'une première photo.
+  assert.match(await guide.innerText(), /Envoyez votre première photo[\s\S]*Mamie Emma la voit tout de suite[\s\S]*Choisir une photo[\s\S]*Plus tard/);
+  await guide.locator('.guide-photo').click();
   await guide.waitFor({ state: 'detached' });
+  await paul.page.locator('#sheet-post').waitFor({ state: 'visible' });
+  assert.strictEqual(await paul.page.locator('#post-title').innerText(), 'Envoyer une photo');
+  await paul.page.reload();
+  await g.attendreVue(paul, 'view-home', 30_000);
+  await paul.page.waitForTimeout(1500);
+  assert.strictEqual(await paul.page.locator('.guide-back').count(), 0, 'une seule fois');
 });

@@ -28,8 +28,6 @@
 .pas-pied > * { margin: 0; }
 .pas-pied .primary, .pas-pied .secondary { width: 100%; min-height: 54px; justify-content: center; text-align: center; border-radius: 14px; font-size: 17px; font-weight: 700; }
 .pas-pied .link { min-height: 44px; justify-content: center; text-align: center; font-size: 16px; font-weight: 700; color: var(--lueur-texte); text-decoration: none; }
-.pas-pied.deux { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; }
-.pas-pied.deux .pas-points, .pas-pied.deux > .seul { grid-column: 1 / -1; }
 .pas-pied p { color: var(--lueur-texte); font-size: 16px; line-height: 1.35; text-wrap: balance; }
 .pas-petits { display: flex; flex-wrap: wrap; justify-content: center; gap: 0 18px; }
 .pas-petits .lien-aide { margin: 0; }
@@ -48,9 +46,6 @@
 .pas-etapes i { width: 28px; height: 6px; border-radius: 3px; background: var(--line); transition: background-color .3s; }
 .pas-etapes i.ici { background: var(--accent); }
 .pas-etapes i.fait { background: var(--ok); }
-.pas-points { display: flex; justify-content: center; gap: 8px; padding-bottom: 8px; }
-.pas-points span { width: 8px; height: 8px; border-radius: 4px; background: var(--line); }
-.pas-points span.on { width: 22px; background: var(--accent); }
 
 /* Saisie */
 .pas .champ-grand { width: 100%; min-height: 58px; margin: 0; padding: 12px 14px; border: 2px solid var(--line); border-radius: 14px; background: var(--surface); color: var(--text); font-size: 21px; font-weight: 700; text-align: center; }

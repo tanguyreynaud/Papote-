@@ -99,8 +99,6 @@ const SCENES = {
 
   // Petit guide
   'guide-photo': [420, () => telephone(image('tel-photo'), 30, 20, -8) + tablette(image('plage') + suite('tab-photo', 3), 22, 236, 5, 1.1, { dx: 420 }) + coeur(318, 90, 48, 14, 3.2) + coeur(300, 162, 24, -14, 3.4, PALE) + envol(230, 250, 3.4)],
-  'guide-message': [420, () => telephone(image('tel-message'), 104, 6, 7) + tablette(image('pluie') + suite('tab-message', 3), 14, 214, -5, 1.1, { dx: -420 }) + coeur(36, 72, 46, -14, 3.2) + coeur(56, 144, 24, 12, 3.4, VIOLET) + envol(60, 220, 3.4)],
-  'guide-appel': [420, () => telephone(image('tel-visio'), 28, 6, -7) + tablette(image('tab-repas') + suite('tab-visio', 3), 22, 250, 5, 1.1, { dx: 420 }) + coeur(318, 90, 48, 14, 3.2) + coeur(302, 166, 24, -12, 3.4, PALE) + envol(120, 270, 3.4)],
 
   // Du colis à la tablette allumée
   preparation: [350, () => el('objet', { x: 168, y: 14, w: 206, r: 6, t: 0.4, dy: -260 }, `<svg viewBox="0 0 200 170">${COLIS}</svg>`)

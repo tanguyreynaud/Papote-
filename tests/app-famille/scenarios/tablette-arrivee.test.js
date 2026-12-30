@@ -55,9 +55,6 @@ async function familleAvantPuisApresTablette(email, { fermee = false } = {}) {
   await g.inscrire(julie, email, 'Julie');
   const tab = await g.tabletteAllumee({ commande: { email } });
   const fid = await g.entrerFamillePreparee(julie, tab, { accueil: false });
-  // Tablette pas encore reçue : le petit guide, pas « Réglons la tablette » (Tanguy, 06/12).
-  await julie.page.locator('.guide-back').waitFor({ timeout: 10_000 });
-  await g.fermerAccueil(julie);
   // Avant l'arrivée de la tablette, la carte dit vrai.
   await julie.page.locator('#attente-tablette').waitFor({ state: 'visible' });
   // Appli fermée pendant que la tablette arrive : la copie des fiches gardée sur le téléphone est celle d'avant.
@@ -87,7 +84,7 @@ test('Appli ajoutée à l\'écran d\'accueil (rien gardé de Safari), réseau le
   await capture(ecran, 'ouverture');
   await g.introSuivant(ecran, 4);
   await intro.locator('[data-step="5"]').waitFor();
-  assert.match(await intro.locator('[data-step="5"]').innerText(), /C'est prêt[\s\S]*Invitez la famille pour qu'elle envoie des photos\./);
+  assert.match(await intro.locator('[data-step="5"]').innerText(), /C'est prêt[\s\S]*Invitez la famille pour que Mamie Emma reçoive des photos de tout le monde\./);
   await intro.locator('.intro-prev').click(); // Terminer
   await intro.waitFor({ state: 'detached' });
   await ecran.page.waitForTimeout(1000);

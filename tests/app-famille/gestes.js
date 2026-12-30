@@ -487,13 +487,8 @@ async function entrerFamillePreparee(t, tab, { nom = 'Mamie Emma', accueil = tru
   // L'accueil d'avant l'arrivée de la tablette (29/12) : la scène, envoyer des photos, inviter.
   await t.page.locator('#attente-tablette').waitFor({ state: 'visible' });
   await s.calme();
-  // Le nom donné : le petit guide ; « Réglons la tablette » attend la tablette (A43, Tanguy 06/12).
+  // Pas de petit guide avant l'arrivée de la tablette (Tanguy, 30/12) ; « Réglons la tablette » l'attend aussi (06/12).
   if (!accueil) return attendu;
-  // Le petit guide ne vient qu'une fois par téléphone (guide.js) : pour une 2e famille sur le même téléphone, rien.
-  if (!(await t.page.evaluate(() => { try { return localStorage.getItem('papote.guideVu') === '1'; } catch (e) { return false; } }))) {
-    await t.page.locator('.guide-back').waitFor({ timeout: 10_000 });
-    await fermerAccueil(t);
-  }
   // La tablette arrive et est branchée : elle entre seule dans la famille (jumelage confirmé par le serveur).
   await acteurs.entrerDansLaFamille(tab);
   await t.page.locator('#attente-tablette').waitFor({ state: 'hidden' });

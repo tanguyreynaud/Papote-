@@ -833,7 +833,7 @@ function montrerGuide() {
   // nouvel appareil. Vrai essai de Tanguy sur un nouveau PC, 10/12.)
   const arrivee = session.member?.joinedAt?.toMillis?.();
   if (typeof arrivee === 'number' && Date.now() - arrivee > UN_JOUR_MS) { guideVu(); return; }
-  // Famille préparée dont la tablette n'est pas encore arrivée : le guide ne promet pas qu'elle voit déjà tout.
+  // Famille préparée dont la tablette n'est pas encore arrivée : pas de guide (l'accueil parle déjà des photos).
   // Vrai essai du 05/12 (iPhone, Papote ajouté à l'écran d'accueil) : l'appli de l'écran d'accueil n'a rien gardé de
   // Safari, les fiches des membres n'étaient pas encore là à l'ouverture (1,5 s au plus) et le guide disait « dès
   // son arrivée » alors que la tablette était dans la famille depuis une heure. Tant que le serveur n'a pas donné les
@@ -847,7 +847,9 @@ function montrerGuide() {
     });
     return;
   }
-  showGuideOnce(session.family.name, { enRoute: tabletteEnRoute() });
+  // Tablette pas encore arrivée : l'accueil propose déjà d'envoyer des photos, le guide dirait deux fois la même chose.
+  if (tabletteEnRoute()) return;
+  showGuideOnce(session.family.name, () => openAdd('photo'));
 }
 
 // Rien d'autre à l'écran que l'accueil (pas d'appel, de feuille, de fenêtre ni de guide).
