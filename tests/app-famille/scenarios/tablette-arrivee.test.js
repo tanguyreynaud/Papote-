@@ -82,9 +82,8 @@ test('Appli ajoutée à l\'écran d\'accueil (rien gardé de Safari), réseau le
   await intro.waitFor({ state: 'visible', timeout: 30_000 });
   await ecran.page.waitForTimeout(300);
   await capture(ecran, 'ouverture');
-  await g.introSuivant(ecran, 4);
-  await intro.locator('[data-step="5"]').waitFor();
-  assert.match(await intro.locator('[data-step="5"]').innerText(), /C'est prêt[\s\S]*Invitez la famille pour que Mamie Emma reçoive des photos de tout le monde\./);
+  await g.introSuivant(ecran, 6);
+  assert.match(await intro.innerText(), /C'est prêt[\s\S]*Invitez la famille pour que Mamie Emma reçoive des photos de tout le monde\./);
   await intro.locator('.intro-prev').click(); // Terminer
   await intro.waitFor({ state: 'detached' });
   await ecran.page.waitForTimeout(1000);
@@ -107,9 +106,8 @@ test('Copie des fiches gardée d\'avant l\'arrivée de la tablette, réseau lent
   await intro.waitFor({ state: 'visible', timeout: 30_000 });
   await julie.page.waitForTimeout(300);
   await capture(julie, 'reouverture');
-  await g.introSuivant(julie, 4);
-  await intro.locator('[data-step="5"]').waitFor();
-  assert.match(await intro.locator('[data-step="5"]').innerText(), /C'est prêt/);
+  await g.introSuivant(julie, 6);
+  assert.match(await intro.innerText(), /C'est prêt/);
   await intro.locator('.intro-prev').click(); // Terminer
   await julie.page.waitForTimeout(1000);
   await rienVuEnRoute(julie);

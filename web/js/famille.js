@@ -34,7 +34,7 @@ import { feteAMontrer, montrerFete } from './fete.js';
 import { habillerCarte, sceneInstaller, sceneDemande, sceneNumero, sceneCode, sceneContact, scenePhoto, sceneNotifs, scenePrelevement, scenePaiementRegle, sceneCarteExpire } from './scenes.js';
 import { choisirAccueil, ACCUEILS, fenetreEtapes, fenetreReessayer, fenetreAutoriser, askConfirm, demanderSuppression, notice, noticeAide, avantDePartir, chooseAction, choisirPhoto, fermerFenetre, toujoursEnAppel, demanderQuitter, demanderEnregistrer, fenetreSos, fenetreSosSuivie, lireEtatTablette, fenetreEtatTablette, fenetreCamera, fenetreEcranTablette, fenetreDepanner, direReponseTablette, queFaireTablette, etapesInstaller, fonduNouveaux, glisserDebut, partir, heureFr, deOuD, hauteurDouce, voileSortie, appuiLong, fenetreForfait, fenetreChamp, fenetreContinuerSans, tenirLaMain } from './ui.js';
 import { guideVu, guideDejaVu, premierEnvoiEnCours, premierEnvoiOuvert } from './guide.js';
-import { poserScene, poserTitre, suivreMoi, erreurDouce, peindreCases } from './premiers-pas.js';
+import { poserScene, poserTitre, repondreScene, suivreMoi, erreurDouce, peindreCases } from './premiers-pas.js';
 import { habillerLesListes, fermerListeOuverte } from './listes.js';
 import { poserSansCoupure } from './ui.js'; // le petit message en bas d'écran
 import { chercherVilles, sorteDeRecherche, detailVille } from './villes.js';
@@ -2775,8 +2775,7 @@ const UN_JOUR_MS = 24 * 3600 * 1000;
 // Heures proposées à une nouvelle famille (Tanguy, 29/12) ; le serveur les pose à la création (functions/installation.js,
 // VEILLE_NOUVELLE_FAMILLE). Une famille d'avant sans réglage garde 23 h – 5 h (VEILLE_DEFAUT).
 const NUIT_PROPOSEE = { active: true, de: 22, a: 7 };
-// La fenêtre est centrée, ses boutons bougent d'une page à l'autre : après un changement de page, le 2e appui d'un
-// double appui ne compte pas (il toucherait autre chose, ou sauterait une page).
+// Après un changement de page, le 2e appui d'un double appui ne compte pas (il sauterait une page).
 const INTRO_PAUSE_MS = 400;
 // Le souvenir n'était gardé que sur l'appareil : sur un nouveau PC, « Réglons la tablette » revenait à un responsable
 // d'une famille réglée depuis des jours (vrai essai de Tanguy, 10/12). Deux souvenirs qui suivent la famille partout :
@@ -2808,135 +2807,173 @@ function introVue() {
   }
 }
 
+// Une question sur la personne par page (Tanguy, 30/12 : « Mamie est à l'aise, réglez le son… »), avec sa scène
+// (js/premiers-pas.js). « Mamie entend bien ? » règle les trois volumes d'un coup ; le détail reste dans Réglages.
+const NIVEAUX_SON = {
+  bien: { volumeSonnerie: 80, volume: 60, volumeAppel: 80 },
+  moyen: { volumeSonnerie: 100, volume: 80, volumeAppel: 100 }, // les volumes de départ
+  mal: { volumeSonnerie: 100, volume: 100, volumeAppel: 100 },
+};
+const PAGES_INTRO = [
+  { cle: 'arrivee', titre: () => 'La tablette est arrivée', scene: 'boite', bouton: 'Commencer', autre: 'Plus tard' },
+  { cle: 'aise', titre: (nom) => `${nom} est à l'aise ?`, scene: 'regle-aise', phrase: 'Si oui, des jeux s\'ajoutent sur sa tablette.',
+    choix: [['oui', 'Oui'], ['non', 'Pas vraiment']] },
+  { cle: 'son', titre: (nom) => `${nom} entend bien ?`, scene: 'regle-son', phrase: 'La tablette sonnera et parlera au bon volume.',
+    choix: [['bien', 'Très bien'], ['moyen', 'Un peu moins'], ['mal', 'Mal']] },
+  { cle: 'voix', titre: (nom) => `Lire les messages à ${nom} ?`, scene: 'regle-voix', phrase: 'La tablette les affiche toujours. Elle peut aussi les lire à voix haute.',
+    choix: [['oui', 'Oui, à voix haute'], ['non', 'Non']] },
+  { cle: 'nuit', titre: (nom) => `Quand dort ${nom} ?`, scene: 'regle-nuit', phrase: 'La nuit, l\'écran s\'éteint. Un toucher, un appel ou un rappel le rallume.' },
+  { cle: 'sos', titre: (nom) => `Un bouton SOS pour ${nom} ?`, scene: 'regle-sos', phrase: 'Il prévient par SMS les 5 premiers proches, puis les appelle. Ce n\'est pas un service d\'urgence : 15 ou 112.',
+    choix: [['oui', 'Oui'], ['non', 'Non']] },
+  { cle: 'pret', scene: 'proches', bouton: 'Inviter la famille', autre: 'Terminer' },
+];
+
 function showIntroTablette() {
   if (!introAFaire()) return false;
   const nom = session.family.name;
   // Les réglages déjà en place (famille préparée : SOS allumé, lecture…) ; sinon ceux de départ.
   const o = session.family.options || {};
-  const choix = { veille: session.family.veille ? veilleActuelle() : NUIT_PROPOSEE,
-    options: { lecture: o.lecture !== false, sos: o.sos !== false } };
+  const veille = session.family.veille ? veilleActuelle() : NUIT_PROPOSEE;
+  const sons = { volumeSonnerie: sonnerieActuelle(), volume: volumeActuel(), volumeAppel: appelActuel() };
+  const reponses = {
+    aise: JEUX.some(([j]) => o.jeux?.[j]) ? 'oui' : 'non',
+    // Volumes réglés autrement dans Réglages : aucune réponse cochée, rien n'est changé sans un toucher.
+    son: Object.keys(NIVEAUX_SON).find((k) => Object.entries(NIVEAUX_SON[k]).every(([c, v]) => sons[c] === v)) || '',
+    voix: o.lecture !== false ? 'oui' : 'non',
+    sos: o.sos !== false ? 'oui' : 'non',
+  };
+  const depart = { ...reponses };
   const back = document.createElement('div');
-  back.className = 'guide-back intro-back';
-  back.innerHTML = `<form class="guide intro" role="dialog" aria-modal="true" novalidate>
-      <div class="guide-dots"></div>
-      <div class="intro-step" data-step="0">
-        <div class="pas-haut"><h2 class="pas-titre"></h2><p class="pas-phrase">Réglons-la ensemble, une minute suffit.</p></div>
+  back.className = 'guide-back intro-back pas pas-plein';
+  back.setAttribute('role', 'dialog');
+  back.setAttribute('aria-modal', 'true');
+  back.setAttribute('aria-labelledby', 'intro-titre');
+  const carte = ({ cle, choix }) => (choix ? `<div class="intro-choix" role="radiogroup" aria-labelledby="intro-titre">${choix.map(([v, mot]) => `<button type="button" role="radio" data-reponse="${v}">${mot}</button>`).join('')}</div>` : '')
+    + (cle === 'son' ? `<div class="setup-son-ligne intro-essai"><div class="setup-son-ctrl"><input type="range" min="10" max="100" step="5" hidden><button type="button" class="setup-essai volume-essai" data-essai="sonnerie" aria-label="Faire sonner la tablette"><svg aria-hidden="true"><use href="#i-play"/></svg><span>Faire sonner</span></button></div></div>` : '')
+    + (cle === 'nuit' ? `<div class="sleep-hours"><label>De <select id="intro-de">${OPTIONS_COUCHER}</select></label><label>à <select id="intro-a">${OPTIONS_REVEIL}</select></label></div>` : '');
+  back.innerHTML = `<button type="button" class="pas-retour" aria-label="Retour" hidden><svg aria-hidden="true"><use href="#i-back"/></svg></button>
+    <div class="pas-etapes" aria-hidden="true">${PAGES_INTRO.slice(1, -1).map(() => '<i></i>').join('')}</div>
+    <form class="intro-form" novalidate>
+      <div class="pas-corps">
+        <div class="pas-haut"><h1 id="intro-titre" tabindex="-1"></h1><p class="pas-phrase"></p></div>
+        ${PAGES_INTRO.slice(1, -1).map((p) => `<div class="pas-carte intro-page" data-page="${p.cle}" hidden>${carte(p)}</div>`).join('')}
+        <p class="error intro-error" role="alert" hidden></p>
         <div class="pas-scene"></div>
       </div>
-      <div class="intro-step" data-step="2" hidden>
-        <h2>La nuit</h2>
-        <p class="muted">Chaque nuit, l'écran de la tablette s'éteint. Un toucher, un appel ou un rappel le rallume.</p>
-        <div id="intro-heures" class="sleep-hours">
-          <label>De <select id="intro-de">COUCHER</select></label>
-          <label>à <select id="intro-a">REVEIL</select></label>
-        </div>
-      </div>
-      <div class="intro-step" data-step="3" hidden>
-        <h2>Le son</h2>
-      </div>
-      <div class="intro-step" data-step="4" hidden>
-        <h2>Les options</h2>
-        <div class="toggle-list">
-          <label class="toggle-row"><span class="toggle-text"><strong>Lecture à voix haute</strong><span>La tablette lit à voix haute les messages et les rappels, en plus de les afficher</span></span><input type="checkbox" class="toggle" id="intro-lecture"></label>
-          <label class="toggle-row"><span class="toggle-text"><strong>SOS famille</strong><span>Prévient par SMS les 5 premiers proches, puis les appelle. Ce n\'est pas un service d\'urgence : 15 ou 112.</span></span><input type="checkbox" class="toggle" id="intro-sos"></label>
-          <label class="toggle-row"><span class="toggle-text"><strong>Jeux sur la tablette</strong><span>Un bouton « Jeux » sur son accueil : les paires et les mots mêlés</span></span><input type="checkbox" class="toggle" id="intro-jeux"></label>
-        </div>
-      </div>
-      <div class="intro-step" data-step="5" hidden>
-        <div class="pas-haut"><h2 class="pas-titre"></h2><p class="pas-phrase"></p></div>
-        <div class="pas-scene"></div>
-      </div>
-      <p class="error small intro-error" hidden></p>
-      <div class="guide-buttons">
-        <button type="button" class="secondary intro-prev">Retour</button>
+      <div class="pas-pied">
         <button type="submit" class="primary intro-next"></button>
+        <button type="button" class="link intro-prev"></button>
       </div>
-    </form>`.replace('COUCHER', OPTIONS_COUCHER).replace('REVEIL', OPTIONS_REVEIL);
+    </form>`;
   const $i = (sel) => back.querySelector(sel);
-  const steps = [...back.querySelectorAll('.intro-step')];
-  $i('.guide-dots').innerHTML = steps.map(() => '<span></span>').join('');
-  back.querySelectorAll('.intro-nom').forEach((e) => { e.textContent = nom; });
-  $i('#intro-de').value = valeurHeure(choix.veille.de, choix.veille.deMin);
-  $i('#intro-a').value = valeurHeure(choix.veille.a, choix.veille.aMin);
-  // « Le son » : les mêmes lignes que Réglages > Volumes de la tablette, essai « Sur la tablette » compris (Tanguy,
-  // 29/12 : « ça sert à rien vu qu'aucun bruit n'est testé »). Seul un volume changé ici est enregistré.
-  const sons = lignesVolumes($i('[data-step="3"]'));
-  $i('#intro-lecture').checked = choix.options.lecture;
-  $i('#intro-sos').checked = choix.options.sos;
-  // Le vrai réglage (29/12) : montré éteint à chaque fois, « Suivant » coupait les jeux d'une famille qui les avait.
-  const jeuxAvant = JEUX.some(([j]) => o.jeux?.[j]);
-  $i('#intro-jeux').checked = jeuxAvant;
+  const scene = $i('.pas-scene');
+  const etapes = [...back.querySelectorAll('.pas-etapes i')];
+  const de = $i('#intro-de');
+  const a = $i('#intro-a');
+  de.value = valeurHeure(veille.de, veille.deMin);
+  a.value = valeurHeure(veille.a, veille.aMin);
+  const essai = $i('.volume-essai');
+  const barre = $i('.intro-essai input');
+  brancherEssai(essai);
 
-  // Étape plus haute que la fenêtre (téléphone couché) : un fondu en bas montre qu'il y a une suite à faire défiler.
-  const suite = () => steps.forEach((s) => s.classList.toggle('suite', !s.hidden && s.scrollTop + s.clientHeight < s.scrollHeight - 4));
-  steps.forEach((s) => s.addEventListener('scroll', suite, { passive: true }));
-  addEventListener('resize', suite);
   let i = 0;
   let changeeLe = -Infinity;
+  // La réponse cochée, et la scène qui la montre.
+  const montrer = () => {
+    const { cle } = PAGES_INTRO[i];
+    back.querySelectorAll(`[data-page="${cle}"] [data-reponse]`).forEach((b) => {
+      const oui = b.dataset.reponse === reponses[cle];
+      b.setAttribute('aria-checked', String(oui));
+      b.tabIndex = oui || !reponses[cle] ? 0 : -1;
+    });
+    barre.value = String((NIVEAUX_SON[reponses.son] || sons).volumeSonnerie);
+    repondreScene(scene, reponses[cle] || '', { de: de.selectedOptions[0]?.textContent, a: a.selectedOptions[0]?.textContent });
+  };
   const render = () => {
     changeeLe = performance.now();
-    steps.forEach((s, k) => { s.hidden = k !== i; });
-    requestAnimationFrame(suite);
-    back.querySelectorAll('.guide-dots span').forEach((d, k) => d.classList.toggle('on', k === i));
-    $i('.intro-next').textContent = i === 0 ? 'Commencer' : i === steps.length - 1 ? 'Inviter' : 'Suivant';
-    $i('.intro-prev').textContent = i === 0 ? 'Plus tard' : i === steps.length - 1 ? 'Terminer' : 'Retour';
+    const page = PAGES_INTRO[i];
+    const bout = i === 0 || i === PAGES_INTRO.length - 1;
+    back.dataset.page = page.cle;
+    back.querySelectorAll('.intro-page').forEach((p) => { p.hidden = p.dataset.page !== page.cle; });
+    etapes.forEach((e, k) => { e.className = k < i - 1 ? 'fait' : k === i - 1 ? 'ici' : ''; });
+    $i('.pas-etapes').hidden = bout;
+    $i('.pas-retour').hidden = bout;
+    $i('.intro-prev').hidden = !bout;
+    $i('.intro-next').textContent = page.bouton || 'Continuer';
+    $i('.intro-prev').textContent = page.autre || '';
     $i('.intro-error').hidden = true;
-    // Première et dernière page en grand, avec leur scène (Tanguy, 29/12) ; les réglages restent dans la fenêtre.
-    const pleine = i === 0 || i === steps.length - 1;
-    for (const c of ['pas', 'pas-plein']) back.classList.toggle(c, pleine);
-    if (i === 0) {
-      poserTitre($i('[data-step="0"] h2'), 'La tablette est arrivée');
-      poserScene($i('[data-step="0"] .pas-scene'), 'boite');
-    }
+    let titre = page.titre?.(nom);
+    let { phrase } = page;
+    if (page.cle === 'arrivee') phrase = `Quelques questions sur ${nom}, et tout est réglé.`;
     // Le dernier mot dit le vrai (testeur, V7 du 17/11) : « est réglée » seulement si la tablette est là ; en route,
-    // les réglages l'attendent.
-    if (i === steps.length - 1) {
-      // Fiches pas encore données par le serveur : on ne dit pas « dès son arrivée » (vrai essai du 05/12).
+    // les réglages l'attendent. Fiches pas encore données par le serveur : on ne dit pas « dès son arrivée » (05/12).
+    if (page.cle === 'pret') {
       const arrivee = tabletMembers.length > 0 || membresDuCache;
-      poserTitre($i('[data-step="5"] h2'), arrivee ? "C'est prêt !" : "C'est noté !");
-      $i('[data-step="5"] p').textContent = arrivee
+      titre = arrivee ? "C'est prêt !" : "C'est noté !";
+      phrase = arrivee
         ? `Invitez la famille pour que ${nom} reçoive des photos de tout le monde.`
         : `La tablette prendra ces réglages dès son arrivée. Invitez la famille pour que ${nom} reçoive des photos.`;
-      poserScene($i('[data-step="5"] .pas-scene'), 'proches');
     }
+    poserTitre($i('h1'), titre, titre.includes(nom) ? nom : '');
+    $i('.pas-phrase').textContent = phrase;
+    poserScene(scene, page.scene, { prenom: session.member.name || 'Julie', jeux: reponses.aise === 'oui' });
+    montrer();
+    back.scrollTop = 0;
   };
+  const aller = (k) => { i = k; render(); $i('h1').focus({ preventScroll: true }); };
+  // Le bouton du bas ne bouge pas, mais une page en remplace une autre : le 2e appui d'un double appui ne compte pas.
   back.addEventListener('click', (e) => {
-    if (performance.now() - changeeLe < INTRO_PAUSE_MS) { e.preventDefault(); e.stopPropagation(); }
+    if (performance.now() - changeeLe < INTRO_PAUSE_MS && e.target.closest('.pas-pied, .pas-retour')) { e.preventDefault(); e.stopPropagation(); }
   }, true);
+  back.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-reponse]');
+    if (b?.closest('.intro-choix')) { reponses[PAGES_INTRO[i].cle] = b.dataset.reponse; montrer(); }
+  });
+  back.addEventListener('keydown', (e) => { // flèches du clavier, comme de vrais boutons radio
+    const b = e.target.closest?.('.intro-choix button');
+    const sens = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
+    if (!b || !sens) return;
+    e.preventDefault();
+    const tous = [...b.parentElement.children];
+    const autre = tous[(tous.indexOf(b) + sens + tous.length) % tous.length];
+    autre.click();
+    autre.focus();
+  });
+  for (const s of [de, a]) s.addEventListener('change', montrer);
   // Une seule fenêtre au démarrage (testeur, V8 du 17/11 : 5 écrans de réglages puis 3 de guide) : après les
   // réglages, pas de petit guide ; l'accueil le remplace (« Envoyer une photo », les tuiles).
-  const close = () => { introVue(); guideVu(); back.remove(); removeEventListener('resize', suite); };
+  const close = () => { introVue(); guideVu(); back.remove(); };
 
   async function enregistrer() {
-    choix.veille = veilleChoisie($i('#intro-de'), $i('#intro-a'));
-    choix.options = {
-      ...sansVocal(session.family.options),
-      lecture: $i('#intro-lecture').checked,
-      sos: $i('#intro-sos').checked,
-    };
-    const jeux = $i('#intro-jeux').checked;
-    if (jeux !== jeuxAvant) choix.options.jeux = Object.fromEntries(JEUX.map(([id]) => [id, jeux]));
-    const volumes = sons.changes();
+    const options = { ...sansVocal(session.family.options), lecture: reponses.voix === 'oui', sos: reponses.sos === 'oui' };
+    // Jeux et volumes : seulement si la réponse a changé (29/12 : « Suivant » coupait les jeux d'une famille qui les avait).
+    if (reponses.aise !== depart.aise) options.jeux = Object.fromEntries(JEUX.map(([id]) => [id, reponses.aise === 'oui']));
+    const volumes = reponses.son === depart.son ? {}
+      : Object.fromEntries(Object.entries(NIVEAUX_SON[reponses.son]).filter(([c, v]) => v !== sons[c]));
     // Une écriture par réglage : chaque règle n'accepte qu'un champ (avec rev) à la fois.
     const ecrire = (data) => updateDoc(doc(db, 'families', session.fid), { ...data, rev: increment(1) });
-    await ecrire({ veille: choix.veille });
+    await ecrire({ veille: veilleChoisie(de, a) });
     if (Object.keys(volumes).length) await ecrire(volumes);
-    await ecrire({ options: choix.options });
+    await ecrire({ options });
   }
 
+  $i('.pas-retour').addEventListener('click', () => aller(i - 1));
   $i('.intro-prev').addEventListener('click', () => {
     // « Plus tard » : SOS famille est quand même activé, comme à l'installation complète.
     if (i === 0 && !session.family.options) {
       updateDoc(doc(db, 'families', session.fid), { options: { sos: true }, rev: increment(1) })
         .catch((err) => console.warn('SOS non activé', err));
     }
-    if (i === 0 || i === steps.length - 1) close();
-    else { i--; render(); }
+    close();
   });
   $i('form').addEventListener('submit', async (e) => {
     e.preventDefault();
-    if (i === steps.length - 2) {
-      $i('.intro-next').disabled = true;
+    const suivant = $i('.intro-next');
+    if (suivant.disabled) return;
+    if (i === PAGES_INTRO.length - 1) { close(); openPage('invite'); return; }
+    if (i === PAGES_INTRO.length - 2) {
+      suivant.disabled = true;
+      $i('.pas-retour').disabled = true;
       try {
         await enregistrer();
       } catch (err) {
@@ -2944,12 +2981,11 @@ function showIntroTablette() {
         showError($i('.intro-error'), "L'enregistrement a échoué. Vérifiez la connexion et réessayez.");
         return;
       } finally {
-        $i('.intro-next').disabled = false;
+        suivant.disabled = false;
+        $i('.pas-retour').disabled = false;
       }
     }
-    if (i === steps.length - 1) { close(); openPage('invite'); return; }
-    i++;
-    render();
+    aller(i + 1);
   });
   document.body.append(back); // d'abord dans la page : la scène se mesure
   render();
@@ -10962,7 +10998,6 @@ $('volume-appel').addEventListener('input', syncVolumes);
 // elle » (Tanguy, 14/12 : « je veux quand même la popup »). Pendant l'essai, la tablette affiche elle-même
 // « Julie essaie le son. Ce n'est pas un appel. » (appels.js de la tablette, nouvel APK).
 let essaiQuestion = false;
-const LIBELLE_ESSAI = 'Sur la tablette';
 // `b` : le bouton « Sur la tablette » d'une ligne (Réglages ou guide) ; le volume essayé est celui de la barre à côté.
 const brancherEssai = (b) => b.addEventListener('click', async () => {
   if (b.classList.contains('en-cours') || essaiQuestion) return;
@@ -10984,35 +11019,12 @@ const brancherEssai = (b) => b.addEventListener('click', async () => {
   // Pas d'aria-busy : c'est un son qui joue là-bas, pas un chargement ; Annuler et Enregistrer restent utilisables.
   b.classList.add('en-cours');
   const libelle = b.querySelector('span');
+  const mot = libelle.textContent;
   libelle.textContent = sonne ? 'Elle sonne…' : 'Elle parle…';
-  setTimeout(() => { b.classList.remove('en-cours'); libelle.textContent = LIBELLE_ESSAI; }, ESSAI_MS);
+  setTimeout(() => { b.classList.remove('en-cours'); libelle.textContent = mot; }, ESSAI_MS);
   return ecouterVolume(b.dataset.essai, Number(b.closest('.setup-son-ctrl').querySelector('input').value));
 });
 document.querySelectorAll('.volume-essai').forEach(brancherEssai);
-// Les trois lignes de la carte Volumes, recopiées dans le guide « Réglons la tablette » : mêmes textes, mêmes essais.
-// changes() : seulement les volumes touchés, prêts à enregistrer.
-function lignesVolumes(dans) {
-  const depart = { volumeSonnerie: sonnerieActuelle(), volume: volumeActuel(), volumeAppel: appelActuel() };
-  const champs = { sonnerie: 'volumeSonnerie', voix: 'volume', appel: 'volumeAppel' };
-  const barres = {};
-  for (const modele of $('form-volume').querySelectorAll('.ecouter-plus-tard, .setup-son-ligne')) {
-    const copie = modele.cloneNode(true);
-    copie.querySelectorAll('[id]').forEach((e) => { e.id = `intro-${e.id}`; });
-    dans.append(copie);
-    const b = copie.querySelector('.volume-essai');
-    if (!b) continue;
-    b.classList.remove('en-cours');
-    b.querySelector('span').textContent = LIBELLE_ESSAI;
-    brancherEssai(b);
-    const barre = copie.querySelector('input');
-    const montrer = () => { copie.querySelector('.setup-son-val').textContent = `${barre.value} %`; };
-    barre.value = String(depart[champs[b.dataset.essai]]);
-    barre.addEventListener('input', montrer);
-    montrer();
-    barres[champs[b.dataset.essai]] = barre;
-  }
-  return { changes: () => Object.fromEntries(Object.entries(barres).map(([c, e]) => [c, Number(e.value)]).filter(([c, v]) => v !== depart[c])) };
-}
 SETTINGS['volume-card'] = {
   fill() {
     $('volume').value = String(volumeActuel());

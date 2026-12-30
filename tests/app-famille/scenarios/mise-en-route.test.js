@@ -360,73 +360,80 @@ test('A43 : famille préparée : le nom, puis « Réglons la tablette » seuleme
   const intro = julie.page.locator('.intro-back');
   await intro.waitFor({ timeout: 15_000 });
   assert.strictEqual(await julie.page.locator('.guide-back:not(.intro-back)').count(), 0, 'une seule fenêtre');
-  assert.match(await intro.locator('[data-step="0"]').innerText(), /La tablette est arrivée[\s\S]*Réglons-la ensemble, une minute suffit\./);
-  // Au milieu de l'écran à chaque page (Tanguy, 29/12 : « ce n'est pas centré »), deux boutons de même taille.
-  const centree = async (page) => {
-    await julie.page.evaluate(() => Promise.all(document.getAnimations().filter((a) => a.effect?.getTiming().iterations !== Infinity).map((a) => a.finished)).then(() => true));
-    const [f, bp, bn] = await Promise.all(['form', '.intro-prev', '.intro-next'].map((sel) => intro.locator(sel).boundingBox()));
-    const e = await julie.page.evaluate(() => ({ l: innerWidth, h: innerHeight }));
-    assert.ok(Math.abs(f.x + f.width / 2 - e.l / 2) <= 1 && (f.height > e.h * 0.9 ? bn.y + bn.height <= e.h : Math.abs(f.y + f.height / 2 - e.h / 2) <= 1), `${page} : au milieu de l'écran (${JSON.stringify(f)}, écran ${JSON.stringify(e)})`);
-    assert.deepStrictEqual([bp.width, bp.height].map(Math.round), [bn.width, bn.height].map(Math.round), `${page} : deux boutons de même taille`);
-  };
-  await centree('accueil du guide');
-  // Double appui sur « Commencer » : une seule page tournée (les boutons bougent d'une page à l'autre).
+  const page = (cle) => julie.page.waitForFunction((c) => document.querySelector('.intro-back')?.dataset.page === c, cle);
+  const reponse = (cle, r) => intro.locator(`[data-page="${cle}"] [data-reponse="${r}"]`);
+  const cochee = async (cle, r) => assert.strictEqual(await reponse(cle, r).getAttribute('aria-checked'), 'true', `${cle} : ${r}`);
+  assert.match(await intro.innerText(), /La tablette est arrivée[\s\S]*Quelques questions sur Mamie Emma, et tout est réglé\./);
+  // Double appui sur « Commencer » : une seule page tournée.
   await intro.locator('.intro-next').evaluate((b) => { b.click(); b.click(); });
-  await intro.locator('[data-step="2"]').waitFor();
-  assert.ok(await intro.locator('[data-step="2"]').isVisible(), 'une seule page tournée');
-  await centree('la nuit');
-  assert.match(await intro.locator('[data-step="2"]').innerText(), /La nuit/);
-  assert.strictEqual(await intro.locator('#intro-veille').count(), 0, 'plus d\'interrupteur : la nuit est toujours active (Tanguy, 15/12)');
-  assert.strictEqual(await intro.locator('#intro-de').inputValue(), '22:0', 'coucher proposé : 22 h (Tanguy, 29/12)');
-  assert.strictEqual(await intro.locator('#intro-a').inputValue(), '7:0', 'réveil proposé : 7 h');
-  // Coucher le soir (19 h à minuit), réveil le matin (5 h à 10 h), comme dans Réglages.
-  const bornes = (sel) => intro.locator(`${sel} option`).evaluateAll((os) => [os[0].textContent, os[os.length - 1].textContent, os.length]);
-  assert.deepStrictEqual(await bornes('#intro-de'), ['19 h', 'minuit', 11]);
-  assert.deepStrictEqual(await bornes('#intro-a'), ['5 h', '10 h', 11]);
-  // « Le son » : les lignes de Réglages, avec l'essai sur la tablette (Tanguy, 29/12). Un volume pas touché n'est pas réécrit.
-  await s.db.doc(`families/${fid}`).update({ volumeSonnerie: 90 });
-  const volumes = await g.lire(`families/${fid}`);
+  // Une question sur Mamie par page (Tanguy, 30/12). À l'aise : les jeux.
+  await page('aise');
+  assert.match(await intro.innerText(), /Mamie Emma est à l'aise\s\?/);
+  await cochee('aise', 'non');
+  // Continuer tient à l'écran sans défiler, la page n'est jamais plus large que le téléphone.
+  const tient = async () => assert.ok(await julie.page.evaluate(() => document.querySelector('.intro-next').getBoundingClientRect().bottom <= innerHeight
+    && document.documentElement.scrollWidth <= innerWidth), '« Continuer » visible');
+  await tient();
+  await reponse('aise', 'oui').click();
+  await cochee('aise', 'oui');
+  // Le son : une réponse pour les trois volumes, essayée sur la tablette (Tanguy, 29/12).
   await g.introSuivant(julie);
-  await intro.locator('[data-step="3"]').waitFor();
-  await centree('le son');
-  assert.deepStrictEqual(await intro.locator('.volume-essai').allInnerTexts(), ['Sur la tablette', 'Sur la tablette', 'Sur la tablette']);
+  await page('son');
+  await tient();
+  await cochee('son', 'moyen');
   const essais = async () => (await g.liste(`families/${fid}/commands`)).filter((c) => c.type === 'son');
-  // Tablette hors ligne : c'est dit, rien ne part, « Suivant » reste possible.
+  // Tablette hors ligne : c'est dit, rien ne part, « Continuer » reste possible.
   const tabs = (await g.liste(`families/${fid}/members`)).filter((m) => m.role === 'tablette');
   const vueLe = async (ms) => { for (const m of tabs) await s.db.doc(`families/${fid}/members/${m.id}`).update({ lastOnline: s.Timestamp.fromMillis(ms) }); };
   await vueLe(Date.now() - 24 * 3600_000);
   await julie.page.waitForTimeout(1000);
-  await intro.locator('.volume-essai[data-essai="sonnerie"]').click();
+  await intro.locator('.volume-essai').click();
   await g.toast(julie, 'La tablette est hors ligne');
   assert.strictEqual((await essais()).length, 0, 'hors ligne : rien n\'est envoyé');
-  assert.ok(await intro.locator('.intro-next').isEnabled(), '« Suivant » pas bloqué');
-  // En ligne : la question, puis l'essai au volume de la barre.
+  assert.ok(await intro.locator('.intro-next').isEnabled(), '« Continuer » pas bloqué');
+  // En ligne : la question, puis l'essai au volume de la réponse choisie.
   await vueLe(Date.now());
   await julie.page.waitForTimeout(1000);
-  await intro.locator('#intro-volume').fill('60');
-  await intro.locator('.volume-essai[data-essai="voix"]').click();
-  await g.repondre(julie, 'Faire parler');
+  await reponse('son', 'bien').click();
+  await intro.locator('.volume-essai').click();
+  await g.repondre(julie, 'Faire sonner');
   await g.attendreBase(async () => (await essais()).length > 0, 'essai envoyé à la tablette');
-  assert.deepStrictEqual((await essais()).map((c) => [c.quoi, c.volume])[0], ['voix', 60]);
+  assert.deepStrictEqual((await essais()).map((c) => [c.quoi, c.volume])[0], ['sonnerie', 80]);
   assert.ok(await intro.isVisible(), 'le guide est toujours là après l\'essai');
+  await reponse('son', 'mal').click();
   await g.introSuivant(julie);
-  await intro.locator('[data-step="4"]').waitFor();
-  await centree('les options');
-  assert.ok(await intro.locator('#intro-sos').isChecked(), 'SOS allumé, comme la famille préparée');
-  await intro.locator('#intro-jeux').check();
+  await page('voix');
+  await cochee('voix', 'oui');
+  await reponse('voix', 'non').click();
+  await g.introSuivant(julie);
+  // La nuit : toujours active (Tanguy, 15/12), 22 h – 7 h proposé (29/12), bornes comme dans Réglages.
+  await page('nuit');
+  assert.strictEqual(await intro.locator('#intro-de').inputValue(), '22:0');
+  assert.strictEqual(await intro.locator('#intro-a').inputValue(), '7:0');
+  const bornes = (sel) => intro.locator(`${sel} option`).evaluateAll((os) => [os[0].textContent, os[os.length - 1].textContent, os.length]);
+  assert.deepStrictEqual(await bornes('#intro-de'), ['19 h', 'minuit', 11]);
+  assert.deepStrictEqual(await bornes('#intro-a'), ['5 h', '10 h', 11]);
+  // La flèche retour garde les réponses, sur les cinq questions.
+  await intro.locator('.pas-retour').click();
+  await page('voix');
+  await cochee('voix', 'non');
+  await g.introSuivant(julie, 2);
+  await page('sos');
+  await tient();
+  assert.match(await intro.innerText(), /Ce n'est pas un service d'urgence : 15 ou 112/);
+  await cochee('sos', 'oui'); // allumé, comme la famille préparée
+  assert.strictEqual((await g.lire(`families/${fid}`)).reglee, undefined, 'rien d\'enregistré avant la fin');
   await g.introSuivant(julie); // enregistre
-  await intro.locator('[data-step="5"]').waitFor();
-  await g.attendreBase(async () => (await g.lire(`families/${fid}`)).veille, 'nuit enregistrée');
+  await page('pret');
   const reglee = await g.lire(`families/${fid}`);
   assert.deepStrictEqual(reglee.veille, { active: true, de: 22, a: 7 });
   assert.deepStrictEqual(reglee.options.jeux, { paires: true, mots: true }, 'jeux allumés dans le guide');
-  assert.strictEqual(reglee.volume, 60, 'volume choisi dans le guide');
-  for (const v of ['volumeSonnerie', 'volumeAppel']) assert.strictEqual(reglee[v], volumes[v], `${v} : pas touché par le guide`);
+  assert.deepStrictEqual(['volumeSonnerie', 'volume', 'volumeAppel'].map((v) => reglee[v] ?? 100), [100, 100, 100], 'entend mal : tout au plus fort');
+  assert.strictEqual(reglee.options.lecture, false);
   assert.strictEqual(reglee.options.sos, true);
   assert.strictEqual(reglee.options.meteo, true, 'les autres options de départ sont gardées');
   // La tablette est là : « C'est prêt ».
-  await centree('c\'est prêt');
-  const fin = await intro.locator('[data-step="5"]').innerText();
+  const fin = await intro.innerText();
   assert.match(fin, /C'est prêt/);
   assert.doesNotMatch(fin, /dès son arrivée/);
   await intro.locator('.intro-prev').click(); // Terminer
@@ -513,9 +520,8 @@ test('V7, V8 : « C\'est prêt » seulement quand la tablette est là ; le petit
   await g.revenirSurAppli(julie);
   const intro = julie.page.locator('.intro-back');
   await intro.waitFor({ timeout: 10_000 });
-  await g.introSuivant(julie, 4);
-  await intro.locator('[data-step="5"]').waitFor();
-  assert.match(await intro.locator('[data-step="5"]').innerText(), /C'est prêt[\s\S]*Invitez la famille pour que Mamie Emma reçoive des photos de tout le monde\./);
+  await g.introSuivant(julie, 6);
+  assert.match(await intro.innerText(), /C'est prêt[\s\S]*Invitez la famille pour que Mamie Emma reçoive des photos de tout le monde\./);
   await intro.locator('.intro-prev').click(); // Terminer
   await intro.waitFor({ state: 'detached' });
   await julie.page.waitForTimeout(800);

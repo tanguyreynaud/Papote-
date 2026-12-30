@@ -520,14 +520,13 @@ async function revenirSurAppli(t) {
   await t.page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
 }
 
-/** « Réglons la tablette » : `n` fois « Suivant », en laissant passer la garde du double appui (INTRO_PAUSE_MS). */
+/** « Réglons la tablette » : `n` pages plus loin, en laissant passer la garde du double appui (INTRO_PAUSE_MS). */
 async function introSuivant(t, n = 1) {
   for (let i = 0; i < n; i++) {
-    const points = t.page.locator('.intro-back .guide-dots span');
-    const avant = await points.evaluateAll((ps) => ps.findIndex((p) => p.classList.contains('on')));
+    const avant = await t.page.locator('.intro-back').getAttribute('data-page');
     await t.page.waitForTimeout(450);
     await t.page.locator('.intro-back .intro-next').click();
-    await t.page.waitForFunction((a) => [...document.querySelectorAll('.intro-back .guide-dots span')].findIndex((p) => p.classList.contains('on')) === a + 1, avant);
+    await t.page.waitForFunction((p) => document.querySelector('.intro-back').dataset.page !== p, avant);
   }
   await t.page.waitForTimeout(450);
 }

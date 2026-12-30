@@ -1644,20 +1644,9 @@ body:not(.on-support) .ps-bouton, body:not(.on-support):not(.chat-libre) .ps-pan
 .call-video { display: none; }
 .call-video:disabled { display: none; }
 
-/* Première installation de la tablette (pas à pas). */
-.intro { text-align: left; max-width: 400px; height: min(620px, calc(100vh - 48px)); height: min(620px, calc(100dvh - 48px)); overflow: hidden; }
-.intro .intro-step:not([hidden]) { flex: 1; min-height: 0; overflow-y: auto; }
-.intro .intro-error { flex: none; margin: 8px 0; }
-.intro .guide-buttons { padding-top: 12px; }
-.intro .guide-dots { justify-content: center; margin: 0 0 12px; }
-.intro h2 { margin: 8px 0; }
-.intro input, .intro select, .intro .liste-papote { width: 100%; margin: 6px 0; }
-.intro .segmented { margin: 6px 0 14px; }
-.intro .switch-row { margin: 12px 0; }
-
 /* Interrupteurs (options de la tablette, première installation) : une ligne par option. */
 .toggle-list { display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: 16px; background: var(--bg); overflow: hidden; margin: 6px 0; }
-.toggle-row, .setting-edit .toggle-row, .intro .toggle-row { display: flex; align-items: center; justify-content: space-between; gap: 14px; margin: 0 !important; padding: 14px 16px; cursor: pointer; }
+.toggle-row, .setting-edit .toggle-row { display: flex; align-items: center; justify-content: space-between; gap: 14px; margin: 0 !important; padding: 14px 16px; cursor: pointer; }
 .toggle-row + .toggle-row, .toggle-list .station { border-top: 1px solid var(--line); }
 .toggle-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .toggle-text strong { font-size: 17px; }
@@ -2034,22 +2023,6 @@ a { text-decoration: none; }
 .sos-ordre-annonce { min-height: 2.8em; line-height: 1.4; margin: 10px 0 0; font-size: 15px; font-weight: 600; color: var(--accent); overflow-wrap: anywhere; }
 .sos-ordre-defaut { display: block; min-height: 40px; margin: 0 0 4px; font-size: 15px; touch-action: manipulation; }
 
-/* Téléphone tenu à l'horizontale (banc d'utilisateurs du 19/11) : la fenêtre « Réglons la tablette » était si basse
-   que les heures de la nuit tombaient sous les boutons et que les options étaient coupées. Quand la hauteur manque,
-   la fenêtre prend la largeur et presque toute la hauteur, avec des marges réduites, pour que chaque étape tienne. */
-@media (max-height: 520px) {
-  .guide-back.intro-back { padding: 8px 16px; }
-  .intro { max-width: 680px; height: calc(100vh - 16px); height: calc(100dvh - 16px); padding: 14px 22px 12px; }
-  .intro .guide-dots { margin: 0 0 4px; }
-  .intro h2 { margin: 2px 0 4px; font-size: 20px; }
-  .intro p.muted { margin: 0 0 6px; font-size: 15px; }
-  .intro .toggle-row { padding-top: 8px; padding-bottom: 8px; }
-  .intro .guide-buttons { padding-top: 8px; }
-  .intro .guide-buttons button { min-height: 46px; }
-  .intro .sleep-hours label { margin: 0; }
-  .intro .sleep-hours select, .intro .sleep-hours .liste-papote { margin: 2px 0; }
-}
-.intro .intro-step.suite { -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 36px), transparent); mask-image: linear-gradient(to bottom, #000 calc(100% - 36px), transparent); }
 /* Très petit téléphone (320 px) : la roue, la cloche et « Inviter » se serrent un peu pour laisser « Papote » entier. */
 @media (max-width: 359px) {
   .home-head .brand { font-size: 26px; }
@@ -2372,20 +2345,6 @@ details.card.rg > p:last-child { margin-bottom: 16px; }
 .shot-sep { display: none; }
 .shot > .shot-caption { margin: 0; padding: 12px 16px 14px; font-size: 17px; font-weight: 400; line-height: 1.4; overflow-wrap: anywhere; }
 
-/* « Réglons la tablette » : la fenêtre prend la hauteur de ce qu'elle contient, page par page. */
-.intro { height: auto; max-height: calc(100vh - 48px); max-height: calc(100dvh - 48px); padding-top: 22px; }
-.intro .intro-step:not([hidden]) { flex: 0 1 auto; }
-.intro .guide-dots { margin-bottom: 18px; }
-.intro .guide-buttons { margin-top: 0; padding-top: 20px; }
-.intro .intro-step p { margin-bottom: 0; }
-.intro .intro-step > * + * { margin-top: 12px; }
-.intro .intro-step h2 { margin: 0; }
-/* « Le son » : les lignes de Réglages > Volumes de la tablette, telles quelles. */
-.intro .setup-son-ligne { margin-top: 12px; }
-.intro .setup-son-ligne .volume-aide { margin: -4px 0 2px; }
-.intro .setup-son-ctrl input[type=range] { margin: 0; }
-@media (max-height: 700px) { .intro .volume-aide { display: none; } .intro .setup-son-ligne { padding-top: 8px; margin-top: 8px; } }
-
 /* Tablette muette : le fait en rouge, la piste en dessous en texte normal. */
 .activity-piste { display: block; margin-top: 2px; color: var(--muted); font-weight: 400; }
 .activity:has(.activity-piste)::before { top: 18px; margin-top: 0; }
@@ -2422,12 +2381,6 @@ details.card.rg > p:last-child { margin-bottom: 16px; }
   .card.rg.rg-qui .setting-head h2 { font-size: 19px; }
   .rg-qui .avatar-qui { width: 52px; height: 52px; }
 }
-
-/* ================= Fenêtres et pages, revue du 20/11 (fil « Sublimer les fenêtres et pages ») ==========
-/* « Réglons la tablette » : la fenêtre a la hauteur de son contenu et reste au milieu de l'écran, comme toutes les
-   autres (Tanguy, 29/12 : « ce n'est pas centré » ; avant, son bas était fixe). Ses boutons bougent donc un peu d'une page
-   à l'autre : le 2e appui d'un double appui est ignoré (famille.js, INTRO_PAUSE_MS). */
-.intro { max-height: 100%; }
 
 /* ---------- Corrections après les tests du 21/11 ---------- */
 /* Écran court : les boutons d'une fenêtre restent visibles en bas pendant que son texte défile. */
@@ -3063,7 +3016,7 @@ body:has(#call:not([hidden])) #hors-ligne-bandeau { display: none; }
    l'élément réapparaît). L'état ne change pas : rien n'attend la fin du fondu. */
 @keyframes depuis-fond { from { background-color: var(--fond-avant); } }
 @media (prefers-reduced-motion: no-preference) {
-  #nav.entre, #sans-abo-panel-deja, #sans-abo-panel-prendre, .intro-step { animation: fade-in .22s ease-out; }
+  #nav.entre, #sans-abo-panel-deja, #sans-abo-panel-prendre { animation: fade-in .22s ease-out; }
   .call.entre-depuis, .incoming.entre-depuis { animation: depuis-fond .25s ease-out; }
   .call.entre-depuis > *, .incoming.entre-depuis > * { animation: fade-in .25s ease-out; }
 }

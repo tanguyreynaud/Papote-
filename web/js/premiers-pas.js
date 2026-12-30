@@ -44,6 +44,14 @@ const visage = (photo, nom) => (photo ? `<img class="pp-visage" src="${propre(ph
 const appel = (titre, qui, cls = '', t = 0) => `<span class="pp-appel ${cls}" style="--t:${t}s"><small>Appel entrant</small><b>${propre(titre)}</b>${qui}<span class="pp-touches"><i>${COMBINE}</i><i>${COMBINE}</i></span></span>`;
 const tirage = (src, x, y, r, t, dx, dy, w = 112, pl = 2) => el('tirage', { x, y, r, t, dx, dy, w, pl }, `<img src="${propre(src)}" alt="">`);
 
+// Une partie de la scène montrée seulement pour une réponse : elle paraît ou s'efface quand on change d'avis.
+const si = (etat, corps) => `<span class="pp-si" data-si="${etat}">${corps}</span>`;
+const heure = (x, y, t, dessin, quoi, texte) => el('heure', { x, y, t }, `${dessin}<b data-heure="${quoi}">${propre(texte)}</b>`);
+const ONDES = '<svg viewBox="0 0 60 130">' + ['M44 46a28 28 0 0 0 0 38', 'M30 32a48 48 0 0 0 0 66', 'M16 18a68 68 0 0 0 0 94'].map((d) => `<path d="${d}"/>`).join('') + '</svg>';
+const HAUT_PARLEUR = '<svg viewBox="0 0 24 24"><path d="M3 9.500v5h3.500L12 19V5L6.500 9.500z" fill="#4f46e5"/><path d="M15 9a4.200 4.200 0 0 1 0 6M17.500 6.500a7.800 7.800 0 0 1 0 11" fill="none" stroke="#4f46e5" stroke-width="2" stroke-linecap="round"/></svg>';
+const LUNE = '<svg viewBox="0 0 24 24"><path d="M20 14.500A8.500 8.500 0 0 1 9.500 4 8.500 8.500 0 1 0 20 14.500z" fill="#6d64f5"/></svg>';
+const SOLEIL = '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="5" fill="#f59e0b"/><path d="M12 2v2.500M12 19.500V22M2 12h2.500M19.500 12H22M5 5l1.700 1.700M17.300 17.300 19 19M5 19l1.700-1.700M17.300 6.700 19 5" fill="none" stroke="#f59e0b" stroke-width="2.200" stroke-linecap="round"/></svg>';
+
 const CARTON = 'fill="#e0b485"';
 const LOGO_COLIS = (tr) => `<g transform="${tr}"><rect width="38" height="38" rx="10" fill="#4f46e5"/><g transform="translate(2.500 2.500) scale(.75)"><path d="${LOGO}" fill="#fff"/><path d="${LOGO_COEUR}" fill="#4f46e5"/></g></g>`;
 const COLIS = `<path d="M30 0h140l22 44H8z" fill="#f0d0aa"/><path d="M8 44h184l-7 112a9 9 0 0 1-9 9H24a9 9 0 0 1-9-9z" fill="#d6a676"/><path d="M8 44h184l-.5 7H8.500z" fill="#b98753" opacity=".45"/><path d="M89 0h22v84H89z" fill="#fbeeda"/>${LOGO_COLIS('translate(34 96) scale(1.150)')}`;
@@ -118,6 +126,20 @@ const SCENES = {
     + ['julie', 'thomas', 'anne'].map((v, i) => el('rond pp-photo', { x: 30 + i * 86, y: 330 - i * 8, t: 1.4 + i * 0.7 }, image(`visage-${v}`))).join('')
     + rond(286, 306, 3.6, '<svg viewBox="0 0 30 30"><path d="M15 4v22M4 15h22" class="pp-trait" style="stroke-width:5"/></svg>') + coeur(330, 22, 42, 14, 4) + coeur(18, 40, 26, -14, 4.2, PALE)],
 
+  // « Réglons la tablette » : une question par page, la scène montre la réponse choisie (repondreScene).
+  'regle-aise': [290, () => tablette(`${image('tab-simple')}${si('oui', image('plage') + suite('tab-paires', 2.6))}`, 14, 44, -5, 0.6, { w: 362, dx: -420 })
+    + fleche(312, -34, 66, 76, 2.3, 'M50 6C64 34 46 58 16 66', 'M32 44 12 67 38 78', '85%', '0%')],
+  'regle-son': [290, (d) => tablette(`${image('tab-appelle')}<span class="pp-qui-appelle${d.prenom.length > 9 ? ' long' : ''}">${propre(d.prenom)}</span>`, 55, 56, 4, 0.6, { w: 280, dy: 300 })
+    + el('ondes', { x: -2, y: 70, t: 1.7 }, ONDES) + el('ondes', { x: 332, y: 78, t: 1.7, r: 180 }, ONDES)],
+  'regle-voix': [300, () => tablette(image('tab-photo'), 14, 70, -4, 0.6, { w: 352, dx: 420 })
+    + si('oui', el('bulle', { x: 150, y: 4, r: 3, t: 1.8 }, `${HAUT_PARLEUR}<b>Léo et son meilleur copain !</b>`)
+      + fleche(46, 6, 92, 70, 2.5, 'M22 66C14 30 40 12 80 20', 'M62 2 83 21 60 38', '20%', '100%'))],
+  'regle-nuit': [300, (d) => tablette(`${image(d.jeux ? 'plage' : 'tab-simple')}<span class="pp-nuit"></span>`, 20, 30, -4, 0.6, { w: 350, dx: -420 })
+    + heure(34, 206, 2, LUNE, 'de', d.de) + heure(262, 194, 2.5, SOLEIL, 'a', d.a) + fleche(146, 232, 104, 50, 3, 'M8 14C34 50 70 46 94 20', 'M70 16 95 18 92 44', '0%', '0%')],
+  'regle-sos': [320, (d) => tablette(`${image(d.jeux ? 'plage' : 'tab-simple')}${si('non', '<span class="pp-cache-sos"></span>')}`, 14, 62, -4, 0.6, { w: 362, dx: 420 })
+    + si('oui', ['julie', 'thomas', 'anne'].map((v, i) => el('rond pp-photo', { x: 176 + i * 68, y: 34 - i * 5, t: 2.2 + i * 0.35 }, image(`visage-${v}`))).join('')
+      + fleche(86, 18, 88, 74, 1.6, 'M12 66C10 26 34 12 74 24', 'M54 6 77 25 52 40', '10%', '100%'))],
+
   // L'anniversaire du proche (js/fete.js) : son visage, les dernières photos de la famille, sa tablette.
   fete: [440, (d) => {
     const p = [0, 1].map((i) => d.photos?.[i] || `${IMG}photo-${['repas', 'pluie'][i]}.jpg`);
@@ -153,6 +175,13 @@ export function suivreMoi(page, { prenom, age }) {
   page.querySelectorAll('.pas-scene [data-prenom]').forEach((e) => { e.textContent = prenom || 'Vous'; e.classList.toggle('long', (prenom || '').length > 9); });
   page.querySelectorAll('.pas-scene [data-initiale]').forEach((e) => { e.textContent = prenom ? initialeDe(prenom) : ''; });
   page.querySelectorAll('.pas-scene [data-age]').forEach((e) => { e.textContent = age > 0 ? `${age} ans aujourd'hui` : ''; });
+}
+
+/** « Réglons la tablette » : la scène montre la réponse choisie, sans rien rejouer. */
+export function repondreScene(hote, reponse, heures = {}) {
+  hote.dataset.reponse = reponse;
+  hote.querySelectorAll('.pp-si').forEach((e) => e.classList.toggle('non', e.dataset.si !== reponse));
+  hote.querySelectorAll('[data-heure]').forEach((e) => { e.textContent = heures[e.dataset.heure] || ''; });
 }
 
 // La scène prend la place qui reste entre le titre et les boutons : le cadre (390 px) se réduit pour y tenir.
