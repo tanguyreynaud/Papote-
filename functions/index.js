@@ -4351,6 +4351,9 @@ exports.sosJeMenOccupe = onCall({ region: 'europe-west1', maxInstances: 5 }, asy
   logger.info(`SOS ${request.data.fid} : « Je m'en occupe » de ${request.auth.uid} → ${r.ok ? 'pris' : r.raison}`);
   return r;
 });
+// Vraies photos de la famille dans l'invitation, pour la personne invitée et connectée seulement (photos-invitation.js).
+exports.photosInvitation = onCall({ region: 'europe-west1', maxInstances: 5 }, (request) => require('./photos-invitation')
+  .photosInvitation({ db }, request.auth && request.auth.token, request.data || {}));
 // « Tester la sonnerie » (Réglages de l'app famille, Tanguy 11/12) : notification d'essai vers le seul téléphone qui la
 // demande, pour savoir s'il sonne vraiment (sonnerie-essai.js).
 const sonnerieEssai = require('./sonnerie-essai');
