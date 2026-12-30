@@ -563,3 +563,19 @@ test('deux boutons en tout quand la main est passée', () => {
   assert.ok(lu.contact);
   assert.deepStrictEqual(lu.actions, ['abonnement']);
 });
+
+test('panne ou limite du jour : idées noires, le 3114 en plus du 15', () => {
+  const { avecLe15 } = require('./support')._test;
+  const dit = (content) => avecLe15('Je suis indisponible pour le moment. Touchez « Contacter l’équipe ».', [{ role: 'user', content }]);
+  assert.match(dit('je veux mourir'), /le 15 ou le 112 tout de suite\. Idées noires : le 3114/);
+  assert.doesNotMatch(dit('Papa est tombé'), /3114/);
+});
+
+test('fiche et suivi : l\'offre de la famille est dite au chat (box = sans carte SIM, ni SMS)', () => {
+  const f = require('./fiche-chat');
+  const d = (formule) => ({ nom: 'Mamie Rose', abonnement: { statut: 'actif', formule }, tablettes: [], proches: 1, enAttente: 0, stock: [], sim: null, commande: null });
+  assert.match(f.resumeFamille(d('wifi'), { role: 'membre' }, 0), /Offre : sur la box du proche, 19,90 € par mois, SANS carte SIM/);
+  assert.match(f.resumeFamille(d('sim'), { role: 'membre' }, 0), /Offre : avec carte SIM, 29,90 €/);
+  assert.doesNotMatch(f.resumeFamille(d(undefined), { role: 'membre' }, 0), /Offre :/);
+  assert.match(f.blocCommande({ expedition: 'a-preparer', formule: 'wifi' }, 0), /SANS carte SIM/);
+});
