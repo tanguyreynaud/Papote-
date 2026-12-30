@@ -96,7 +96,7 @@ test('danger : même règle dans la bulle du chat (sans connexion) et sur le ser
   const lire = (f) => require('node:fs').readFileSync(require('node:path').join(__dirname, f), 'utf8');
   const serveur = lire('etat-frais.js');
   const bulle = lire('../vitrine/chat-support.js');
-  for (const nom of ['DANGER', 'NOMME_LA_TABLETTE']) {
+  for (const nom of ['DANGER', 'NOMME_LA_TABLETTE', 'PERSONNE_EN_DANGER', 'IDEES_NOIRES']) {
     const regle = serveur.match(new RegExp(`const ${nom} = (/.*/i);`))[1];
     assert.ok(bulle.includes(`${regle}.test(q)`), nom);
   }
@@ -107,4 +107,23 @@ test('quelqu\'un est peut-être en danger : la réponse n\'attend pas la tablett
     assert.ok(!ef.aInterroger(q), q);
   }
   for (const q of ['La tablette est tombée, elle ne répond plus', 'écran noir après une chute', 'La tablette ne répond plus', 'elle ne sonne pas']) assert.ok(ef.aInterroger(q), q);
+});
+
+test('danger : AVC, malaise cardiaque, blessure, incendie, médicaments avalés ; la personne tombée près de la tablette', () => {
+  for (const q of ['ma mère a mal à la poitrine', 'elle a du mal à parler et la bouche tordue', 'elle a perdu connaissance', 'elle s’est blessée',
+    'il y a le feu chez elle', 'elle a avalé trop de médicaments', 'elle a etouffe', 'Mamie est tombée, la tablette est à côté d’elle']) assert.ok(ef.danger(q), q);
+  for (const q of ['Mamie a fait tomber la tablette', 'la tablette de maman est tombée', 'j’ai pris connaissance des conditions', 'ma mère a cassé l’écran', 'cadeau feutre']) assert.ok(!ef.danger(q), q);
+});
+
+test('idées noires : reconnues, sans confondre un décès, un rire ou la fin de l\'abonnement', () => {
+  for (const q of ['je veux mourir', 'j’ai envie d’en finir', 'Mamie dit qu’elle veut se suicider', 'je veux en finir avec la vie', 'je ne veux plus vivre', 'elle veut mourir']) {
+    assert.ok(ef.ideesNoires(q) && ef.danger(q), q);
+  }
+  for (const q of ['ma mère vient de mourir', 'envie de mourir de rire', 'je veux en finir avec l’abonnement', 'mon père est décédé']) assert.ok(!ef.ideesNoires(q), q);
+});
+
+test('tablette muette sur la box : on parle de la box, jamais d\'une carte SIM à vérifier', () => {
+  assert.match(ef.blocEtat({ repondu: false }, true), /sans carte SIM : fais aussi vérifier que la box/);
+  assert.doesNotMatch(ef.blocEtat({ repondu: false }, true), /carte SIM reste/);
+  assert.match(ef.blocEtat({ repondu: false }), /carte SIM reste à faire vérifier/);
 });

@@ -136,7 +136,7 @@ function lireChamps(snap, champs) {
   return r;
 }
 
-const CHAMPS_COMMANDE = ['code', 'expedition', 'envoyeeLe', 'suivi', 'livraison.cp', 'remise', 'preparation.recuLe',
+const CHAMPS_COMMANDE = ['code', 'formule', 'expedition', 'envoyeeLe', 'suivi', 'livraison.cp', 'remise', 'preparation.recuLe',
   'restitution.statut', 'restitution.avant', 'restitution.etiquetteLe', 'pause', 'hospitalisations', 'creeLe', 'motif', 'remplacement.statut',
   'allumeeLe', 'tabletteEntreeLe'];
 
@@ -144,7 +144,7 @@ async function lireDocCommande(base, id) {
   const [s] = await base.getAll(base.doc(`commandes/${id}`), { fieldMask: CHAMPS_COMMANDE });
   if (!s || !s.exists) return null;
   return {
-    code: s.get('code'), expedition: s.get('expedition'), envoyeeLe: s.get('envoyeeLe'), suivi: s.get('suivi'), cp: s.get('livraison.cp'),
+    code: s.get('code'), formule: s.get('formule'), expedition: s.get('expedition'), envoyeeLe: s.get('envoyeeLe'), suivi: s.get('suivi'), cp: s.get('livraison.cp'),
     remise: s.get('remise'), recuLe: s.get('preparation.recuLe'), restitution: s.get('restitution.statut') ? { statut: s.get('restitution.statut'), avant: s.get('restitution.avant'), qr: !!s.get('restitution.etiquetteLe') } : null,
     pauseJusqua: s.get('pause.jusqua'), pause: s.get('pause') || null, hospitalisations: s.get('hospitalisations') || [], creeLe: s.get('creeLe'),
     // Départ des 30 jours : premier allumage, au plus tard 7 jours après le retrait (abonnement.js, 23/12).
@@ -174,6 +174,12 @@ function lienSuivi(suivi, cp) {
   if (cp) p.set('codePostal', cp);
   return `https://www.mondialrelay.fr/suivi-de-colis/?${p}`;
 }
+
+// L'offre de la famille (« wifi » = sur la box, abonnement.js) : le guide parle surtout de l'offre avec carte SIM, et le
+// chat ne savait pas laquelle il avait en face (carte SIM, SMS du SOS et numéro annoncés à une famille qui n'en a pas).
+const surLaBox = (d) => ((d.abonnement && d.abonnement.formule) || (d.commande && d.commande.formule)) === require('./abonnement').FORMULE_BOX;
+const LIGNE_BOX = 'Offre : sur la box du proche, 19,90 € par mois, SANS carte SIM. Donc pas de numéro de téléphone pour la tablette, pas de limite de 1 Go ; « Appeler » et le bouton SOS passent par l’appli des proches (notifications acceptées), sans SMS ni appel téléphonique, et seulement si la box marche. Tablette hors ligne : vérifier la box et son Wi-Fi, jamais une carte SIM.';
+const LIGNE_SIM = 'Offre : avec carte SIM, 29,90 € par mois.';
 
 // Étape de la commande et du colis, en clair. c : commande lue par lireDocCommande.
 function lignesCommande(c, maintenant) {
@@ -289,6 +295,9 @@ function resumeFamille(d, qui, maintenant) {
     }
   }
 
+  if (surLaBox(d)) l.push(LIGNE_BOX);
+  else if (abo.formule || (d.commande && d.commande.formule)) l.push(LIGNE_SIM);
+
   const sim = d.sim;
   if (sim) {
     const s = [];
@@ -373,6 +382,7 @@ function blocCommande(c, maintenant) {
     return '# Suivi de commande\n\nLa personne a donné un code de commande et une adresse e-mail, mais aucune commande ne correspond aux deux ensemble. Dis-le simplement, et demande de vérifier le code et l’adresse sur l’e-mail de confirmation de commande. Ne dis pas lequel des deux ne va pas.';
   }
   const l = lignesCommande(c, maintenant);
+  if (c.formule) l.push(surLaBox({ commande: c }) ? LIGNE_BOX : LIGNE_SIM);
   return `# Suivi de commande (lu à l’instant)
 
 La personne a donné le code de commande et l’adresse e-mail de la commande : voici où en est SA commande. Tu peux t’en servir pour répondre, même si tes consignes disent que tu ne peux rien consulter. Tu ne peux rien modifier.
@@ -383,5 +393,5 @@ ${l.length ? l.join('\n') : 'Commande enregistrée.'}`;
 // Site, personne qui n'a pas encore donné son code ET son e-mail : comment obtenir le suivi de sa commande.
 const CONSIGNE_SUIVI = '# Suivi de commande\n\nSi la personne demande où en est sa commande ou son colis, demande-lui en une phrase le code de commande (8 caractères, par exemple ABCD-EFGH, sur l’e-mail de confirmation de commande) ET l’adresse e-mail utilisée pour la commande, les deux ensemble : tu pourras alors lui dire où en est sa commande. Ne demande jamais d’autre information (adresse, téléphone, numéro de carte).';
 
-module.exports = { CONSIGNE_SUIVI, quiEcrit, lireFamille, resumeFamille, blocFiche, trouverCodeEmail, lireCommande, blocCommande };
+module.exports = { surLaBox, CONSIGNE_SUIVI, quiEcrit, lireFamille, resumeFamille, blocFiche, trouverCodeEmail, lireCommande, blocCommande };
 module.exports._test = { lignesCommande, ligneTablette, court, enMillis };

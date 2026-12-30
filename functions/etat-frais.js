@@ -39,7 +39,8 @@ function lirePhrase(texte) {
 }
 
 // Bloc ajouté à la fiche du compte. r : { repondu, phrase, secondes } ou { repondu: false }.
-function blocEtat(r) {
+// surBox : offre sans carte SIM. Le Wi-Fi n'y est pas un secours, et il n'y a aucune carte à faire vérifier.
+function blocEtat(r, surBox = false) {
   if (!r) return '';
   if (r.repondu) {
     const mots = lirePhrase(r.phrase);
@@ -49,9 +50,11 @@ function blocEtat(r) {
   }
   return '# Nouvelles de la tablette demandées à l’instant\n\nLa tablette n’a pas répondu en 10 secondes. Elle est peut-être '
     + 'éteinte, débranchée, sans connexion, ou en train de redémarrer. Dis-le calmement, sans inquiéter, et propose de '
-    + 'vérifier sur place qu’elle est allumée et branchée (ou « Dépanner la tablette » pour réessayer). Si elle est branchée, demande '
-    + 'si quelqu’un est à côté d’elle, puis guide pas à pas vers un Wi-Fi de secours (Dépannage, « Tablette injoignable ») : un secours, '
-    + 'la carte SIM reste à faire vérifier par l’équipe.';
+    + 'vérifier sur place qu’elle est allumée et branchée (ou « Dépanner la tablette » pour réessayer). '
+    + (surBox ? 'Cette tablette passe par la box, sans carte SIM : fais aussi vérifier que la box est allumée et que son internet marche '
+      + 'sur un autre appareil. Nouvelle box ou nouveau code : le Wi-Fi se choisit sur la tablette, « Pas de connexion » en haut de l’écran.'
+      : 'Si elle est branchée, demande si quelqu’un est à côté d’elle, puis guide pas à pas vers un Wi-Fi de secours (Dépannage, '
+      + '« Tablette injoignable ») : un secours, la carte SIM reste à faire vérifier par l’équipe.');
 }
 
 // Pose l'ordre et attend la réponse. deps : { db (Firestore), maintenant(), horodatage(), attenteMs }.
@@ -104,9 +107,15 @@ const AUTRE_SUJET = /pa(?:ie|y)|carte (?:bancaire|bleue)|factur|pr[ée]l[èe]v|a
 
 // Quelqu'un est peut-être en danger (« maman est tombée, elle ne répond plus »). Une phrase qui nomme la tablette,
 // l'écran… parle d'elle, pas d'une personne. La réponse part alors sans attendre l'état de la tablette (10 s). Même règle dans vitrine/chat-support.js (parleDeDanger).
-const DANGER = /\btomb[ée]e?s?(?![a-zà-ÿ])|\bchute\b|malaise|inconscient|respire|\bsang\b|saigne|\bAVC\b|infarctus|étouff|convuls|évanoui|urgence|au secours/i;
+const DANGER = /\btomb[ée]e?s?(?![a-zà-ÿ])|\bchute\b|malaise|inconscient|(?:perdu|sans|perd) connaissance|respire|\bsang\b|saigne|\bAVC\b|infarctus|[ée]touff|convuls|[ée]vanoui|bless[ée]|paralys|poitrine|bouche (?:tordue|de travers)|mal [àa] parler|aval[ée].{0,25}(?:m[ée]dicament|comprim|cachet|produit)|incendie|\bau feu\b|\ble feu\b|me frappe|urgence|au secours/i;
 const NOMME_LA_TABLETTE = /tablette|écran|ecran|batterie|charg|wi-?fi/i;
-const danger = (q) => DANGER.test(q) && !NOMME_LA_TABLETTE.test(q);
+// « Mamie est tombée à côté de la tablette » : la tablette est nommée, mais c'est bien la personne qui est tombée.
+const PERSONNE_EN_DANGER = /^(?![\s\S]*(?:tablette|[ée]cran) (?:de|[àa]|chez) [^.,;]{0,25}tomb)[\s\S]*\b(?:maman|mamie|mamy|papa|papi|papy|m[èe]re|p[èe]re|grand-m[èe]re|grand-p[èe]re|tante|oncle|mari|femme|voisine?|je)\s+(?:est|suis|a fait|a eu|fait|s[’']est|me suis|ne|n[’']a|a)\s(?:(?!tablette|[ée]cran)[^.,;!?\n]){0,20}(?:tomb[ée]e?(?![a-zà-ÿ])|\bchute|malaise|bless[ée]|respire|(?:perdu|perd) connaissance|[ée]vanoui|\bAVC\b)/i;
+// Idées suicidaires : le 3114 (numéro national, gratuit, jour et nuit), en plus du 15. « Mourir de rire », « en finir
+// avec l'abonnement » et un décès annoncé n'en sont pas.
+const IDEES_NOIRES = /suicid|(?:veu[xt]|voudrais?t?|aimerais?t?|envie d[e’']|pr[ée]f[èe]re) ?(?:mourir(?! de rire)|en finir(?! avec (?!la vie))|ne plus vivre|plus vivre)|(?:me|se) tuer|mettre fin [àa] (?:mes|ses) jours/i;
+const ideesNoires = (q) => IDEES_NOIRES.test(q);
+const danger = (q) => (DANGER.test(q) && !NOMME_LA_TABLETTE.test(q)) || PERSONNE_EN_DANGER.test(q) || ideesNoires(q);
 const aInterroger = (q) => {
   if (danger(q)) return false;
   if (ETAT_TABLETTE.test(q)) return true;
@@ -114,4 +123,4 @@ const aInterroger = (q) => {
   return PANNE.test(q) && (/tablette (?:ne|n[’']|est|se|s[’']|reste)/i.test(q) || !AUTRE_SUJET.test(q));
 };
 
-module.exports = { demander, blocEtat, lirePhrase, aInterroger, danger, _vider: () => recents.clear(), ATTENTE_MS, GARDE_MS };
+module.exports = { demander, blocEtat, lirePhrase, aInterroger, danger, ideesNoires, _vider: () => recents.clear(), ATTENTE_MS, GARDE_MS };
