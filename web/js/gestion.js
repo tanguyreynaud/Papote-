@@ -6,7 +6,7 @@
 import './retour.js';
 import { silenceTolereMs } from './silence.js';
 import { blocImpaye, estImpaye } from './impaye.js';
-import './declarations.js';
+import { blocPlainte } from './declarations.js';
 import { reponseTablette } from './reponse-tablette.js';
 import { blocCasse, ouvrirCasseApres } from './casse.js';
 import { modifierCarte, confirmerEtFaire, choisirReponse, proposerAnnuler, retirerAnnuler, suivreAction, montrerListe, demanderApp, demander, choisirDansListe, choisirDates, saisir, prevenir, menuPoints, menusDansLaPage, annoncer, DUREE_ANNULER, boutonCharge, patienter, ligneModifiable, faitEnGras, iconeCrayon, propositionsSous, modifierDansFenetre } from './dialogue.js';
@@ -1744,7 +1744,7 @@ async function remplirCommande(id) {
     t && partie ? formulaireRemplacement(c, t) : null);
   const etape = prochaineEtape(c, t);
   // Retour du matériel : coché ici seulement (la liste « à récupérer » ne fait qu'ouvrir la commande).
-  // Tablette arrivée après le prélèvement des 150 € : « Matériel reçu » la note rendue et rembourse (Tanguy, 5/11).
+  // Tablette arrivée après le prélèvement du matériel non rendu : « Matériel reçu » la note rendue et rembourse (Tanguy, 5/11).
   const recueApres = !!(c.restitution && c.restitution.statut === 'facturee');
   const aRecuperer = etatCommande(c) === 'retour' || recueApres;
   // Carte refusée pour ce qui manquait : « Matériel reçu » se retouche, il prélève le reste ou rembourse l'objet retrouvé.
@@ -2239,18 +2239,38 @@ function etiquettesDe(c) {
 // « Revenue » (à vérifier) ou « Perdue » si elle manque.
 // Carte SIM : 10 € si elle ne revient pas (Tanguy, 09/12), sauf ancienne commande « wifi » (sans carte, comme le serveur).
 const PRIX_MATERIEL = { tablette: 130, chargeur: 5, cable: 5, sim: 10 };
+// Tablette jamais rendue (Tanguy, 29/12) : 200 € en tout, 160 € sans carte SIM. Comme le serveur (functions/abonnement.js,
+// PRIX_NON_RENDU) : seulement les commandes passées depuis (bareme 2), perdue comprise, mais pas volée avec un dépôt de plainte.
+const PRIX_NON_RENDU = { ...PRIX_MATERIEL, tablette: 150, sim: 40 };
 // Article du stock facturé quand il ne revient pas (24/12) : reconnu à son nom, comme le câble de 2 m acheté à part.
 const articleFacture = (nom) => (/chargeur/i.test(nom || '') ? 'chargeur' : /c[âa]ble/i.test(nom || '') ? 'cable' : null);
 function zoneMaterielRecu(c, t) {
   const cases = [['tablette', 'la tablette'], ['chargeur', 'le chargeur'], ['cable', 'le câble'], ['sim', 'la carte SIM']]
     .filter(([k]) => k !== 'sim' || c.formule !== 'wifi')
-    .map(([k, v]) => h('label', { class: 'case' }, h('input', { type: 'checkbox', value: k }), ` ${v} (${PRIX_MATERIEL[k]} €)`));
+    .map(([k, v]) => h('label', { class: 'case' }, h('input', { type: 'checkbox', value: k }), h('span', { 'data-prix': k, 'data-nom': v }, `${v} (${PRIX_MATERIEL[k]} €)`)));
   // Tablette manquante : sa carte SIM est dedans, cochée avec elle (décochable si la carte est revenue seule).
   const caseDe = (k) => cases.map((l) => l.querySelector('input')).find((i) => i.value === k);
   // Rouvert après un refus de la banque : ce qui était noté manquant est déjà coché. Décocher veut dire « retrouvé ».
   const dejaManquants = c.restitution && c.restitution.statut === 'echec' ? (c.restitution.manquants || []).filter((k) => caseDe(k)) : [];
   for (const k of dejaManquants) caseDe(k).checked = true;
   if (caseDe('sim')) caseDe('tablette').addEventListener('change', (e) => { caseDe('sim').checked = e.target.checked; });
+  // Tablette manquante : jamais rendue ou perdue, ou volée avec un dépôt de plainte (moins cher). La question ne
+  // s'affiche que là, avec la demande de la famille et sa photo si elle en a envoyé une.
+  const nouveauxPrix = Number(c.bareme) >= 2 && !c.offerte;
+  const volee = h('input', { type: 'checkbox', value: 'vol' });
+  volee.checked = !!(dejaManquants.includes('tablette') && c.restitution.vol);
+  const plainte = h('div', {});
+  const zoneVol = h('div', {}, h('label', { class: 'case' }, volee, h('span', {}, 'Volée, dépôt de plainte reçu (moins cher)')), plainte);
+  // La tablette montre déjà son prix avant d'être cochée ; la carte SIM ne passe au sien que si la tablette manque aussi.
+  const prixDe = (k) => (nouveauxPrix && !volee.checked && (k === 'tablette' || caseDe('tablette').checked) ? PRIX_NON_RENDU : PRIX_MATERIEL)[k];
+  const majPrix = () => {
+    zoneVol.hidden = !nouveauxPrix || !caseDe('tablette').checked;
+    if (!zoneVol.hidden && !plainte.firstChild && c.fid) plainte.append(blocPlainte(c.fid));
+    for (const l of cases) { const s = l.querySelector('[data-prix]'); s.textContent = `${s.dataset.nom} (${prixDe(s.dataset.prix)} €)`; }
+  };
+  caseDe('tablette').addEventListener('change', majPrix);
+  volee.addEventListener('change', majPrix);
+  majPrix();
   // Articles partis avec la tablette : ceux qui se réutilisent sont comptés revenus, à corriger ici.
   const partis = ((t && t.articlesPartis) || []).map((a) => ({ ...a, fiche: donnees.accessoires.find((x) => x.id === a.id) })).filter((a) => a.fiche && !a.fiche.colle);
   const revenus = Object.fromEntries(partis.map((a) => [a.id, a.fiche.retour && !dejaManquants.includes(articleFacture(a.fiche.nom)) ? a.n : 0]));
@@ -2275,7 +2295,7 @@ function zoneMaterielRecu(c, t) {
     h('p', {}, titre, dejaManquants.length ? 'Ce qui manquait est déjà coché : décochez seulement ce qui est retrouvé. ' : '',
       c.offerte ? 'Cochez ce qui manque (commande offerte : rien n\'est prélevé).' : dejaManquants.length && !dejaGarde ? 'Le reste sera prélevé au client :' : dejaGarde ? `${dejaManquants.length ? '' : 'Cochez ce qui manque. '}${dejaGarde} € déjà gardés sur le remboursement : seul le reste est prélevé.` : aRendre ? `Cochez ce qui manque, ce sera déduit des ${aRendre} € à rembourser :` : 'Cochez ce qui manque, ce sera prélevé au client :'),
     c.restitution && c.restitution.statut === 'facturee' ? h('p', { class: 'small' }, 'Le matériel non rendu a déjà été prélevé : il sera remboursé au client en enregistrant le retour.') : null,
-    ...cases, partis.length ? h('p', {}, h('strong', {}, 'Ce qui revient en bon état'), ' rentre en stock. Un article réutilisable qui ne revient pas est compté perdu :') : null,
+    ...cases, zoneVol, partis.length ? h('p', {}, h('strong', {}, 'Ce qui revient en bon état'), ' rentre en stock. Un article réutilisable qui ne revient pas est compté perdu :') : null,
     partis.length ? liste : null, abime, msg);
   zone.ouvrir = (main) => {
     enMain = main;
@@ -2285,9 +2305,10 @@ function zoneMaterielRecu(c, t) {
   };
   const valider = h('button', { type: 'button', class: 'primary small-btn' }, 'Enregistrer le retour');
   valider.addEventListener('click', async () => {
-    const manquants = [...zone.querySelectorAll('input:checked')].map((i) => i.value).filter((v) => v !== 'abime');
+    const manquants = [...zone.querySelectorAll('input:checked')].map((i) => i.value).filter((v) => v !== 'abime' && v !== 'vol');
     const facturerCasse = !!(abime && abime.querySelector('input').checked);
-    const total = c.offerte ? 0 : manquants.reduce((s, m) => s + PRIX_MATERIEL[m], 0);
+    const total = c.offerte ? 0 : manquants.reduce((s, m) => s + prixDe(m), 0);
+    const plainteRecue = manquants.includes('tablette') && volee.checked;
     const nommer = (l) => l.map((m) => ({ sim: 'carte SIM', cable: 'câble' })[m] || m).join(', ');
     const noms = nommer(manquants);
     const retrouves = dejaManquants.filter((m) => !manquants.includes(m));
@@ -2316,7 +2337,7 @@ function zoneMaterielRecu(c, t) {
         if (enMain && !(c.restitution && c.restitution.mainPropreLe)) await appeler('gestionCommande', { commande: c.id, action: 'retourEnMain', main: true });
         let res;
         try {
-          res = await appeler('tabletteRendue', { commande: c.id, manquants, ...(retrouves.length ? { retrouves } : {}) });
+          res = await appeler('tabletteRendue', { commande: c.id, manquants, ...(plainteRecue ? { vol: true } : {}), ...(retrouves.length ? { retrouves } : {}) });
         } catch (err) {
           // Réponse perdue au 1er appui : le retour est déjà noté chez Papote. On finit la suite (la fiche de la tablette)
           // au lieu de s'arrêter sur « déjà noté rendu ».
@@ -2397,14 +2418,18 @@ function formulaireRemplacement(c, t) {
     h('option', { value: 'accessoire' }, 'un accessoire'));
   const nouveau = h('select', { 'aria-label': 'Remplacé par', hidden: true });
   // Raison du remplacement de la tablette (Tanguy, 11/11) : même barème que functions/abonnement.js (montantRemplacement).
-  const prixPerte = 150; // tablette, chargeur, câble, carte SIM (Tanguy, 09/12)
-  const RAISONS = { panne: 0, casse: 130, perte: prixPerte };
+  // Perdue : le prix d'une tablette jamais rendue. Volée avec un dépôt de plainte : moins cher (Tanguy, 29/12).
+  const totalDe = (prix) => Object.entries(prix).reduce((s, [k, v]) => s + (k === 'sim' && c.formule === 'wifi' ? 0 : v), 0);
+  const RAISONS = { panne: 0, casse: 130, perte: totalDe(Number(c.bareme) >= 2 ? PRIX_NON_RENDU : PRIX_MATERIEL), vol: totalDe(PRIX_MATERIEL) };
+  const sansRetour = (r) => r === 'perte' || r === 'vol';
   const gratuit = (r) => c.offerte || !RAISONS[r];
   const raison = h('select', { 'aria-label': 'Raison du remplacement', hidden: true },
     h('option', { value: '' }, 'Raison…'),
     h('option', { value: 'panne' }, 'Panne (gratuit)'),
     h('option', { value: 'casse' }, c.offerte ? 'Casse (offerte : gratuit)' : 'Casse (130 €)'),
-    h('option', { value: 'perte' }, c.offerte ? 'Perte ou vol (offerte : gratuit)' : `Perte ou vol (${prixPerte} €)`));
+    h('option', { value: 'perte' }, c.offerte ? 'Perdue (offerte : gratuit)' : `Perdue, ou volée sans plainte (${RAISONS.perte} €)`),
+    h('option', { value: 'vol' }, c.offerte ? 'Volée (offerte : gratuit)' : `Volée, plainte reçue (${RAISONS.vol} €)`));
+  const plainte = h('div', { hidden: true });
   const motif = h('input', { placeholder: 'Motif (Ex. : écran cassé)', hidden: true });
   const combien = h('input', { type: 'number', min: '1', max: '100', value: '1', inputmode: 'numeric', 'aria-label': 'Combien', hidden: true });
   // Tablette : ce qui part avec la nouvelle (rien par défaut, le client garde son chargeur et son support).
@@ -2420,7 +2445,7 @@ function formulaireRemplacement(c, t) {
     accessoire: () => donnees.accessoires.map((a) => [a.id, `${a.nom} (${a.quantite || 0} en stock)`]),
   };
   const AIDE = {
-    tablette: 'Panne : d\'abord le retour de la tablette en panne (étiquette envoyée au client) ; la nouvelle ne part qu\'une fois l\'ancienne reçue. Casse : la tablette actuelle passe « en retour » et sa carte SIM passe dans la nouvelle. Perte ou vol : elle passe « perdue », et la nouvelle part avec sa propre carte SIM. Casse, perte ou vol : prélevé au client avant l\'envoi.',
+    tablette: 'Panne : d\'abord le retour de la tablette en panne (étiquette envoyée au client) ; la nouvelle ne part qu\'une fois l\'ancienne reçue. Casse : la tablette actuelle passe « en retour » et sa carte SIM passe dans la nouvelle. Perdue ou volée : elle passe « perdue », et la nouvelle part avec sa propre carte SIM. Casse, perte ou vol : prélevé au client avant l\'envoi.',
     sim: 'L\'ancienne carte passe « suspendue » : pense à la résilier chez l\'opérateur.',
     accessoire: 'Le nouveau sort du stock. L\'ancien est compté jeté.',
   };
@@ -2440,6 +2465,8 @@ function formulaireRemplacement(c, t) {
   const attenteRetour = !!(c.remplacement && ['attente-retour', 'reparation'].includes(c.remplacement.statut));
   const panneSansNouvelle = () => choix.value === 'tablette' && raison.value === 'panne' && !attenteRetour;
   const majPanne = () => {
+    plainte.hidden = choix.value !== 'tablette' || !sansRetour(raison.value) || !c.fid;
+    if (!plainte.hidden && !plainte.firstChild) plainte.append(blocPlainte(c.fid));
     avec.hidden = choix.value !== 'tablette' || !raison.value || panneSansNouvelle() || !donnees.accessoires.length;
     if (choix.value !== 'tablette') { bouton.textContent = 'Remplacer'; return; }
     nouveau.hidden = panneSansNouvelle();
@@ -2447,7 +2474,7 @@ function formulaireRemplacement(c, t) {
   };
   raison.addEventListener('change', majPanne);
   choix.addEventListener('change', majPanne);
-  const form = h('form', { class: 'remplacement no-print' }, choix, raison, nouveau, combien, motif, avec, bouton, msg);
+  const form = h('form', { class: 'remplacement no-print' }, choix, raison, plainte, nouveau, combien, motif, avec, bouton, msg);
   // Tablette en panne déjà attendue : le formulaire s'ouvre sur le 2e temps.
   if (attenteRetour) {
     choix.value = 'tablette';
@@ -2463,13 +2490,13 @@ function formulaireRemplacement(c, t) {
     const panne = tablette && raison.value === 'panne';
     if (tablette && !raison.value) {
       msg.className = 'small error';
-      msg.textContent = 'Choisissez la raison : panne, casse, ou perte et vol.';
+      msg.textContent = 'Choisissez la raison : panne, casse, perdue ou volée.';
       raison.focus();
       return;
     }
     enCours = true;
     bouton.disabled = true;
-    if (tablette && !gratuit(raison.value) && !await demander(`Prélever ${RAISONS[raison.value]} € pour la tablette ${raison.value === 'casse' ? 'cassée' : 'perdue ou volée'} ?\n\nLa nouvelle tablette part ensuite. Si la banque refuse le paiement, rien n'est remplacé.`, { oui: `Prélever ${RAISONS[raison.value]} €` })) {
+    if (tablette && !gratuit(raison.value) && !await demander(`Prélever ${RAISONS[raison.value]} € pour la tablette ${{ casse: 'cassée', perte: 'perdue', vol: 'volée' }[raison.value]} ?\n\nLa nouvelle tablette part ensuite. Si la banque refuse le paiement, rien n'est remplacé.`, { oui: `Prélever ${RAISONS[raison.value]} €` })) {
       enCours = false;
       bouton.disabled = false;
       return;
@@ -2490,7 +2517,7 @@ function formulaireRemplacement(c, t) {
       msg.textContent = 'Remplacement noté. Création des étiquettes chez Sendcloud…';
       // Perte ou vol : rien à renvoyer.
       // Panne : le retour d'abord (1er temps), l'envoi une fois l'ancienne reçue (2e temps).
-      const sens = panne ? [attenteRetour ? 'aller' : 'retour'] : tablette && raison.value !== 'perte' ? ['aller', 'retour'] : ['aller'];
+      const sens = panne ? [attenteRetour ? 'aller' : 'retour'] : tablette && !sansRetour(raison.value) ? ['aller', 'retour'] : ['aller'];
       const faites = [];
       for (const s of sens) {
         try {

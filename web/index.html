@@ -463,6 +463,8 @@
         <button type="button" id="tablet-chip" class="tablet-chip" aria-label="État de la tablette" hidden></button>
       </header>
       <div id="abo-banner" class="abo-banner" hidden>
+        <!-- Paiement refusé, en pause, arrêt prévu : dessiné par js/retard.js, avec le bouton « Régler » juste dessous. -->
+        <div id="abo-retard" class="retard" hidden></div>
         <p id="abo-banner-text"></p>
         <button type="button" id="abo-banner-btn" class="primary small-btn" hidden>Régler</button>
         <div id="abo-banner-paid" class="order-wrap" hidden>
@@ -557,7 +559,7 @@
           <span class="af-titre">À faire <span class="badges-nombre"></span></span>
           <span class="af-ligne">
             <span class="af-icone" aria-hidden="true"><svg><use href="#i-carte"/></svg></span>
-            <span class="af-texte"><strong>Passer au prélèvement</strong><span class="small">Plus jamais de souci de carte</span></span>
+            <span class="af-texte"><strong id="sepa-titre">Passer au prélèvement</strong><span class="small" id="sepa-phrase">Plus jamais de souci de carte</span></span>
             <svg class="af-chev" aria-hidden="true"><use href="#i-chev"/></svg>
           </span>
         </button>
@@ -1007,9 +1009,10 @@
         <!-- Le prix et la prochaine date, redits ici : on arrivait sur cette page pour les chercher (tests du 21/11). -->
         <div class="card" id="abo-page-resume" hidden>
           <h2>Votre abonnement</h2>
+          <div id="abo-page-retard" class="retard" hidden></div>
           <p id="abo-page-etat" class="abo-page-etat"></p>
           <p id="abo-page-details" class="muted small"></p>
-          <button type="button" id="btn-portail-retard" class="primary wide" hidden>Régler le paiement</button>
+          <button type="button" id="btn-portail-retard" class="primary wide" hidden>Régler</button>
         </div>
         <div class="card">
           <h2 id="moyen-titre">Moyen de paiement</h2>
@@ -1109,11 +1112,12 @@
         </div>
         <h3 class="settings-group" id="abo-titre" hidden>Abonnement</h3>
         <div id="abo-card" class="rg-liste rg-vert rg-abo" hidden>
+          <div id="abo-profil-retard" class="retard" hidden></div>
+          <button type="button" id="btn-portail" class="primary wide" hidden>Régler</button>
           <div class="rg-ligne rg-abo-tete"><span class="rg-ico" aria-hidden="true"><svg><use href="#i-carte"/></svg></span><span class="rg-texte"><strong id="abo-status" class="abo-status"></strong><span id="abo-details" class="rg-valeur"></span></span></div>
           <button type="button" id="btn-abo-page" class="rg-ligne rg-bouton" hidden><span class="rg-ico" aria-hidden="true"><svg><use href="#i-facture"/></svg></span><span class="rg-titre">Factures et résiliation</span><svg class="rg-chev" aria-hidden="true"><use href="#i-chev"/></svg></button>
           <div class="rg-corps rg-abo-corps">
           <p id="abo-readonly" class="muted small" hidden>Géré par les responsables de la famille.</p>
-          <button type="button" id="btn-portail" class="primary wide" hidden>Régler le paiement</button>
           <button type="button" id="btn-garder" class="secondary wide" hidden>Garder mon abonnement</button>
           <div id="retour-box" class="abo-retour" hidden>
             <p id="retour-text" class="abo-retour-title"></p>

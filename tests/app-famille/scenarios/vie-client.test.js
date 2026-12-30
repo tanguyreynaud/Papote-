@@ -156,9 +156,9 @@ test('annuler dans les 30 jours : « Garder Papote » à côté, puis « Je renv
     await s.calme();
   };
   await bouton(tg, 'Matériel reçu').click();
-  await corps(tg).locator('label', { hasText: 'la tablette (130' }).click();
+  await corps(tg).locator('label', { hasText: 'la tablette (150' }).click();
   await enregistrer('Enregistrer le retour');
-  assert.match(await corps(tg).innerText(), /Le prélèvement de 80,00\s€ n'est pas passé/, 'la somme refusée, pas les 140 €');
+  assert.match(await corps(tg).innerText(), /Le prélèvement de 130,00\s€ n'est pas passé/, 'la somme refusée, pas les 190 €');
   await capture(tg, 'admin-carte-refusee');
   const recu = s.boite.slice(n).find((m) => m.a === 'marie@exemple.fr');
   assert.match(recu.sujet, /reçu votre colis/);
@@ -166,7 +166,7 @@ test('annuler dans les 30 jours : « Garder Papote » à côté, puis « Je renv
   await p.reload();
   await g.attendreVue(marie, 'view-profile', 30_000).catch(() => {});
   if (await g.vue(marie) !== 'view-profile') await g.ouvrirProfil(marie);
-  await p.locator('#retour-info', { hasText: /Il reste 80\s€ à régler/ }).waitFor({ timeout: 15_000 });
+  await p.locator('#retour-info', { hasText: /Il reste 130\s€ à régler/ }).waitFor({ timeout: 15_000 });
   assert.doesNotMatch(await p.locator('#abo-card').innerText(), /à nous rendre|remboursés/);
   await p.locator('#retour-box').scrollIntoViewIfNeeded();
   await capture(marie, 'reste-a-regler');
@@ -174,9 +174,9 @@ test('annuler dans les 30 jours : « Garder Papote » à côté, puis « Je renv
   s.stripe.carteChangee(id);
   await bouton(tg, 'Matériel reçu').click();
   // « Matériel reçu » rouvert garde la case déjà cochée (la toucher la décocherait : tablette retrouvée).
-  const caseTablette = corps(tg).locator('label', { hasText: 'la tablette (130' }).locator('input');
+  const caseTablette = corps(tg).locator('label', { hasText: 'la tablette (150' }).locator('input');
   assert.ok(await caseTablette.isChecked(), 'la case de la tablette est restée cochée');
-  await enregistrer(/Prélever 80\s€/);
+  await enregistrer(/Prélever 130\s€/);
   assert.strictEqual((await s.lire(`commandes/${id}`)).restitution.statut, 'rendue');
 });
 

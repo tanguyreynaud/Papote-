@@ -38,9 +38,10 @@ import { silenceTolereMs } from './silence.js';
 import { messagesRapides } from './messages-rapides.js';
 import { listeParMorceaux, guetterBout, garderPlace } from './suite.js';
 import {
-  abonnementOk, FORMULES, LIBELLES, ouvrirPortail, payer, payerALaPlace, inciterSepa, passerAuSepa, rattacherCommande, resilier, annulerResiliation,
+  abonnementOk, FORMULES, LIBELLES, ouvrirPortail, payerRetard, payer, payerALaPlace, raisonSepa, finDeCarte, refusDeCarte, passerAuSepa, rattacherCommande, resilier, annulerResiliation,
   finDeContrat, facturesFamille, attestationsFamille, renvoyerTablette, retracter, inviterParEmail, nommerFamillePreparee,
 } from './abonnement.js';
+import { etatRetard, dessinerRetard, sommeRetard } from './retard.js';
 import { reglerReceptionSim, startCall, watchTabletBusy, watchIncomingCalls, answerIncoming, annoncerReponse, marquerPriseIci, warmUpCalls, heureServeur, declineIncoming, reportCallIncident, MEDIA_APPEL, MEDIA_MICRO, MEDIA_CAMERA } from './appel.js';
 import { demanderMedia, autorisationManquante, bloqueParLeTelephone, messageMedia, messageNotifications, appareil, appareilPhotoNoirPossible, etatCamera } from './autorisations.js';
 import { pushSupported, pushAllowed, pushRefused, enablePush, closeCallNotification, rememberNativeToken, inNativeApp, launchFromAndroidApp, inIosApp, appliIosPrete, nativeNotificationsOff, forgetThisPhone, sonnerieAVerifier, noterSonnerieVerifiee, jetonCeTelephone, raisonEchecPush, notifsNativesAutorisees } from './push.js';
@@ -7286,6 +7287,7 @@ let lienOrdreAppel = null;
 
 function renderMembers(all) {
   allMembers = all;
+  if (session?.family) renderRetard(); // un proche lit qui peut régler
   renderTelEncart(); // un proche vient de donner (ou de retirer) son numéro
   // « Qui paie » (page « Abonnement et paiement ») nomme le payeur : la liste vient d'arriver ou de changer.
   if (session?.family) renderPayeur(amFamilyAdmin(), session.family.abonnement);
@@ -8026,6 +8028,8 @@ function paused() {
   if (abonnementOk(session?.family)) return false;
   // Abonnement arrêté (résiliation voulue, décès, EHPAD) : rien n'est à régler (audit « mauvais jours », 5/11).
   if (session?.family?.abonnement?.statut === 'resilie') { notice(texteArrete()); return true; }
+  // Un paiement à régler : le bouton est sur l'accueil, pour celui qui paie comme pour un autre responsable.
+  if (retardAffiche()?.type && amFamilyAdmin()) { notice('Papote est en pause.\nTouchez « Accueil », puis « Régler » : tout revient dès que c\'est réglé.'); return true; }
   notice(amFamilyAdmin()
     ? "Papote est en pause : l'abonnement de la famille doit être réglé.\n1. Touchez Réglages, en bas de l'écran.\n2. Touchez « Mon profil ».\n3. Touchez « Abonnement »."
     : `Papote est en pause. Rien n'a été envoyé.\n${quiRegle()}\nTout repartira tout seul ensuite.`);
@@ -8080,7 +8084,7 @@ async function withAboError(fn) {
 
 // La page Stripe met quelques secondes à s'ouvrir : le bouton le montre tout de suite.
 // Page sécurisée de Stripe (régler un retard, changer de carte ou de compte).
-const TEXTES_PORTAIL = { 'btn-portail': 'Régler le paiement', 'btn-portail-retard': 'Régler le paiement', 'btn-portail-page': 'Changer de moyen de paiement' };
+const TEXTES_PORTAIL = { 'btn-portail': 'Régler', 'btn-portail-retard': 'Régler', 'btn-portail-page': 'Changer de moyen de paiement' };
 // Celui qui paie l'abonnement (Tanguy, 10/12 : la page Stripe, avec sa carte et son adresse, est à lui seul ; le serveur
 // le vérifie aussi, portailClient). Même règle que le serveur : l'adresse du payeur (proprietaireEmail), sinon le payeur
 // noté (payeurUid) ou le principal.
@@ -8100,7 +8104,7 @@ function carteAttendue() {
   return Date.now() - carteAjouteeLe < 10 * 60e3 ? null : n;
 }
 const maCarteAttendue = () => carteAttendue()?.uid === session?.uid && !!session?.uid;
-const textePortail = (id) => (maCarteAttendue() ? 'Ajouter ma carte' : TEXTES_PORTAIL[id]);
+const textePortail = (id) => (maCarteAttendue() ? 'Ajouter ma carte' : id !== 'btn-portail-page' && regleAttendu ? 'Paiement en cours…' : TEXTES_PORTAIL[id]);
 function direPasLePayeur() {
   const nom = nomDuPayeur();
   notice(`${nom ? `${nom} paie l'abonnement : seule cette personne` : 'Seule la personne qui paie l\'abonnement'} peut ouvrir la page de paiement, où sont sa carte et son adresse.\nPour payer vous-même, touchez « Payer à la place », plus bas sur la page « Abonnement et paiement ».`);
@@ -8125,13 +8129,64 @@ for (const id of Object.keys(TEXTES_PORTAIL)) {
   $(id).addEventListener('click', async () => {
     const b = $(id);
     if (b.disabled) return;
-    if (!jePaie()) { direPasLePayeur(); return; }
+    if (!jePaie()) {
+      // Dans « Mon profil » : la page où il peut payer à la place du payeur. Sur cette page : elle dit pourquoi.
+      if (id === 'btn-portail') { b.blur(); ouvrirAbonnement(); } else direPasLePayeur();
+      return;
+    }
+    if (regleAttendu && id !== 'btn-portail-page') return;
     b.disabled = true;
     b.replaceChildren(Object.assign(document.createElement('span'), { className: 'spinner-inline' }), 'Ouverture…');
-    await withAboError(() => (maCarteAttendue() ? payerALaPlace(session.fid) : ouvrirPortail(session.fid)));
+    await withAboError(() => (maCarteAttendue() ? payerALaPlace(session.fid) : id === 'btn-portail-page' ? ouvrirPortail(session.fid) : reglerRetard()));
     // En cas d'erreur, le bouton redevient normal ; sinon il garde « Ouverture… » jusqu'à Stripe.
-    if (!$('abo-error').hidden || !$('abo-page-error').hidden) { b.disabled = false; b.textContent = textePortail(id); }
+    if (!$('abo-error').hidden || !$('abo-page-error').hidden || toutRegle) { toutRegle = false; b.disabled = false; b.textContent = textePortail(id); }
   });
+}
+// « Régler » (Tanguy, 29/12) : une carte, toute la somme. Au retour de Stripe (?regle=ok), le serveur prélève chaque mois dû
+// en quelques secondes : le bouton attend, puis l'état de la famille le confirme. Refusé par la banque : on relit la somme.
+let toutRegle = false;
+let regleAttendu = 0;
+async function reglerRetard() {
+  const suite = await payerRetard(session.fid);
+  if (suite === 'page') return;
+  toutRegle = true;
+  finCle = null;
+  renderAbonnement();
+  if (suite === 'rien') toast('Tout est réglé.');
+  else notice('Votre banque traite déjà le prélèvement.\nComptez quelques jours. Rien d\'autre à faire.');
+}
+const retardAffiche = () => {
+  const abo = session?.family?.abonnement;
+  return etatRetard({ abo, admin: amFamilyAdmin(), retard: finInfo?.retard, qui: abo?.statut === 'suspendu' && !amFamilyAdmin() ? quiRegle() : null });
+};
+function renderRetard() {
+  const etat = retardAffiche();
+  const enPause = !!etat && etat.type !== 'refuse';
+  document.body.classList.toggle('abo-pause', enPause);
+  dessinerRetard($('abo-retard'), etat, { plein: true });
+  dessinerRetard($('abo-profil-retard'), etat);
+  dessinerRetard($('abo-page-retard'), etat);
+  $('abo-banner').classList.toggle('retard-carte', !!etat && !enPause);
+  $('abo-banner').classList.toggle('retard-scene', enPause);
+  // Prélèvement déjà parti chez la banque : plus rien à régler, on attend.
+  if (etat?.enRoute) for (const id of ['abo-banner-btn', 'btn-portail', 'btn-portail-retard']) $(id).hidden = true;
+  $('abo-card').classList.toggle('a-regler', !!etat);
+  $('abo-page-resume').classList.toggle('a-regler', !!etat);
+  if (!etat) { $('abo-banner-btn').textContent = 'Régler'; return; }
+  $('abo-banner-btn').textContent = maCarteAttendue() ? 'Ajouter ma carte' : regleAttendu ? 'Paiement en cours…'
+    : enPause && etat.montant ? `Régler ${sommeRetard(etat.montant)}` : 'Régler';
+}
+function annoncerRegle() {
+  regleAttendu = Date.now();
+  finCle = null;
+  renderAbonnement();
+  setTimeout(() => {
+    if (!regleAttendu) return;
+    regleAttendu = 0;
+    finCle = null;
+    renderAbonnement();
+    if (retardAffiche()) notice('Le paiement n\'est pas encore passé.\nSi votre banque l\'a refusé, réessayez avec une autre carte.');
+  }, 30e3);
 }
 // « Qui paie » (page « Abonnement et paiement », Tanguy 09/12) : un responsable qui ne paie pas voit qui paie, et
 // peut payer à sa place. Il met sa carte sur la page Stripe ; c'est seulement là que tout bascule (serveur).
@@ -8431,7 +8486,13 @@ $('abo-banner-btn').addEventListener('click', () => {
   const abo = session.family.abonnement;
   // La page de paiement met quelques secondes à s'ouvrir : la promesse rendue fait tourner le bouton (retour.js).
   // Un autre responsable que le payeur : la page « Abonnement et paiement », où il peut payer à sa place (10/12).
-  if (jePaie() && (abo?.statut === 'impaye' || (abo?.statut === 'suspendu' && abo.stripeSubscriptionId && abo.stripeCustomerId))) return withAboError(() => (maCarteAttendue() ? payerALaPlace(session.fid) : ouvrirPortail(session.fid)));
+  if (regleAttendu) return undefined;
+  if (jePaie() && retardAffiche() && abo.stripeCustomerId) {
+    return (maCarteAttendue() ? payerALaPlace(session.fid) : reglerRetard()).catch((err) => {
+      console.error(err);
+      notice(messageServeur(err) || 'La page de paiement ne s\'ouvre pas. Réessayez dans un instant.');
+    });
+  }
   return ouvrirAbonnement();
 });
 // Encart doré « Passer au prélèvement » (Tanguy, 10/11) : responsables d'une famille qui paie par carte, 15 jours
@@ -8455,14 +8516,24 @@ function renderSepa() {
   badgeDu('carte-encart', !!fid && amFamilyAdmin() && maCarteAttendue());
   // Prélèvements en pause (hospitalisation) : pas d'encart « passez au prélèvement » à ce moment-là (3e passe, 10/12).
   // Seulement à celui qui paie (10/12) : le compte bancaire devient celui de l'abonnement (le serveur le vérifie aussi).
-  const du = !!fid && amFamilyAdmin() && jePaie() && inciterSepa(fam) && !finInfo?.pause && !carteAttendue();
+  const raison = raisonSepa(fam);
+  const du = !!fid && amFamilyAdmin() && jePaie() && !!raison && !finInfo?.pause && !carteAttendue();
   // SEPA actif : on oublie les petits mots gardés sur ce téléphone.
   if (fid && fam?.paiement?.moyen === 'sepa') ecrireSepa(SEPA_ENVOYE_KEY, fid, null);
   const masqueJusqua = Number(lireSepa(SEPA_PLUS_TARD_KEY)[fid]) || 0;
   const envoyeLe = Number(lireSepa(SEPA_ENVOYE_KEY)[fid]) || 0;
   // Mandat signé il y a moins d'une heure : le serveur le note dans quelques secondes.
   const enCours = envoyeLe && Date.now() - envoyeLe < 3600e3;
-  const voir = du && Date.now() >= masqueJusqua && !enCours;
+  // « Plus tard » touché avant un refus de la carte : la proposition revient une fois le retard réglé (Tanguy, 29/12).
+  const masque = Date.now() < masqueJusqua && !(raison === 'refus' && refusDeCarte(fam) > masqueJusqua - SEPA_PLUS_TARD_MS);
+  const voir = du && !masque && !enCours;
+  if (voir) {
+    const carte = raison === 'expire' ? finDeCarte(fam) : null;
+    const [titre, phrase] = carte ? [carte.passe ? 'Votre carte a expiré' : 'Votre carte expire', `${carte.passe ? 'Depuis fin' : 'Fin'} ${carte.mois} : à changer`]
+      : ['Passer au prélèvement', raison === 'refus' ? 'Un RIB n\'expire pas' : 'Plus jamais de souci de carte'];
+    if ($('sepa-titre').textContent !== titre) $('sepa-titre').textContent = titre;
+    if ($('sepa-phrase').textContent !== phrase) $('sepa-phrase').textContent = phrase;
+  }
   badgeDu('sepa-encart', voir);
 }
 $('carte-encart').addEventListener('click', () => { ouvrirReglages('profil'); $('btn-abo-page').click(); });
@@ -8473,8 +8544,13 @@ $('sepa-encart').addEventListener('click', async () => {
   err.className = 'error';
   err.setAttribute('role', 'alert');
   err.hidden = true;
-  const r = await fenetreChamp('Plus jamais de souci de carte',
-    'Avec le prélèvement sur votre compte, plus de carte à mettre à jour. Même montant, même date.', err, [
+  const raison = raisonSepa(session?.family);
+  const carte = raison === 'expire' ? finDeCarte(session.family) : null;
+  const [titre, phrase] = carte ? [carte.passe ? `Votre carte a expiré fin ${carte.mois}` : `Votre carte expire fin ${carte.mois}`,
+    'Le plus simple : le prélèvement sur votre compte. Un RIB n\'expire pas. Même montant, même date.']
+    : raison === 'refus' ? ['Votre paiement est réglé, merci', 'Pour les prochains mois, choisissez le prélèvement sur votre compte : un RIB n\'expire pas. Même montant, même date.']
+      : ['Plus jamais de souci de carte', 'Avec le prélèvement sur votre compte, plus de carte à mettre à jour. Même montant, même date.'];
+  const r = await fenetreChamp(titre, phrase, err, [
       { label: 'Passer au prélèvement', cls: 'primary', action: (b) => occupe(b, 'Un instant…', async () => {
         showError(err, '');
         try {
@@ -8485,6 +8561,15 @@ $('sepa-encart').addEventListener('click', async () => {
           showError(err, messageServeur(e) || "La page n'a pas pu s'ouvrir. Réessayez dans un instant.");
         }
       }) },
+      ...(carte ? [{ label: 'Changer de carte', cls: 'secondary', action: (b) => occupe(b, 'Un instant…', async () => {
+        showError(err, '');
+        try {
+          await ouvrirPortail(fid);
+        } catch (e) {
+          console.error(e);
+          showError(err, messageServeur(e) || "La page n'a pas pu s'ouvrir. Réessayez dans un instant.");
+        }
+      }) }] : []),
       { label: 'Plus tard', value: 'plus-tard', cls: 'secondary' },
     ], 'carte');
   if (r !== 'plus-tard' || session?.fid !== fid) return;
@@ -8492,6 +8577,9 @@ $('sepa-encart').addEventListener('click', async () => {
   renderSepa();
   toast('D\'accord, nous vous le reproposerons dans quelques jours.');
 });
+
+// En pause, arrêt automatique annoncé et pas encore passé : régler avant fait continuer l'abonnement (Tanguy, 29/12).
+const arretPourImpaye = (abo) => !!(abo && abo.statut === 'suspendu' && abo.arretImpaye === true && abo.resiliationLe && toDate(abo.resiliationLe) > new Date());
 
 // Essai de plus de 31 jours : la tablette n'est pas encore partie (le premier mois sera recalé à la réception).
 function enAttenteEnvoi(abo) {
@@ -8516,10 +8604,11 @@ $('btn-resilier').addEventListener('click', async () => {
   if (raison === 'deces') { await resilierDeces(); return; }
   if (raison !== 'autre') return;
   const quand = dateArret(session.family.abonnement);
+  // Retard réglé après l'annonce de l'arrêt : jusqu'à la date qui était prévue, plus aucun mois (functions, regleAvant).
+  const regleAvant = session.family.abonnement?.regleAvant;
+  const ensuite = regleAvant && toDate(regleAvant) > new Date() ? 'Plus rien ne sera prélevé.' : "Ce dernier mois est prélevé à l'arrêt, puis plus rien.";
   // Une seule étape avant la résiliation (la loi veut une résiliation en ligne simple).
-  const suite = [quand
-    ? `Papote s'arrêtera le ${quand}, à la fin du mois en cours. Ce dernier mois est prélevé à l'arrêt, puis plus rien.`
-    : "Papote s'arrêtera à la fin du mois en cours. Ce dernier mois est prélevé à l'arrêt, puis plus rien."];
+  const suite = [`Papote s'arrêtera ${quand ? `le ${quand}, ` : ''}à la fin du mois en cours. ${ensuite}`];
   if (session.family.abonnement?.tablette !== 'achetee') suite.push('La tablette sera à nous renvoyer. Le retour est offert.');
   const partir = await avantDePartir({
     intro: `En résiliant, ${nom} perdra :`,
@@ -8678,6 +8767,7 @@ function direPause(abo) {
 // que Papote l'attend (fiche du retour pour un responsable, families/{fid}.fin pour tous).
 const RENVOYER_TABLETTE = 'La tablette est à nous renvoyer, sans frais';
 function tabletteARendreDite(abo) {
+  if (arretPourImpaye(abo)) return false; // il peut encore régler et la garder
   if (abo?.statut !== 'resilie') return true;
   if (session.family.colis?.etape === 'annulee') return false;
   const r = finInfo?.restitution?.statut;
@@ -8706,6 +8796,7 @@ async function renderFinDeContrat(abo) {
     if (cle !== finCle) return;
   }
   if (finInfo?.restitution) $('btn-garder').hidden = true;
+  renderRetard();
   direTablette(abo);
   direPause(abo);
   if (finInfo?.pause) renderSepa();
@@ -8894,8 +8985,9 @@ function renderAbonnement() {
     else if (abo.formule) details.push(`${abo.formule === 'wifi' ? 'Avec le Wi-Fi de la maison, 20 € par mois' : 'Tout compris, 29,90 € par mois'}, ${abo.tablette === 'achetee' ? 'tablette achetée' : 'tablette prêtée'}`);
     const futur = (t) => t && toDate(t) > new Date();
     // Une seule phrase par date (sans engagement : plus de date d'engagement).
-    if (abo.resiliationLe && abo.arretPar === 'papote') details.push('Arrêté par Papote');
-    if (abo.resiliationLe) {
+    if (arretPourImpaye(abo)) details.push(`Arrêt prévu le ${dateLongue(abo.resiliationLe)}. Réglez avant : l'abonnement continue`);
+    else if (abo.resiliationLe && abo.arretPar === 'papote') details.push('Arrêté par Papote');
+    if (abo.resiliationLe && !arretPourImpaye(abo)) {
       if (abo.tablette === 'achetee') details.push('Plus rien ne sera prélevé ensuite');
       else if (tabletteARendreDite(abo)) details.push(RENVOYER_TABLETTE);
     }
@@ -8945,7 +9037,8 @@ function renderAbonnement() {
   // Bandeaux : retard de paiement (responsables), pause (tout le monde).
   let text = '';
   if (statut === 'impaye' && admin) {
-    text = `Le dernier paiement a échoué. La tablette se mettra en pause ${abo.graceJusqua ? `le ${dateLongue(abo.graceJusqua)}` : 'très bientôt'}.`;
+    // Dessiné par renderRetard ; ce texte ne reste que pour une famille sans abonnement Stripe.
+    text = `Paiement refusé. La tablette se mettra en pause ${abo.graceJusqua ? `le ${dateLongue(abo.graceJusqua)}` : 'très bientôt'}.`;
   } else if (statut === 'resilie') {
     text = texteArrete();
   } else if (!abonnementOk(session.family)) {
@@ -8961,14 +9054,21 @@ function renderAbonnement() {
   if (statut === 'installation' && admin) {
     text = `Reliez votre commande à cette tablette.${abo.toleranceJusqua ? ` Papote fonctionne en attendant, jusqu'au ${dateLongue(abo.toleranceJusqua)}.` : ''}`;
   }
-  $('abo-banner').hidden = !text;
-  $('abo-banner-text').textContent = text;
+  const retard = !!retardAffiche();
+  $('abo-banner').hidden = !text && !retard;
+  $('abo-banner-text').textContent = retard ? '' : text;
+  $('abo-banner-text').hidden = retard;
   // « Régler » seulement s'il y a quelque chose à régler (pas après un arrêt : reprendre se fait dans Profil).
   $('abo-banner-btn').hidden = !admin || ['aucun', 'installation', 'resilie'].includes(statut);
   // Après un arrêt (souvent un décès), pas de « Déjà commandé ? » sous le bandeau : la reprise reste dans Profil.
   // En pause avec son abonnement (un paiement à régler) : un seul geste, « Régler » ; pas de « Déjà commandé ? » en
   // plus, il n'y a aucune commande à relier (passe du 09/12).
   $('abo-banner-paid').hidden = !sansAbo || statut === 'resilie' || (statut === 'suspendu' && !!abo?.stripeSubscriptionId);
+  if (regleAttendu && !retard) {
+    regleAttendu = 0;
+    if (statut === 'actif') notice('Merci, c\'est réglé.\nPapote continue.');
+  }
+  renderRetard();
   renderSepa();
   // Retour de la page de paiement : on confirme dès que le serveur a activé l'abonnement.
   let waiting = false;
@@ -12855,6 +12955,7 @@ function voirDesQuePossible(nom, essais = 12, post = null) {
 }
 let adresseInvitee = ''; // lien de l'e-mail d'invitation (?code=…&email=…) : préremplit la connexion
 let sepaOkPending = false; // retour de la page du mandat SEPA (?sepa=ok)
+let regleOkPending = false; // retour de la page « Régler » (?regle=ok)
 let payeurOkPending = false; // retour de la page Stripe de « Payer à la place de… » (?payeur=ok)
 
 function rememberInviteCode(code, pour, de) {
@@ -13714,7 +13815,7 @@ async function entrerDansLAppli() {
   // l'autre sur un nouveau téléphone) ; il attend la prochaine ouverture de l'appli.
   let retourPaiement = false;
   try { retourPaiement = localStorage.getItem(ABO_OK_KEY) === '1'; } catch (e) { /* rien */ }
-  const parLien = sharedPending || sepaOkPending || payeurOkPending || appelerPending || rappelerPending || reglagesPending
+  const parLien = sharedPending || sepaOkPending || payeurOkPending || regleOkPending || appelerPending || rappelerPending || reglagesPending
     || abonnementPending || envoyerPending || !!voirPending || avisPending || retourPaiement;
   if (!parLien && !document.querySelector('.dialog-back:not(.closing)')) {
     // Applis Papote : « Configurer votre téléphone » une fois, avant tout le reste (Tanguy, 23/12) ; le petit guide
@@ -13733,6 +13834,11 @@ async function entrerDansLAppli() {
     renderSepa();
     annoncerSepa();
   }
+  if (regleOkPending) {
+    regleOkPending = false;
+    try { history.replaceState(history.state, '', location.pathname); } catch (e) { /* rien */ }
+    annoncerRegle();
+  }
   if (payeurOkPending) {
     payeurOkPending = false;
     try { history.replaceState(history.state, '', location.pathname); } catch (e) { /* rien */ }
@@ -13745,7 +13851,12 @@ async function entrerDansLAppli() {
   if (appelerPending) { appelerPending = false; appelerDesQuePossible(); }
   else if (rappelerPending) { rappelerPending = false; const sos = sosPending; sosPending = null; offerCallBack(sos); }
   else if (reglagesPending) { reglagesPending = false; ouvrirReglages('profil'); } // « Arrière-plan » est dans Mon profil
-  else if (abonnementPending) { abonnementPending = false; ouvrirAbonnement(); }
+  else if (abonnementPending) {
+    // « Arrêter l'abonnement » d'un e-mail : la page où se trouve « Résilier l'abonnement ».
+    const page = abonnementPending === 'arreter' && !$('btn-abo-page').hidden;
+    abonnementPending = false;
+    if (page) { ouvrirReglages('profil'); $('btn-abo-page').click(); } else ouvrirAbonnement();
+  }
   else if (envoyerPending) { envoyerPending = false; if (!sansAbonnement()) openAdd('photo'); }
   else if (voirPending) { const nom = voirPending; const post = postPending; voirPending = null; postPending = null; voirDesQuePossible(nom, 12, post); }
   else if (avisPending) { avisPending = false; ouvrirAvis(); }
@@ -13869,7 +13980,7 @@ async function start() {
   }
   reglagesPending = params.has('reglages');
   appelerPending = params.get('appeler') === 'video';
-  abonnementPending = params.get('abonnement') === '1';
+  abonnementPending = params.get('abonnement') === 'arreter' ? 'arreter' : params.get('abonnement') === '1';
   envoyerPending = params.get('envoyer') === 'photo';
   voirPending = voirDe(params);
   postPending = postDe(params);
@@ -13885,6 +13996,7 @@ async function start() {
   // Retour de la page du mandat SEPA : merci, et l'encart reste caché le temps que le serveur note le compte.
   sepaOkPending = params.get('sepa') === 'ok';
   payeurOkPending = params.get('payeur') === 'ok';
+  regleOkPending = params.get('regle') === 'ok';
   if (params.get('appel')) answerOnArrival(params.get('appel'));
   // Notification d'une autre famille (« veut rejoindre », « a rejoint ») : l'appli s'ouvre sur cette famille.
   if (params.get('famille')) saveFamilyId(params.get('famille'));
