@@ -71,6 +71,11 @@ test('acceptée dans une 2e famille pendant que l\'appli est ouverte : l\'appel 
   const chezPapi = await g.familleInstallee(await banc.telephone('Paul'), { email: 'paul@exemple.fr', prenom: 'Paul' });
   const fiche = await g.lire(`families/${fid}/members/${uid}`);
   await banc.s.db.doc(`families/${chezPapi.fid}/members/${uid}`).set({ ...fiche, role: 'famille', status: 'active' });
+  // Toutes les notifications de l'appli Android et iPhone s'ouvrent sans recharger la page (un appel en cours tenait).
+  for (const lien of ['voir=photos&post=abc123', 'rappeler=1&sos=1&quand=1767100000000']) {
+    assert.strictEqual(await julie.page.evaluate((u) => window.papoteOuvrir(u), `/?famille=${fid}&${lien}`), true, lien);
+  }
+  await julie.page.keyboard.press('Escape');
   const papi = await tablette.ouvrir(chezPapi.fid, chezPapi.tab);
   const cid = await tablette.appeler(papi, { vers: uid });
   await julie.page.evaluate((u) => window.papoteOuvrir(u), `/?appel=${cid}&famille=${chezPapi.fid}`);

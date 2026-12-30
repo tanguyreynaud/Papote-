@@ -3,7 +3,7 @@ import './page-a-jour.js'; // en premier : rien ne démarre sur une ancienne pag
 import { libelleFormule, questionReprise, surBox, gesteArrivee, textesSos } from './prix-formule.js';
 import './retour.js';
 import './vieux-navigateur.js';
-import { limiterGalerie, envoiCommence, envoiAvance, envoiFini, reglagesPuis, preparerVideoNative, dansAppliAndroid } from './appli-android.js';
+import { limiterGalerie, envoiCommence, envoiAvance, envoiFini, reglagesPuis, preparerVideoNative, dansAppliAndroid, sansTelechargement, enregistrerDansTelephone } from './appli-android.js';
 import { configurerAFaire, ouvrirConfigurer } from './configurer.js';
 import { moderationIci, chargerMasques, estMasque, sansMasques, masquer, surMasques, signaler } from './moderation.js';
 import { suivreSelecteur, libererCameras, noter } from './boite-noire.js';
@@ -2338,6 +2338,17 @@ $('viewer-save').addEventListener('click', async () => {
   $('viewer-save').disabled = true;
   try {
     const src = (video ? post.videoUrl : post.imageUrl) || await loadMedia(session.fid, post, video ? 'video' : 'image');
+    // Appli Android qui ne sait pas encore ranger un fichier : le navigateur du téléphone l'ouvre, et lui sait.
+    if (sansTelechargement()) {
+      if (!/^https:\/\//i.test(String(src))) { notice(`Pour l'enregistrer, ouvrez ${location.host} dans votre navigateur.`); return; }
+      toast(video ? 'La vidéo s\'ouvre dans votre navigateur. Touchez les trois points, puis « Télécharger ».' : 'La photo s\'ouvre dans votre navigateur. Appuyez longuement dessus pour l\'enregistrer.', 7000);
+      const a = document.createElement('a');
+      a.href = src;
+      document.body.append(a);
+      a.click();
+      a.remove();
+      return;
+    }
     let blob;
     try {
       blob = await (await fetch(src)).blob();
@@ -2354,7 +2365,8 @@ $('viewer-save').addEventListener('click', async () => {
     const file = new File([blob], `papote-${post.id}.${ext}`, { type: blob.type || (video ? 'video/mp4' : 'image/jpeg') });
     // Appli iPhone : le fichier passe par le téléchargement, que l'appli remet à la feuille de partage d'iOS
     // (« Enregistrer l'image », « Enregistrer dans Fichiers ») ; le partage web n'y est pas garanti.
-    if (isIos() && !inIosApp() && navigator.canShare?.({ files: [file] })) {
+    if (await enregistrerDansTelephone(file, file.name)) toast('Enregistré dans le téléphone');
+    else if (isIos() && !inIosApp() && navigator.canShare?.({ files: [file] })) {
       try {
         await navigator.share({ files: [file] });
       } catch (err) {
@@ -3195,6 +3207,7 @@ async function zipCharger() {
 
 function ouvrirZip() {
   if (!$('sheet-zip').hidden) return;
+  if (sansTelechargement()) { notice(`Pour tout télécharger, ouvrez ${location.host} dans votre navigateur.`); return; }
   zip$.ouvertLe = Date.now();
   $('sheet-zip').hidden = false;
   empiler({ page: 'photos', sheet: true });
@@ -3324,6 +3337,11 @@ function zipDirePret(m) {
   toast(!$('view-photos').hidden ? `${m.titre} est prêt : touchez « Prêt à enregistrer ».` : `${m.titre} est prêt : enregistrez-le depuis Photos, « Tout télécharger ».`, 5000);
 }
 function zipTelecharger(blob, nom) {
+  if (dansAppliAndroid()) {
+    enregistrerDansTelephone(blob, nom).then(() => toast('Enregistré dans le téléphone'),
+      (err) => { console.error(err); notice('Le fichier n\'a pas pu être enregistré. Vérifiez la place qui reste sur le téléphone.'); });
+    return;
+  }
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
   a.download = nom;
@@ -4219,25 +4237,28 @@ async function addVideoFile(file) {
   };
   try {
     // Appli Android : le téléphone prépare la vidéo lui-même, même Papote quittée (23/12). Sinon, la page (video.js).
+    // Fenêtre refermée : elle continue aussi (30/12 : elle était annulée, alors que l'appli disait « Gardé pour plus tard »).
     const natif = preparerVideoNative(file, MAX_VIDEO_SECONDS, session?.family?.name, (part) => {
-      if (!ici()) return false;
-      preparationVideo(part);
+      if (!vivant()) return false; // retirée ou envoi parti : le téléphone s'arrête
+      if (b.prep) b.prep.part = part;
+      if (ici()) preparationVideo(part);
       return true;
     });
     if (natif) {
       const apercu = await apercuVideo(file, MAX_VIDEO_SECONDS).catch(() => null);
-      if (apercu) montrer(apercu.thumb); else montrer(null);
+      montrer(apercu ? apercu.thumb : null);
       // Échec du téléphone (format qu'il ne sait pas lire) : la page la prépare elle-même, comme avant.
-      const blob = await natif.catch((e) => (/feuille/.test(e?.message || '') ? Promise.reject(e) : null));
-      if (!ici()) return;
+      const blob = await natif.catch(() => null);
+      if (!vivant()) return;
       if (blob) {
-        pendingVideo = { blob, mime: 'video/mp4', thumb: apercu?.thumb || '', duration: apercu?.duration || 0 };
-        oublierApercuVideo();
-        $('video-preview').src = URL.createObjectURL(blob);
-        setStatus('');
-        feuille.classList.remove('video-attend');
-        preparationVideo(null);
-        syncAddSheet();
+        b.video = { blob, mime: 'video/mp4', thumb: apercu?.thumb || '', duration: apercu?.duration || 0 };
+        b.le = Date.now();
+        if (ici()) {
+          pendingVideo = b.video;
+          oublierApercuVideo();
+          $('video-preview').src = URL.createObjectURL(blob);
+          setStatus('');
+        }
         return;
       }
     }
@@ -4268,15 +4289,15 @@ async function addVideoFile(file) {
     b.enCours = false;
     b.prep = null;
     b.toucher = null;
-  }
-  if (ici()) {
-    feuille.classList.remove('video-attend');
-    preparationVideo(null);
-    syncAddSheet();
-  } else if (vivant()) {
-    if (aDuContenu(b)) ecrireCommence(b, true);
-    else oublierCommence(b);
-    if (b.video && session) toast('Votre vidéo est prête. Touchez « Envoyer une vidéo » pour l\'envoyer.', 5000);
+    if (ici()) {
+      feuille.classList.remove('video-attend');
+      preparationVideo(null);
+      syncAddSheet();
+    } else if (vivant()) {
+      if (aDuContenu(b)) ecrireCommence(b, true);
+      else oublierCommence(b);
+      if (b.video && session) toast('Votre vidéo est prête. Touchez « Envoyer une vidéo » pour l\'envoyer.', 5000);
+    }
   }
 }
 
@@ -7334,7 +7355,8 @@ function ouvrirSansRecharger(url) {
 // Applis Android et iPhone (relecture 24/12, A8) : une notification touchée pendant que la page est affichée passe
 // par ici au lieu de recharger toute la page (qui coupait l'appel vidéo en cours). Vrai = fait ici ; faux = l'appli
 // recharge comme avant (connexion par lien, adresse inconnue, pas encore connecté).
-const PARAMS_SANS_RECHARGER = new Set(['famille', 'voir', 'envoyer', 'rappeler', 'sos', 'appel', 'sonnerie', 'abonnement']);
+// post (« Mamie a vu votre photo », réactions) et quand (SOS) manquaient : ces notifications rechargeaient tout (30/12).
+const PARAMS_SANS_RECHARGER = new Set(['famille', 'voir', 'post', 'envoyer', 'rappeler', 'sos', 'quand', 'appel', 'sonnerie', 'abonnement']);
 window.papoteOuvrir = (lien) => {
   try {
     const u = new URL(String(lien || ''), location.origin);
@@ -12285,6 +12307,12 @@ export function vcardTablette(nom, tel) {
 // la notification de téléchargement ou l'app Fichiers, présentes sur tous les Android. Ordinateur : le fichier seul.
 // ligne : où écrire la marche à suivre d'Android (la ligne de Mamie dans « La famille ») ; sinon la carte de l'accueil.
 function enregistrerContact(nom, tel, bouton, ligne = null) {
+  // Appli Android Papote : la fiche « Créer un contact » du téléphone, comme dans « Configurer votre téléphone ». Le
+  // fichier n'y arrive jamais (30/12 : le toucher ne faisait rien, et la marche à suivre parlait d'un fichier absent).
+  if (dansAppliAndroid() && typeof window.PapoteAndroid.contact === 'function') {
+    window.PapoteAndroid.contact(`${String(nom || 'Tablette').trim().slice(0, 50)} (Papote)`, `+33${String(tel).replace(/\D/g, '').slice(1)}`);
+    return;
+  }
   bouton.disabled = true;
   const mot = bouton.querySelector('span') || bouton; // bouton avec un dessin : seul son mot change
   const texte = mot.textContent;

@@ -194,3 +194,12 @@ Raison : appui long puis doigt qui glisse : le WebKit de Playwright n'a pas de v
 - `Réglages touché pendant que la liste des photos défile encore : ouvert au premier toucher, une fois`
 
 Raison : toucher qui arrête une liste lancée : le WebKit de Playwright n'a pas de vrai doigt (pas de CDP), la liste ne se lance pas ; à refaire sur un vrai iPhone
+
+### fichiers-appli-android (3 essais sur 3), video-appli-android (1 essai sur 1)
+
+- `appli Android à jour : la photo et le numéro de la tablette sont vraiment rangés dans le téléphone`
+- `appli Android d'avant : la photo s'ouvre dans le navigateur, jamais « Enregistré » pour rien`
+- `fichiers donnés par l'appli Android : le service worker les laisse passer`
+- `appli Android : fenêtre refermée pendant la préparation, la vidéo est là au retour, même appli fermée`
+
+Raison : Fichiers de l'appli Android (WebView) : cette appli n'existe pas sur iPhone, qui a la sienne (Telechargements.swift)

@@ -115,7 +115,9 @@ self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
   if (url.origin === self.location.origin) {
     // /__/ : connexion Google et réglages Firebase ; ?verif= : test de connexion de l'app.
-    if (url.pathname.startsWith('/__/') || url.searchParams.has('verif')) return;
+    // /__natif/ : fichiers donnés par l'appli Android à la page (partage reçu, vidéo prête). L'appli ne répond qu'à la
+    // page : demandés d'ici, ils partaient sur internet et n'existaient pas (30/12 : un partage n'ouvrait rien).
+    if (/^\/__(natif)?\//.test(url.pathname) || url.searchParams.has('verif')) return;
     const nav = event.request.mode === 'navigate';
     // Images des scènes : elles ne changent pas (un nouveau dessin prend un nouveau nom), la copie du téléphone suffit.
     if (url.pathname.startsWith('/scenes/')) { event.respondWith(copieDabord(event.request)); return; }
