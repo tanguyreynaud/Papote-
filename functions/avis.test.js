@@ -50,7 +50,7 @@ test('gabarit du site : le message d\'attente reste sans témoignage, disparaît
   assert.ok(gabarit.includes('<!-- /TEMOIGNAGES -->'));
   assert.strictEqual(pageAvecTemoignages(gabarit, []), gabarit);
   const rempli = pageAvecTemoignages(gabarit, [{ prenom: 'Claire', texte: 'Merci', visible: true, accord: true, recueilliLe: '2027-02-10' }]);
-  assert.ok(rempli.includes('Claire') && !rempli.includes('Papote vient de démarrer'));
+  assert.ok(rempli.includes('Claire') && !rempli.includes('Les premiers témoignages arrivent'));
 });
 
 test('témoignages : étoiles seulement si la famille a donné une note', () => {

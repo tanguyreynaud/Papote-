@@ -3185,7 +3185,7 @@ async function prelevementDernierMois(abo) {
 // ---------- Page « Témoignages » du site vitrine (functions/avis.js, 21/12) ----------
 // firebase.vitrine.json envoie « /temoignages » ici ; le gabarit vitrine/temoignages.html (non indexé) est relu toutes
 // les 5 minutes. Seuls les avis visibles, datés et avec l'accord de la famille y paraissent ; sinon la page garde son
-// message « Papote vient de démarrer ». Gardée 10 minutes, comme l'accueil.
+// message « Les premiers témoignages arrivent bientôt ». Gardée 10 minutes, comme l'accueil.
 async function relireGabarit(g, fichier) {
   if (g.html && Date.now() - g.lu <= 300e3) return;
   const r = await fetch(`${SITE_VITRINE.value()}/${fichier}`);
