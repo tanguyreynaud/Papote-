@@ -118,6 +118,7 @@ const MORCEAUX = [
     'messages-surs.test.js',
     'admin-racheter.test.js', // 28/12 (« Racheter » sur chaque article du stock)
     'admin-commande-en-retard.test.js', // 29/12 (« Commande … toujours pas reçue »)
+    'perdue-volee.test.js', // 29/12 (tablette perdue ou volée, 200 €)
   ],
 ];
 
