@@ -1312,7 +1312,7 @@ body:has([data-panneau].attend:not([hidden])) #periode { visibility: hidden; }
 .dialog-personne .cases-espaces { display: flex; flex-direction: column; }
 .dialog-personne .case-espace { display: flex; gap: 12px; align-items: flex-start; padding: 9px 0; border-top: 1px solid #ecebf3; cursor: pointer; }
 .dialog-personne .case-espace:last-child { border-top: 1px dashed #dcdae6; }
-.dialog-personne .case-espace input { width: 32px; height: 32px; margin-top: calc((1lh - 32px) / 2); flex: none; accent-color: var(--accent, #4f46e5); }
+.dialog-personne .case-espace input { font: inherit; line-height: inherit; width: 32px; height: 32px; margin-top: calc((1lh - 32px) / 2); flex: none; accent-color: var(--accent, #4f46e5); }
 .dialog-personne .case-espace > span { display: flex; flex-direction: column; }
 .dialog-personne .case-espace input:disabled + span { opacity: .6; }
 .dialog-personne .erreur-champ { color: #c0262d; font-size: 13px; font-weight: 400; margin: 0; }
