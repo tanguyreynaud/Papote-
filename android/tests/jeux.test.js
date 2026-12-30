@@ -1221,3 +1221,74 @@ test('Les paires : une photo supprimée par la famille ne reste pas dans la part
     assert.deepStrictEqual(await erreurs(b), []);
   } finally { await b.fermer(); }
 });
+
+// Vus sur la vraie T-004 le 30/12 : niveaux de la belote en blanc sur blanc, boutons d'atout hors du tapis, dominos sur « Pioche ».
+test('niveaux : le nom se lit sur sa carte dans tous les jeux', async () => {
+  const b = await ouvrir('2026-10-26T10:00:00', { telephone: true });
+  try {
+    await demarrer(b, vues(8));
+    await ouvrirJeux(b);
+    for (const jeu of ['rami', 'belote', 'jetons', 'paires', 'mots', 'dames', 'dominos']) {
+      await b.toucher(`[data-jeu=${jeu}]`);
+      const clairs = await b.page.evaluate(() => [...document.querySelectorAll('.lz-niveaux .lz-carte')].map((e) => {
+        const lum = (c) => c.match(/[\d.]+/g).slice(0, 3).map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }).reduce((t, v, i) => t + v * [0.2126, 0.7152, 0.0722][i], 0);
+        const s = getComputedStyle(e), fonds = s.backgroundImage.match(/rgb\([^)]*\)/g) || [s.backgroundColor], a = lum(s.color);
+        return Math.min(...fonds.map((f) => { const g = lum(f); return (Math.max(a, g) + 0.05) / (Math.min(a, g) + 0.05); }));
+      }));
+      assert.ok(clairs.length >= 2 && clairs.every((c) => c >= 3), jeu + ' : ' + clairs.map((c) => c.toFixed(1)));
+      await b.page.evaluate(() => [...document.querySelectorAll('.jx-bas .jx-btn')].find((e) => e.textContent === 'Retour').click());
+    }
+  } finally { await b.fermer(); }
+});
+
+const croise = (b, A, B) => b.page.evaluate(([A, B]) => {
+  document.getAnimations().forEach((x) => { try { x.finish(); } catch (_) { /* sans fin */ } });
+  const l = (s) => [...document.querySelectorAll(s)].map((e) => [e, e.getBoundingClientRect()]), o = [];
+  for (const [e, r] of l(A)) for (const [f, q] of l(B)) if (Math.min(r.right, q.right) - Math.max(r.left, q.left) > 1 && Math.min(r.bottom, q.bottom) - Math.max(r.top, q.top) > 1) o.push(e.textContent + ' sur ' + (f.textContent || f.className));
+  return o;
+}, [A, B]);
+
+test('belote, 2e tour : les trois couleurs et « Passer » tiennent sur le tapis, sans toucher ni cartes ni bulles', async () => {
+  const b = await ouvrir('2026-10-26T10:00:00', { telephone: true });
+  try {
+    await demarrer(b, vues(8));
+    await ouvrirJeux(b);
+    await b.toucher('[data-jeu=belote]');
+    await b.toucher('[data-niveau=classique]');
+    for (let i = 0; i < 200 && await b.page.evaluate(() => document.querySelectorAll('[data-prendre]').length) < 3; i++) {
+      if (await b.page.evaluate(() => /Pris par/.test(document.querySelector('.jx-corps').innerText))) {
+        await b.toucher('.jx-recommencer');
+        if (await b.visible('.jx-oui')) await b.toucher('.jx-oui');
+      } else if (await b.visible('.jx-passer')) await b.toucher('.jx-passer');
+      await b.avancer(700);
+    }
+    assert.strictEqual(await b.page.evaluate(() => document.querySelectorAll('.jx-bulle').length), 3);
+    assert.deepStrictEqual(await croise(b, '.jx-bel-choix .jx-btn, .jx-bel-enchere .jx-pile-c', '.jx-bulle, .jx-bel-joueur, .jx-bel-main .jx-carte-main'), []);
+    const m = await b.page.evaluate(() => { const t = document.querySelector('.jx-tapis').getBoundingClientRect(); return [...document.querySelectorAll('.jx-bel-choix .jx-btn')].every((e) => { const r = e.getBoundingClientRect(); return r.top > t.top + 8 && r.bottom < t.bottom - 8 && r.height > 65 && r.width > 80; }); });
+    assert.ok(m, 'sur le tapis, et assez grands pour le doigt');
+  } finally { await b.fermer(); }
+});
+
+test('dominos : ceux de Philomène ne couvrent jamais « Pioche », de 7 à 21', async () => {
+  const b = await ouvrir('2026-10-26T10:00:00', { telephone: true });
+  try {
+    await demarrer(b, vues(8));
+    await ouvrirJeux(b);
+    await b.toucher('[data-jeu=dominos]');
+    await b.toucher('[data-niveau=classique]');
+    for (const n of [7, 8, 14, 21]) {
+      await b.page.evaluate((n) => {
+        const g = JSON.parse(localStorage.getItem('papote.jeux')), s = g.parties.dominos.s;
+        while (s.mains[1].length < n) s.mains[1].push(s.pioche.pop());
+        s.tour = 0; g.parties.dominos.commence = true;
+        localStorage.setItem('papote.jeux', JSON.stringify(g));
+      }, n);
+      await b.page.reload();
+      await demarrer(b, vues(8));
+      await b.toucher('.jeux-btn');
+      await b.avancer(400);
+      assert.strictEqual(await b.page.evaluate(() => document.querySelectorAll('.jx-do-ordi i').length), n);
+      assert.deepStrictEqual(await croise(b, '.jx-do-ordi i', '.jx-do-pioche, .jx-do-ardoise, .jx-face-a, .jx-do-table'), [], n + ' dominos');
+    }
+  } finally { await b.fermer(); }
+});
