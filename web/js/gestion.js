@@ -9,6 +9,7 @@ import { blocImpaye, estImpaye } from './impaye.js';
 import { blocPlainte } from './declarations.js';
 import { reponseTablette } from './reponse-tablette.js';
 import { blocCasse, ouvrirCasseApres } from './casse.js';
+import { enReclamation, blocsReclamation, reprendreReclamation } from './reclamation.js';
 import { modifierCarte, confirmerEtFaire, choisirReponse, proposerAnnuler, retirerAnnuler, suivreAction, montrerListe, demanderApp, demander, choisirDansListe, choisirDates, saisir, prevenir, menuPoints, menusDansLaPage, annoncer, DUREE_ANNULER, boutonCharge, patienter, ligneModifiable, faitEnGras, iconeCrayon, propositionsSous, modifierDansFenetre } from './dialogue.js';
 // Ordinateur (au-delà de 860 px, comme couperAuTelephone) : style « Lecture d'abord » (29/12).
 const surOrdinateur = matchMedia('(min-width: 861px)');
@@ -1166,6 +1167,8 @@ function afficherAccueil() {
   const nomT = (t) => `Tablette ${t.ref || t.numero || t.modele || ''}`.trim();
   const versTablette = (t) => `#tablette/${encodeURIComponent(t.id)}`;
   const versCommande = (c) => `#commande/${encodeURIComponent(c.id)}`;
+  const versReclamation = (c) => (enReclamation(c) && c.email ? `#client/${encodeURIComponent(c.email.toLowerCase())}` : versCommande(c));
+  const aReclamer = (c) => !c.reclamation || !!c.reclamation.prochaine;
   let taches = [
     // Client qui recommande (même IBAN, e-mail, téléphone ou adresse), avant l'envoi : gros signal s'il a déjà mal payé.
     ...cmd.filter((c) => c.alerteDoublon && ['a-preparer', 'paiement-en-attente'].includes(c.expedition))
@@ -1212,8 +1215,9 @@ function afficherAccueil() {
       .map((c) => [1, `Dernier mois non autorisé par la banque : ${c.nom || c.email || 'client'}, le contacter`, versCommande(c), 'ko']),
     // Mois impayés toujours pas réglés 30 jours après l'arrêt pour impayé, malgré 2 nouveaux essais et 2 e-mails
     // (functions/dette.js, Tanguy 10/12 : « il faut les réclamer »). Même texte que aFaire de functions/gestion.js.
-    ...cmd.filter((c) => c.dette && c.dette.statut === 'a-voir')
-      .map((c) => [1, `Mois impayés pas réglés : appeler ${c.nom || c.email || 'la famille'} (${euros(c.dette.montant)} à régler)`, versCommande(c), 'ko']),
+    // La ligne ouvre la fiche du client, où sont les étapes (reclamation.js) ; elle se tait pendant les 15 jours de la lettre.
+    ...cmd.filter((c) => c.dette && c.dette.statut === 'a-voir' && aReclamer(c) && !(c.restitution && c.restitution.statut === 'echec'))
+      .map((c) => [1, `Mois impayés pas réglés : appeler ${c.nom || c.email || 'la famille'} (${euros(c.dette.montant)} à régler)`, versReclamation(c), 'ko']),
     // Payeur changé, sa carte pas encore ajoutée : l'ancienne est encore prélevée (functions/carte-attendue.js, ligne).
     ...cmd.filter((c) => c.carteAttendue).map((c) => [1, c.carteAttendue.texte, versCommande(c), 'ko']),
     // Panne finie : jours sans tablette à rembourser, oui ou non (functions/panne-prorata.js).
@@ -1228,10 +1232,10 @@ function afficherAccueil() {
       .map((c) => [1, `Tablette pas rendue 60 jours après un décès : appeler ${c.nom || c.email || 'la famille'}, rien n'a été prélevé`, versCommande(c), 'ko']),
     // Colis noté déposé mais la tablette pas sortie du stock (réseau coupé, fenêtre fermée ; 24/12).
     ...cmd.filter((c) => departPasFini(c)).map((c) => [1, `Départ pas fini : ${nomT(departPasFini(c))} est encore « Préparée » alors que le colis de ${c.nom || c.email || 'la commande'} est déposé`, versTablette(departPasFini(c)), 'ko']),
-    ...cmd.filter((c) => c.restitution && c.restitution.statut === 'echec')
+    ...cmd.filter((c) => c.restitution && c.restitution.statut === 'echec' && aReclamer(c))
       .map((c) => [1, c.restitution.recueLe
         ? `Matériel manquant pas payé (${euros(resteDuAuRetour(c))}) : ${c.nom || c.email || 'client'}, le contacter`
-        : `Prélèvement du matériel non autorisé : ${c.nom || c.email || 'client'}, le contacter`, versCommande(c), 'ko']),
+        : `Tablette pas rendue ni payée : réclamer l'argent à ${c.nom || c.email || 'client'}`, versReclamation(c), 'ko']),
     ...cmd.filter((c) => (c.contestations || []).some((x) => Date.now() - x.le < 60 * 864e5))
       .map((c) => [1, `Prélèvement contesté à la banque : ${c.nom || c.email || 'client'}, voir le litige dans Stripe`, versCommande(c), 'ko']),
     [simsAResilier, `${simsAResilier} ${simsAResilier > 1 ? 'forfaits SIM payés' : 'forfait SIM payé'} depuis 30 jours pour une tablette sans client : à résilier ou suspendre`, '#stock/sim', 'ko'],
@@ -2715,6 +2719,7 @@ const majuscule = (x) => (typeof x === 'string' && x ? x.charAt(0).toUpperCase()
 // revient a la sienne : le client crée lui-même le QR code dans l'appli, l'admin n'a rien à envoyer (Tanguy, 24/12).
 function carteAFaireCommande(c, t, { etape, aRecuperer, recueApres, zoneReception }) {
   const restit = c.restitution || {};
+  const reclamer = enReclamation(c) && c.email ? h('a', { class: 'primary', href: `#client/${encodeURIComponent(c.email.toLowerCase())}` }, 'Réclamer l\'argent') : null;
   const pasFinie = departPasFini(c);
   if (pasFinie) {
     return carteAFaire({ urgent: true, titre: 'Finir le départ', texte: `Le colis est noté déposé, mais ${nomTablette(pasFinie)} n'est pas encore sortie du stock.`,
@@ -2726,8 +2731,8 @@ function carteAFaireCommande(c, t, { etape, aRecuperer, recueApres, zoneReceptio
     const quoi = (restit.manquants || []).map((m) => noms[m] || m).join(', ');
     return carteAFaire({ urgent: true, titre: 'Matériel manquant pas payé',
       texte: `Retour reçu le ${jour(restit.recueLe)}${quoi ? ` sans : ${quoi}` : ''}. Le prélèvement de ${euros(resteDuAuRetour(c))} n'est pas passé\u00a0: contactez le client. Carte changée ou matériel retrouvé\u00a0: «\u00a0Matériel reçu\u00a0».`,
-      actions: [
-        c.telephone ? h('a', { class: 'primary', href: `tel:${String(c.telephone).replace(/[^\d+]/g, '')}` }, `Appeler le ${telLisible(c.telephone)}`) : null,
+      actions: [reclamer,
+        c.telephone ? h('a', { class: reclamer ? 'secondary' : 'primary', href: `tel:${String(c.telephone).replace(/[^\d+]/g, '')}` }, `Appeler le ${telLisible(c.telephone)}`) : null,
         h('div', { class: 'a-faire-deux' },
           c.email ? h('a', { class: 'secondary', href: `mailto:${c.email}` }, 'E-mail') : null,
           c.stripeCustomerId ? h('a', { class: 'secondary', href: `https://dashboard.stripe.com/customers/${encodeURIComponent(c.stripeCustomerId)}`, target: '_blank', rel: 'noopener' }, 'Stripe') : null),
@@ -2746,8 +2751,8 @@ function carteAFaireCommande(c, t, { etape, aRecuperer, recueApres, zoneReceptio
     }
     if (rest.statut === 'a-recuperer') return carteAFaire({ titre, texte: majuscule(etape && etape[0]), actions: recu });
     if (rest.statut === 'echec') {
-      return carteAFaire({ urgent: true, titre: 'Tablette pas rendue', texte: 'Le prélèvement du matériel a échoué : contactez le client. Si elle arrive :', actions: [
-        c.telephone ? h('a', { class: 'secondary', href: `tel:${String(c.telephone).replace(/[^\d+]/g, '')}` }, `Appeler le ${telLisible(c.telephone)}`) : null, recu], note: menuMain && `Étiquette, ${menuMain}` });
+      return carteAFaire({ urgent: true, titre: 'Tablette pas rendue', texte: 'Le prélèvement du matériel a échoué. Si elle arrive : « Matériel reçu ».', actions: [reclamer,
+        c.telephone ? h('a', { class: 'secondary', href: `tel:${String(c.telephone).replace(/[^\d+]/g, '')}` }, `Appeler le ${telLisible(c.telephone)}`) : null, reclamer ? h('button', { type: 'button', class: 'secondary', onclick: () => zoneReception.ouvrir(false) }, 'Matériel reçu') : recu], note: menuMain && `Étiquette, ${menuMain}` });
     }
     if (rest.mainPropreLe && !(r && r.colis)) {
       return carteAFaire({ titre: 'Récupérer la tablette', texte: `${c.nom || 'Le client'} vous la rend en main propre${avant}. Quand vous l'avez :`, actions: recu,
@@ -7909,7 +7914,7 @@ async function remplirClient(email) {
   }
   const commandes = donnees.commandes.filter((x) => (x.email || '').toLowerCase() === email)
     .sort((a, b) => (b.creeLe || 0) - (a.creeLe || 0));
-  const cle = JSON.stringify([c, commandes.map((x) => [x.id, etatCommande(x), x.fid, x.abonnement])]);
+  const cle = JSON.stringify([c, commandes.map((x) => [x.id, etatCommande(x), x.fid, x.abonnement, enReclamation(x)])]);
   // Mêmes informations déjà affichées : garder les paiements déjà lus.
   if (clientAffiche === cle && zone.children.length) return;
   clientAffiche = cle;
@@ -7920,6 +7925,11 @@ async function remplirClient(email) {
   const tablettes = commandes.map((x) => donnees.stock.find((t) => t.commande === x.id)).filter(Boolean);
   const paiements = h('div', {}, h('p', { class: 'muted small' }, commandes.length ? 'Lecture des paiements…' : 'Aucune commande, donc aucun paiement.'));
   // Fiche « en gros » (Tanguy 29/12) : trois grands chiffres, une seule liste de lignes, le rare dans les trois points.
+  // Client qui ne paie plus et ne répond plus (reclamation.js) : la somme à réclamer et les étapes passent en premier.
+  const aReclamer = commandes.find(enReclamation);
+  const relire = async () => { donnees = await lireDonnees(true); clientAffiche = null; afficherTout(); signalerChangement(); };
+  const reclamation = aReclamer ? blocsReclamation(aReclamer.id, { surChange: relire }) : null;
+  const reclamationFermee = commandes.find((x) => x.reclamation && x.reclamation.ferme);
   const chiffrePaye = h('b', {}, commandes.some((x) => !x.offerte) ? '…' : '0 €');
   const lignes = [
     ['Situation', [TYPES_CLIENT[c.type] || '', c.statut && c.type !== 'panier' ? ` (${STATUTS_CLIENT[c.statut] || c.statut})` : ''].join('') || '—'],
@@ -7932,15 +7942,20 @@ async function remplirClient(email) {
     ['E-mails d\'information', accepte ? 'oui, avec son accord' : c.desinscrit ? 'non, désinscrit' : 'non'],
   ].filter(Boolean);
   zone.replaceChildren(
-    h('div', { class: 'tete-fiche' }, h('h2', {}, c.nom || c.email), h('span', { class: 'espace' }),
+    h('div', { class: 'tete-fiche' }, h('h2', {}, c.nom || c.email), reclamation ? badge('À réclamer', 'ko') : null, h('span', { class: 'espace' }),
       h('div', { class: 'tete-actions no-print' }, menuPoints([
+        ...(reclamation ? reclamation.menu() : []),
+        !reclamation && reclamationFermee ? { libelle: 'Reprendre la réclamation', faire: async () => {
+          try { await patienter('Un instant…', () => reprendreReclamation(reclamationFermee.id)); await relire(); } catch (e) { prevenir(messageErreur(e)); }
+        } } : null,
         commandes.length ? { libelle: 'Paiements', faire: async () => { const place = paiements.parentNode; await montrerListe('Paiements', paiements); if (place) place.append(paiements); } } : null,
         { libelle: accepte ? 'Retirer son accord pour les e-mails' : 'Noter son accord pour les e-mails', faire: () => changerAccord(c) },
       ], `Actions pour ${c.nom || c.email}`, { menu: true }))),
-    h('div', { class: 'fg-chiffres' },
+    reclamation ? reclamation.chiffres : h('div', { class: 'fg-chiffres' },
       h('div', { class: 'fg-chiffre' }, chiffrePaye, h('span', {}, 'payés au total')),
       h('div', { class: 'fg-chiffre' }, h('b', {}, c.depuis ? jourCourt(c.depuis) : '—'), h('span', {}, 'client depuis')),
       h('div', { class: 'fg-chiffre' }, h('b', {}, String(commandes.length)), h('span', {}, commandes.length > 1 ? 'commandes' : 'commande'))),
+    ...(reclamation ? [reclamation.corps] : []),
     h('div', { class: 'fg-lignes' }, ...lignes.map(([k, v, lien]) => h(lien ? 'a' : 'div', { class: 'fg-ligne', href: lien || null },
       h('span', { class: 'fg-libelle' }, k), h('b', { class: classeValeur(v) }, v), lien ? h('span', { class: 'fg-fleche', 'aria-hidden': 'true' }, '›') : null))),
     h('div', { hidden: true }, paiements),
