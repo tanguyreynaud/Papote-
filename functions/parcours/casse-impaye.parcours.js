@@ -1,5 +1,5 @@
 // Casse, perte et impayé (Tanguy, 11/11) :
-//   - remplacement de la tablette : panne gratuite, casse 130 €, perte ou vol 150 € (carte SIM comprise) ; prélevé avant tout changement,
+//   - remplacement de la tablette : panne gratuite, casse 130 €, perte 200 €, vol avec dépôt de plainte 150 € ; prélevé avant tout changement,
 //     une seule fois (double appui), carte refusée = rien ne bouge ;
 //   - famille suspendue pour impayé depuis 30 jours : abonnement arrêté tout seul, puis retour de la tablette ;
 //     prélèvement du matériel refusé = mise en demeure.
@@ -73,7 +73,7 @@ test('remplacement : panne gratuite, casse 130 € prélevés une seule fois mê
   assert.ok(mailsA(paul.email).some((m) => /130 €/.test(m) && /cassée/.test(m)), 'e-mail du prélèvement');
 });
 
-test('remplacement : carte refusée, rien ne bouge ; perte ou vol 150 €, ancienne tablette perdue et sa carte SIM à résilier', async () => {
+test('remplacement : carte refusée, rien ne bouge ; perte 200 €, ancienne tablette perdue et sa carte SIM à résilier', async () => {
   const paul = await s.compte('Paul', 'paul@exemple.fr');
   const { id, t } = await familleAbonnee(paul);
   const simAncienne = (await fiche(t)).simId;
@@ -81,7 +81,7 @@ test('remplacement : carte refusée, rien ne bouge ; perte ou vol 150 €, ancie
   // Carte refusée : message clair, aucun changement dans le stock.
   s.stripe.carteExpiree(id);
   const neuve = await remplacante();
-  await assert.rejects(remplacer(id, neuve, 'perte'), /150 € refusé.*rien n'a été remplacé/);
+  await assert.rejects(remplacer(id, neuve, 'perte'), /200 € refusé.*rien n'a été remplacé/);
   assert.strictEqual((await fiche(t)).commande, id);
   assert.strictEqual((await fiche(neuve)).commande, null);
   assert.strictEqual((await commande(id)).remplacement.statut, 'refuse');
@@ -92,13 +92,27 @@ test('remplacement : carte refusée, rien ne bouge ; perte ou vol 150 €, ancie
   await assert.rejects(remplacer(id, await remplacante({ sim: false }), 'perte'), /carte SIM de la tablette perdue/);
   assert.strictEqual(preleve(id).length, 0, 'rien prélevé tant que la remplaçante ne peut pas partir');
 
-  // Carte changée : 150 € prélevés, l'ancienne passe « perdue », sa carte SIM « suspendue ».
+  // Carte changée : 200 € prélevés, l'ancienne passe « perdue », sa carte SIM « suspendue ».
   const r = await remplacer(id, neuve, 'perte');
-  assert.deepStrictEqual([r.montant, r.retour], [regles.PENALITE_NON_RESTITUTION, false]);
-  assert.deepStrictEqual(preleve(id).map((p) => p.amount), [15000]);
+  assert.deepStrictEqual([r.montant, r.retour], [20000, false]);
+  assert.deepStrictEqual(preleve(id).map((p) => p.amount), [20000]);
   assert.strictEqual((await fiche(t)).etat, 'perdue');
   assert.strictEqual((await s.lire(`sims/${simAncienne}`)).statut, 'suspendue');
   assert.strictEqual((await fiche(neuve)).etat, 'envoyee');
+});
+
+test('remplacement : volée avec dépôt de plainte 150 €, ancienne tablette perdue, sa carte SIM à résilier, rien à renvoyer', async () => {
+  const paul = await s.compte('Paul', 'paul@exemple.fr');
+  const { id, t } = await familleAbonnee(paul);
+  const simAncienne = (await fiche(t)).simId;
+  const neuve = await remplacante();
+  const r = await remplacer(id, neuve, 'vol');
+  await s.calme();
+  assert.deepStrictEqual([r.montant, r.retour], [15000, false]);
+  assert.deepStrictEqual(preleve(id).map((p) => p.amount), [15000]);
+  assert.strictEqual((await fiche(t)).etat, 'perdue');
+  assert.strictEqual((await s.lire(`sims/${simAncienne}`)).statut, 'suspendue');
+  assert.ok(mailsA(paul.email).some((m) => /150 €/.test(m) && /volée/.test(m) && /dépôt de plainte/.test(m)), 'e-mail du prélèvement');
 });
 
 test('impayé : suspendue depuis 30 jours, l\'abonnement s\'arrête tout seul ; matériel refusé, mise en demeure', async () => {
@@ -131,9 +145,9 @@ test('impayé : suspendue depuis 30 jours, l\'abonnement s\'arrête tout seul ; 
   const ab = (await famille(fid)).abonnement;
   assert.ok(ab.resiliationLe, 'arrêt prévu');
   assert.strictEqual(ab.arretPar, 'papote');
-  const arrets = mailsA(paul.email).filter((m) => /Papote arrête votre abonnement/.test(m));
+  const arrets = mailsA(paul.email).filter((m) => /Papote s'arrête le /.test(m));
   assert.strictEqual(arrets.length, 1);
-  assert.match(arrets[0], /Aucun nouveau mois ne sera prélevé[\s\S]*150 €/);
+  assert.match(arrets[0], /aucun nouveau mois ne sera prélevé[\s\S]*200 €/);
 
   // Fin de l'abonnement, puis 30 jours sans retour, carte refusée : mise en demeure.
   s.avancer((ab.resiliationLe.toMillis() - Date.now()) / s.JOUR + 0.1);
@@ -148,7 +162,7 @@ test('impayé : suspendue depuis 30 jours, l\'abonnement s\'arrête tout seul ; 
   assert.strictEqual((await commande(id)).restitution.statut, 'echec');
   const demeure = mailsA(paul.email).filter((m) => /Mise en demeure/.test(m));
   assert.strictEqual(demeure.length, 1);
-  assert.match(demeure[0], /sous 8 jours[\s\S]*Je renvoie la tablette[\s\S]*150 €, ainsi que les mois d'abonnement restés impayés/);
+  assert.match(demeure[0], /sous 8 jours[\s\S]*Je renvoie la tablette[\s\S]*200 €, ainsi que les mois d'abonnement restés impayés/);
 });
 
 // Audit 8 (N4, 11/11) : Stripe a prélevé mais sa réponse se perd. L'admin ne doit jamais faire prélever deux fois.
@@ -205,8 +219,8 @@ test('impayé : après l\'arrêt, les mois dus sont réclamés (essai + rappel �
   const d = (await commande(id)).dette;
   assert.strictEqual(d.statut, 'due');
   assert.strictEqual(d.montant, 2990);
-  const arret = mailsA(paul.email).find((m) => /Papote arrête votre abonnement/.test(m));
-  assert.match(arret, /Il reste 29,90 € à régler pour les mois passés : nous réessaierons le prélèvement dans 7 jours/);
+  const arret = mailsA(paul.email).find((m) => /Papote s'arrête le /.test(m));
+  assert.match(arret, /29,90 € à régler avant le [\s\S]*Tout revient dès que c'est réglé, et l'abonnement[\s\S]*continue\. Les jours de pause ne sont pas comptés/);
 
   // J+7 : nouvel essai refusé, un rappel ; la tâche qui repasse le même jour n'en refait pas.
   s.avancer(7);

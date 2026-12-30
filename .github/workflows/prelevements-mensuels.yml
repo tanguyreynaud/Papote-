@@ -10,6 +10,10 @@ on:
   push:
     paths: ['functions/parcours/prelevements-mensuels.reel.js', 'functions/parcours/page-stripe.js', 'functions/parcours/simulation.js', '.github/workflows/prelevements-mensuels.yml']
   workflow_dispatch:
+    inputs:
+      cas:
+        description: 'Un seul cas : son début, par exemple « 7. » (vide : tous)'
+        default: ''
 
 # Un seul essai à la fois (chaque essai ne relaie que les événements de ses propres clients).
 concurrency:
@@ -69,9 +73,11 @@ jobs:
           STRIPE_REEL: ${{ secrets.STRIPE_BAC_A_SABLE }}
           NODE_PATH: /tmp/pw/node_modules
           TRACES_VRAI_STRIPE: ${{ runner.temp }}/vrai-stripe
+          CAS: ${{ inputs.cas }}
+        # Les 8 cas prennent 30 à 40 minutes : une heure au plus pour le fichier.
         run: |
           npx --yes firebase-tools@14 emulators:exec --only firestore,auth --project demo-papote --config parcours/firebase.json \
-            "node --test --test-concurrency=1 --test-timeout=1800000 --test-reporter=spec parcours/prelevements-mensuels.reel.js"
+            "node --test --test-concurrency=1 --test-timeout=3600000 --test-name-pattern='^${CAS//[^0-9.]/}' --test-reporter=spec parcours/prelevements-mensuels.reel.js"
       # Captures et texte de la vraie page de paiement (jamais la clé), pour voir ce que le client a vu.
       - uses: actions/upload-artifact@v4
         if: always()

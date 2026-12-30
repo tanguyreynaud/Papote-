@@ -175,13 +175,13 @@ async function resteRefuse(prenom) {
   s.stripe.carteExpiree(id);
   const r = await rendue(id, ['tablette']);
   await s.calme();
-  assert.deepStrictEqual([r.ok, r.montant, r.retenue], [false, 13000, 6000]);
+  assert.deepStrictEqual([r.ok, r.montant, r.retenue], [false, 15000, 6000]);
   const c = await commande(id);
   assert.deepStrictEqual([c.restitution.statut, c.remboursement.montant], ['echec', 0]);
   return { paul, id };
 }
 
-test('« Matériel reçu » retouché après une carte refusée : seul le reste est prélevé, jamais plus de 130 € en tout', async () => {
+test('« Matériel reçu » retouché après une carte refusée : seul le reste est prélevé, jamais plus de 150 € en tout', async () => {
   const { paul, id } = await resteRefuse('Rene');
   // Même carte : encore refusé, la somme gardée ne change pas.
   assert.deepStrictEqual((({ ok, retenue }) => [ok, retenue])(await rendue(id, ['tablette'])), [false, 6000]);
@@ -190,12 +190,12 @@ test('« Matériel reçu » retouché après une carte refusée : seul le reste 
   s.stripe.carteChangee(id);
   const r = await rendue(id, ['tablette']);
   await s.calme();
-  assert.deepStrictEqual(r, { ok: true, montant: 13000, retenue: 6000, erreur: null });
-  assert.deepStrictEqual(preleves(), [6000, 7000]);
+  assert.deepStrictEqual(r, { ok: true, montant: 15000, retenue: 6000, erreur: null });
+  assert.deepStrictEqual(preleves(), [6000, 9000]);
   assert.deepStrictEqual(rembourses(), []);
   const c = await commande(id);
   assert.deepStrictEqual([c.restitution.statut, c.restitution.erreur, c.remboursement.statut, c.remboursement.montant], ['rendue', undefined, 'fait', 0]);
-  assert.match(corpsMail(paul.email, /bien reçu votre colis/), /60\s€ sont retirés de votre remboursement\. Le reste \(70\s€\) a été prélevé/);
+  assert.match(corpsMail(paul.email, /bien reçu votre colis/), /60\s€ sont retirés de votre remboursement\. Le reste \(90\s€\) a été prélevé/);
 });
 
 test('Tablette retrouvée après la carte refusée : les 60 € gardés sont rendus, moins ce qui manque vraiment', async () => {
@@ -241,7 +241,7 @@ test('Réponse de Stripe perdue après le prélèvement du reste : « Matériel 
   await s.calme();
   assert.strictEqual((await rendue(id, ['tablette'])).ok, true);
   await s.calme();
-  assert.deepStrictEqual([preleves(), rembourses()], [[6000, 7000], []]);
+  assert.deepStrictEqual([preleves(), rembourses()], [[6000, 9000], []]);
 });
 
 test('Remboursement déjà fait à la main dans Stripe : le retour se termine sans erreur ni deuxième remboursement', async () => {

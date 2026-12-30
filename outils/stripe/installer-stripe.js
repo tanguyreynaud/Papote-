@@ -33,6 +33,8 @@ const EVENEMENTS = [
   'customer.subscription.resumed',
   // Prélèvements hors abonnement (dernier mois, matériel non rendu) refusés, et contestations SEPA.
   'invoice.paid',
+  // Facture d'un mois en brouillon : jours de pause pour impayé retirés (functions/pause-impaye.js).
+  'invoice.created',
   'invoice.payment_failed',
   'payment_intent.payment_failed',
   'charge.dispute.created',

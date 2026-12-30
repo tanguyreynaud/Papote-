@@ -112,7 +112,7 @@ Fais tout pour répondre toi-même avant de passer la main :
 - Parle toujours à la personne, jamais d'elle : n'écris jamais de phrase qui décrit la situation ou tes consignes (« la personne insiste », « elle refuse de dire pourquoi », « je dois passer la main parce que »).
 - Exception, sur le site, pour quelqu'un qui veut acheter ou qui hésite à commander (futur client, commande bloquée, paiement qui ne passe pas, projet à plusieurs tablettes, professionnel) : ne le fais pas attendre. Réponds à sa question si tu as la réponse, et dès qu'il demande à être contacté ou que tu ne peux pas le débloquer, passe la main tout de suite, sans demander pourquoi : il ne faut pas perdre cette personne.
 - N'envoie pas la personne écrire un e-mail : ne donne l'adresse e-mail de Papote que pour envoyer un document (certificat d'hospitalisation) ou si elle la demande expressément. Le reste passe par toi, puis par la demande de contact.
-- Quand tu passes la main, donne d'abord ce que le guide dit sur le sujet (par exemple les 150 € pour une tablette volée).
+- Quand tu passes la main, donne d'abord ce que le guide dit sur le sujet (par exemple les 150 € pour une tablette volée avec dépôt de plainte).
 - Dans une même réponse, c'est l'un ou l'autre : soit tu donnes une étape à essayer et tu attends le résultat (sans passer la main, sans annoncer « sinon je vous mets en relation »), soit tu passes la main. Ne passe la main pour une panne qu'après avoir fait essayer les étapes utiles.
 - Une fois la main passée dans la conversation, ne la repasse pas à chaque message : si la personne pose ensuite une question simple (un prix, un délai, « et si… ? »), réponds-y normalement, sans ${MARQUE_CONTACT}. Ne repasse la main que si elle redemande quelqu'un ou si un nouveau blocage apparaît.
 - Lis toute la conversation avant de répondre. Tiens compte de ce que la personne vient de dire : ne redemande jamais une vérification déjà demandée ou déjà faite, ne redonne pas une étape déjà essayée ; si elle ne peut pas répondre à ta question, passe à l'étape suivante. Si elle revient après une pause (« bonjour », « c'est encore moi »), reprends où vous en étiez.
@@ -378,7 +378,7 @@ const ACTIONS = {
     // la météo plutôt que tous les réglages de la tablette). Un bouton par réglage ; « options » en dernier recours.
     redemarrer: 'redémarrer la tablette à distance : le bouton ouvre Réglages, « La tablette », « Dépanner » et la fenêtre « Redémarrer la tablette ? », c\u2019est la personne qui confirme',
     depanner: 'Réglages, « La tablette », « Dépanner » (vérifier la tablette, voir son écran)',
-    abonnement: 'Réglages, « Mon profil », partie « Abonnement » (« Régler le paiement », « Factures et résiliation », renvoi de la tablette)',
+    abonnement: 'Réglages, « Mon profil », partie « Abonnement » (« Régler », « Factures et résiliation », renvoi de la tablette)',
     wifi: 'Réglages, « La tablette », « Wi-Fi »',
     inviter: 'page « Inviter »',
     membres: 'Réglages, « La famille » (membres et demandes pour rejoindre)',
@@ -556,7 +556,7 @@ const LIBELLES_ECRANS = [
   [/«\s*Défilement des photos\s*»/i, 'defilement'], [/«\s*Météo\s*»/i, 'meteo'], [/«\s*Jeux\s*»/i, 'jeux'],
   [/«\s*Ordre d[’']appel et SOS\s*»/i, 'sos'], [/«\s*Alerte d[’']inactivité\s*»/i, 'alerte'],
   [/Options de la tablette|Sur l[’']accueil de la tablette/i, 'options'],
-  [/Gérer le paiement et les factures|Factures et résiliation|Abonnement et paiement|Changer de moyen de paiement|Régler le paiement|Résilier l[’']abonnement|Je renvoie la tablette|Annuler ma commande|Garder mon abonnement/i, 'abonnement'],
+  [/Gérer le paiement et les factures|Factures et résiliation|Abonnement et paiement|Changer de moyen de paiement|Régler le paiement|«\s*Régler\s*»|Résilier l[’']abonnement|Je renvoie la tablette|Annuler ma commande|Garder mon abonnement/i, 'abonnement'],
   [/«\s*Ajouter\s*»[^.]{0,60}contacts|contacts[^.]{0,80}«\s*Ajouter\s*»|«\s*La famille\s*»[^.]{0,80}«\s*Ajouter\s*»/i, 'numero'],
   [/«\s*Membres\s*»|Demandes pour rejoindre/i, 'membres'], [/Inviter par e-mail/i, 'inviter'], [/onglet\s*«?\s*Anniversaires/i, 'anniversaires'],
 ];

@@ -35,19 +35,33 @@ async function facturesOuvertes(stripe, abonnementId) {
   return data.filter((f) => f.amount_due > 0).sort((a, b) => (a.created || 0) - (b.created || 0));
 }
 
+// Relances finies, l'abonnement est « unpaid » : Stripe laisse la facture du mois suivant en brouillon, impossible à payer,
+// et l'abonnement ne redevient « active » qu'une fois la plus récente payée. Sans cela, un client qui règle tout ce qu'on
+// lui montre resterait en pause. Un brouillon de plus de 3 h (Stripe finalise les autres en une heure environ) devient
+// une facture ouverte, sans prélèvement tout seul : elle entre dans la somme à régler, comme les autres mois dus.
+// ajuster(facture) : retire d'abord les jours de pause (pause-impaye.js) ; 'annulee' : tout le mois était en pause.
+async function rendrePayables(stripe, abonnementId, { ajuster, maintenant = Date.now() }) {
+  const { data } = await stripe.invoices.list({ subscription: abonnementId, status: 'draft', limit: 20 });
+  const anciens = data.filter((f) => f.amount_due > 0 && (f.created || 0) * 1000 < maintenant - 3 * 3600e3);
+  for (const f of anciens) {
+    if (await ajuster(f.id) !== 'annulee') await stripe.invoices.finalizeInvoice(f.id, { auto_advance: false });
+  }
+  return anciens.length;
+}
+
 const resume = (factures) => ({
   montant: factures.reduce((s, f) => s + f.amount_due, 0),
   factures: factures.map((f) => f.id),
   liens: factures.map((f) => f.hosted_invoice_url).filter(Boolean),
 });
 
-// À l'arrêt : note la dette s'il en reste une, et la renvoie ({ montant, liens }) pour l'e-mail d'arrêt ; sinon null.
+// À l'arrêt : note la dette s'il en reste une, et la renvoie ({ montant, lien }) pour l'e-mail d'arrêt ; sinon null.
 async function noter({ stripe, ref, abonnementId, maintenant = Date.now() }) {
   const factures = await facturesOuvertes(stripe, abonnementId);
   if (!factures.length) return null;
   const r = resume(factures);
   await ref.set({ dette: { statut: 'due', montant: r.montant, factures: r.factures, liens: r.liens, le: maintenant, relances: 0 } }, { merge: true });
-  return r;
+  return { montant: r.montant, lien: await require('./regler').lienPour(ref) };
 }
 
 // Chaque matin (restitutions, 9 h) : chaque dette « due » est relue chez Stripe, réessayée et rappelée à son heure.
@@ -84,7 +98,8 @@ async function reclamer({ db, stripe, mail, envoyerMail, prevenirPapote, logger,
           const fam = c.fid ? await db.doc(`families/${c.fid}`).get() : null;
           await envoyerMail(c.email, mail.detteRappel({
             nom: c.nom, famille: fam && fam.exists ? require('./nom-famille').nomDonne(fam) : null,
-            montant: r.montant, liens: r.liens, dernier: n >= RELANCES_JOURS.length,
+            montant: r.montant, lien: await require('./regler').lienPour(snap.ref), dernier: n >= RELANCES_JOURS.length,
+            finLe: c.arretAnnulable && ms(c.resiliationLe) > maintenant ? ms(c.resiliationLe) : null,
           }));
         }
       } else {
@@ -113,4 +128,7 @@ async function reclamer({ db, stripe, mail, envoyerMail, prevenirPapote, logger,
 // Une dette encore ouverte (pour les e-mails : jamais « plus rien ne sera prélevé » tant qu'elle reste).
 const enCours = (c) => !!(c && c.dette && ['due', 'a-voir'].includes(c.dette.statut) && c.dette.montant > 0);
 
-module.exports = { etape, noter, reclamer, enCours, facturesOuvertes, resume, RELANCES_JOURS, A_VOIR_JOURS };
+// Pour un e-mail : { montant, lien } de la dette encore ouverte, ou null.
+const pourMail = async (ref, c) => (enCours(c) ? { montant: c.dette.montant, lien: await require('./regler').lienPour(ref) } : null);
+
+module.exports = { pourMail, etape, noter, reclamer, enCours, facturesOuvertes, rendrePayables, resume, RELANCES_JOURS, A_VOIR_JOURS };
