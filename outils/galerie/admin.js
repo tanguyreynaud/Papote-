@@ -350,6 +350,21 @@ function retourAnticipe() {
     ? { ...c, abonnement: 'actif', resiliationLe: il(-20), restitution: { statut: 'attendue', avant: il(-50), mainPropreLe: null, anticipe: true } } : c)) };
 }
 
+// Client disparu (functions/reclamation.js, 30/12) : la commande CMD-RB10 à réclamer, à chaque moment.
+function avecReclamation(o = {}) {
+  const g = gestionDonnees({});
+  const d = {
+    visible: true, nom: 'Chantal Blanc', telephone: '06 12 34 56 78', total: 23690, totalMois: 3690, materiel: 20000, siRendu: 3690, gardee: true, tablette: 'T-005',
+    adresse: { prenom: 'Chantal', nom: 'Blanc', ligne1: '12 rue des Lilas', ligne2: '', cp: '07000', ville: 'Privas' }, adresseComplete: true, villeTribunal: null, limiteLe: il(-650),
+    responsables: [{ id: 'u-paul', nom: 'Paul', telephone: '06 98 76 54 32' }], appels: [], lettre: null, plainte: null, tribunal: null, ferme: null, suitesLe: null,
+    avis: { oui: true, lignes: [{ quoi: 'Adresse', signe: 'bon', texte: 'Bonne, lettre signée' }, { quoi: 'Paiement', signe: 'bon', texte: 'Carte expirée' }, { quoi: 'Avant ça', signe: 'bon', texte: '3 mois payés' }] }, ...o,
+  };
+  return donnees({
+    donnees: { ...g, commandes: g.commandes.map((c) => (c.id === 'CMD-RB10' ? { ...c, telephone: '06 12 34 56 78', remboursement: null, restitution: { statut: 'echec', avant: il(5), manquants: [] }, reclamation: { prochaine: 'appeler', ferme: false } } : c)) },
+    fonctions: { gestionReclamation: d, gestionClients: { ...CLIENTS, contacts: [...CLIENTS.contacts.filter((c) => c.email !== 'chantal@exemple.fr'), { email: 'chantal@exemple.fr', nom: 'Chantal Blanc', telephone: '06 12 34 56 78', type: 'client', statut: 'resilie', formule: 'sim', depuis: il(180), consentement: false, desinscrit: false }] } },
+  });
+}
+
 // Matériel rendu cassé (functions/casse.js, 21/12) : la commande CMD-RB10 (retour enregistré) dans chaque état de sa casse.
 const PHOTO_CASSE = require('fs').readFileSync(require('path').join(__dirname, 'photos', 'tablette-fissuree.jpg'));
 const CHEMIN_CASSE = 'gestion/casses/CMD-RB10/photo-1-1766300000000.jpg';
@@ -650,6 +665,13 @@ const SCENES = [
     await p.waitForTimeout(500);
   } },
   { groupe: 'Commandes', titre: 'Accueil : à faire, tablette à récupérer en main propre', page: '#accueil', tailles: ['pc'], plein: true, donnees: () => donnees({ donnees: retourEnMain() }) },
+  // Client disparu (functions/reclamation.js, 30/12) : la fiche du client, puis la fenêtre de la lettre.
+  { groupe: 'Clients', titre: 'Réclamer l’argent : appeler', page: '#client/chantal%40exemple.fr', tailles: ['pc', 'tel'], plein: true, donnees: () => avecReclamation() },
+  { groupe: 'Clients', titre: 'Réclamer l’argent : pas de réponse, autre responsable', page: '#client/chantal%40exemple.fr', tailles: ['pc', 'tel'], plein: true, donnees: () => avecReclamation({ appels: [{ le: il(1), qui: 'payeur', resultat: 'sans-reponse' }] }) },
+  { groupe: 'Clients', titre: 'Réclamer l’argent : la lettre recommandée', page: '#client/chantal%40exemple.fr', tailles: ['pc', 'tel'], donnees: () => avecReclamation({ appels: [{ le: il(1), qui: 'payeur', resultat: 'sans-reponse' }] }), faire: toucher('.rec-etape:has-text("Lettre recommandée") button') },
+  { groupe: 'Clients', titre: 'Réclamer l’argent : plainte et tribunal', page: '#client/chantal%40exemple.fr', tailles: ['pc', 'tel'], plein: true, donnees: () => avecReclamation({ appels: [{ le: il(30), qui: 'payeur', resultat: 'sans-reponse' }], lettre: { le: il(25), numero: '1A 234', resultat: 'signee', resultatLe: il(20) }, suitesLe: il(5) }) },
+  { groupe: 'Clients', titre: 'Réclamer l’argent : demande au tribunal', page: '#client/chantal%40exemple.fr', tailles: ['pc', 'tel'], donnees: () => avecReclamation({ lettre: { le: il(25), numero: '1A 234', resultat: 'signee', resultatLe: il(20) }, suitesLe: il(5) }), faire: toucher('.rec-etape:has-text("Demande au tribunal") button') },
+  { groupe: 'Commandes', titre: 'Commande : tablette pas rendue, « Réclamer l’argent »', page: '#commande/CMD-RB10', tailles: ['pc', 'tel'], donnees: () => avecReclamation() },
   // Casse au retour (functions/casse.js, 21/12) : la case de « Matériel reçu », « Facturer la casse », puis chaque état.
   { groupe: 'Casse au retour', titre: 'Matériel reçu : case « Revenu abîmé »', page: '#commande/CMD-RS45', tailles: ['pc', 'tel'], plein: true, donnees: () => donnees(), faire: toucher('#dc-corps button:has-text("Matériel reçu"):visible') },
   { groupe: 'Casse au retour', titre: 'Commande rendue : « Facturer la casse »', page: '#commande/CMD-RB10', tailles: ['pc', 'tel'], plein: true, donnees: () => donnees({ donnees: avecCasse(null), fonctions: fonctionsCasse }) },
