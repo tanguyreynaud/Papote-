@@ -12,7 +12,7 @@ const PRECACHE = [
   // Petite icône de la barre du haut d'Android (16/12) : une silhouette blanche sur fond transparent, comme Android
   // l'exige. Avec l'icône en couleur, il n'affichait qu'un carré blanc à la place du logo.
   'icons/badge-96.png', 'icons/tablette-pause.webp',
-  'js/famille.js', 'js/clavier.js', 'js/firebase.js', 'js/ui.js', 'js/dialogue.js', 'js/guide.js', 'js/listes.js', 'js/appel.js',
+  'js/page-a-jour.js', 'js/famille.js', 'js/clavier.js', 'js/firebase.js', 'js/ui.js', 'js/dialogue.js', 'js/guide.js', 'js/listes.js', 'js/appel.js',
   'js/push.js', 'js/video.js', 'js/autorisations.js', 'js/boite-noire.js', 'js/agenda.js', 'js/mon-agenda.js', 'js/abonnement.js', 'js/prix-formule.js', 'js/compte.js', 'js/notifs.js',
   'js/parcours.js', 'js/email-correcteur.js', 'js/sim.js', 'js/frequences.js', 'js/gestion-api.js', 'js/silence.js', 'js/messages-rapides.js', 'js/suite.js', 'js/impaye.js', 'js/retard.js', 'vendor/qrcode.js',
   // retour.js manquait (02/12) : après une seule visite, l'appli ne s'ouvrait pas sans réseau (tests/copie-hors-ligne.test.js).
