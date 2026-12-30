@@ -3614,7 +3614,7 @@ const motEnvoyer = () => (premier ? `Envoyer à ${session?.family?.name || 'la t
 function peindrePremier(choisie) {
   const nom = session?.family?.name || 'Votre proche';
   $('sheet-post').classList.toggle('choisie', choisie);
-  $('premier-tard').hidden = choisie;
+  $('premier-pied').hidden = choisie;
   poserTitre($('premier-titre'), choisie ? 'Ajoutez un petit mot' : 'Envoyez votre première photo');
   $('premier-phrase').textContent = choisie ? `${nom} le lira à côté de la photo.` : `${nom} la voit tout de suite sur sa tablette.`;
   if (!choisie) poserScene($('premier-scene'), 'guide-photo');
@@ -3622,6 +3622,11 @@ function peindrePremier(choisie) {
 }
 $('premier-retour').addEventListener('click', () => { if (premiereChoisie()) retirerTout(); else history.back(); });
 $('premier-tard').addEventListener('click', () => history.back());
+// Un seul grand bouton (Tanguy, 30/12) : « Appareil photo » ou « Galerie » se choisit ensuite, comme pour sa photo.
+$('premier-envoyer').addEventListener('click', async () => {
+  const choix = await choisirPhoto('Votre première photo');
+  if (choix && premier && !$('sheet-post').hidden) $(`pick-${choix}`).click();
+});
 
 function openAdd(kind, titre, repris = false, enPremier = false) {
   if (paused()) { refusPhoto = performance.now(); notePhoto('en pause'); return; }
@@ -12233,10 +12238,12 @@ $('form-moi-tel').addEventListener('submit', async (e) => {
   if ($('view-moi-tel').hidden || $('moi-code-valider').hidden) return;
   erreurCodeMoi('');
   let mort = false;
+  let essaye = false;
   const erreur = await occupe($('moi-code-valider'), 'Vérification…', async () => {
     const code = $('moi-code').value.replace(/\D/g, '');
     if (!code) return 'Tapez le code reçu par SMS';
     if (code.length !== 6) return manqueChiffres(6 - code.length);
+    essaye = true;
     try {
       const r = (await fonctionCodeTel('verifierCodeTelephone', { fid: session?.fid || fidFicheMoi || null, code })).data || {};
       if (!r.ok) { mort = !(r.restants > 0); return mort ? 'Ce code n\'est plus valable' : 'Ce n\'est pas le bon code'; }
@@ -12253,7 +12260,7 @@ $('form-moi-tel').addEventListener('submit', async (e) => {
   if (erreur) {
     codeMoiMort(mort);
     erreurCodeMoi(erreur);
-    if (chiffresDuCode($('moi-code').value).length === 6) $('moi-code-plus-tard').hidden = false; // code refusé : une sortie
+    if (essaye) $('moi-code-plus-tard').hidden = false; // code refusé : une sortie
     return;
   }
   toast('Numéro vérifié');

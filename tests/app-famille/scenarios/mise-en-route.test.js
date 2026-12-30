@@ -535,7 +535,14 @@ test('V7, V8 : « C\'est prêt » seulement quand la tablette est là ; le petit
   const premier = p.locator('#sheet-post.premier');
   await premier.waitFor();
   assert.strictEqual(await p.locator('.guide-back').count(), 0, 'une seule fenêtre');
-  assert.match((await premier.innerText()).replace(/\s+/g, ' '), /Envoyez votre première photo Mamie Emma la voit tout de suite sur sa tablette\. Appareil photo Galerie Plus tard/);
+  assert.match((await premier.innerText()).replace(/\s+/g, ' '), /Envoyez votre première photo Mamie Emma la voit tout de suite sur sa tablette\. Envoyer une photo Plus tard/);
+  // « Envoyer une photo », puis « Appareil photo » ou « Galerie » (Tanguy, 30/12) ; le retour du téléphone ne ferme que ce choix.
+  const menu = p.locator('.dialog-photo');
+  await p.click('#premier-envoyer');
+  await menu.waitFor();
+  await p.goBack();
+  await menu.waitFor({ state: 'detached' });
+  assert.ok(await premier.isVisible(), 'la page reste là');
   // Une photo choisie : en grand, un petit mot facultatif, aucune question sur le diaporama.
   const choisir = async () => { await p.setInputFiles('#in-photo-gallery', await g.photo({ texte: 'Première' })); await p.locator('#btn-send:not([disabled])', { hasText: 'Envoyer à Mamie Emma' }).waitFor(); };
   await choisir();
@@ -552,6 +559,9 @@ test('V7, V8 : « C\'est prêt » seulement quand la tablette est là ; le petit
   await p.reload();
   await g.attendreVue(paul, 'view-home', 30_000);
   await premier.waitFor();
+  await p.click('#premier-envoyer');
+  await Promise.all([p.waitForEvent('filechooser'), menu.getByRole('button', { name: 'Galerie' }).click()]);
+  await menu.waitFor({ state: 'detached' });
   // Réseau coupé : la photo est gardée, l'accueil revient, et elle part toute seule.
   await choisir();
   await p.fill('#post-text', 'Coucou Mamie');

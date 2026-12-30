@@ -269,13 +269,14 @@
 .premier h1 { margin: 0; font: 800 36px/1.08 var(--display); letter-spacing: -.02em; text-wrap: balance; overflow-wrap: anywhere; }
 .premier .pas-scene { flex-basis: 240px; }
 .premier.choisie .pas-scene { display: none; }
-.premier .pickers { position: relative; z-index: 5; flex: none; margin: 0; padding: 40px 22px 0; background: linear-gradient(transparent, var(--lueur-fond) 38px); }
-.premier .pickers::after { content: ""; position: absolute; z-index: -1; left: 0; right: 0; top: 100%; height: 56px; background: var(--lueur-fond); }
-.premier.choisie .pickers { display: none; }
-.premier .picker { min-height: 104px; border: 2px solid color-mix(in srgb, var(--accent) 22%, var(--line)); background: var(--surface); font-weight: 700; }
+.premier .pickers { display: none; }
+.premier-pied { position: relative; z-index: 5; display: flex; flex-direction: column; gap: 6px; flex: none; padding: 40px 22px 0; background: linear-gradient(transparent, var(--lueur-fond) 38px); }
+.premier-pied::after { content: ""; position: absolute; z-index: -1; left: 0; right: 0; top: 100%; height: calc(14px + env(safe-area-inset-bottom)); background: var(--lueur-fond); }
+.premier .pas-scene .pp-tel { height: 500px; } /* son bas reste derrière le bouton, même sur un petit écran */
+.premier-pied[hidden], .sheet:not(.premier) .premier-pied { display: none; }
+.premier-pied .primary { width: 100%; min-height: 54px; margin: 0; border-radius: 14px; }
 .sheet.premier .sheet-body { border: 0; box-shadow: none; }
 .premier .sheet-body::before, .premier .sheet-body::after { display: none; }
-.premier .picker > span { white-space: nowrap; font-size: 16px; }
 .sheet.premier .previews:has(> .preview:only-child) { background: none; }
 .premier .previews { flex: 1 1 0; align-items: center; min-height: 0; margin: 18px 22px 14px; background: none; }
 .premier:not(.choisie) .previews { display: none; }
@@ -294,8 +295,7 @@
 .clavier-ouvert .premier .pas-phrase { display: none; }
 .clavier-ouvert .premier h1 { font-size: 22px; }
 .clavier-ouvert .premier .previews { margin: 8px 22px; }
-@media (max-width: 340px) { .premier .picker { padding: 8px 4px; } .premier .picker > span { font-size: 15px; } }
-@media (max-height: 700px) { .premier .sheet-body { padding-top: calc(30px + env(safe-area-inset-top)); } .premier h1 { font-size: 30px; } .premier .picker { min-height: 88px; } .premier .pas-scene { min-height: 130px; } }
+@media (max-height: 700px) { .premier .sheet-body { padding-top: calc(30px + env(safe-area-inset-top)); } .premier h1 { font-size: 30px; } .premier .pas-scene { min-height: 130px; } }
 .premier.choisie .sheet-body { padding-top: calc(54px + env(safe-area-inset-top)); }
 @media (orientation: landscape) and (max-height: 480px) { .premier .sheet-body { height: auto; min-height: 100%; } .premier .pas-scene, .premier .previews { flex: none; height: 230px; } }
 @media (prefers-reduced-motion: reduce) { .sheet.premier, .premier .preview:only-child img { animation: none; } }
