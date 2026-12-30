@@ -223,3 +223,19 @@ test('commande, famille préparée au paiement, envoi, la tablette entre seule d
   assert.strictEqual(s.stripe.rembourse(id), 6000);
   assert.ok(mailsA(paul.email).some((m) => /reçu|rembours/i.test(m)), 'e-mail « tablette reçue »');
 });
+
+test('offre sur la box : commande sans ville ni adresse du proche, son nom suffit (Tanguy, 30/12)', async () => {
+  const paul = await s.compte('Paul', 'paul.acheteur@exemple.fr');
+  await a.tablettePreparee();
+  // Même avec une ancienne page qui envoie encore la ville, elle n'est pas gardée.
+  for (const adresse of [{ padr: undefined, plat: undefined, plon: undefined }, {}]) {
+    const { abonnement: id } = await a.commanderEtPayer({ formule: 'wifi', email: paul.email, proche: { pnom: 'Mamie Emma', ...adresse } });
+    const c = await commande(id);
+    assert.strictEqual(c.formule, 'wifi');
+    assert.deepStrictEqual(c.proche, { nom: 'Mamie Emma' });
+    assert.strictEqual((await s.lire(`families/${c.fid}`)).name, 'Mamie Emma');
+    const vue = (await s.appeler('gestionDonnees', {}, a.TANGUY)).commandes.find((x) => x.id === id);
+    assert.strictEqual(vue.proche, null);
+    if (adresse.padr === undefined && 'padr' in adresse) await a.tablettePreparee();
+  }
+});

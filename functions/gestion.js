@@ -1104,7 +1104,7 @@ exports.gestionDonnees = onCall(async (request) => {
         alerteDoublon: c.alerteDoublon || null,
         alerteFraude: c.alerteFraude ? { raisons: c.alerteFraude.raisons || [], le: ms(c.alerteFraude.le) || null, verifieeLe: ms(c.alerteFraude.verifieeLe) || null } : null,
         // Adresse du proche (4G vérifiée à la commande), niveau des réseaux et sim { reseau, carte } à mettre (couverture.js).
-        proche: c.proche ? { adresse: c.proche.adresse || null, lat: c.proche.lat ?? null, lon: c.proche.lon ?? null, couverture4g: c.proche.couverture4g || null,
+        proche: c.proche && c.proche.adresse ? { adresse: c.proche.adresse, lat: c.proche.lat ?? null, lon: c.proche.lon ?? null, couverture4g: c.proche.couverture4g || null,
           reseaux: c.proche.reseaux || null, sim: c.proche.sim || null } : null,
         titulaire: (c.empreinte && c.empreinte.titulaire) || null,
         etiquettes: c.etiquettes || null,

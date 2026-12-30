@@ -509,7 +509,8 @@ function nouvelleCommande({ nom, email, telephone, code, relais, proche, formule
         ? ['Point relais', `${relaisEnTexte(relais)} (n° ${echapper(relais.id)})`]
         : ['Livraison', relaisEnTexte(relais) || 'adresse non trouvée, voir Stripe'],
       relais && relais.transporteur ? ['Retrait par', echapper(relais.destinataire || nom || '?')] : null,
-      proche ? ['Chez le proche', formule === 'wifi' ? echapper(proche.adresse) : `${echapper(proche.adresse)}<br><b>${proche.sim && ['Bouygues', 'Free'].includes(proche.sim.carte) ? `Carte SIM à mettre : ${proche.sim.carte}` : 'Réseau à vérifier'}</b>`] : null,
+      // Sur la box, pas de carte à mettre : la ligne « Offre » le dit déjà (30/12, elle se contredisait ici).
+      proche && proche.adresse ? ['Chez le proche', formule === 'wifi' ? echapper(proche.adresse) : `${echapper(proche.adresse)}<br><b>${proche.sim && ['Bouygues', 'Free'].includes(proche.sim.carte) ? `Carte SIM à mettre : ${proche.sim.carte}` : 'Réseau à vérifier'}</b>`] : null,
       ['Stock', { stock: 'tablette en stock', precommande: 'plus de tablette en stock, à préparer vite (expédition promise sous 3 à 5 jours ouvrés)', long: 'plus de 10 commandes au-delà du stock, à préparer vite (expédition promise sous 3 à 5 jours ouvrés)' }[delai] || 'tablette en stock'],
     ] },
     '<b>Tablette à préparer</b>, puis à marquer « envoyée » dans l\'admin.',

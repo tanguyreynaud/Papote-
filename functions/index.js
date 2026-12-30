@@ -933,10 +933,11 @@ exports.commander = onRequest({ secrets: [STRIPE_SECRET, MAIL_MOT_DE_PASSE] }, a
   }
   // Couverture 4G vérifiée par Papote à l'adresse du proche (Tanguy, 2026-10-29), à nouveau ici : la page ne
   // laisse payer que si elle passe, mais un lien ancien ou modifié ne doit pas ouvrir le paiement.
-  const proche = await couverture.procheDepuisRequete(req.query);
+  // Sur la box du proche, pas de carte SIM : ni ville ni 4G (Tanguy, 30/12), seulement le nom donné au proche.
+  const surBox = formule === regles.FORMULE_BOX;
+  const proche = surBox ? {} : await couverture.procheDepuisRequete(req.query);
   // Chaque refus dit son motif à la page de commande (audit du 11/11) : avant, elle revenait remplie sans un mot.
-  // Sur la box du proche, pas de carte SIM : la 4G n'entre pas en compte, seule sa ville est demandée.
-  if (!proche || (formule !== regles.FORMULE_BOX && !proche.eligible)) {
+  if (!surBox && !(proche && proche.eligible)) {
     res.redirect(303, `${SITE_VITRINE.value()}/commande.html?refus=4g`);
     return;
   }
