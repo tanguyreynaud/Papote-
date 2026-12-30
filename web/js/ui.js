@@ -136,6 +136,29 @@ function adresseTouchable(el) {
   }
 }
 
+// Titre d'une fenêtre illustrée : chaque mot arrive à son tour (css/scenes.css). Le texte lu ne change pas.
+function motAMot(h) {
+  h.replaceChildren(...h.textContent.split(' ').flatMap((m, n) => {
+    const s = document.createElement('span');
+    s.className = 'mot-titre';
+    s.style.setProperty('--n', n);
+    s.textContent = m;
+    return n ? [' ', s] : [s];
+  }));
+}
+// Un numéro dans une phrase : en gras et d'un seul tenant.
+function enGras(p, mot) {
+  for (const n of [...p.childNodes]) {
+    const i = n.nodeType === 3 ? n.data.indexOf(mot) : -1;
+    if (i < 0) continue;
+    const fort = document.createElement('strong');
+    fort.className = 'phrase-numero';
+    fort.textContent = mot;
+    n.replaceWith(n.data.slice(0, i), fort, n.data.slice(i + mot.length));
+    return;
+  }
+}
+
 // Exportée pour l'admin (19/12) : ses fenêtres reprennent celles de l'appli des proches (dialogue.js, fenetreApp).
 export function dialog(message, buttons, extra = null) {
   return new Promise((resolve) => {
@@ -229,8 +252,17 @@ export function dialog(message, buttons, extra = null) {
         ? { ...dernierToucher } : null;
     const doublon = (e) => !!ouvreur && e !== ouvreur.ev && e.timeStamp - ouvreur.t < DOUBLE_MS && e.timeStamp >= ouvreur.t
       && Math.hypot(e.clientX - ouvreur.x, e.clientY - ouvreur.y) < DOUBLE_PX;
-    const close = (value) => {
+    // Action en cours dans cette fenêtre (extra.tenir ; Tanguy, 29/12 : « éviter que quelqu'un parte ») : la croix, le
+    // fond, Échap et le Retour du téléphone n'y font rien, elle bouge à peine pour dire « attendez ». Jamais bloqué :
+    // au bout de TENIR_MS, « Fermer » revient, et la réponse s'affichera quand même quand elle arrive.
+    let tenue = false;
+    const close = (value, force = false) => {
       if (back.classList.contains('closing')) return;
+      if (tenue && !force) {
+        if (!matchMedia('(prefers-reduced-motion: reduce)').matches) box.animate?.([{ transform: 'none' }, { transform: 'scale(1.015)' }, { transform: 'none' }], { duration: 220, easing: 'ease-out' });
+        return;
+      }
+      clearTimeout(brefMs);
       ouvertes.splice(ouvertes.indexOf(close), 1);
       back.classList.add('closing');
       setTimeout(() => back.remove(), 150);
@@ -244,6 +276,41 @@ export function dialog(message, buttons, extra = null) {
     // la page (CI WebKit, 20/11 : la fenêtre changée 0,4 s après un toucher sur l'accueil, son « OK » restait sourd).
     let nouveauxDepuis = -Infinity;
     let toucherIci = -Infinity; // dernier toucher sur un bouton de CETTE fenêtre
+    let brefMs = 0; // « C'est fait » qui se referme tout seul
+    let lente = null; // la ligne « c'est un peu long » de l'action en cours
+    // Tient la fenêtre le temps d'une action : le bouton touché tourne, les autres attendent.
+    const tenir = async (b, promesse) => {
+      const boutons = [...row.children].filter((x) => !x.disabled);
+      const champs = [...box.querySelectorAll('input, textarea, select')].filter((x) => !x.disabled);
+      const mot = b.textContent;
+      tenue = true;
+      box.setAttribute('aria-busy', 'true');
+      boutons.forEach((x) => { x.disabled = true; });
+      champs.forEach((x) => { x.disabled = true; });
+      b.classList.add('tourne');
+      if (extra.mot) b.textContent = extra.mot;
+      const long = setTimeout(() => {
+        tenue = false;
+        lente = document.createElement('p');
+        lente.className = 'dialog-lente';
+        lente.setAttribute('role', 'status');
+        lente.textContent = 'C\'est un peu long. Vous pouvez fermer : la réponse s\'affichera quand elle arrivera.';
+        row.before(lente);
+      }, window.__papoteTenirMs || TENIR_MS);
+      try { return await promesse; } finally {
+        clearTimeout(long);
+        lente?.remove();
+        lente = null;
+        tenue = false;
+        box.removeAttribute('aria-busy');
+        champs.forEach((x) => { x.disabled = false; });
+        if (b.isConnected && row.contains(b)) {
+          b.classList.remove('tourne');
+          if (extra.mot) b.textContent = mot;
+          boutons.forEach((x) => { x.disabled = false; });
+        }
+      }
+    };
     // action(bouton) : le bouton agit sans fermer la fenêtre (elle change ensuite par l'api) ; sinon il la ferme.
     const poserBoutons = (liste) => {
       row.replaceChildren();
@@ -271,7 +338,9 @@ export function dialog(message, buttons, extra = null) {
         b.addEventListener('click', (e) => {
           if (doublon(e) || e.timeStamp - nouveauxDepuis < DOUBLE_MS || b.disabled) return;
           toucherIci = e.timeStamp;
-          if (action) action(b); else close(value);
+          if (!action) { close(value); return; }
+          const suite = action(b);
+          if (extra?.tenir && typeof suite?.then === 'function') tenir(b, suite).catch((err) => { console.error(err); });
         });
         row.append(b);
       }
@@ -313,6 +382,40 @@ export function dialog(message, buttons, extra = null) {
       if (extra.tete.sous) { const s = document.createElement('p'); s.className = 'dialog-tete-sous'; s.textContent = extra.tete.sous; qui.append(s); }
       tete.append(rond, qui);
     }
+    // « C'est fait » dans la fenêtre elle-même (Tanguy, 24/12 : « le c'est fait ferait mieux d'apparaître dans la
+    // popup ») : la question ou le formulaire laisse la place à une coche verte, un titre court, une phrase au plus et
+    // « OK ». Fenêtre refermée pendant l'envoi : elle se rouvre sur la réponse.
+    // bref : la chose a disparu ou changé sous les yeux (photo supprimée, interrupteur) : la réponse se referme seule.
+    const reponse = (titre, phrase, { icone, classe, boutons }) => {
+      const croix = box.querySelector(':scope > .dialog-croix');
+      extra = { ...extra, title: titre, adresse: null };
+      poserSansCoupure(h, titre);
+      poserTexte(phrase);
+      row.className = 'dialog-buttons stack';
+      box.replaceChildren(...[croix, icone && rondDessin(icone), h, text, row].filter(Boolean));
+      box.className = `dialog${icone ? ' avec-icone' : ''} ${classe}${/\bdialog-admin\b/.test(extra.cls || '') ? ' dialog-admin' : ''}`;
+      box.scrollTop = 0;
+      poserBoutons(boutons);
+      nouveauxDepuis = toucherIci; // le 2e toucher d'un double appui sur le bouton d'avant ne ferme pas la réponse
+      (row.firstChild || croix)?.focus({ preventScroll: true });
+    };
+    const faite = (titre, phrase = '', { bref = false, sobre = false, garde = false } = {}) => {
+      if (back.classList.contains('closing')) { fenetreFaite(titre, phrase); return; }
+      // sobre : ni coche ni vert (arrêt après un décès). garde : pas de réseau, ce sera fait à son retour ; jamais « fait ».
+      reponse(titre, phrase, { icone: garde ? 'sans-reseau' : sobre ? '' : 'check', classe: sobre || garde ? 'dialog-sobre' : `dialog-fait${bref ? ' bref' : ''}`, boutons: bref ? [] : [{ label: 'OK', value: true, cls: 'primary' }] });
+      if (bref) brefMs = setTimeout(() => close(true), window.__papoteBrefMs || BREF_MS);
+    };
+    // L'échec aussi, dans la même fenêtre : « Fermer » et « Réessayer », qui refait la même action.
+    const ratee = (titre, phrase, reessayer) => {
+      if (back.classList.contains('closing')) return false;
+      reponse(titre, phrase, { icone: iconeDe(`${phrase} ${titre}`), classe: 'dialog-rate', boutons: [
+        ...(reessayer ? [{ label: 'Réessayer', cls: 'primary', action: reessayer }] : []),
+        { label: 'Fermer', value: false, cls: reessayer ? 'secondary' : 'primary' },
+      ] });
+      // « Fermer » est là : la croix ferait double emploi.
+      box.querySelector(':scope > .dialog-croix')?.remove();
+      return true;
+    };
     // Fenêtre qui change en restant ouverte (SOS : en cours, puis comment il s'est terminé) : titre, texte, boutons.
     extra?.api?.({
       titre: (t) => { h.textContent = t; if (!h.isConnected) box.prepend(h); nommer(); },
@@ -322,8 +425,10 @@ export function dialog(message, buttons, extra = null) {
         if (performance.now() - toucherIci < DOUBLE_MS) nouveauxDepuis = performance.now();
         row.firstChild?.focus();
       },
-      fermer: (v) => close(v),
+      fermer: (v) => close(v, true),
       ouverte: () => !back.classList.contains('closing'),
+      faite,
+      ratee,
       // Une marque sur la fenêtre (« Vérifier la caméra » : en attente, visage bien vu) : le dessin du haut la suit.
       classe: (nom, oui) => box.classList.toggle(nom, !!oui),
     });
@@ -391,6 +496,17 @@ export function dialog(message, buttons, extra = null) {
     }
     // Contenu fait sur mesure (choix de l'écran d'accueil de la tablette) : posé entre le titre et les boutons.
     if (extra?.corps) box.append(extra.corps);
+    // Fenêtre illustrée (« À faire », 29/12) : l'image sous la phrase, et sous le champ ou l'adresse s'il y en a.
+    // corpsApres : le contenu (un message d'erreur) reste juste au-dessus des boutons.
+    if (extra?.scene) {
+      const dessus = extra.corps && !extra.corpsApres ? extra.corps : text;
+      if (dessus !== text) text.after(dessus);
+      dessus.after(extra.scene);
+      box.classList.add('dialog-vivant');
+      back.classList.add('vivant');
+      motAMot(h);
+    }
+    if (extra?.gras) enGras(text, extra.gras);
     box.append(row);
     back.append(box);
     // Admin : une question posée pendant un parcours (<dialog> ouverte par showModal, au premier plan, le reste de la
@@ -439,6 +555,86 @@ function rondDessin(icone, danger = false) {
   svg.append(use);
   rond.append(svg);
   return rond;
+}
+
+/**
+ * Fenêtre « C'est fait » : coche verte, titre court, une phrase au plus (« \n » : une idée par ligne), « OK ». La même
+ * partout (Tanguy, 24/12). La fenêtre déjà ouverte se change sur place avec api.faite(titre, phrase) ou questionFaire.
+ */
+export function fenetreFaite(titre, phrase = '', { admin = false, api = null } = {}) {
+  return dialog(phrase, [{ label: 'OK', value: true, cls: 'primary' }],
+    { title: titre, icone: 'check', stack: true, cls: `dialog-fait${admin ? ' dialog-admin' : ''}`, api });
+}
+
+const TENIR_MS = 8000; // action plus longue : « Fermer » revient
+const BREF_MS = 1600;
+
+/** Réponse quand le réseau manque : l'action est gardée, elle n'est pas dite faite. */
+export const GARDE = ['Pas de réseau pour le moment', 'Votre changement est gardé. Il se fera tout seul dès le retour du réseau.', { garde: true }];
+
+/** Échec dit dans la fenêtre de l'action (faire() le lance). reessayer : false quand refaire ne servirait à rien. */
+export class Rate extends Error {
+  constructor(titre, phrase = 'Vérifiez la connexion de ce téléphone.', { reessayer = true } = {}) {
+    super(titre);
+    this.titre = titre;
+    this.phrase = phrase;
+    this.reessayer = reessayer;
+  }
+}
+
+/**
+ * Tout au même endroit (Tanguy, 24/12 puis 29/12) : la question, l'attente, « C'est fait » ou l'échec avec « Réessayer »,
+ * dans une seule fenêtre qu'on ne quitte pas par mégarde pendant l'action.
+ * faire() rend [titre, phrase, { bref }] ; rien : la fenêtre se ferme (la suite est déjà à l'écran) ; lance Rate : l'échec.
+ * Fenêtre refermée par la personne pendant une action longue : la réponse s'ouvre dans une nouvelle fenêtre.
+ * Rend true si l'action est faite, ou la valeur d'un autre choix si c'est un mot ('deces'). boutons : comme dialog, celui de l'action porte faire: true.
+ */
+export function fenetreFaire(message, boutons, extra, faire) {
+  let api = null;
+  let faite = false;
+  let enCours = null;
+  const lancer = () => {
+    enCours = (async () => {
+      try {
+        const fait = await faire();
+        faite = true;
+        if (fait) api.faite(...fait); else api.fermer(true);
+      } catch (err) {
+        if (!(err instanceof Rate)) console.error(err); // un échec prévu est déjà noté là où il est arrivé
+        const e = err instanceof Rate ? err : new Rate('L\'action n\'a pas pu se faire');
+        const encore = e.reessayer ? lancer : null;
+        if (!api.ratee(e.titre, e.phrase, encore)) {
+          // La personne a refermé entre-temps : l'échec se dit quand même.
+          await dialog(e.phrase, [{ label: 'Fermer', value: false, cls: 'primary' }], { title: e.titre, icone: iconeDe(`${e.phrase} ${e.titre}`), stack: true, cls: 'dialog-rate' });
+        }
+      }
+    })();
+    return enCours;
+  };
+  return dialog(message, boutons.map((b) => (b.faire ? { label: b.label, cls: b.cls, action: lancer } : b)),
+    { mot: 'Un instant…', ...extra, tenir: true, api: (a) => { api = a; } })
+    .then(async (choix) => { await enCours; return faite || (typeof choix === 'string' ? choix : false); });
+}
+
+/** « Supprimer… ? », « Inviter… ? » : la question d'askConfirm, suivie jusqu'à sa réponse (fenetreFaire). */
+export function questionFaire(message, faire, okLabel = actionLabel(message), nonLabel = 'Annuler', adresse = null, plus = {}) {
+  const danger = DANGER.test(message);
+  return fenetreFaire(message, [
+    { label: nonLabel, value: false, cls: 'secondary' },
+    { label: okLabel, cls: danger ? 'primary danger-btn' : 'primary', faire: true },
+  ], { icone: iconeDe(message), danger, adresse, ...plus }, faire);
+}
+
+/**
+ * « Annuler ma commande » (30 premiers jours). Rend 'deces' si la famille dit que son proche est mort : pendant ces
+ * 30 jours, rien ne permettait de le dire, et elle recevait les relances ordinaires (24/12).
+ */
+export function questionAnnulation(message, faire, qui) {
+  return fenetreFaire(message, [
+    { label: 'Annuler ma commande', cls: 'primary', faire: true },
+    { label: 'Garder Papote', value: false, cls: 'secondary' },
+    { label: `${qui} nous a quittés`, value: 'deces', cls: 'link' },
+  ], { icone: iconeDe(message), stack: true }, faire);
 }
 
 // Le bouton reprend l'action demandée : « Supprimer… ? » → Supprimer.
@@ -504,7 +700,7 @@ export function fenetreContinuerSans(message) {
 }
 
 export function askConfirm(message, okLabel = actionLabel(message), nonLabel = 'Annuler', adresse = null) {
-  const danger = /^(Supprimer|Quitter|Retirer|Refuser|Se déconnecter|Changer|Annuler l'invitation)/.test(message);
+  const danger = DANGER.test(message);
   return dialog(message, [
     { label: nonLabel, value: false, cls: 'secondary' },
     { label: okLabel, value: true, cls: danger ? 'primary danger-btn' : 'primary' },
@@ -513,20 +709,19 @@ export function askConfirm(message, okLabel = actionLabel(message), nonLabel = '
 
 /**
  * « Supprimer mon compte » : une question, et une case pour emporter aussi ses envois (Tanguy, 28/12).
- * avecCase : la personne a une famille. Rend true (tout effacer), false (la famille garde ses envois) ou null (annulé).
+ * avecCase : la personne a une famille. faire(effacerEnvois) : l'action, suivie dans la même fenêtre (fenetreFaire).
  */
-export async function demanderSuppression(avecCase) {
+export function demanderSuppression(avecCase, faire) {
   let corps = null;
   if (avecCase) {
     corps = document.createElement('label');
     corps.className = 'case-effacer';
     corps.innerHTML = '<input type="checkbox"><span><strong>Effacer aussi mes photos et messages</strong><small>Sinon, la famille les garde.</small></span>';
   }
-  const oui = await dialog('Supprimer votre compte ? Vous quitterez toutes vos familles. C\'est définitif.', [
+  return fenetreFaire('Supprimer votre compte ? Vous quitterez toutes vos familles. C\'est définitif.', [
     { label: 'Annuler', value: false, cls: 'secondary' },
-    { label: 'Supprimer', value: true, cls: 'primary danger-btn' },
-  ], { icone: 'trash', danger: true, corps });
-  return oui ? !!corps?.querySelector('input').checked : null;
+    { label: 'Supprimer', cls: 'primary danger-btn', faire: true },
+  ], { icone: 'trash', danger: true, corps }, () => faire(!!corps?.querySelector('input').checked));
 }
 
 /**
@@ -645,11 +840,11 @@ export function toujoursEnAppel(message) {
 }
 
 /** Étape « Avant de partir » avant une résiliation : garder (principal) ou résilier quand même. */
-export function avantDePartir({ intro, perdu, suite }) {
-  return dialog(intro, [
+export function avantDePartir({ intro, perdu, suite }, faire) {
+  return fenetreFaire(intro, [
     { label: 'Garder Papote', value: false, cls: 'primary' },
-    { label: 'Résilier quand même', value: true, cls: 'secondary' },
-  ], { title: 'Avant de partir', list: perdu, after: suite, stack: true });
+    { label: 'Résilier quand même', cls: 'secondary', faire: true },
+  ], { title: 'Avant de partir', list: perdu, after: suite, stack: true }, faire);
 }
 
 /**
@@ -802,18 +997,19 @@ export function fenetreAutoriser(v, demander, repli = null, garde = null) {
 /**
  * Fenêtre avec un champ à remplir (numéro de portable, code reçu par SMS, 17/12) : corps posé entre le texte et les
  * boutons. boutons : comme dialog ({ label, cls, value } ou { label, cls, action(b, api) }). Rend la valeur de fermeture.
+ * plus.scene : l'image (js/scenes.js) à la place du petit dessin rond.
  */
-export function fenetreChamp(titre, texte, corps, boutons, icone = 'phone') {
+export function fenetreChamp(titre, texte, corps, boutons, icone = 'phone', plus = {}) {
   let api = null;
   return dialog(texte, boutons.map((b) => (b.action ? { ...b, action: (bouton) => b.action(bouton, api) } : b)), {
-    title: titre, stack: true, icone, corps, cls: 'dialog-champ', api: (a) => { api = a; },
+    title: titre, stack: true, icone: plus.scene ? null : icone, corps, cls: 'dialog-champ', tenir: true, ...plus, api: (a) => { api = a; },
   });
 }
 
 /** Marche à suivre en étapes (notifications à rouvrir…) : même dessin que « Que faire ? ». v : { titre, texte, etapes }. */
 export function fenetreEtapes(v) {
   return dialog(v.texte, [{ label: 'Compris', value: true, cls: 'primary' }], {
-    title: v.titre, stack: true, cls: 'dialog-que-faire', etapes: v.etapes,
+    title: v.titre, stack: true, cls: 'dialog-que-faire', etapes: v.etapes, scene: v.scene,
   });
 }
 
@@ -827,7 +1023,7 @@ export function fenetreReessayer(v, reessayer) {
   dialog(v.texte, [
     { label: 'Réessayer', cls: 'primary', action: () => { api.fermer(false); reessayer(); } },
     { label: 'Fermer', value: false, cls: 'link' },
-  ], { title: v.titre, stack: true, cls: v.etapes ? 'dialog-que-faire' : '', etapes: v.etapes, api: (a) => { api = a; } });
+  ], { title: v.titre, stack: true, cls: v.etapes ? 'dialog-que-faire' : '', etapes: v.etapes, scene: v.scene, api: (a) => { api = a; } });
   return { fermer: () => { if (api?.ouverte()) api.fermer(false); } };
 }
 
@@ -865,7 +1061,7 @@ export function etapesFicheContact(nom, fichier, nav = '') {
  * dépend du navigateur (Chrome, Samsung Internet, Safari ; les autres passent par Chrome ou Safari). Un seul message « Dans Chrome » envoyait
  * les autres au mauvais endroit. Mêmes 3 étapes dessinées que « Que faire ? ».
  */
-export function etapesInstaller(ou, etapes, copier = false, titre = 'Installer Papote') {
+export function etapesInstaller(ou, etapes, copier = false, titre = 'Installer Papote', scene = null) {
   // Navigateur dont on ne connaît pas le menu (Opera, DuckDuckGo, page ouverte dans Facebook…) : on copie l'adresse
   // pour l'ouvrir dans Chrome ou Safari. Rend 'copier' si la personne touche ce bouton.
   // copier === 'secours' (Chrome et Firefox sur iPhone) : les étapes d'abord, et de quoi passer par Safari si
@@ -874,7 +1070,7 @@ export function etapesInstaller(ou, etapes, copier = false, titre = 'Installer P
   if (copier === 'secours') boutons.push({ label: 'Introuvable ? Copier le lien pour Safari', value: 'copier', cls: 'link' });
   else if (copier) boutons = [{ label: 'Copier le lien', value: 'copier', cls: 'primary' }, { label: 'Fermer', value: false, cls: 'link' }];
   return dialog(ou, boutons, {
-    title: titre, stack: true, cls: 'dialog-que-faire', etapes,
+    title: titre, stack: true, cls: 'dialog-que-faire', etapes, scene,
   });
 }
 

@@ -17,6 +17,11 @@ async function vue(t) {
 /** Attend que l'écran voulu soit affiché (et lui seul). */
 async function attendreVue(t, id, delai = 20_000) {
   try {
+    // Première ouverture sur ce téléphone : « Bienvenue sur Papote » (29/12), un toucher, puis la connexion.
+    if (id === 'view-login') {
+      const venue = await t.page.waitForFunction(() => ['view-login', 'view-bienvenue'].find((v) => { const e = document.getElementById(v); return e && !e.hidden; }), null, { timeout: delai });
+      if (await venue.jsonValue() === 'view-bienvenue') await t.page.click('#bienvenue-ok');
+    }
     await t.page.waitForFunction((v) => {
       const vues = [...document.querySelectorAll('main > section, #loading')].filter((e) => !e.hidden).map((e) => e.id);
       return vues.length === 1 && vues[0] === v;
@@ -44,7 +49,7 @@ async function verifierLargeur(t, ecran) {
 const visible = (t, selecteur) => t.page.locator(selecteur).filter({ visible: true });
 
 /** Touche le bouton « OK », « Supprimer »… d'une fenêtre de l'app (ui.js). */
-async function repondre(t, libelle) {
+async function repondre(t, libelle, { fait: titre = null } = {}) {
   const bouton = t.page.locator('.dialog-back:not(.closing) .dialog button', { hasText: libelle }).first();
   await bouton.waitFor();
   // La fenêtre ignore un toucher à moins de 0,5 s et 40 px de celui qui l'a ouverte (double appui, ui.js DOUBLE_MS) :
@@ -53,7 +58,29 @@ async function repondre(t, libelle) {
   // précédent (noté par le banc, NOTER_TOUCHERS). S'il ne fait rien, l'essai reste rouge.
   await t.page.waitForFunction(() => performance.now() - (window.__dernierToucher ?? -Infinity) >= 520, null, { timeout: 2000 });
   await bouton.click();
-  await t.page.locator('.dialog-back').first().waitFor({ state: 'detached' }).catch(() => {});
+  if (titre) { await fait(t, titre); return; }
+  // Fermée, ou l'action est en route dans la fenêtre, ou sa réponse y est (29/12).
+  await t.page.waitForFunction(() => {
+    const d = document.querySelector('.dialog-back');
+    return !d || document.querySelector('.dialog-back:not(.closing) :is(.dialog[aria-busy=true], .dialog-fait, .dialog-sobre, .dialog-rate)');
+  }).catch(() => {});
+}
+/** La réponse courte qui se referme seule (« Photo supprimée », réglage coupé) ; tablette hors ligne : « OK » à toucher. */
+async function faitBref(t, titre) {
+  const f = t.page.locator('.dialog-back:not(.closing) .dialog-fait', { hasText: titre });
+  await f.waitFor({ timeout: 15_000 });
+  if (!await f.evaluate((e) => e.classList.contains('bref'))) await repondre(t, 'OK');
+  await t.page.locator('.dialog-back').first().waitFor({ state: 'detached' });
+}
+/** L'échec dans la fenêtre de l'action : « Réessayer » et « Fermer ». */
+async function rate(t, motif) {
+  await t.page.locator('.dialog-back:not(.closing) .dialog-rate', { hasText: motif }).waitFor({ timeout: 25_000 });
+}
+/** La réponse d'une action dans la fenêtre elle-même (24/12) : coche verte et titre, puis « OK ». */
+async function fait(t, titre) {
+  await t.page.locator('.dialog-back:not(.closing) .dialog-fait .dialog-title', { hasText: titre }).waitFor({ timeout: 15_000 });
+  assert.strictEqual(await t.page.locator('.dialog-back:not(.closing) .dialog-fait button:visible:not(.dialog-croix)').count(), 1, 'un seul bouton');
+  await repondre(t, 'OK');
 }
 
 /**
@@ -74,7 +101,8 @@ const boutonFenetre = (libelle) => `.dialog-back:not(.closing) .dialog button:ha
 
 /** Texte de la fenêtre ouverte (notice, confirmation). */
 async function texteFenetre(t) {
-  const d = t.page.locator('.dialog-back:not(.closing) .dialog').first();
+  // Action en route dans la fenêtre (29/12) : sa réponse d'abord.
+  const d = t.page.locator('.dialog-back:not(.closing) .dialog:not([aria-busy=true])').first();
   await d.waitFor();
   // Safari (WebKit) perd, dans innerText, l'espace entre la question et sa suite (deux blocs en ligne, chacun sur sa
   // ligne) : « moment.Lui ». L'espace est bien dans la page ; on le remet pour lire la phrase telle qu'elle est écrite.
@@ -300,7 +328,7 @@ async function seConnecter(t, email, suite = '') {
   await t.page.fill('#login-email', email);
   await t.page.click('#btn-email');
   await t.page.locator('#email-sent').waitFor({ state: 'visible' });
-  assert.match(await t.page.locator('#email-sent').innerText(), new RegExp(email.replace('.', '\\.')));
+  assert.match(await t.page.locator('#email-sent-texte').innerText(), new RegExp(email.replace('.', '\\.')));
   let codes = [];
   for (let i = 0; i < 50 && codes.length <= avant; i++) {
     codes = await codesEmail(email);
@@ -321,23 +349,46 @@ function telDe(prenom) {
   return `06${String(h).padStart(8, '0')}`;
 }
 
-/** « Vos informations » : prénom, femme/homme, photo, numéro de téléphone, anniversaire. */
-async function remplirMoi(t, { prenom, genre = 'femme', tel = telDe(prenom), jour = '12', mois = '5', annee = '1985', code = 'taper' }) {
+/** La page de « Vos informations » affichée : 'prenom', 'photo', 'tel' ou 'anniv' (une question par page, 29/12). */
+async function moiPage(t, page) {
   await attendreVue(t, 'view-moi');
-  await t.page.fill('#moi-prenom', prenom);
-  await t.page.fill('#moi-tel', tel);
-  if (genre) await t.page.click(`#form-moi .genre-btn[data-genre="${genre}"]`); // null : « Une femme » coché d'office
-  await t.page.setInputFiles('#moi-in', await photo({ largeur: 800, hauteur: 800, texte: prenom }));
-  await t.page.locator('#moi-photo').waitFor({ state: 'visible' });
+  await t.page.locator(`#form-moi [data-moi="${page}"]`).waitFor({ state: 'visible' });
+}
+const moiSuite = (t) => t.page.click('#moi-suite');
+async function choisirAnniv(t, jour = '12', mois = '5', annee = '1985') {
   await t.page.selectOption('#moi-jour', jour);
   await t.page.selectOption('#moi-mois', mois);
   await t.page.selectOption('#moi-annee', annee);
+}
+
+/** « Vos informations » : prénom et femme/homme, photo, numéro (et son code SMS), anniversaire ; une page chacun.
+ *  tel '' : « Je n'en ai pas » ; sansPhoto : « Plus tard ». */
+async function remplirMoi(t, { prenom, genre = 'femme', tel = telDe(prenom), jour, mois, annee, code = 'taper', sansPhoto = false }) {
+  await moiPage(t, 'prenom');
+  if (prenom != null) await t.page.fill('#moi-prenom', prenom);
+  if (genre) await t.page.click(`#form-moi .genre-btn[data-genre="${genre}"]`); // null : « Une femme » coché d'office
+  await moiSuite(t);
+  await moiPage(t, 'photo');
+  if (sansPhoto) await t.page.click('#moi-sans');
+  else {
+    await t.page.setInputFiles('#in-moi-gallery', await photo({ largeur: 800, hauteur: 800, texte: prenom || 'Moi' }));
+    await t.page.locator('#moi-photo').waitFor({ state: 'visible' });
+    await moiSuite(t);
+  }
+  await moiPage(t, 'tel');
   // Un même prénom = un même numéro (telDe) d'un essai à l'autre : le plafond de 5 SMS par numéro et par jour
   // (functions/code-telephone.js) serait vite atteint sur une seule journée d'essais. Chaque inscription repart à zéro.
   const avant = tel && code ? await effacerPlafondsSms() : null;
-  await t.page.click('#form-moi button[type=submit]');
+  if (tel) { await t.page.fill('#moi-tel', tel); await moiSuite(t); } else {
+    await t.page.click('#moi-sans');
+    await t.page.locator('.dialog-back:not(.closing) .dialog button', { hasText: /^Continuer/ }).first().click();
+  }
   t.prenom = prenom;
   if (tel && code) await etapeCode(t, code, avant);
+  else if (tel) return; // le reste (code, anniversaire) à l'essai lui-même
+  await moiPage(t, 'anniv');
+  await choisirAnniv(t, jour, mois, annee);
+  await moiSuite(t);
 }
 
 /**
@@ -355,10 +406,13 @@ async function etapeCode(t, mode = 'taper', avant = null) {
   // pour rien à chaque inscription (la suite complète en prenait des minutes).
   const venue = await t.page.waitForFunction(() => {
     const ici = (id) => { const v = document.getElementById(id); return v && !v.hidden; };
-    return ici('view-moi-tel') ? 'etape' : !ici('view-moi') ? 'ailleurs' : '';
+    return ici('view-moi-tel') ? 'etape' : !ici('view-moi') || !document.querySelector('[data-moi="anniv"]').hidden ? 'ailleurs' : '';
   }, null, { timeout: 6_000, polling: 100 }).then((h) => h.jsonValue()).catch(() => '');
   if (venue !== 'etape') return false;
   if (mode === 'plus-tard') {
+    // « Je le ferai plus tard » ne vient qu'après un code faux ou un renvoi (29/12).
+    await t.page.fill('#moi-code', '000000');
+    await t.page.click('#moi-code-valider');
     await t.page.click('#moi-code-plus-tard');
   } else {
     const tel = await t.page.locator('#moi-tel-numero').innerText();
@@ -444,8 +498,8 @@ async function entrerFamillePreparee(t, tab, { nom = 'Mamie Emma', accueil = tru
   // Lien de l'e-mail « Commande confirmée » : l'appli avec le code famille.
   await ouvrir(t, `?code=${famille.code}`);
   await attendreVue(t, 'view-invited', 30_000);
-  const carte = t.page.locator('#invitations form', { hasText: 'Votre espace famille Papote' });
-  await carte.locator('button[type=submit]', { hasText: 'Entrer dans ma famille' }).click();
+  await t.page.locator('#invited-titre', { hasText: 'Votre espace famille Papote' }).waitFor();
+  await t.page.locator('#invited-rejoindre', { hasText: 'Entrer dans ma famille' }).click();
   await attendreVue(t, 'view-home', 30_000);
   const fid = await t.page.evaluate(() => localStorage.getItem('papote.fid'));
   assert.strictEqual(fid, attendu, 'entrée dans la famille de sa commande');
@@ -456,19 +510,14 @@ async function entrerFamillePreparee(t, tab, { nom = 'Mamie Emma', accueil = tru
   await t.page.click('#nom-prepare-btn');
   await toast(t, 'Nom enregistré');
   await t.page.locator('#nom-prepare').waitFor({ state: 'hidden' });
-  // En haut de l'accueil : le titre, ou le bouton pour changer de famille quand il y en a plusieurs.
-  await t.page.locator('#family-title, #family-switch').filter({ visible: true, hasText: `Pour ${nom}` }).first().waitFor();
+  // L'accueil d'avant l'arrivée de la tablette (29/12) : la scène, envoyer des photos, inviter.
+  await t.page.locator('#attente-tablette').waitFor({ state: 'visible' });
   await s.calme();
-  // Le nom donné : le petit guide ; « Réglons la tablette » attend la tablette (A43, Tanguy 06/12).
+  // Pas de petit guide avant l'arrivée de la tablette (Tanguy, 30/12) ; « Réglons la tablette » l'attend aussi (06/12).
   if (!accueil) return attendu;
-  // Le petit guide ne vient qu'une fois par téléphone (guide.js) : pour une 2e famille sur le même téléphone, rien.
-  if (!(await t.page.evaluate(() => { try { return localStorage.getItem('papote.guideVu') === '1'; } catch (e) { return false; } }))) {
-    await t.page.locator('.guide-back').waitFor({ timeout: 10_000 });
-    await fermerAccueil(t);
-  }
   // La tablette arrive et est branchée : elle entre seule dans la famille (jumelage confirmé par le serveur).
   await acteurs.entrerDansLaFamille(tab);
-  await t.page.locator('#tablette-en-route').waitFor({ state: 'hidden' });
+  await t.page.locator('#attente-tablette').waitFor({ state: 'hidden' });
   await revenirSurAppli(t);
   await t.page.locator('.intro-back').waitFor({ timeout: 10_000 });
   await fermerAccueil(t);
@@ -494,14 +543,13 @@ async function revenirSurAppli(t) {
   await t.page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
 }
 
-/** « Réglons la tablette » : `n` fois « Suivant », en laissant passer la garde du double appui (INTRO_PAUSE_MS). */
+/** « Réglons la tablette » : `n` pages plus loin, en laissant passer la garde du double appui (INTRO_PAUSE_MS). */
 async function introSuivant(t, n = 1) {
   for (let i = 0; i < n; i++) {
-    const points = t.page.locator('.intro-back .guide-dots span');
-    const avant = await points.evaluateAll((ps) => ps.findIndex((p) => p.classList.contains('on')));
+    const avant = await t.page.locator('.intro-back').getAttribute('data-page');
     await t.page.waitForTimeout(450);
     await t.page.locator('.intro-back .intro-next').click();
-    await t.page.waitForFunction((a) => [...document.querySelectorAll('.intro-back .guide-dots span')].findIndex((p) => p.classList.contains('on')) === a + 1, avant);
+    await t.page.waitForFunction((p) => document.querySelector('.intro-back').dataset.page !== p, avant);
   }
   await t.page.waitForTimeout(450);
 }
@@ -513,7 +561,8 @@ async function fermerAccueil(t) {
     const fenetre = t.page.locator('.dialog-back:not(.closing) .dialog');
     if (await fenetre.count()) throw new Error(`[${t.nom}] fenêtre inattendue sur l'accueil : « ${await fenetre.first().innerText()} »`);
     if (await t.page.locator('.intro-back').count()) { await t.page.click('.intro-back .intro-prev'); continue; }
-    if (await t.page.locator('.guide-back').count()) { await t.page.click('.guide-back .guide-skip'); continue; }
+    if (await t.page.locator('.fete').count()) { await t.page.click('.fete .fete-tard'); continue; }
+    if (await t.page.locator('#premier-tard').isVisible()) { await t.page.click('#premier-tard'); await t.page.locator('#sheet-post').waitFor({ state: 'hidden' }); continue; }
     // Applis Papote : « Configurer votre téléphone » (23/12), laissé pour plus tard.
     // « Plus tard » d'étape en étape (« Déjà fait » sur le numéro du proche mène à « Tout est prêt ! »).
     if (await t.page.locator('#configurer').count()) {
@@ -586,19 +635,16 @@ async function verifierNumero(t, fid, email) {
   if (await fenetre.count()) {
     await t.page.fill('#fen-code', code);
     await fenetre.locator('button', { hasText: 'Valider' }).click();
-    await fenetre.waitFor({ state: 'detached' });
+    await fait(t, 'Numéro vérifié');
   } else {
     // Carte « Tapez le code reçu par SMS » de l'accueil : son toucher rouvre la fenêtre du code (23/12).
     await ouvrirCarte(t, '#tel-encart');
     await t.page.fill('#fen-code', code);
     await fenetre.locator('button', { hasText: 'Valider' }).click();
-    await fenetre.waitFor({ state: 'detached' });
+    await fait(t, 'Numéro vérifié');
   }
   await attendreBase(async () => !!(await lire(`families/${fid}/members/${membre.id}`)).telephoneVerifieLe, 'numéro vérifié');
   await t.page.locator('#tel-encart').waitFor({ state: 'hidden' });
-  // Le message « Numéro vérifié » (2,5 s) parti, comme on attend qu'il s'efface avant de toucher ailleurs : sur un
-  // petit écran (iPhone SE), il recouvrait le toucher suivant (chat-aller, feuilles-glisser, 19/12).
-  await t.page.locator('#toast', { hasText: 'Numéro vérifié' }).waitFor({ state: 'hidden', timeout: 5_000 }).catch(() => {});
   return membre.id;
 }
 
@@ -614,7 +660,7 @@ async function taperCodeFenetre(t, fid, uid) {
   const code = await codeEnvoye(m.telephoneAVerifier, depuis);
   await t.page.fill('#fen-code', code);
   await fenetre.locator('button', { hasText: 'Valider' }).click();
-  await fenetre.waitFor({ state: 'detached' });
+  await fait(t, 'Numéro vérifié');
   await attendreBase(async () => { const x = await lire(`families/${fid}/members/${uid}`); return !!x.telephone && !x.telephoneAVerifier; }, 'numéro confirmé');
 }
 
@@ -627,7 +673,7 @@ async function rejoindre(responsable, fid, t, { email, prenom, genre = 'homme', 
   await attendreVue(t, 'view-pending');
   // La carte compacte de la demande ouvre sa fenêtre « Accepter / Refuser » (23/12).
   await ouvrirCarte(responsable, `#badges-liste > .join-card:has-text("${prenom}")`);
-  await repondre(responsable, 'Accepter');
+  await repondre(responsable, 'Accepter', { fait: 'a rejoint la famille' });
   await attendreVue(t, 'view-home');
   await fermerAccueil(t);
   const membre = await attendreBase(async () => (await liste(`families/${fid}/members`)).find((m) => m.email === email), 'membre');
@@ -658,6 +704,7 @@ async function toast(t, motif) {
       const i = vus.findIndex((v) => v.a >= d && norme(v.texte).includes(norme(m)));
       if (i < 0) return false;
       vus.splice(i, 1);
+      document.querySelector('.envol')?.click(); // l'animation d'envoi (29/12) : un toucher la passe
       return true;
     }, { m: motif, d: depuis }, { timeout: 15_000 });
   } catch (e) {
@@ -681,9 +728,10 @@ async function ouvrirTuile(t, pageNom) {
   // Juste après un retour à l'accueil, WebKit lent peut ne pas avoir encore affiché les tuiles : on leur laisse 3 s
   // avant de passer par la barre du bas (sinon l'essai cherchait Messages dans la barre, où il n'est plus).
   await tuile.waitFor({ state: 'visible', timeout: 3000 }).catch(() => {});
-  if (await tuile.isVisible()) await tuile.click();
+  // La tuile Photos peut encore disparaître à l'instant où le numéro de la tablette arrive : la barre du bas prend le relais.
+  const touchee = await tuile.isVisible() && await tuile.click({ timeout: 5000 }).then(() => true, async (e) => { if (await tuile.isVisible()) throw e; return false; });
   // Réglages n'a plus de tuile (remplacée par « Inviter », Tanguy 09/12) : son bouton de la barre du bas.
-  else await t.page.click(pageNom === 'settings' ? '#nav-reglages' : `.nav-item[data-page="${pageNom}"]`);
+  if (!touchee) await t.page.click(pageNom === 'settings' ? '#nav-reglages' : `.nav-item[data-page="${pageNom}"]`);
   await attendreVue(t, `view-${pageNom}`);
 }
 
@@ -1133,10 +1181,11 @@ async function toutTelecharger(t, { ligne = 0, bouton = null, parties = 1 } = {}
 }
 
 module.exports = {
+  fait,
   ouvrirCarte,
   boutonFenetre,
   toutTelecharger,
-  verifierNumero, taperCodeFenetre, codeEnvoye, etapeCode,
+  verifierNumero, taperCodeFenetre, codeEnvoye, etapeCode, effacerPlafondsSms,
   fermerAppli, immobile,
   lienInvitation,
   voitEtEntend,
@@ -1145,7 +1194,7 @@ module.exports = {
   clavierHaut, clavierRange, CAPTURES_CLAVIER,
   centre, doubleAppui, appuiLong, doigt, espionnerNavigation, reseau, tourner, clavier, fenetresOuvertes, attendreRetourVisible, nbAppels, serveurMuet, jamaisMainPropre,
   verifierLargeur,
-  vue, attendreVue, visible, repondre, texteFenetre, photo, video,
-  ouvrir, ouvrirParApp, seConnecter, remplirMoi, inscrire, tabletteAllumee, tabletteSansNumero, installer, entrerFamillePreparee, familleRelieeParPapote, fermerAccueil, introSuivant, revenirSurAppli, familleInstallee, rejoindre, dernierMail, toast,
+  vue, attendreVue, visible, repondre, texteFenetre, photo, video, faitBref, rate,
+  ouvrir, ouvrirParApp, seConnecter, remplirMoi, moiPage, moiSuite, choisirAnniv, inscrire, tabletteAllumee, tabletteSansNumero, installer, entrerFamillePreparee, familleRelieeParPapote, fermerAccueil, introSuivant, revenirSurAppli, familleInstallee, rejoindre, dernierMail, toast,
   ouvrirTuile, ouvrirProfil, ouvrirFamille, panneau, retourAccueil, lire, liste, attendreBase, codesEmail, adresseDuLienMail, toucherLeLien, sansCode, codeRecu, telDe, pageAtelier,
 };

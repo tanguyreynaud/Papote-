@@ -117,7 +117,7 @@ test('Deux responsables nomment chacun un responsable au même instant : les deu
   await g.repondre(julie, 'Rendre responsable');
   await paul.page.locator('button[aria-label="Actions pour Lea"]').click();
   await g.repondre(paul, 'Rendre responsable');
-  await Promise.all([g.repondre(julie, 'Rendre responsable'), g.repondre(paul, 'Rendre responsable')]);
+  await Promise.all([g.repondre(julie, 'Rendre responsable', { fait: 'est responsable' }), g.repondre(paul, 'Rendre responsable', { fait: 'est responsable' })]);
   const f = await g.attendreBase(async () => {
     const fam = await g.lire(`families/${fid}`);
     return fam.admins.includes(marc.uid) && fam.admins.includes(lea.uid) && fam;
@@ -176,14 +176,11 @@ test('Même adresse invitée deux fois (renvoi, ou deux responsables au même in
     await t.page.fill('#invite-email', 'lea@exemple.fr');
   }
   await Promise.all([julie.page.click('#form-invite button[type=submit]'), paul.page.click('#form-invite button[type=submit]')]);
-  await Promise.all([g.repondre(julie, 'Inviter'), g.repondre(paul, 'Inviter')]);
-  await g.toast(julie, 'Invitation envoyée à lea@exemple.fr');
-  await g.toast(paul, 'Invitation envoyée à lea@exemple.fr');
+  await Promise.all([g.repondre(julie, 'Inviter', { fait: 'Invitation envoyée' }), g.repondre(paul, 'Inviter', { fait: 'Invitation envoyée' })]);
   // Plus tard, Julie la renvoie parce que Léa ne l'a pas reçue.
   await julie.page.fill('#invite-email', 'Lea@exemple.fr');
   await julie.page.click('#form-invite button[type=submit]');
-  await g.repondre(julie, 'Inviter'); // « Inviter cette personne ? »
-  await g.toast(julie, 'Invitation envoyée');
+  await g.repondre(julie, 'Inviter', { fait: 'Invitation envoyée' }); // « Inviter cette personne ? »
   assert.strictEqual(s.boite.filter((m) => m.a === 'lea@exemple.fr').length, 3, 'un e-mail par envoi');
   assert.deepStrictEqual((await g.liste(`families/${fid}/invitations`)).map((i) => i.id), ['lea@exemple.fr']);
   for (const t of [julie, paul]) assert.strictEqual(await t.page.locator('.dialog-back').count(), 0, `${t.nom} : aucune fenêtre d'erreur`);
@@ -209,11 +206,11 @@ test('Demande acceptée par Julie pendant que Paul la refuse : Ana reste dans la
   await g.ouvrirCarte(paul, '#badges-liste > .join-card:has-text("Ana")');
   await paul.page.locator('.dialog-back:not(.closing) .dialog', { hasText: 'Ana veut rejoindre la famille' }).waitFor();
   await g.ouvrirCarte(julie, '#badges-liste > .join-card:has-text("Ana")');
-  await g.repondre(julie, 'Accepter'); // la question « Accepter … dans la famille ? » (23/11)
-  await g.toast(julie, 'Ana a rejoint la famille');
+  await g.repondre(julie, 'Accepter', { fait: 'Ana a rejoint la famille' }); // la question « Accepter … dans la famille ? » (23/11)
   await g.attendreVue(ana, 'view-home');
   await g.repondre(paul, 'Refuser');
-  await g.toast(paul, 'déjà été acceptée');
+  await g.rate(paul, 'Demande déjà acceptée');
+  await g.repondre(paul, 'Fermer');
   await new Promise((r) => setTimeout(r, 1500));
   const fiche = (await g.liste(`families/${fid}/members`)).find((m) => m.email === 'ana@exemple.fr');
   assert.strictEqual(fiche && fiche.status, 'active', 'Ana toujours dans la famille');
@@ -224,14 +221,13 @@ test('Demande acceptée par Julie pendant que Paul la refuse : Ana reste dans la
   await demande(zoe, 'zoe@exemple.fr', 'Zoe');
   await julie.page.evaluate(() => { window.__carteZoe = [...document.querySelectorAll('#badges-liste > .join-card')].find((c) => c.textContent.includes('Zoe')); });
   await g.ouvrirCarte(paul, '#badges-liste > .join-card:has-text("Zoe")');
-  await g.repondre(paul, 'Refuser');
-  await g.toast(paul, 'Demande non acceptée');
+  await g.repondre(paul, 'Refuser', { fait: 'Demande non acceptée' });
   await g.attendreBase(async () => !(await g.liste(`families/${fid}/members`)).some((m) => m.email === 'zoe@exemple.fr'), 'demande de Zoé retirée');
   // La carte a disparu chez Julie, ou elle a eu le temps de toucher « Accepter » : jamais « L'acceptation a échoué ».
   await julie.page.evaluate(() => { const c = window.__carteZoe; if (c) c.click(); });
   await julie.page.locator('.dialog-back:not(.closing) .dialog button', { hasText: 'Accepter' }).click({ timeout: 2000 }).catch(() => {});
   await new Promise((r) => setTimeout(r, 1500));
-  assert.strictEqual(await julie.page.locator('.dialog-back', { hasText: 'acceptation a échoué' }).count(), 0);
+  assert.strictEqual(await julie.page.locator('.dialog-back', { hasText: 'pas encore dans la famille' }).count(), 0);
   assert.ok(!(await g.liste(`families/${fid}/members`)).some((m) => m.email === 'zoe@exemple.fr'), 'Zoé pas entrée');
 });
 
@@ -271,10 +267,10 @@ test('Premier usage (Tanguy, 20/11) : faute de frappe dans l\'adresse corrigée 
   await g.attendreVue(paul, 'view-pending');
   await julie.page.click('#view-invite .page-head .back').catch(() => {});
   await g.ouvrirCarte(julie, '#badges-liste > .join-card:not([hidden])');
-  await g.repondre(julie, 'Accepter'); // la question « Accepter … dans la famille ? » (23/11)
+  await g.repondre(julie, 'Accepter', { fait: 'a rejoint la famille' }); // la question « Accepter … dans la famille ? » (23/11)
   await g.attendreVue(paul, 'view-home');
-  await paul.page.locator('.guide-back').waitFor();
-  assert.match(await paul.page.locator('.guide').innerText(), /Touchez « Envoyer une photo », en haut de l'accueil/);
+  await paul.page.locator('#sheet-post.premier').waitFor();
+  assert.match(await paul.page.locator('#sheet-post').innerText(), /Envoyez\s*votre\s*première\s*photo/);
 });
 
 // Barre du bas Accueil, Photos, Réglages, Aide (Tanguy, 07/12) ; « Besoin d'aide ? » gardé en haut de Réglages et de
@@ -328,7 +324,7 @@ test('Petits rappels : interrupteur dans Réglages (Mon profil), allumé au dép
   assert.ok(await julie.page.locator('#rappels-photos').isChecked(), 'Annuler : reste allumé');
   await julie.page.click('#rappels-photos-row');
   await g.repondre(julie, 'Couper');
-  await g.toast(julie, 'Rappels d\'envoi coupés');
+  await g.faitBref(julie, 'Rappels d\'envoi coupés');
   const uid = (await g.liste(`families/${fid}/members`)).find((m) => m.role === 'famille').id;
   await g.attendreBase(async () => (await g.lire(`families/${fid}/members/${uid}/private/push`))?.rappelsPhotos === false, 'rappelsPhotos: false');
   await julie.page.reload();

@@ -16,7 +16,7 @@ const encart = (t) => t.page.locator('#sepa-encart');
 // Carte compacte (Tanguy, 23/12) : son toucher ouvre une petite fenêtre avec les deux boutons d'avant.
 const ouvrir = (t) => g.ouvrirCarte(t, '#sepa-encart');
 const OUI = '.dialog-back:not(.closing) .dialog button.primary'; // « Passer au prélèvement »
-const TARD = '.dialog-back:not(.closing) .dialog button.secondary'; // « Plus tard »
+const TARD = '.dialog-back:not(.closing) .dialog button.link'; // « Plus tard »
 
 // Famille installée, payée par carte (ou SEPA), premier mois prélevé : { fid, tab }.
 async function famillePayee(t, { carte = true } = {}) {
@@ -58,10 +58,10 @@ test('Payé par carte : rien avant 15 jours, puis l\'encart doré ; « Plus tard
   assert.match(await encart(julie).innerText(), /Passer au prélèvement[\s\S]*Plus jamais de souci de carte/);
   await ouvrir(julie);
   assert.match(await g.texteFenetre(julie), /Plus jamais de souci de carte[\s\S]*plus de carte à mettre à jour[\s\S]*Même montant, même date/);
-  // Deux boutons de même taille. La carte a la couleur des autres choses à faire de l'accueil (Tanguy, 03/12 : toutes
+  // « Plus tard » est un simple lien sous le bouton (fenêtre illustrée, 29/12), aussi large et facile à toucher. La carte a la couleur des autres choses à faire de l'accueil (Tanguy, 03/12 : toutes
   // de la même couleur ; avant, celle-ci était dorée).
   const [oui, tard] = await Promise.all([OUI, TARD].map((sel) => julie.page.locator(sel).boundingBox()));
-  assert.strictEqual(Math.round(oui.height), Math.round(tard.height));
+  assert.ok(tard.height >= 44, `« Plus tard » facile à toucher : ${tard.height}`);
   assert.strictEqual(Math.round(oui.width), Math.round(tard.width), 'boutons de même largeur');
   const fonds = await julie.page.evaluate(() => ['sepa-encart', 'face-nudge'].map((id) => getComputedStyle(document.getElementById(id)).backgroundColor));
   assert.strictEqual(fonds[0], fonds[1], 'même fond que les autres cartes');
@@ -258,6 +258,7 @@ test('Carte refusée puis réglée : proposé tout de suite, même après « Plu
     await photo('4-expire-carte');
     await ouvrir(julie);
     await photo('5-expire-fenetre');
+    assert.strictEqual(await julie.page.locator('.dialog .sc-cb strong').innerText(), `Fin ${mois.slice(5)}/${mois.slice(2, 4)}`, 'la date dessinée est celle de sa carte');
     const [r] = await Promise.all([
       julie.page.waitForRequest((x) => /stripe\.test/.test(x.url())),
       g.repondre(julie, 'Changer de carte'),
@@ -266,4 +267,15 @@ test('Carte refusée puis réglée : proposé tout de suite, même après « Plu
     assert.strictEqual(g.nbAppels('portailClient'), 1);
     assert.strictEqual(g.nbAppels('passerAuSepa'), 0);
   }
+});
+
+// Tanguy, 29/12 : la date dessinée suit la vraie carte de chaque client, jamais une date d'exemple.
+test('Carte dessinée : la date de chaque client, aucune si elle manque', async () => {
+  const julie = await banc.telephone('Julie');
+  await famillePayee(julie);
+  const vues = await julie.page.evaluate(async () => {
+    const { sceneCarteExpire } = await import(new URL('js/scenes.js', document.baseURI).href);
+    return ['2026-12', '2027-03', '', undefined].map((fin) => sceneCarteExpire({ fin }).querySelector('.sc-cb strong')?.textContent ?? null);
+  });
+  assert.deepStrictEqual(vues, ['Fin 12/26', 'Fin 03/27', null, null]);
 });

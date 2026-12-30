@@ -178,7 +178,8 @@ async function appelOnCall(nom, req, res) {
   };
   const f = s.fonctions[nom];
   if (!f || typeof f.run !== 'function') {
-    s.erreurs.push(`L'app appelle une fonction inconnue : ${nom}`);
+    // Fonctions livrées dans le même lot côté serveur, parfois absentes du serveur d'essai : l'appli s'en passe.
+    if (!['photosInvitation'].includes(nom)) s.erreurs.push(`L'app appelle une fonction inconnue : ${nom}`);
     return repondre(404, { error: { status: 'NOT_FOUND', message: 'NOT_FOUND' } });
   }
   const data = corps ? JSON.parse(corps).data : null;
@@ -444,6 +445,10 @@ function NOTER_TOASTS() {
     const noter = () => { if (!el.hidden && el.textContent) window.__toastsVus.push({ texte: el.textContent, a: Date.now() }); };
     new MutationObserver(noter).observe(el, { attributes: true, attributeFilter: ['hidden'], childList: true, characterData: true, subtree: true });
     noter();
+    // « Photo envoyée » : l'animation d'envoi (js/envols.js, 29/12) le dit à la place du petit mot.
+    new MutationObserver((l) => l.forEach((m) => m.addedNodes.forEach((n) => {
+      if (n.classList?.contains('envol')) window.__toastsVus.push({ texte: n.querySelector('.ev-dit').textContent, a: Date.now() });
+    }))).observe(document.body, { childList: true });
   };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', brancher, { once: true });
   else brancher();

@@ -400,13 +400,13 @@ test('chaîne normale : site au téléphone → paiement → Merci → appli →
   s.avancer(3);
   assert.strictEqual(tablette.fid, c.fid, 'dans la famille de la commande depuis la préparation du colis');
   assert.ok(!c.tabletteRelieeLe, 'pas encore arrivée');
-  assert.ok(await p.locator('#tablette-en-route').isVisible(), 'l\'appli ne la montre pas arrivée');
+  assert.ok(await p.locator('#attente-tablette').isVisible(), 'l\'appli ne la montre pas arrivée');
   await a.allumer(tablette);
   c = await s.lire(`commandes/${id}`);
   assert.ok(c.tabletteRelieeLe, 'commande : tablette reliée notée');
   assert.strictEqual((await s.lire(`stock/${tablette.fiche}`)).etat, 'chez-client', 'stock : chez le client');
   // L'appli de Marie : « Réglons la tablette » au retour sur l'appli.
-  await p.locator('#tablette-en-route').waitFor({ state: 'hidden', timeout: 20_000 });
+  await p.locator('#attente-tablette').waitFor({ state: 'hidden', timeout: 20_000 });
   await g.revenirSurAppli(marie);
   await p.locator('.intro-back').waitFor({ timeout: 15_000 });
   await capture(marie, 'appli-reglons-la-tablette');
@@ -424,8 +424,7 @@ test('chaîne normale : site au téléphone → paiement → Merci → appli →
   await p.locator('#invite-email-card').waitFor({ state: 'visible' });
   await p.fill('#invite-email', 'paul@exemple.fr');
   await p.click('#form-invite button[type=submit]');
-  await g.repondre(marie, 'Inviter');
-  await g.toast(marie, 'Invitation envoyée à');
+  await g.repondre(marie, 'Inviter', { fait: 'Invitation envoyée' });
   const invit = g.dernierMail('paul@exemple.fr');
   assert.ok(invit, 'e-mail d\'invitation parti');
   const codes = await g.codesEmail('paul@exemple.fr');
@@ -437,7 +436,7 @@ test('chaîne normale : site au téléphone → paiement → Merci → appli →
   const ecran = await g.vue(paul);
   if (ecran === 'view-moi') { await g.remplirMoi(paul, { prenom: 'Paul', genre: 'homme' }); }
   await paul.page.waitForTimeout(1500);
-  if (await g.vue(paul) === 'view-invited') await paul.page.click('#invitations button[type=submit]');
+  if (await g.vue(paul) === 'view-invited') await paul.page.click('#invited-rejoindre');
   await g.attendreVue(paul, 'view-home', 30_000);
   await g.fermerAccueil(paul).catch(() => {});
   await capture(paul, 'proche-invite-accueil');

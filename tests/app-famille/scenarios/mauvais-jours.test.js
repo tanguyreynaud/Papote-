@@ -105,3 +105,41 @@ test('Décès : « Résilier », puis « Mamie Emma nous a quittés », arrête 
     t.diagnostic('Fonctions sans le correctif décès : motif et e-mail de deuil non vérifiés.');
   }
 });
+
+test('Décès pendant les 30 premiers jours : dit depuis « Annuler ma commande », e-mail de deuil, 60 jours, jamais de 150 € prélevés tout seuls', async () => {
+  const julie = await banc.telephone('Julie');
+  const { fid, tab } = await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie' });
+  s.avancer(12);
+  await julie.page.reload();
+  await g.attendreVue(julie, 'view-home');
+  await g.ouvrirProfil(julie);
+  await g.attendreVue(julie, 'view-profile');
+  await julie.page.click('#btn-abo-page');
+  await g.attendreVue(julie, 'view-abonnement');
+  await julie.page.locator('#btn-retracter').click();
+  const { name } = await g.lire(`families/${fid}`);
+  await capture(julie, 'C-annuler');
+  await g.repondre(julie, `${name} nous a quittés`);
+  const question = await g.texteFenetre(julie);
+  await capture(julie, 'C-question-deces');
+  assert.match(question, /sincèrement désolés/);
+  assert.match(question, /rien n'est prélevé/);
+  assert.match(question, /60\s€ payés vous sont remboursés/);
+  assert.match(question, /deux mois/);
+  await g.repondre(julie, 'Arrêter Papote');
+  assert.match(await g.texteFenetre(julie), /Toutes nos pensées vous accompagnent/);
+  await g.repondre(julie, 'OK');
+  await s.calme();
+  const c = await g.lire(`commandes/${tab.commande}`);
+  assert.strictEqual(c.motif, 'deces');
+  assert.ok(c.retractation, 'commande annulée : aucun mois prélevé');
+  const jours = (c.restitution.avant.toMillis() - Date.now()) / 864e5;
+  assert.ok(jours > 58 && jours <= 61, `60 jours pour la rendre (${jours.toFixed(1)})`);
+  const mail = g.dernierMail('julie@exemple.fr');
+  assert.strictEqual(mail.sujet, 'La tablette Papote, à votre rythme');
+  assert.match(mail.texte, /60\s€/);
+  s.avancer(62);
+  await s.tache('restitutions');
+  await s.calme();
+  assert.strictEqual((await g.lire(`commandes/${tab.commande}`)).restitution.statut, 'attendue', 'rien prélevé');
+});
