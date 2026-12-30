@@ -1613,7 +1613,8 @@
       var s = p.s, box = el('div', 'jx-bel-enchere');
       box.appendChild(el('span', 'jx-pile-c', Rami.carteHtml(s.retournee)));
       if (s.etape !== 'enchere' || s.tour !== 0) return box;
-      var choix = el('div', 'jx-bel-choix');
+      // Au 2e tour, trois couleurs : une rangée, et « Passer » dessous ; tout tient sur le tapis (vu sur la T-004, 30/12).
+      var choix = el('div', 'jx-bel-choix' + (s.tourEnchere === 1 ? '' : ' trois'));
       var couleurs = s.tourEnchere === 1 ? [s.retournee.c] : ['P', 'C', 'K', 'T'].filter(function (c) { return c !== s.retournee.c; });
       for (var i = 0; i < couleurs.length; i++) {
         (function (c) {
@@ -2850,7 +2851,7 @@
         dos = '';
         for (i = 0; i < nb; i++) dos += Dominos.dominoHtml(s.mains[1][i].a, s.mains[1][i].b, true);
       }
-      gauche.appendChild(el('div', 'jx-do-ordi' + (nb > 10 ? ' serre' : ''), dos));
+      gauche.appendChild(el('div', 'jx-do-ordi' + (nb > 7 ? ' serre' : ''), dos));
       gauche.appendChild(el('p', 'jx-lab jx-do-pioche', 'Pioche : ' + s.pioche.length));
       gauche.appendChild(el('p', 'jx-lab jx-do-ardoise', 'Partie en ' + p.but + '<b>Vous <i>' + p.ardoise[0] + '</i></b><b>Elle <i>' + p.ardoise[1] + '</i></b>'));
       haut.appendChild(gauche);

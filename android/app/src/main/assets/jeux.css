@@ -245,6 +245,10 @@ body.night .jx-mini-grille i.t { background: #3a3556; color: #c7c2f0; }
 .jx-bel-choix { display: -webkit-flex; display: flex; -webkit-flex-direction: column; flex-direction: column; margin-left: 4vmin; }
 .jx-bel-choix .jx-btn { min-height: 9vmin; width: 34vmin; font-size: 4.6vmin; margin-bottom: 1.6vmin; }
 .jx-bel-choix .jx-btn span { margin-left: 1.4vmin; }
+.jx-bel-choix.trois { -webkit-flex-direction: row; flex-direction: row; -webkit-flex-wrap: wrap; flex-wrap: wrap; -webkit-justify-content: space-between; justify-content: space-between; width: 42vmin; margin-top: 3vmin; }
+.jx-bel-choix.trois .jx-prendre { -webkit-flex-direction: column-reverse; flex-direction: column-reverse; width: 13vmin; min-height: 12vmin; padding: 0; border-radius: 3vmin; font-size: 2.9vmin; margin-bottom: 1.2vmin; }
+.jx-bel-choix.trois .jx-prendre span { margin: 0; font-size: 7.4vmin; line-height: 1; }
+.jx-bel-choix.trois .jx-passer { width: 100%; min-height: 9vmin; margin: 0; }
 .jx-bel-main .jx-carte-main.interdite .jx-c { opacity: .38; }
 .jx-main.jx-bel-main { height: 19.6vmin; margin-top: .6vmin; padding-top: .6vmin; }
 
@@ -386,6 +390,8 @@ body.night .jx-pz-piece canvas, body.night .jx-pz-entiere { opacity: .85; }
 .jx-niveaux .lz-carte, .jx-quiz .lz-niveaux .lz-carte { border: 0; color: #fff; box-shadow: 0 1.2vmin 3vmin rgba(34, 32, 29, .22); }
 .jx-rami .lz-niveaux .lz-carte:nth-child(1) { background: #24925c; background: -webkit-linear-gradient(-45deg, #0f5c3c, #24925c); background: linear-gradient(135deg, #0f5c3c, #24925c); }
 .jx-rami .lz-niveaux .lz-carte:nth-child(2) { background: #14663f; background: -webkit-linear-gradient(-45deg, #083b27, #14663f); background: linear-gradient(135deg, #083b27, #14663f); }
+.jx-belote .lz-niveaux .lz-carte:nth-child(1) { background: #cf3f33; background: -webkit-linear-gradient(-45deg, #8f1d2c, #cf3f33); background: linear-gradient(135deg, #8f1d2c, #cf3f33); }
+.jx-belote .lz-niveaux .lz-carte:nth-child(2) { background: #a32a2c; background: -webkit-linear-gradient(-45deg, #5f0f1d, #a32a2c); background: linear-gradient(135deg, #5f0f1d, #a32a2c); }
 .jx-jetons .lz-niveaux .lz-carte:nth-child(1) { background: #b86f17; background: -webkit-linear-gradient(-45deg, #a0560c, #b86f17); background: linear-gradient(135deg, #a0560c, #b86f17); }
 .jx-jetons .lz-niveaux .lz-carte:nth-child(2) { background: #a9601a; background: -webkit-linear-gradient(-45deg, #6e3508, #a9601a); background: linear-gradient(135deg, #6e3508, #a9601a); }
 .jx-paires .lz-niveaux .lz-carte:nth-child(1) { background: #6366f1; background: -webkit-linear-gradient(-45deg, #3730a3, #6366f1); background: linear-gradient(135deg, #3730a3, #6366f1); }
@@ -511,9 +517,11 @@ body.night .jx-damier { border-color: #473020; -webkit-filter: brightness(.72); 
 .jx-dominos-jeu .jx-gauche { width: 31vmin; }
 .jx-dominos-jeu .jx-gauche .jx-lab { font-size: 4.8vmin; }
 .jx-do-ordi { display: -webkit-flex; display: flex; -webkit-flex-wrap: wrap; flex-wrap: wrap; -webkit-flex: 1; flex: 1; -webkit-align-content: flex-start; align-content: flex-start; min-height: 0; }
-.jx-do-ordi i, .jx-do-ordi .jx-do { display: block; width: 4.2vmin; height: 8.4vmin; margin: 0 .9vmin 1vmin 0; }
+/* Ses dominos : sept sur une ligne ; davantage, deux lignes de onze au plus, jamais sur « Pioche ». */
+.jx-do-ordi i, .jx-do-ordi .jx-do { display: block; box-sizing: border-box; width: 3.5vmin; height: 7vmin; margin: 0 .8vmin .8vmin 0; }
 .jx-do-ordi i { border-radius: .8vmin; border: .35vmin solid #fff; background: #1c6d73; box-shadow: 0 .3vmin .9vmin rgba(0, 0, 0, .2); }
-.jx-do-ordi.serre i, .jx-do-ordi.serre .jx-do { width: 3vmin; height: 6vmin; margin: 0 .7vmin .8vmin 0; }
+.jx-do-ordi.serre i, .jx-do-ordi.serre .jx-do { width: 2.2vmin; height: 4.4vmin; margin: 0 .6vmin .6vmin 0; }
+.jx-do-ordi.serre i { border-width: .25vmin; border-radius: .5vmin; }
 .jx-do-pioche { margin: 0; }
 .jx-dominos-jeu .jx-do-table { position: relative; padding: 0; background: #1d666b; border: 1vmin solid #134a4e; }
 .jx-do-pose { position: absolute; -webkit-filter: drop-shadow(0 .4vmin .5vmin rgba(0, 0, 0, .3)); filter: drop-shadow(0 .4vmin .5vmin rgba(0, 0, 0, .3)); }
