@@ -567,7 +567,7 @@ test('deux boutons en tout quand la main est passée', () => {
 test('panne ou limite du jour : idées noires, le 3114 en plus du 15', () => {
   const { avecLe15 } = require('./support')._test;
   const dit = (content) => avecLe15('Je suis indisponible pour le moment. Touchez « Contacter l’équipe ».', [{ role: 'user', content }]);
-  assert.match(dit('je veux mourir'), /le 15 ou le 112 tout de suite\. Idées noires : le 3114/);
+  assert.match(dit('je veux mourir'), /le 15 ou le 112 tout de suite\. Le 3114 est là aussi/);
   assert.doesNotMatch(dit('Papa est tombé'), /3114/);
 });
 

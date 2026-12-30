@@ -790,7 +790,7 @@ async function inscrire(ip, d) {
 
 // Réponse toute faite (panne, limite du jour) à quelqu'un qui parle peut-être d'un danger : la première phrase, puis le 15.
 const LE_15 = 'Si quelqu’un est en danger, appelez le 15 ou le 112 tout de suite.';
-const LE_3114 = 'Idées noires : le 3114 écoute, jour et nuit, gratuitement.';
+const LE_3114 = 'Le 3114 est là aussi pour en parler, jour et nuit, gratuitement.';
 function avecLe15(reponse, messages) {
   const question = [...messages].reverse().find((m) => m.role === 'user');
   if (!question || !etatFrais.danger(question.content)) return reponse;

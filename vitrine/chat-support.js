@@ -855,7 +855,7 @@
       var oui = noires || /^(?![\s\S]*(?:tablette|[ée]cran) (?:de|[àa]|chez) [^.,;]{0,25}tomb)[\s\S]*\b(?:maman|mamie|mamy|papa|papi|papy|m[èe]re|p[èe]re|grand-m[èe]re|grand-p[èe]re|tante|oncle|mari|femme|voisine?|je)\s+(?:est|suis|a fait|a eu|fait|s[’']est|me suis|ne|n[’']a|a)\s(?:(?!tablette|[ée]cran)[^.,;!?\n]){0,20}(?:tomb[ée]e?(?![a-zà-ÿ])|\bchute|malaise|bless[ée]|respire|(?:perdu|perd) connaissance|[ée]vanoui|\bAVC\b)/i.test(q)
         || (/\btomb[ée]e?s?(?![a-zà-ÿ])|\bchute\b|malaise|inconscient|(?:perdu|sans|perd) connaissance|respire|\bsang\b|saigne|\bAVC\b|infarctus|[ée]touff|convuls|[ée]vanoui|bless[ée]|paralys|poitrine|bouche (?:tordue|de travers)|mal [àa] parler|aval[ée].{0,25}(?:m[ée]dicament|comprim|cachet|produit)|incendie|\bau feu\b|\ble feu\b|me frappe|urgence|au secours/i.test(q) && !/tablette|écran|ecran|batterie|charg|wi-?fi/i.test(q));
       if (!oui) return '';
-      return '\n\nSi quelqu\u2019un est en danger, appelez le 15 ou le 112 tout de suite.' + (noires ? ' Idées noires : le 3114 écoute, jour et nuit, gratuitement.' : '');
+      return '\n\nSi quelqu\u2019un est en danger, appelez le 15 ou le 112 tout de suite.' + (noires ? ' Le 3114 est là aussi pour en parler, jour et nuit, gratuitement.' : '');
     }
 
     // Réponse pas arrivée (connexion coupée, panne) : un bouton repose la question, sans rien retaper.
