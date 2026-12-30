@@ -34,7 +34,7 @@ test('rendez-vous noté à l’annonce, puis repoussé : la nouvelle heure est a
   try {
     await b.avancer(60000);
     assert.ok(await affiche(b), 'annoncé à 10 h');
-    await b.page.click('#reminder-done');
+    await b.toucher('#reminder-done');
     await b.avancer(2000);
     assert.ok(!await affiche(b));
     const lastAck = '2026-12-30 10:01';
@@ -50,7 +50,7 @@ test('médicament pris (« C’est fait »), puis heure changée : il ne resonne
   const b = await depart(rappel());
   try {
     await b.avancer(3 * 60000);
-    await b.page.click('#reminder-done');
+    await b.toucher('#reminder-done');
     await b.avancer(2000);
     await b.android('onReminders', { reminders: [rappel({ time: '10:20', lastAck: '2026-12-30 10:03' })] });
     await b.avancer(20 * 60000);

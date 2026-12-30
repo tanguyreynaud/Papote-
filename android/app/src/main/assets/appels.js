@@ -1865,12 +1865,10 @@ window.papoteCallFamily = ({ to = null, toName = null, sos = 0, onState = () => 
       createdAt: serverTimestamp(),
       endedAt: null,
     };
-    // SOS : écrit tout de suite au serveur ou refusé (24/12). setDoc, hors ligne, garde l'appel en mémoire sans rien dire :
-    // Mamie croyait la famille appelée, et l'appel partait bien plus tard, déjà fini (« appel manqué »).
-    call.ready = sos
-      ? runTransaction(db, async (tx) => { if (done) throw new Error('SOS abandonné'); tx.set(ref, fiche); }, { maxAttempts: 1 })
-      : setDoc(ref, fiche);
-    call.ready.then(() => { call.ecrit = true; }, () => { if (sos) reseauCoupe = true; });
+    // Écrit tout de suite au serveur ou refusé (SOS le 24/12, les autres appels le 30/12). setDoc, hors ligne, garde l'appel
+    // en mémoire sans rien dire : Mamie croyait la famille appelée, et l'appel partait bien plus tard, déjà fini.
+    call.ready = runTransaction(db, async (tx) => { if (done) throw new Error('appel abandonné'); tx.set(ref, fiche); }, { maxAttempts: 1 });
+    call.ready.then(() => { call.ecrit = true; }, () => { reseauCoupe = true; });
 
     // En même temps : micro, relais (déjà en mémoire) et la fiche du proche appelé.
     // La liste de la famille (avec les photos, lourde) se lit à côté.
@@ -1881,7 +1879,7 @@ window.papoteCallFamily = ({ to = null, toName = null, sos = 0, onState = () => 
       emit('ringing', { names: toName ? [toName] : [] });
       call.timer = setTimeout(() => finish('missed', 'missed'), OUT_RING_MS);
     }).catch(() => {});
-    // Micro ouvert mais appel déjà fini (SOS refusé faute de réseau) : refermé, sinon un micro restait ouvert à chaque essai.
+    // Micro ouvert mais appel déjà fini (refusé faute de réseau) : refermé, sinon un micro restait ouvert à chaque essai.
     const micro = navigator.mediaDevices.getUserMedia({ audio: CAMERA.audio, video: false });
     call.ready.catch(() => micro.then((m) => m.getTracks().forEach((t) => t.stop())).catch(() => {}));
     const [, stream, relais, target] = await Promise.all([

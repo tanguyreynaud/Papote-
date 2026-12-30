@@ -3873,18 +3873,20 @@
     var p = uid ? personOf(uid) : null;
     if (p && p.tel && gsmReady()) { startGsmCall(uid, name, p.tel); return; }
     if (!callApiReady()) {
-      renderCall('failed', 'L’appel n’est pas encore disponible', 'Réessayez dans un moment.', uid, name);
+      if (sansInternet()) renderCall('failed', 'Pas de connexion pour le moment', 'Réessayez un peu plus tard.', uid, name);
+      else renderCall('failed', 'L’appel n’est pas encore disponible', 'Réessayez dans un moment.', uid, name);
       setTimeout(closeCallScreen, 4000);
       return;
     }
     var who = name || 'la famille';
     renderCall('starting', 'Appel vers ' + who + '…', '', uid, name);
-    var finished = false;
+    var finished = false, departMax = null;
     // Fin d'appel : message 4 s, puis l'accueil (appel terminé) ou la liste des personnes
     // (pas de réponse, occupé, échec) pour en appeler une autre.
     function finish(title, sub, backToList) {
       if (finished) return;
       finished = true;
+      clearTimeout(departMax);
       renderCall('ended', title, sub, uid, name);
       setTimeout(function () {
         outCall = null;
@@ -3892,12 +3894,22 @@
         else closeCallScreen();
       }, 4000);
     }
+    // Sans internet, l'appel n'atteint personne : dit tout de suite. Annoncé présent mais muet : dit au bout de 25 s.
+    // Avant (relecture du 30/12), « Appel vers Julie… » restait 3 minutes, puis l'accueil revenait sans un mot.
+    if (sansInternet()) { finish('Pas de connexion pour le moment', 'Réessayez un peu plus tard.', true); return; }
+    var laisse = null;
+    departMax = setTimeout(function () {
+      if (finished || outCall !== laisse) return;
+      finish('L’appel n’a pas pu partir', 'Réessayez un peu plus tard.', true);
+      if (laisse && laisse.hangup) { try { laisse.hangup(); } catch (e) { } }
+    }, 25000);
     try {
-      outCall = window.papoteCallFamily({
+      laisse = outCall = window.papoteCallFamily({
         to: uid || null,
         toName: name || null,
         onState: function (state, info) {
           info = info || {};
+          clearTimeout(departMax);
           if (liaisonAppel(state)) return;
           if (state === 'ringing') {
             renderCall('ringing', 'Ça sonne…', uid ? 'Chez ' + who : (info.names && info.names.length ? 'Chez ' + info.names.join(', ') : 'Chez toute la famille'), uid, name);
@@ -3911,13 +3923,17 @@
           } else if (state === 'busy') {
             finish(uid ? who + ' est déjà en ligne' : 'Occupé', 'Réessayez dans un moment.', true);
           } else if (state === 'failed') {
-            finish('L’appel n’a pas pu partir', 'Vérifiez qu’il y a internet, puis réessayez.', true);
+            finish('L’appel n’a pas pu partir', 'Réessayez un peu plus tard.', true);
           }
         }
       });
     } catch (e) {
       finish('L’appel n’a pas pu partir', 'Réessayez dans un moment.');
     }
+  }
+
+  function sansInternet() {
+    try { return JSON.parse(android().wifiStatus()).internet === false; } catch (e) { return false; }
   }
 
   // ---------- Accueil « Proches à appeler » (14/12) ----------
