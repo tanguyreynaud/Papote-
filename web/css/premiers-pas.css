@@ -15,9 +15,9 @@
 .pas-corps[hidden] { display: none; }
 .pas-haut { position: relative; z-index: 4; flex: none; padding: 8px 24px 0; }
 /* .pas-titre et .pas-phrase servent aussi sur l'accueil d'attente. */
-:is(.pas h1, .pas-titre) { margin: 0; font: 800 36px/1.08 var(--display); letter-spacing: -.02em; color: var(--text); text-wrap: balance; overflow-wrap: anywhere; text-align: center; }
+:is(.pas h1, .pas-titre, .intro-back h1.pas-titre) { margin: 0; font: 800 36px/1.08 var(--display); letter-spacing: -.02em; color: var(--text); text-wrap: balance; overflow-wrap: anywhere; text-align: center; }
 :is(.pas h1, .pas-titre) em { font-style: normal; color: var(--accent); }
-p.pas-phrase { margin: 10px 0 0; color: var(--lueur-texte); font-size: 18px; line-height: 1.38; text-wrap: balance; overflow-wrap: anywhere; }
+:is(p.pas-phrase, .intro-back p.pas-phrase) { margin: 10px 0 0; color: var(--lueur-texte); font-size: 18px; line-height: 1.38; text-wrap: balance; overflow-wrap: anywhere; }
 .pas-phrase strong { color: var(--text); }
 .pas .pas-carte { position: relative; z-index: 4; flex: none; margin: 18px 18px 0; padding: 16px; border-radius: 20px; background: var(--surface); box-shadow: 0 1px 2px rgba(36, 33, 47, .05), 0 8px 26px rgba(80, 60, 140, .12); text-align: center; }
 @media (min-width: 560px) { .pas > .pas-carte { width: calc(100% - 36px); max-width: 394px; } }
@@ -204,7 +204,7 @@ p.pas-phrase { margin: 10px 0 0; color: var(--lueur-texte); font-size: 18px; lin
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --pas-gris: #3d3a45; --pas-gris-texte: #b9b4c6; --pas-rose: #3d2329; --pas-rose-bord: #57303a; } }
 
 /* Petits écrans, texte agrandi, clavier ouvert : la saisie et le bouton d'abord. */
-@media (max-height: 700px) { .pas { padding-top: calc(34px + env(safe-area-inset-top)); } .pas h1 { font-size: 31px; } p.pas-phrase { font-size: 17px; margin-top: 6px; } .pas-scene { min-height: 170px; } .pas .pas-carte { margin-top: 12px; padding-top: 12px; padding-bottom: 12px; } .pas-pied { padding-top: 34px; } .portrait .moi-rond, .moi-visage.portrait { width: 118px; height: 118px; } }
+@media (max-height: 700px) { .pas { padding-top: calc(34px + env(safe-area-inset-top)); } .pas h1 { font-size: 31px; } :is(p.pas-phrase, .intro-back p.pas-phrase) { font-size: 17px; margin-top: 6px; } .pas-scene { min-height: 170px; } .pas .pas-carte { margin-top: 12px; padding-top: 12px; padding-bottom: 12px; } .pas-pied { padding-top: 34px; } .portrait .moi-rond, .moi-visage.portrait { width: 118px; height: 118px; } }
 @media (max-height: 700px) { .attente-tablette .pas-scene { flex-basis: 150px; min-height: 150px; margin-bottom: 14px; } #view-home > .attente-tablette.attente-tablette.attente-tablette:not([hidden]) { padding-top: 0; } }
 @media (max-height: 600px) and (orientation: portrait) { .pas { padding-top: calc(28px + env(safe-area-inset-top)); } .pas h1 { font-size: 27px; } .pas-scene { min-height: 120px; } .pas-pied .primary, .pas-pied .secondary { min-height: 50px; } .pas-pied .link { min-height: 40px; } }
 @media (max-width: 340px) { .pas h1 { font-size: 27px; } .pas-retour { left: 2px; top: calc(2px + env(safe-area-inset-top)); width: 40px; height: 40px; } }
@@ -253,10 +253,14 @@ p.pas-phrase { margin: 10px 0 0; color: var(--lueur-texte); font-size: 18px; lin
 .pas-pied .secondary { border: 2px solid color-mix(in srgb, var(--accent) 35%, var(--line)); background: var(--surface); color: var(--accent); }
 
 /* « Réglons la tablette » : une question par page, la réponse choisie en violet. */
+/* Page déjà vue (flèche retour) : la scène ne rejoue pas, elle arrive en fondu. */
+@media (prefers-reduced-motion: no-preference) { .intro-back .pas-cadre.fixe { animation: pp-parait .25s ease-out !important; } }
 .intro-form { flex: 1 0 auto; display: flex; flex-direction: column; }
 .intro-back.pas > .intro-form { padding: 0; }
 .intro-back .pas-pied::after { height: calc(14px + env(safe-area-inset-bottom)); }
-@media (max-height: 700px) and (orientation: portrait) { .intro-back .pas-scene { flex-basis: 130px; min-height: 130px; } }
+@media (max-height: 700px) and (orientation: portrait) { .intro-back .pas-scene { flex-basis: 130px; min-height: 130px; } .intro-back.pas h1 { font-size: 31px; } }
+@media (max-height: 600px) and (orientation: portrait) { .intro-back.pas h1 { font-size: 27px; } }
+@media (max-width: 340px) { .intro-back.pas h1 { font-size: 27px; } }
 .intro-choix { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 10px; }
 .intro-choix button { min-height: 56px; margin: 0; padding: 6px 8px; justify-content: center; border: 2px solid var(--line); border-radius: 14px; background: var(--surface); color: var(--lueur-texte); font-size: 17px; font-weight: 700; line-height: 1.2; text-align: center; transition: background-color .2s, border-color .2s, color .2s; }
 .intro-choix button[aria-checked="true"] { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 9%, var(--surface)); color: var(--accent); }
