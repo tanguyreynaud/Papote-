@@ -516,6 +516,8 @@ export function dialog(message, buttons, extra = null) {
     // Admin : une question posée pendant un parcours (<dialog> ouverte par showModal, au premier plan, le reste de la
     // page inerte) va DANS ce parcours, sinon elle serait dessous, ni visible ni touchable (relecture 19/12).
     const modale = /\bdialog-admin\b/.test(extra?.cls || '') && [...document.querySelectorAll('dialog[open]')].filter((d) => d.matches(':modal') && !d.classList.contains('attente-papote')).pop();
+    // « Mamie vous appelle » à l'écran : une fenêtre qui s'ouvre d'elle-même attend dessous (famille.js, fenetresSousAppel).
+    if (document.getElementById('incoming')?.hidden === false) back.classList.add('sous-appel');
     (modale || document.body).append(back);
     ouvertes.push(demanderFermer);
     suivreFenetres(true);

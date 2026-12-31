@@ -4375,3 +4375,10 @@ body.abo-arrete #videos-empty:not(.charge) > p:not(.vide-titre) { display: none;
 }
 #photos .shot-qui, #photos .shot-qui :is(strong, .shot-quand) { display: block; }
 #photos .shot-qui strong { max-width: 58vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Appels et SOS, 2e passe (31/12). Petit téléphone et nom long : « Vidéo » se posait sur la durée de l'appel. */
+@media (max-width: 345px) { .call.audio:not(.sonne) .call-name { margin-top: 8px; font-size: 24px; } }
+/* Téléphone couché : les trois boutons cachaient le texte du SOS. */
+@media (orientation: landscape) and (max-height: 430px) {
+  .dialog-sos .dialog-buttons.stack { display: grid; grid-auto-flow: row; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .dialog-sos .dialog-buttons.stack > .primary { grid-column: 1 / -1; }
+}
