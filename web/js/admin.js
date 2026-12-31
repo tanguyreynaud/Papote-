@@ -1244,7 +1244,8 @@ async function load() {
       const fid = d.ref.parent.parent.id;
       (tablets[fid] = tablets[fid] || []).push({ ...d.data(), membreId: d.id });
     }
-    families = await Promise.all(famSnap.docs.map(async (d) => {
+    // La famille inventée des examinateurs (functions/compte-demo.js) n'est pas un client : Réglages > Personnes la gère.
+    families = await Promise.all(famSnap.docs.filter((d) => d.id !== 'demo-magasins').map(async (d) => {
       const posts = collection(db, 'families', d.id, 'posts');
       const [count, last, people, legacy] = await Promise.all([
         getCountFromServer(posts).then((c) => c.data().count).catch(() => null),

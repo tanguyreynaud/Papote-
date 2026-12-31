@@ -5976,7 +5976,8 @@ let suppressionEnCours = false;
 function pourquoiPasSupprimer() {
   const f = session?.family;
   const abo = f?.abonnement;
-  if (!f || !abo) return '';
+  // Examinateurs des magasins : la vraie fenêtre de suppression s'ouvre ; le serveur dit pourquoi ce compte-là reste.
+  if (!f || !abo || session.uid === COMPTE_DEMO) return '';
   const nom = f.nomAChoisir || !f.name ? '' : ` ${deOuD(f.name)}${f.name}`;
   const enCours = ['actif', 'impaye', 'suspendu'].includes(abo.statut);
   const fin = abo.resiliationLe && abo.statut !== 'suspendu' ? abo.resiliationLe : null;
@@ -13024,14 +13025,16 @@ function telEnGrace() {
 }
 const fonctionCodeTel = (nom, data) => httpsCallable(getFunctions(getApp(), 'europe-west1'), nom, { timeout: 20000 })(data);
 // Le message d'une erreur du serveur, en mots simples.
+// Le SDK ajoute le statut HTTP au message du serveur (« … [400] ») : jamais montré ni comparé.
+const sansStatut = (err) => String(err?.message || '').replace(/\s*\[\d{1,3}\]$/, '').trim();
 function texteErreurCodeTel(err) {
   const code = String(err?.code || '').replace('functions/', '');
   if (code === 'already-exists') return telDouble(err.message || 'quelqu\'un d\'autre');
   if (code === 'resource-exhausted') return 'Trop de codes demandés aujourd\'hui. Réessayez demain.';
   // Numéro qu'OVH ne sait pas joindre (23/12) : ce n'est pas qu'il est incomplet.
-  if (code === 'invalid-argument' && err.message === 'numero-refuse') return 'Ce numéro ne reçoit pas de SMS. Vérifiez qu\'il s\'agit bien de votre portable.';
+  if (code === 'invalid-argument' && sansStatut(err) === 'numero-refuse') return 'Ce numéro ne reçoit pas de SMS. Vérifiez qu\'il s\'agit bien de votre portable.';
   if (code === 'invalid-argument') return TEL_INVALIDE;
-  if (err.details?.raison === 'demo') return err.message;
+  if (err.details?.raison === 'demo') return sansStatut(err);
   if (code === 'failed-precondition') return 'L\'abonnement Papote est arrêté.';
   if (code === 'unavailable' && err.details?.secondes) return `Un code vient de partir. Attendez ${err.details.secondes} s avant d'en demander un autre.`;
   if (code === 'internal') return 'Le SMS n\'a pas pu partir. Réessayez dans un instant.';
@@ -13189,7 +13192,7 @@ async function envoyerCodeMoi(encore = true) {
       // Le serveur ne voit aucun lien avec une famille (lien d'invitation changé entre-temps…) : pas de SMS, l'étape
       // est passée, le code sera demandé à l'entrée dans la famille.
       if (c === 'permission-denied') return SANS_FAMILLE;
-      if (c === 'already-exists') return telDejaPris(err.message);
+      if (c === 'already-exists') return telDejaPris(sansStatut(err));
       return texteErreurCodeTel(err);
     }
   });
@@ -13255,7 +13258,7 @@ $('form-moi-tel').addEventListener('submit', async (e) => {
       return '';
     } catch (err) {
       const c = String(err?.code || '').replace('functions/', '');
-      if (c === 'already-exists') return telDejaPris(err.message);
+      if (c === 'already-exists') return telDejaPris(sansStatut(err));
       mort = ['deadline-exceeded', 'failed-precondition', 'resource-exhausted'].includes(c);
       return mort ? 'Ce code n\'est plus valable' : 'Le code n\'a pas pu être vérifié. Vérifiez la connexion, puis réessayez.';
     }
@@ -14465,6 +14468,7 @@ function erreurLien(err) {
   if (code === 'resource-exhausted' || /too-many-requests|throttled|quota/i.test(code) || /\b429\b/.test(String(err?.message || ''))) {
     return /^Trop de demandes de lien[^[\]{}<>]*$/.test(err?.message || '') ? err.message : 'Trop de demandes de lien en peu de temps. Attendez une heure, puis réessayez.';
   }
+  if (err?.details?.raison === 'demo') return sansStatut(err); // démonstration des magasins fermée
   if (code === 'invalid-argument') return "L'e-mail n'a pas pu être envoyé. Vérifiez l'adresse.";
   return "L'e-mail n'est pas parti. Vérifiez la connexion internet, puis réessayez.";
 }
@@ -14603,9 +14607,14 @@ let adresseDuCode = '';
 function erreurCodeMail(texte) { erreurDouce($('code-error'), $('login-code').closest('.code-cases'), texte); peindreCases($('login-code')); }
 function showCode(email) {
   adresseDuCode = email;
-  const adresse = document.createElement('strong');
-  adresse.textContent = email;
-  $('code-envoye').replaceChildren('Il est parti à ', adresse, ' Pensez aux courriers indésirables.');
+  // Examinateur d'Apple ou de Google Play (functions/compte-demo.js) : aucun e-mail ne part, il a déjà son code.
+  if (/^examen\.[a-z2-9]{10}@mapapote\.fr$/i.test(email)) {
+    $('code-envoye').textContent = 'Démonstration : tapez le code fourni avec cette adresse. Demo: enter the 6-digit code from the review notes.';
+  } else {
+    const adresse = document.createElement('strong');
+    adresse.textContent = email;
+    $('code-envoye').replaceChildren('Il est parti à ', adresse, ' Pensez aux courriers indésirables.');
+  }
   $('login-code').value = '';
   erreurCodeMail('');
   $('btn-code').classList.add('incomplet');
@@ -14645,7 +14654,7 @@ $('form-code').addEventListener('submit', async (e) => {
     const refus = String(err?.code || '').replace(/^functions\//, '');
     // Le message du serveur, sans le « [403] » technique que le téléphone peut y coller (vrai iPhone, 03/12).
     const mot = String(err?.message || '').replace(/\s*\[\d+\]\s*$/, '');
-    const clair = ['permission-denied', 'not-found', 'resource-exhausted', 'invalid-argument'].includes(refus) && /^[^[\]{}<>]{5,160}$/.test(mot);
+    const clair = ['permission-denied', 'not-found', 'resource-exhausted', 'invalid-argument', 'failed-precondition'].includes(refus) && /^[^[\]{}<>]{5,160}$/.test(mot);
     erreurCodeMail(clair ? mot.replace(/^(Ce n'est pas le bon code)\. .*$/, '$1') : "La connexion n'a pas pu se faire. Vérifiez la connexion internet, puis réessayez.");
     $('login-code').value = '';
     peindreCases($('login-code'));

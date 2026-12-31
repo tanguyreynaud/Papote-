@@ -143,12 +143,67 @@ test('Examinateur : ouvert dans l\'admin, connexion sans e-mail, photo vue, appe
   await t.page.locator('#sheet-wifi button[type=submit]:visible').click();
   await g.attendreBase(async () => (await g.lire('families/demo-magasins/members/demo-magasins-tablette')).wifi.ssid === 'Salon', 'Wi-Fi changé');
 
+  await t.page.keyboard.press('Escape');
+  await g.fermerAppli(t); // rouverte, pas rechargée : un rechargement rend la page où l'on était
+  await g.ouvrir(t);
+  await g.attendreVue(t, 'view-home', 30_000);
+
+  // Son numéro : aucun SMS, dit sans le « [400] » technique du SDK.
+  await g.ouvrirProfil(t);
+  await t.page.locator('#view-profile .rg-ligne', { hasText: 'Mon numéro' }).locator('button').first().click().catch(() => t.page.locator('#view-profile .setting-modify').nth(1).click());
+  await t.page.locator('.dialog input[type=tel]').fill('0612345678');
+  await t.page.locator('.dialog button', { hasText: 'Enregistrer' }).click();
+  const refusSms = t.page.locator('.dialog', { hasText: 'aucun SMS ne part' });
+  await refusSms.waitFor();
+  assert.ok(!/\[\d+\]/.test(await refusSms.innerText()), 'pas de statut technique');
+  await capture(t, 'app-numero');
+  await t.page.locator('.dialog button', { hasText: 'Annuler' }).click();
+  await refusSms.waitFor({ state: 'detached' });
+
+  // « Supprimer mon compte » (Apple l'essaie) : la vraie fenêtre, puis la raison ; jamais « nommez d'abord un responsable ».
+  await t.page.click('#btn-donnees');
+  assert.ok(!(await t.page.locator('#btn-supprimer-compte').evaluate((b) => b.classList.contains('grise-explique'))), 'pas grisé');
+  await t.page.click('#btn-supprimer-compte');
+  await t.page.locator('.dialog button', { hasText: 'Supprimer' }).last().waitFor();
+  await capture(t, 'app-supprimer');
+  await t.page.locator('.dialog button', { hasText: 'Supprimer' }).last().click();
+  await t.page.locator('.dialog', { hasText: 'Ce compte de démonstration n\'est pas supprimé' }).waitFor();
+  await capture(t, 'app-supprimer-refus');
+
+  // Les étapes numérotées vont à la ligne au lieu de sortir de la fenêtre (toutes les familles).
+  await g.fermerAppli(t); // rouverte, pas rechargée : un rechargement rend la page où l'on était
+  await g.ouvrir(t);
+  await g.attendreVue(t, 'view-home', 30_000);
+  await t.page.click('#nav-aide');
+  await t.page.click('[data-gros-pb="allume"]');
+  const etapes = t.page.locator('.dialog .dialog-etapes');
+  await etapes.waitFor();
+  assert.ok(await etapes.evaluate((e) => e.scrollWidth <= e.clientWidth + 1), 'étapes dans la fenêtre');
+  await capture(t, 'app-etapes');
+
+  // La famille inventée n'est pas dans la liste des clients de l'admin.
+  const autre = await admin();
+  await autre.page.goto(`${banc.origine}/admin.html#clients/familles`);
+  await autre.page.locator('main').waitFor();
+  await autre.page.waitForTimeout(2_500);
+  assert.ok(!(await autre.page.locator('main').innerText()).includes('Mamie Jeanne'));
+
   // Fermer dans l'admin : tout s'efface (son appli quittée avant).
   await t.page.goto('about:blank');
   await carte.locator('button', { hasText: 'Fermer' }).click();
   await tanguy.page.locator('.dialog button', { hasText: 'Fermer la démonstration' }).click();
   await carte.locator('#demo-etat', { hasText: 'Fermée.' }).waitFor({ timeout: 30_000 });
   assert.strictEqual((await s.db.doc('families/demo-magasins').get()).exists, false);
+
+  // Fermée : la connexion le dit, au lieu de « Regardez vos e-mails ».
+  const tard = await banc.telephone('Examinateur en retard');
+  await g.ouvrir(tard);
+  await g.attendreVue(tard, 'view-login');
+  await tard.page.fill('#login-email', email);
+  await tard.page.click('#btn-email');
+  await tard.page.getByText('Cette démonstration est fermée').first().waitFor();
+  await capture(tard, 'app-fermee');
+  banc.tolerer(tard, /./);
 });
 
 test('Une vraie famille ne charge pas la tablette simulée', async () => {
