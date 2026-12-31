@@ -639,7 +639,9 @@ const cleMois = (annee, mois) => `${annee}-${String(mois).padStart(2, '0')}`;
 // CSV pour Excel : séparateur « ; », virgule décimale, BOM UTF-8 (comme les exports de la page).
 function csvTexte(entetes, lignes) {
   const champ = (v) => {
-    const t = v == null ? '' : String(v);
+    let t = v == null ? '' : String(v);
+    // Un nom ou un libellé venu d'ailleurs ne devient jamais une formule dans Excel.
+    if (/^[=+\-@\t\r]/.test(t) && !/^[+-]?[\d\s.,]+$/.test(t)) t = `'${t}`;
     return /[";\r\n]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t;
   };
   return `﻿${[entetes, ...lignes].map((l) => l.map(champ).join(';')).join('\r\n')}\r\n`;
@@ -1137,7 +1139,8 @@ exports.gestionDonnees = onCall(async (request) => {
     }),
     // serviceLie : le service payé par cette dépense, trouvé ou choisi (`service` = seulement le choix à la main).
     depenses: depenses.docs.map((d) => aplatir({ id: d.id, ...d.data(), serviceLie: relies.liens.get(d.id) || null })),
-    banque: await banqueResume(lectureBanque, depenses.docs.map((d) => aplatir({ id: d.id, ...d.data() }))),
+    banque: droitsAdmin.peut(request.auth.token, 'gestionBanque')
+      ? await banqueResume(lectureBanque, depenses.docs.map((d) => aplatir({ id: d.id, ...d.data() }))) : null,
     familles: familles.docs.map((f) => aplatir(familleResume(f))),
     etats: ETATS,
     categories: CATEGORIES,
@@ -1147,7 +1150,7 @@ exports.gestionDonnees = onCall(async (request) => {
     postesAAutoriser,
     installations,
     documentsATrier: documentsATrier.map(({ id, nom, type, chemin, raison, de, fournisseur, montant, devise = null, montantDevise = null, le, parties }) => ({ id, nom, type, chemin, raison, de, fournisseur, montant, devise, montantDevise, le, reste: parties ? parties.filter((p) => !p.fait).length : null })),
-    archives: archives.exists ? archives.data() : null,
+    archives: archives.exists && droitsAdmin.peut(request.auth.token, 'gestionBanque') ? archives.data() : null,
     attestations: attestations.docs.map((d) => { const a = d.data(); return aplatir({ id: d.id, annee: a.annee, client: a.client, fid: a.fid || null, nom: a.nom || null, email: a.email || null, centimes: a.centimes || 0, statut: a.statut || null, envoyeeLe: a.envoyeeLe || null, lien: a.lien || null }); }),
     sims: sims.docs.map((d) => aplatir({ id: d.id, ...d.data() })),
     accessoires: accessoires.docs.map((d) => aplatir({ id: d.id, ...d.data() })),
@@ -3137,6 +3140,8 @@ exports.gestionCommande = onCall({ secrets: [STRIPE_SECRET, MAIL_MOT_DE_PASSE] }
   if (typeof commande !== 'string' || !commande) throw new HttpsError('invalid-argument', 'Commande manquante.');
   const snap = await db().doc(`commandes/${commande}`).get();
   if (!snap.exists) throw new HttpsError('not-found', 'Commande introuvable.');
+  // L'argent rendu : droit « Clients » (les colis seuls ne suffisent pas).
+  if (['rembourserMois', 'rembourserPanne', 'panneNon', 'contestationReglee'].includes(request.data.action)) verifierAdmin(request, 'rembourser');
   // { action: 'retourEnMain', main } : Papote récupère lui-même la tablette (ou revient à Mondial Relay).
   // Seulement dans l'admin : la main propre n'est jamais proposée à la famille (Tanguy, 31/10).
   if (request.data.action === 'retourEnMain') {
@@ -3279,6 +3284,8 @@ exports.gestionPiece = onCall({ memory: '512MiB' }, async (request) => {
     if (typeof d.chemin !== 'string' || !d.chemin.startsWith('gestion/')) {
       throw new HttpsError('invalid-argument', 'Pièce inconnue.');
     }
+    // Livres comptables du mois : la compta seulement.
+    if (/^gestion\/+archives\//.test(d.chemin)) verifierAdmin(request, 'gestionBanque');
     const fichier = bucket.file(d.chemin);
     const [existe] = await fichier.exists();
     if (!existe) throw new HttpsError('not-found', 'Pièce introuvable.');
@@ -4113,7 +4120,7 @@ async function rapprocherStripe(bilan, maintenant) {
     finis: new Set(abonnements.filter((a) => a.status === 'canceled').map((a) => a.id)),
     familles: familles.docs.map((f) => ({ id: f.id, abonnement: f.get('abonnement') || null })),
   }).catch((e) => { bilan.erreurs.push(`Contrôle des impayés : ${e.message}`); return []; }));
-  if (bilan.rapprochement.length) logger.warn('Contrôle Stripe ↔ base', bilan.rapprochement.map((l) => l.texte));
+  if (bilan.rapprochement.length) logger.warn('Contrôle Stripe ↔ base', bilan.rapprochement.map((l) => l.commande || l.famille || l.type || 'écart'));
 }
 
 exports.retoursNonDeposes = retoursNonDeposes; // pour le parcours simulé (automatiser touche aussi Stripe)
@@ -6545,6 +6552,7 @@ async function effacerFamille({ fid, snap, commandes, par }) {
   // après l'effacement, avec le compte du responsable (audit sécurité, nuit du 19/11).
   const codes = await db().collection('invites').where('fid', '==', fid).get();
   await Promise.all(codes.docs.map((d) => d.ref.delete()));
+  await require('./historique-admin').oublierFamille(fid);
   await Promise.all(commandes.map((d) => d.ref.update({ familleSupprimeeLe: Date.now() })));
   await db().collection('suppressions').add({
     fid, nom: snap.get('name') || null, membres: membres.size, le: Date.now(), par,

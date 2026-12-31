@@ -65,6 +65,7 @@ const FONCTIONS = {
   gestionParcours: [S, E],
   gestionCommande: [S, E],
   gestionCodeRemplacement: [S, E],
+  rembourser: [E], // actions d'argent de gestionCommande : un mois, une panne, un paiement contesté
   tabletteEnvoyee: [S],
   tabletteRendue: [S, E],
   etiquetteRetour: [S, E],
@@ -117,6 +118,17 @@ function exigerDroit(request, fonction, HttpsError) {
   // Sans nom de fonction (oubli dans une nouvelle fonction) : fermé aux personnes ajoutées, comme une fonction absente
   // de la table (relecture du 21/12 : avant, un appel sans nom laissait entrer toute personne de l'admin).
   if (!peut(token, fonction)) throw new HttpsError('permission-denied', MESSAGE_REFUS);
+}
+
+// Un badge vit encore une heure après un retrait ou un changement de droits (sessions.js) : pour une personne ajoutée, ce
+// qui écrit relit sa fiche. Le propriétaire n'en a pas. Lève la même erreur que le badge.
+async function exigerFiche(request, fonction, db, HttpsError) {
+  const token = request && request.auth && request.auth.token;
+  // Badge qui n'ouvre pas cette fonction (un proche qui a aussi un accès aux colis) : la fonction décide elle-même.
+  if (!estAdmin(token) || estProprietaire(token) || !peut(token, fonction)) return;
+  const email = adresse(token.email);
+  const snap = ADRESSE_OK.test(email) ? await db.collection('adminPersonnes').doc(email).get() : null;
+  if (!snap || !snap.exists || !peut(badgesDe(snap.data()), fonction)) throw new HttpsError('permission-denied', MESSAGE_REFUS);
 }
 
 // ---------- Fiches des personnes ----------
@@ -173,6 +185,7 @@ function brancherPersonnes({ db, auth, HttpsError, maintenant = () => Date.now()
   };
   return async (request) => {
     exigerDroit(request, 'adminPersonnes', HttpsError);
+    await exigerFiche(request, 'adminPersonnes', db(), HttpsError);
     const d = request.data || {};
     const qui = request.auth.token.email || request.auth.uid;
     if (d.action === 'reveil') return { ok: true };
@@ -207,7 +220,7 @@ function brancherPersonnes({ db, auth, HttpsError, maintenant = () => Date.now()
         if (estProprietaire(u.customClaims || {})) throw new HttpsError('failed-precondition', 'Le propriétaire ne peut pas être retiré.');
         const { admin, espaces, responsable, ...reste } = u.customClaims || {};
         await auth().setCustomUserClaims(u.uid, reste);
-        // Sa session en cours perd l'accès tout de suite (sinon jusqu'à une heure).
+        // Sa session ne se renouvelle plus ; d'ici là (une heure au plus), ce qui écrit relit sa fiche (exigerFiche).
         await auth().revokeRefreshTokens(u.uid);
         // Ses téléphones ne reçoivent plus les notifications de l'admin (relecture admin-8, point 5).
         await db().collection('adminPush').doc(u.uid).delete();
@@ -251,6 +264,6 @@ function brancherActiver({ db, auth, HttpsError, maintenant = () => Date.now(), 
 
 module.exports = {
   ESPACES, NOMS_ESPACES, FONCTIONS, MESSAGE_REFUS,
-  estAdmin, estProprietaire, estResponsable, espacesDe, peut, exigerDroit, lirePersonne, roleDe, badgesDe,
+  estAdmin, estProprietaire, estResponsable, espacesDe, peut, exigerDroit, exigerFiche, lirePersonne, roleDe, badgesDe,
   brancherPersonnes, brancherActiver,
 };
