@@ -51,7 +51,7 @@ const INTRUS = {
 };
 
 // ---------- Les écritures d'un membre (bien formées : acceptées pour un membre, voir le témoin) ----------
-const envoi = (uid) => ({ type: 'message', text: 'Coucou', authorUid: uid, authorName: 'X', createdAt: serverTimestamp(), seenAt: null, hearts: 0, image: null });
+const envoi = (uid) => ({ type: 'message', text: 'Coucou', authorUid: uid, authorName: uid, createdAt: serverTimestamp(), seenAt: null, hearts: 0, image: null });
 const rappel = (uid) => ({ title: 'Médecin', kind: 'rdv', time: '10:00', repeat: 'once', date: '2026-12-20', createdBy: uid, auteur: uid, createdAt: serverTimestamp() });
 const anniversaire = (uid) => ({ name: 'Léa', day: 1, month: 2, year: null, createdBy: uid, auteur: uid, createdAt: serverTimestamp() });
 // callerName : le prénom des fiches posées plus bas (leur uid), sinon les règles diraient non pour cette seule raison.
@@ -156,7 +156,7 @@ async function poser() {
 }
 // Paul, responsable désigné et membre actif (avant son retrait).
 const poserPaul = () => env.withSecurityRulesDisabled((ctx) => setDoc(doc(ctx.firestore(), `families/${FID}/members/paul`), {
-  name: 'Paul', role: 'famille', code: CODE, uid: 'paul', email: 'paul@exemple.fr', status: 'active',
+  name: 'paul', role: 'famille', code: CODE, uid: 'paul', email: 'paul@exemple.fr', status: 'active',
 }));
 
 // Refus attendu, avec le nom de ce qui a été tenté si jamais ça passe.
