@@ -2310,7 +2310,7 @@ function zoneMaterielRecu(c, t) {
   });
   const msg = h('p', { class: 'small error', hidden: true });
   // Revenu abîmé (casse.js, 21/12) : le retour s'enregistre d'abord, puis « Facturer la casse » s'ouvre sur la commande.
-  const abime = c.offerte ? null : h('label', { class: 'case case-abime' }, h('input', { type: 'checkbox', value: 'abime' }), ' Revenu abîmé : facturer la casse ensuite (photo demandée)');
+  const abime = c.offerte || c.materielOffert ? null : h('label', { class: 'case case-abime' }, h('input', { type: 'checkbox', value: 'abime' }), ' Revenu abîmé : facturer la casse ensuite (photo demandée)');
   const titre = h('strong', {}, 'Colis de retour reçu. ');
   let enMain = false;
   // Commande annulée dans les 30 jours : ce qui manque est retiré du remboursement, seul le reste est prélevé (tabletteRendue).
@@ -2388,7 +2388,7 @@ function zoneMaterielRecu(c, t) {
       annonceCommande = (annonceRouge ? 'Retour enregistré, mais le prélèvement n\'est pas passé.'
         : c.restitution && c.restitution.statut === 'facturee' ? 'Retour enregistré : le matériel prélevé est remboursé au client.'
         : `Retour enregistré.${t && !manquants.includes('tablette') && !r.ficheKo ? ' La tablette est à vérifier avant de repartir.' : ''}`) + suite;
-      if (facturerCasse && !(r && r.erreur)) ouvrirCasseApres(c.id);
+      if (facturerCasse) ouvrirCasseApres(c.id); // même si le prélèvement de ce qui manque est refusé : le colis est reçu
       commandeAffichee = null;
       afficherTout();
       signalerChangement();
@@ -7617,17 +7617,20 @@ function calculRentabilite() {
   const prixTablettes = donnees.stock.map((t) => t.prixAchat).filter((p) => p > 0);
   const tablette = prixTablettes.length ? Math.round(prixTablettes.reduce((s, p) => s + p, 0) / prixTablettes.length) : 15000;
   const enService = lignesSim().filter((l) => !l.aResilier);
-  const sim = enService.length ? Math.round(enService.reduce((s, l) => s + coutSim(l.t), 0) / enService.length) : r.forfaitSim;
-  const payants = stripe.abonnements.filter((a) => ['active', 'past_due'].includes(a.statut));
-  const abosSim = payants.filter((a) => (a.formule || 'sim') === 'sim');
-  const prix = abosSim.length ? Math.round(abosSim.reduce((s, a) => s + a.mensuel, 0) / abosSim.length) : 2990;
-  const colis = (donnees.accessoires || []).filter((a) => a.parEnvoi === 'tous' || a.parEnvoi === 'sim');
-  const somme = (liste) => liste.reduce((s, a) => s + (prixAccessoire(a) || 0) * (a.parColis || 1), 0);
+  const uneSim = enService.length ? Math.round(enService.reduce((s, l) => s + coutSim(l.t), 0) / enService.length) : r.forfaitSim;
+  // Moyenne des abonnés qui paient vraiment, les deux offres ensemble : « sur la box » (19,90 €) n'a pas de carte SIM. Un
+  // abonnement à 0 € (code promo « tout gratuit ») n'entre pas dans la moyenne. Personne encore : l'offre avec carte SIM.
+  const payants = stripe.abonnements.filter((a) => ['active', 'past_due'].includes(a.statut) && a.mensuel > 0);
+  const partSim = payants.length ? payants.filter((a) => (a.formule || 'sim') === 'sim').length / payants.length : 1;
+  const sim = Math.round(uneSim * partSim);
+  const prix = payants.length ? Math.round(payants.reduce((s, a) => s + a.mensuel, 0) / payants.length) : 2990;
+  const partColis = { tous: 1, sim: partSim, wifi: 1 - partSim };
+  const colis = Math.round((donnees.accessoires || []).reduce((s, a) => s + (prixAccessoire(a) || 0) * (a.parColis || 1) * (partColis[a.parEnvoi] || 0), 0));
   const duree = Math.max(1, r.dureeClient || 24);
   const pertes = r.pertesMois ?? 150;
   const acquisition = r.acquisition ?? 3000;
   const fixes = r.fraisFixes ?? 21500;
-  const depart = tablette + somme(colis) + r.fraisEnvoi + r.fraisRetour + acquisition - (r.miseEnService - charges(r.miseEnService));
+  const depart = tablette + colis + r.fraisEnvoi + r.fraisRetour + acquisition - (r.miseEnService - charges(r.miseEnService));
   const avantDepart = prix - charges(prix) - sim - pertes;
   const parMois = avantDepart - Math.round(Math.max(0, depart) / duree);
   return {
