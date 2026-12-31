@@ -81,13 +81,16 @@ jobs:
             echo 'morceaux=[0]' >> "$GITHUB_OUTPUT"
           fi
       # 31/12 : au push, pas rejoué si ces mêmes scénarios Chromium ont déjà tous passé, en vert, avec la même app, les
-      # mêmes fonctions et le même site, ici sur ce commit. À la main (Run workflow) : tout tourne, toujours.
+      # mêmes fonctions et le même site : ici sur ce commit, ou dans « App famille » sur le commit de l'app (oui de Tanguy,
+      # 31/12 ; son empreinte est celle de tests/app-famille/preparer.js --empreinte). À la main (Run workflow) : tout tourne, toujours.
       - uses: actions/checkout@v4
         with:
           path: .main
       - id: empreinte
         name: App, fonctions et site essayés
         run: |
+          printf 'functions %s\nvitrine %s\n' "$(git -C .main rev-parse HEAD:functions)" "$(git -C .main rev-parse HEAD:vitrine)" > "$RUNNER_TEMP/app.txt"
+          echo "app=$(sha256sum "$RUNNER_TEMP/app.txt" | cut -c1-20)" >> "$GITHUB_OUTPUT"
           printf 'app %s\nfunctions %s\nvitrine %s\n' "${{ steps.app.outputs.sha }}" "$(git -C .main rev-parse HEAD:functions)" "$(git -C .main rev-parse HEAD:vitrine)" | tee "$RUNNER_TEMP/croise.txt"
           echo "croise=$(sha256sum "$RUNNER_TEMP/croise.txt" | cut -c1-20)" >> "$GITHUB_OUTPUT"
       - id: deja
@@ -98,6 +101,7 @@ jobs:
           d=non
           if [ "$GITHUB_EVENT_NAME" = push ]; then
             d=$(TACHE=preparation .main/.github/ci/deja-verifie.sh app-famille-croise.yml "${{ steps.empreinte.outputs.croise }}")
+            if [ "$d" != oui ]; then d=$(.main/.github/ci/deja-verifie.sh app-famille.yml "${{ steps.empreinte.outputs.app }}" "${{ steps.app.outputs.sha }}"); fi
           fi
           echo "deja=$d" >> "$GITHUB_OUTPUT"
       - name: Empreinte ${{ steps.empreinte.outputs.croise }}
