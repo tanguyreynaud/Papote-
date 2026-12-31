@@ -4202,3 +4202,34 @@ body.abo-arrete #view-home .tiles :is(#tile-phone, #tile-call) :is(span, small) 
 @media (max-height: 700px) and (min-height: 480px) {
   .dialog-reglage :is(#form-volume, #form-sons):not(.quitter):not(:has(> .reglage-rate:not([hidden]))) .setting-actions { position: sticky; bottom: -18px; z-index: 1; margin-bottom: -18px; padding: 10px 0 18px; background: var(--surface); }
 }
+
+/* ---------- Écrans d'appel et fenêtres SOS, passe du 31/12 ---------- */
+/* Appel sans image, micro coupé : « Votre micro est coupé » se posait sur « Raccrocher ». Il prend sa place dans la
+   grille, entre l'état et les boutons (couché : sous les boutons). */
+.call.audio .call-micro-etat { position: static; grid-column: 1; grid-row: 6; align-self: start; margin: 14px 0; transform: none; background: var(--appel-nom); color: var(--appel-fond); }
+@media (orientation: landscape) { .call.audio .call-micro-etat { grid-column: 2; grid-row: 7; } }
+/* Le rond du micro sur le fond crème : blanc sur crème une fois coupé, on ne le voyait plus. */
+.call.audio .call-micro { color: var(--appel-initiale); background: var(--appel-rond); border: 0; backdrop-filter: none; -webkit-backdrop-filter: none; }
+.call.audio .call-micro[aria-pressed="true"] { color: var(--appel-fond); background: var(--appel-nom); }
+/* Petit téléphone (320 px) : « Répondre » passait sous « Refuser », et sortait de l'écran avec un nom long. Côte à côte,
+   et si tout ne tient vraiment pas, l'écran défile. */
+.incoming, .call.sonne, .call.audio { overflow-y: auto; }
+@media (max-width: 345px) {
+  .incoming-actions { gap: 10px; }
+  .round-btn { flex-basis: 116px; min-width: min-content; min-height: 68px; padding: 0 8px; gap: 7px; font-size: 18px; }
+  .round-btn svg { width: 24px; height: 24px; }
+}
+@media (max-height: 600px) and (orientation: portrait) {
+  .incoming, .call.sonne, .call.audio { --photo: min(60vw, calc(var(--H) * .3), 300px); }
+}
+/* Affichage agrandi : le micro montait au-dessus de « Raccrocher », sur le visage. Raccrocher en rond, comme couché. */
+@media (max-width: 300px) {
+  .call:not(.sonne):not(.audio) .call-hangup { width: 60px; height: 60px; padding: 0; border-radius: 50%; }
+  .call:not(.sonne):not(.audio) .call-hangup span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+}
+/* Appel ouvert depuis la notification : la place de la photo et du nom est gardée, « Connexion… » ne saute plus. */
+.call.audio .call-face:empty { display: grid; background: none; box-shadow: none; }
+.call.audio .call-name:empty { min-height: 1.1em; }
+/* « Toujours là ? » par-dessus « Déjà 10 min d'appel » : une seule fenêtre visible à la fois. */
+body:has(.dialog-back:not(.closing):not(.sous-appel)) .call-forfait { visibility: hidden; }
+.dialog.dialog-sos:has(> .dialog-title) > p { text-wrap: balance; }
