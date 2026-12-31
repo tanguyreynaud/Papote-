@@ -574,12 +574,13 @@ function placerToast() {
   // Un bouton rond du bas (« Envoyer une photo »…) à l'écran : le petit mot se pose au-dessus, sans le cacher (23/12).
   const fab = document.documentElement.classList.contains('clavier-ouvert') ? null
     : [...document.querySelectorAll('.page:not([hidden]) > .fab')].find((f) => f.getClientRects().length && getComputedStyle(f).visibility !== 'hidden');
-  const haut = fab?.getBoundingClientRect().top;
+  // Messages : au-dessus de la zone d'écriture, sinon il cachait ce qu'on venait d'écrire (31/12).
+  const haut = (fab || (page === 'messages' && !$('view-messages').hidden ? $('form-message') : null))?.getBoundingClientRect().top;
   // Une variable, pas « bottom » : le clavier ouvert ensuite garde le dernier mot (famille.css, .clavier-dessus .toast).
   // « La tablette est en route » (Tanguy, 31/12) : au-dessus d'« Envoyer des photos », sans cacher « Inviter la famille ».
   const photos = fab ? null : $('attente-photos');
   const hautPhotos = photos?.getClientRects().length ? photos.getBoundingClientRect().top : 0;
-  const bas = fab && haut > innerHeight / 2 ? innerHeight - haut + 12
+  const bas = haut > innerHeight / 2 ? innerHeight - haut + (fab ? 12 : 4)
     : hautPhotos > innerHeight / 2 && hautPhotos < innerHeight ? innerHeight - hautPhotos + 14 : 0;
   $('toast').style.setProperty('--toast-bas', bas ? `${Math.round(bas)}px` : '');
 }
@@ -755,21 +756,19 @@ function watchFeed(type, render) {
 }
 
 // Messages : les plus récents sont en bas, la suite (les plus anciens) vient en remontant (25/12 ; avant, on ne voyait
-// que les 60 derniers). messagesRemontes : des anciens ont été demandés, la liste redessinée garde sa place.
+// que les 60 derniers). messagesPoses : la page ouverte est déjà descendue sur le dernier message. Ensuite, une liste
+// redessinée garde sa place si on est remonté lire (31/12 : mettre un ❤️ sur un ancien message renvoyait tout en bas).
 const MESSAGES_PAS = 60;
-let messagesRemontes = false;
+let messagesPoses = false;
 function watchMessages(render) {
-  messagesRemontes = false;
+  messagesPoses = false;
   // Message visé par une notification : un peu plus loin que lui, il n'est pas au bout de la liste.
   const depart = Math.max(MESSAGES_PAS, envoiVise ? envoiVise + 20 : 0);
   const fil = listeParMorceaux({
     el: $('messages-more'),
     depart,
     pas: MESSAGES_PAS,
-    lire: (max, rendre, reponse) => {
-      if (max > depart) messagesRemontes = true;
-      return watchType(['message', 'reply'], max, rendre, reponse);
-    },
+    lire: (max, rendre, reponse) => watchType(['message', 'reply'], max, rendre, reponse),
     rendre: render,
   });
   return fil.fermer;
@@ -778,7 +777,7 @@ function watchMessages(render) {
 const PAGES = {
   photos: () => pageQuiCharge('photos', 'Chargement des photos…', renderPhotos, (r) => watchFeed('photo', r)),
   videos: () => pageQuiCharge('videos', 'Chargement des vidéos…', renderVideos, (r) => watchFeed('video', r)),
-  messages: () => { poserMessagesRapides(); verifierLimiteMessages(); return pageQuiCharge('messages', 'Chargement des messages…', renderMessages, watchMessages); },
+  messages: () => { poserMessagesRapides(); verifierLimiteMessages(); renderOutbox(); requestAnimationFrame(tailleMessage); return pageQuiCharge('messages', 'Chargement des messages…', renderMessages, watchMessages); },
   agenda: () => { refermerListe($('reminders')); refermerListe($('birthdays')); return null; },
   pair: () => { resetPairing(); return () => { stopPair?.(); stopPair = null; }; },
   settings: () => { renderSettings(); relireFin(); majReglagesChoix('view-settings'); return null; },
@@ -2567,7 +2566,7 @@ function carteMessage(post, grand) {
     badge.setAttribute('role', 'button');
     badge.tabIndex = 0;
     badge.addEventListener('click', () => toast(post.enRoute ? TOAST_SERVEUR_MUET : post.seenAt
-      ? `Vu par ${grand} ${timeLabel(toDate(post.seenAt))}.`
+      ? `Vu par ${grand} ${timeLabel(toDate(post.seenAt)).replace(/(\d+) h (\d+)$/, '$1\u00a0h\u00a0$2')}.`
       : `${grand} ne l'a pas encore vu.`));
     tete.append(badge);
   }
@@ -2654,13 +2653,13 @@ function renderMessages(posts) {
   }
   // Un message en route que la base renvoie (le mien, même texte) : sa bulle grise s'efface.
   for (const b of bullesEnRoute.slice()) {
-    const arrive = shown.some((p) => p.authorUid === session.uid && p.type === 'message' && p.text === b.text
-      && (!p.createdAt || toDate(p.createdAt).getTime() >= b.depuis - 60_000));
+    const arrive = shown.some((p) => p.id === b.pid || (p.authorUid === session.uid && p.type === 'message' && p.text === b.text
+      && (!p.createdAt || toDate(p.createdAt).getTime() >= b.depuis - 60_000)));
     if (arrive) retirerBulleEnRoute(b);
   }
-  // Remonté lire les anciens : ils s'ajoutent au-dessus, sans bouger ce qu'on lit. Sinon, en bas, sur le dernier.
+  // Remonté lire les anciens : rien ne bouge sous les yeux. Sinon, en bas, sur le dernier.
   const enBas = document.documentElement.scrollHeight - window.innerHeight - window.scrollY < 300;
-  const replacer = messagesRemontes && !enBas ? garderPlace(list) : null;
+  const replacer = messagesPoses && !enBas ? garderPlace(list) : null;
   list.replaceChildren(...items);
   // Mon propre message était déjà là en gris (« en route ») : seuls ceux des autres arrivent en fondu.
   fonduNouveaux(list, cles);
@@ -2668,16 +2667,26 @@ function renderMessages(posts) {
   $('messages-empty').hidden = shown.length > 0;
   montrerBullesEnRoute();
   if (replacer) replacer();
-  else requestAnimationFrame(() => window.scrollTo(0, document.body.scrollHeight));
+  else requestAnimationFrame(() => { window.scrollTo(0, document.body.scrollHeight); messagesPoses = page === 'messages'; });
 }
 
 function updateCount() {
   const left = 160 - $('message-text').value.length;
   $('message-count').textContent = left <= 40 ? `${left}` : '';
-  // La zone de texte grandit avec le message.
-  $('message-text').style.height = 'auto';
-  $('message-text').style.height = `${$('message-text').scrollHeight}px`;
+  tailleMessage();
   garderBrouillonMessage();
+}
+// La zone de texte grandit avec le message ; au-delà de sa taille maximale elle défile (31/12 : le début d'un long
+// message n'était plus relisible). La liste garde la place au-dessus d'elle, et reste sur le dernier message.
+function tailleMessage() {
+  const champ = $('message-text');
+  if (!champ.offsetParent) return; // page pas à l'écran : mesurée à son ouverture
+  const enBas = document.documentElement.scrollHeight - window.innerHeight - window.scrollY < 40;
+  champ.style.height = 'auto';
+  champ.style.height = `${champ.scrollHeight}px`;
+  champ.style.overflowY = champ.scrollHeight > champ.clientHeight + 4 ? 'auto' : '';
+  $('view-messages').style.setProperty('--msg-barre', `${$('form-message').offsetHeight}px`);
+  if (enBas) window.scrollTo(0, document.body.scrollHeight);
 }
 // ---------- Ce qui est commencé est gardé sur le téléphone ----------
 // Un message, « Vos informations », une photo choisie, un rappel en cours d'écriture : gardés sur ce téléphone dès la
@@ -2809,11 +2818,28 @@ function poubelleEnAttente(bulle, id) {
 function montrerBullesEnRoute() {
   const list = $('messages');
   list.querySelectorAll('.en-route').forEach((e) => e.remove());
-  if (!bullesEnRoute.length) return;
-  list.append(...bullesEnRoute.map((b) => b.li));
-  for (const b of bullesEnRoute) if (b.li.__fondu != null) fonduDepuis(b.li, b.li.__fondu);
+  const ici = bullesEnRoute.filter((b) => b.fid === session.fid); // celles d'une autre famille attendent la leur
+  if (!ici.length) return;
+  list.append(...ici.map((b) => b.li));
+  for (const b of ici) if (b.li.__fondu != null) fonduDepuis(b.li, b.li.__fondu);
   $('messages-empty').hidden = true;
   requestAnimationFrame(() => window.scrollTo(0, document.body.scrollHeight));
+}
+// Messages encore en attente sur ce téléphone (31/12) : appli fermée puis rouverte sans réseau, ils n'étaient plus dans
+// la liste et semblaient perdus. Leur carte revient, avec sa corbeille ; elle s'en va quand il ne reste rien à envoyer.
+const etatEnAttente = () => (!abonnementOk(session.family) ? 'En attente' : horsReseau() ? 'En attente de réseau' : 'Nouvel essai automatique');
+function bullesGardees(attente) {
+  for (const b of bullesEnRoute.slice()) if (b.gardee && b.fid === session.fid && !attente.some((x) => x.pid === b.pid)) retirerBulleEnRoute(b);
+  if (page !== 'messages') return;
+  let plus = false;
+  for (const item of attente) {
+    if (item.kind !== 'message' || !item.pid || bullesEnRoute.some((b) => b.pid === item.pid)) continue;
+    const b = { text: item.text, li: bulleEnRoute(item.text, etatEnAttente()), depuis: Date.now(), fid: item.fid, pid: item.pid, gardee: true };
+    poubelleEnAttente(b, item.id);
+    bullesEnRoute.push(b);
+    plus = true;
+  }
+  if (plus) montrerBullesEnRoute();
 }
 function retirerBulleEnRoute(b) {
   const i = bullesEnRoute.indexOf(b);
@@ -2848,10 +2874,10 @@ async function envoyerMessage(text) {
   if (finLimiteMessages && finLimiteMessages > new Date()) { montrerLimiteMessages(finLimiteMessages); return; }
   messagesEnRoute++;
   $('btn-message').disabled = true;
-  const item = { kind: 'message', text, author: { authorUid: session.uid, authorName: session.member.name } };
+  const item = { kind: 'message', text, author: { authorUid: session.uid, authorName: session.member.name }, pid: nouvelIdEnvoi() };
   $('message-text').value = '';
   updateCount();
-  const bulle = { text, li: bulleEnRoute(text, 'Envoi…'), depuis: Date.now() };
+  const bulle = { text, li: bulleEnRoute(text, 'Envoi…'), depuis: Date.now(), fid: session.fid, pid: item.pid };
   bullesEnRoute.push(bulle);
   montee = performance.now();
   montrerBullesEnRoute();
@@ -2887,9 +2913,9 @@ async function envoyerMessage(text) {
       return;
     }
     console.warn('Message mis en attente', err);
-    bulle.li.querySelector('.msg-etat').textContent = 'En attente de réseau';
+    bulle.li.querySelector('.msg-etat').textContent = etatEnAttente();
     const id = await queue(item);
-    if (id != null) poubelleEnAttente(bulle, id);
+    if (id != null) { poubelleEnAttente(bulle, id); bulle.gardee = true; }
   } finally {
     if (--messagesEnRoute === 0) $('btn-message').disabled = false;
   }
@@ -4909,6 +4935,7 @@ async function renderOutbox() {
   const attente = (await outbox('readonly', (store) => store.getAll()).catch(() => []))
     .filter((item) => envoiAMoi(item) && item.fid === session.fid && !enVol.has(item.pid));
   const count = attente.length;
+  if (session) bullesGardees(attente);
   // Retenus par autre chose que le réseau (24/12) : la vraie raison, sans parler de réseau.
   const suite = session && !abonnementOk(session.family) ? ' : départ à la reprise de l\'abonnement'
     : count && attente.every((item) => item.refuse) ? ', nouvel essai automatique…' : ' de réseau…';
@@ -12074,7 +12101,7 @@ function applyFamily() {
   document.querySelectorAll('.grand-name').forEach((el) => { el.textContent = name; });
   // En tête de phrase : « Mamie Emma vous appelle à ce numéro. » (« Votre proche » sans nom).
   document.querySelectorAll('.grand-name-maj').forEach((el) => { el.textContent = name[0].toUpperCase() + name.slice(1); });
-  $('message-text').placeholder = `Écrire à ${name}…`;
+  $('message-text').placeholder = name.length > 16 ? 'Écrire un message…' : `Écrire à ${name}…`; // nom long : coupé dans le champ
   $('family-name-card').hidden = !amFamilyAdmin();
   $('family-name-value').textContent = sansNom ? 'Pas encore choisi' : name;
   if (allMembers.length) renderMembers(allMembers);
