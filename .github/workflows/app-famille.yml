@@ -26,12 +26,12 @@ jobs:
         run: |
           export PAPOTE_FONCTIONS=/tmp/srv/functions; r=0
           for i in $(seq 1 $FOIS); do
-            npx --yes firebase-tools@14 emulators:exec --only firestore,auth,storage --project demo-papote --config firebase.json "node --test --test-concurrency=1 --test-timeout=600000 --test-reporter=spec $FICHIERS" > s.txt 2>&1 || r=1
+            npx --yes firebase-tools@14 emulators:exec --only firestore,auth,storage --project demo-papote --config firebase.json "node --test --test-concurrency=1 --test-timeout=600000 --test-reporter=spec --test-name-pattern=Examinateur $FICHIERS" > s.txt 2>&1 || r=1
             echo "# ZZ tour $i reussis=$(grep -c '^✔' s.txt) rates=$(sed '/failing tests/,$d' s.txt | grep -c '^✖') plantes=$(grep -c 'page plantée' s.txt)"
             sed -n '/failing tests/,$p' s.txt | head -120
           done; exit $r
   appels:
-    strategy: { fail-fast: false, matrix: { f: ['appels appel-android appel-sombre', 'reseau hors-reseau qualite-visio natif', 'autorisations interruptions retourner-camera boite-noire', 'tablette-occupee tablette-arrivee ne-repond-pas plusieurs-proches sos-rappel forfait'] } }
+    strategy: { fail-fast: false, matrix: { f: ['appels appel-android appel-sombre demo-magasins', 'reseau hors-reseau qualite-visio natif', 'autorisations interruptions retourner-camera boite-noire', 'tablette-occupee tablette-arrivee ne-repond-pas plusieurs-proches sos-rappel forfait'] } }
     runs-on: ubuntu-latest
     timeout-minutes: 40
     container: { image: 'mcr.microsoft.com/playwright:v1.63.0-noble', options: --ipc=host }
@@ -44,12 +44,11 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
       - run: apt-get update -qq && apt-get install -y -qq --no-install-recommends openjdk-21-jdk-headless >/dev/null
-      - run: git worktree add -q --detach /tmp/srv origin/claude/project-thread-tdwa6y && cd /tmp/srv/functions && npm ci --omit=dev --no-audit --no-fund | tail -1
-      - { run: npm ci && PAPOTE_FONCTIONS=/tmp/srv/functions node preparer.js, working-directory: tests/app-famille }
+      - { run: npm ci && node preparer.js, working-directory: tests/app-famille }
       - working-directory: tests/app-famille
         shell: bash {0}
         run: |
-          export PAPOTE_FONCTIONS=/tmp/srv/functions; r=0
+          r=0
           for i in $(seq 1 $FOIS); do
             npx --yes firebase-tools@14 emulators:exec --only firestore,auth,storage --project demo-papote --config firebase.json "node --test --test-concurrency=1 --test-timeout=600000 --test-reporter=spec $FICHIERS" > s.txt 2>&1 || r=1
             echo "# ZZ tour $i reussis=$(grep -c '^✔' s.txt) rates=$(sed '/failing tests/,$d' s.txt | grep -c '^✖') plantes=$(grep -c 'page plantée' s.txt)"
