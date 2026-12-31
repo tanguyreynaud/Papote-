@@ -251,6 +251,12 @@ const REGLAGES = {
   miseEnService: 6000, // payée une fois par chaque nouveau client
   fraisEnvoi: 799, // colis aller (Mondial Relay)
   fraisRetour: 800, // colis retour en fin d'abonnement
+  // Rentabilité (hypothèses de Tanguy, 30/12) : un client reste 24 mois, 30 € de publicité pour le trouver, casse,
+  // pertes et impayés 1,50 € par client et par mois, frais fixes 215 € par mois (comptable, assurance, Claude, e-mails, SMS).
+  dureeClient: 24,
+  acquisition: 3000,
+  pertesMois: 150,
+  fraisFixes: 21500,
   // Alertes de stock (Tanguy, 21/12) : « À faire » quand il ne reste que ce nombre (ou moins) de tablettes libres ou
   // de cartes SIM en stock, commandes à envoyer déduites. 0 = pas d'alerte.
   seuilTablettes: 2,

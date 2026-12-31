@@ -844,15 +844,18 @@
     }
 
     // Même règle que functions/etat-frais.js (danger) : la question, tout ce qui est resté sans réponse, parle peut-être
-    // d'une personne en danger. Lu ici, sur l'appareil : il n'y a pas de connexion.
+    // d'une personne en danger ; la phrase à ajouter, ou ''. Lu ici, sur l'appareil : il n'y a pas de connexion.
     function parleDeDanger() {
       var q = '';
       for (var i = historique.length - 1; i >= 0; i--) {
         if (historique[i].role === 'user') q = String(historique[i].content || '') + '\n' + q;
         else if (!historique[i].erreur) break;
       }
-      return /\btomb[ée]e?s?(?![a-zà-ÿ])|\bchute\b|malaise|inconscient|respire|\bsang\b|saigne|\bAVC\b|infarctus|étouff|convuls|évanoui|urgence|au secours/i.test(q)
-        && !/tablette|écran|ecran|batterie|charg|wi-?fi/i.test(q);
+      var noires = /suicid|(?:veu[xt]|voudrais?t?|aimerais?t?|envie d[e’']|pr[ée]f[èe]re) ?(?:mourir(?! de rire)|en finir(?! avec (?!la vie))|ne plus vivre|plus vivre)|(?:me|se) tuer|mettre fin [àa] (?:mes|ses) jours/i.test(q);
+      var oui = noires || /^(?![\s\S]*(?:tablette|[ée]cran) (?:de|[àa]|chez) [^.,;]{0,25}tomb)[\s\S]*\b(?:maman|mamie|mamy|papa|papi|papy|m[èe]re|p[èe]re|grand-m[èe]re|grand-p[èe]re|tante|oncle|mari|femme|voisine?|je)\s+(?:est|suis|a fait|a eu|fait|s[’']est|me suis|ne|n[’']a|a)\s(?:(?!tablette|[ée]cran)[^.,;!?\n]){0,20}(?:tomb[ée]e?(?![a-zà-ÿ])|\bchute|malaise|bless[ée]|respire|(?:perdu|perd) connaissance|[ée]vanoui|\bAVC\b)/i.test(q)
+        || (/\btomb[ée]e?s?(?![a-zà-ÿ])|\bchute\b|malaise|inconscient|(?:perdu|sans|perd) connaissance|respire|\bsang\b|saigne|\bAVC\b|infarctus|[ée]touff|convuls|[ée]vanoui|bless[ée]|paralys|poitrine|bouche (?:tordue|de travers)|mal [àa] parler|aval[ée].{0,25}(?:m[ée]dicament|comprim|cachet|produit)|incendie|\bau feu\b|\ble feu\b|me frappe|urgence|au secours/i.test(q) && !/tablette|écran|ecran|batterie|charg|wi-?fi/i.test(q));
+      if (!oui) return '';
+      return '\n\nSi quelqu\u2019un est en danger, appelez le 15 ou le 112 tout de suite.' + (noires ? ' Le 3114 est là aussi pour en parler, jour et nuit, gratuitement.' : '');
     }
 
     // Réponse pas arrivée (connexion coupée, panne) : un bouton repose la question, sans rien retaper.
@@ -1397,7 +1400,7 @@
             // Papote lui-même en panne (pas la connexion) : « Réessayer » et « Nous écrire » (Tanguy 23/12).
             // Danger possible : ce qui se passe, puis le 15, sans inviter à attendre (Tanguy 29/12).
             var constat = d.coupure ? 'Je n\'arrive pas à vous répondre, la connexion semble coupée.' : 'Je suis indisponible pour le moment.';
-            entree = { role: 'assistant', erreur: true, t: Date.now(), content: constat + (parleDeDanger() ? '\n\nSi quelqu\u2019un est en danger, appelez le 15 ou le 112 tout de suite.'
+            entree = { role: 'assistant', erreur: true, t: Date.now(), content: constat + (parleDeDanger() ? parleDeDanger()
               : d.coupure ? ' Réessayez dans un instant.' : ' Réessayez dans quelques minutes, ou écrivez-nous : nous répondons vite.') };
             if (!d.coupure) entree.indispo = true;
           }
