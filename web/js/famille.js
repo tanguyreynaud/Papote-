@@ -27,7 +27,7 @@ import {
   ecrireMaintenant, horsReseau, PasDeReseauError, loadMembership, joinFamily, familleDuCode, leaveFamily, watchMembers, currentUser, savedFamilyId, saveFamilyId,
   addPost, deletePost, loadMedia, formatCode, normalizeCode, toDate, CodeInconnuError,
   MAX_VIDEO_CHUNKS, VIDEO_CHUNK,
-  choisirBase, bucketUrl, auth, viderCacheLocal, suivreConnexion,
+  choisirBase, bucketUrl, auth, viderCacheLocal, changementEnAttente, suivreConnexion,
 } from './firebase.js';
 import { listeReactions, ligneReactions, fenetreQuiAReagi, barreReactions, reagir, doubleToucher, COEUR, MAMIE } from './reactions.js';
 import { montrerCoeur, montrerEnvoi, montrerAdore, monterBulle, hauteurMontee, coeursBulle, fermerEnvol } from './envols.js';
@@ -14284,7 +14284,13 @@ document.querySelectorAll('[data-action=logout]').forEach((btn) => btn.addEventL
     const gardes = session ? (await mesEnvoisGardes()).length : 0;
     const reste = !gardes ? '' : gardes > 1 ? `\n${gardes} envois ne sont pas encore partis. Ils partiront quand vous vous reconnecterez ici.`
       : '\n1 envoi n\'est pas encore parti. Il partira quand vous vous reconnecterez ici.';
-    await questionFaire(`Se déconnecter de Papote sur ce téléphone ?${reste}`, async () => {
+    // Un rappel ajouté sans réseau vit dans la copie locale de la base, effacée à la déconnexion : on le dit avant (choix
+    // de Tanguy, 31/12). Un envoi en route dans cette page (enVol) est gardé à part, la phrase d'avant le dit déjà.
+    const perdu = session && !enVol.size && await Promise.race([
+      changementEnAttente([...new Set([...myFamilies.map((f) => f.fid), session.fid])]),
+      new Promise((ok) => setTimeout(() => ok(false), 2500))]).catch(() => false)
+      ? '\nUn changement n\'est pas encore enregistré. Il sera perdu.' : '';
+    await questionFaire(`Se déconnecter de Papote sur ce téléphone ?${reste}${perdu}`, async () => {
       const uid = session?.uid || authUser?.uid;
       const fids = [...new Set([...myFamilies.map((f) => f.fid), session?.fid].filter(Boolean))];
       // Pas encore de famille et arrivé par un lien d'invitation (mauvaise adresse, on se déconnecte pour en changer) :
