@@ -365,7 +365,7 @@ function commandeConfirmee(infos) {
 
 // Code promo de la commande (Tanguy, 23/12/2026) : ce qui a été réglé et ce qui vient ensuite, en mots.
 // → { regle, ensuite, offert } ; null sans code promo (les textes habituels restent).
-function textesCodePromo(codePromo, payeAujourdhui, formule) {
+function textesCodePromo(codePromo, payeAujourdhui, formule, le = Date.now()) {
   if (!codePromo) return null;
   const regle = payeAujourdhui === 0 ? 'rien (code promo)'
     : typeof payeAujourdhui === 'number' ? `${euros(payeAujourdhui)} de mise en service (code promo déduit)` : null;
@@ -375,8 +375,12 @@ function textesCodePromo(codePromo, payeAujourdhui, formule) {
     return { regle, ensuite: 'rien non plus : votre code promo couvre aussi l\'abonnement, sans limite de durée. Sans engagement.', offert: true };
   }
   if (codePromo.duree === 'repeating' && codePromo.mois) {
-    const remise = codePromo.pourcent === 100 ? 'offert' : 'réduit par votre code promo';
-    return { regle, ensuite: `${remise} pendant ${codePromo.mois} mois, puis ${prixMois(formule)} par mois, tout compris, sans engagement. Chaque mois est payé une fois écoulé.`, offert: false };
+    // Stripe compte ces mois à partir de la commande, et le premier prélèvement tombe plus d'un mois après : une date est
+    // juste, « pendant 3 mois » promettait un prélèvement offert de trop.
+    const fin = new Date(le);
+    fin.setMonth(fin.getMonth() + codePromo.mois);
+    const remise = codePromo.pourcent === 100 ? 'rien à payer' : `${prixMois(formule)} par mois moins votre code promo`;
+    return { regle, ensuite: `${remise} jusqu'au ${dateEnClair(fin.getTime())}, puis ${prixMois(formule)} par mois, tout compris, sans engagement. Chaque mois est payé une fois écoulé.`, offert: false };
   }
   if (codePromo.duree === 'forever') {
     return { regle, ensuite: `${prixMois(formule)} par mois moins votre code promo, tout compris, sans engagement. Chaque mois est payé une fois écoulé.`, offert: false };
@@ -1001,11 +1005,11 @@ function sepaRefuse({ nom, email, papote, commande, installee = false }) {
 
 // ---------- Fin de contrat et retour de la tablette ----------
 
-const CARTON = 'Mettez la tablette (sa carte SIM reste dedans), son support, son chargeur et son câble dans un carton';
-const CARTON_ETAPE = `${CARTON}. Inutile d'effacer la tablette : nous nous en chargeons.`;
-const ETAPES_RETOUR_QR = [
+// Sur la box (formule « wifi ») : pas de carte SIM.
+const cartonEtape = (formule) => `Mettez la tablette${formule === 'wifi' ? '' : ' (sa carte SIM reste dedans)'}, son support, son chargeur et son câble dans un carton. Inutile d'effacer la tablette : nous nous en chargeons.`;
+const etapesRetourQr = (formule) => [
   'Dans l\'appli Papote : Réglages, « Mon profil », Abonnement, « Je renvoie la tablette ». Un QR code de retour s\'affiche : le retour est offert.',
-  CARTON_ETAPE,
+  cartonEtape(formule),
   'Déposez le colis dans un point relais Mondial Relay en montrant le QR code. Rien à payer, rien à imprimer.',
 ];
 const APPLI_RETOUR = { texte: 'Ouvrir l\'appli Papote', lien: LIEN_ABONNEMENT };
@@ -1025,7 +1029,7 @@ function retourTablette({ nom, formule, avant, retractation, montant, deces }) {
       bonjour(nom),
       'L\'abonnement Papote est maintenant arrêté. Nous pensons bien à vous.',
       'Quand vous le pourrez, la tablette prêtée est à nous renvoyer, sans frais, en trois gestes :',
-      { etapes: ETAPES_RETOUR_QR },
+      { etapes: etapesRetourQr(formule) },
       { encadre: `Vous avez jusqu'au <b>${dateEnClair(avant)}</b>.${retractation > 0
         ? ` Dès que la tablette nous parvient, nous vous remboursons <b>${euros(retractation)}</b>.` : ''} ${RETOUR_DECES}` },
       montant ? { petit: `Sans retour à cette date, le matériel prêté (${euros(montant)}) serait facturé. ${manquantsDits(formule)}` } : null,
@@ -1036,7 +1040,7 @@ function retourTablette({ nom, formule, avant, retractation, montant, deces }) {
     retractation != null
       ? '<b>Votre commande est annulée.</b> Il reste à nous renvoyer la tablette, en trois gestes :'
       : 'Votre abonnement est terminé, merci de votre confiance. <b>Il reste à nous renvoyer la tablette prêtée</b>, en trois gestes :',
-    { etapes: ETAPES_RETOUR_QR },
+    { etapes: etapesRetourQr(formule) },
     { encadre: `Date limite : <b>${dateEnClair(avant)}</b>.${retractation != null && retractation > 0
       ? ` Dès que la tablette nous parvient, nous vous remboursons <b>${euros(retractation)}</b> sur votre compte.`
       : montant ? ` Sans retour à cette date, ${euros(montant)} seront prélevés sur votre compte.` : ''}` },
@@ -1050,14 +1054,15 @@ function retourTablette({ nom, formule, avant, retractation, montant, deces }) {
 // que reçoit ce responsable (nom = son prénom, payeur = le nom de la commande).
 // dette (impayé) : { montant, lien } des mois restés impayés (dette.js) : la somme est dite et le bouton ouvre la page
 // Stripe pour régler (Tanguy, 10/12 : « il faut les réclamer »). Sans dette : seulement « aucun nouveau mois ».
-function resiliationEnregistree({ nom, famille, le, tablettePretee, parPapote, deces, impaye, montant, par = null, copie = false, payeur = null, dette = null, sansMois = false, enPause = false }) {
+// retard : { montant, lien } quand on résilie avec un mois impayé ; suspendue : la tablette est déjà en pause.
+function resiliationEnregistree({ nom, famille, le, tablettePretee, parPapote, deces, impaye, montant, par = null, copie = false, payeur = null, dette = null, sansMois = false, enPause = false, retard = null, suspendue = false }) {
   const de = famille ? ` ${deOuD(famille)}${echapper(famille)}` : '';
   // Arrêt automatique après 30 jours de pause pour impayé (Tanguy, 11/11) : plus rien ne marche déjà, pas de
   // dernier mois, et le retour de la tablette est à faire.
   if (impaye) {
     const reste = dette && dette.montant > 0 && dette.lien;
     const retour = tablettePretee
-      ? `${reste ? 'Sans règlement, aucun nouveau mois ne sera prélevé et la' : 'La'} tablette est à nous renvoyer, sans frais : appli Papote, Réglages, « Mon profil », « Je renvoie la tablette ».${montant ? ` Si elle ne revient pas dans les 30 jours après l'arrêt, ${euros(montant)} seront prélevés pour le matériel prêté.` : ''}` : null;
+      ? `${reste ? 'Sans règlement, aucun nouveau mois ne sera prélevé et la' : 'La'} tablette sera à nous renvoyer, sans frais : le mode d'emploi arrivera par e-mail le ${dateEnClair(le)}.${montant ? ` Si elle ne revient pas dans les 30 jours après l'arrêt, ${euros(montant)} seront prélevés pour le matériel prêté.` : ''}` : null;
     if (!reste) {
       return message(`Papote s'arrête le ${dateEnClair(le)}`, [
         bonjour(nom),
@@ -1091,13 +1096,16 @@ function resiliationEnregistree({ nom, famille, le, tablettePretee, parPapote, d
   return message(parPapote ? 'Papote arrête votre abonnement' : 'Votre résiliation Papote est enregistrée', [
     bonjour(nom),
     par && !parPapote ? `<b>${echapper(par)}</b>, responsable de la famille, a demandé dans l'appli la résiliation de l'abonnement Papote${de}.` : null,
-    `<b>L'abonnement Papote${de} s'arrête le ${dateEnClair(le)}.</b> ${enPause ? 'Régler les mois passés ne le fait plus continuer, et aucun nouveau mois ne sera prélevé.' : `Tout fonctionne jusque-là ; ${sansMois ? 'plus rien ne sera prélevé' : 'ce dernier mois est prélevé à l\'arrêt, puis plus rien'}.`}`,
+    retard ? `<b>L'abonnement Papote${de} s'arrête le ${dateEnClair(le)}.</b>` : `<b>L'abonnement Papote${de} s'arrête le ${dateEnClair(le)}.</b> ${enPause ? 'Régler les mois passés ne le fait plus continuer, et aucun nouveau mois ne sera prélevé.' : `Tout fonctionne jusque-là ; ${sansMois ? 'plus rien ne sera prélevé' : 'ce dernier mois est prélevé à l\'arrêt, puis plus rien'}.`}`,
+    retard ? sommeDue(retard.montant, 'à régler pour les mois passés') : null,
+    retard ? (enPause ? 'Régler les mois passés ne le fait plus continuer, et aucun nouveau mois ne sera prélevé.' : suspendue && sansMois ? 'Aucun nouveau mois ne sera prélevé.'
+      : `${suspendue ? 'Dès que c\'est réglé, tout revient' : 'Une fois réglé, tout fonctionne'} jusqu'au ${dateEnClair(le)}. ${sansMois ? 'Aucun nouveau mois ne sera prélevé.' : `Le dernier mois est prélevé à l'arrêt${suspendue ? ', sans les jours de pause' : ''}.`}`) : null,
     copie && !parPapote ? copieAuPayeur(payeur) : null,
     tablettePretee
       ? `La tablette est à nous renvoyer, sans frais. Dès maintenant si vous voulez : dans l'appli Papote, Réglages, « Mon profil », Abonnement, « Je renvoie la tablette ». Sinon, nous enverrons le mode d'emploi par e-mail ${copie ? 'à la personne qui paie l\'abonnement' : 'à cette adresse'} le ${dateEnClair(le)}.`
       : 'La tablette est à vous : vous n\'avez rien à renvoyer.',
-    parPapote || enPause ? '' : 'Vous changez d\'avis d\'ici là ? Dans l\'appli, sous Abonnement, touchez « Garder mon abonnement ».',
-  ].filter(Boolean), APPLI_RETOUR);
+    parPapote || enPause || suspendue ? '' : 'Vous changez d\'avis d\'ici là ? Dans l\'appli, sous Abonnement, touchez « Garder mon abonnement ».',
+  ].filter(Boolean), retard ? boutonDette(retard.montant, retard.lien) : APPLI_RETOUR);
 }
 
 // Retard réglé alors que l'arrêt automatique était annoncé (Tanguy, 29/12) : l'abonnement continue. avant : la date qui
@@ -1200,7 +1208,7 @@ function etiquetteRetour({ nom, formule, lien, qr, avant, fin, retractation, mon
       bonjour(nom),
       '<b>Voici le QR code de retour : le retour est offert, rien à imprimer.</b> Il est aussi dans l\'appli Papote, Réglages, « Mon profil », Abonnement.',
       { etapes: [
-        CARTON_ETAPE,
+        cartonEtape(formule),
         'Déposez le colis dans un point relais Mondial Relay en montrant ce QR code sur votre téléphone.',
       ] },
       avant && !preleve ? { encadre: deces ? `Vous avez jusqu'au <b>${dateEnClair(avant)}</b>. ${RETOUR_DECES}`
@@ -1215,10 +1223,10 @@ function etiquetteRetour({ nom, formule, lien, qr, avant, fin, retractation, mon
         : 'Votre abonnement est terminé, merci de votre confiance. <b>Il reste à nous renvoyer la tablette prêtée.</b>') : null,
     `${fin ? 'Le retour est offert : rien à payer.' : `<b>Voici le bon de retour pour nous renvoyer ${panne ? 'la tablette' : cassee ? 'l\'ancienne tablette, celle qui est cassée' : 'l\'élément à remplacer'} : rien à payer.</b>`} ${fin ? 'Imprimez le bon de retour' : 'Imprimez-le'} avec le bouton ci-dessous ; un point relais peut aussi l'imprimer si vous montrez cet e-mail.`,
     { etapes: fin ? [
-      CARTON_ETAPE,
+      cartonEtape(formule),
       'Collez le bon de retour dessus et déposez le colis dans un point relais Mondial Relay.',
     ] : panne ? [
-      CARTON_ETAPE,
+      cartonEtape(formule),
       'Collez le bon de retour dessus et déposez le colis dans un point relais Mondial Relay.',
       'Dès que la tablette nous parvient, nous vous la renvoyons réparée, ou nous vous en envoyons une autre.',
     ] : cassee ? [
@@ -1234,13 +1242,13 @@ function etiquetteRetour({ nom, formule, lien, qr, avant, fin, retractation, mon
   ], { texte: 'Imprimer le bon de retour', lien });
 }
 
-function rappelRestitution({ nom, avant, lien, qr, montant, deces }) {
+function rappelRestitution({ nom, formule, avant, lien, qr, montant, deces }) {
   if (deces) {
     return message('La tablette Papote, un petit rappel', [
       bonjour(nom),
       `Nous n'avons pas encore reçu la tablette prêtée. Vous pouvez la déposer dans un point relais Mondial Relay jusqu'au <b>${dateEnClair(avant)}</b>.`,
       lien ? `Votre ${qr ? 'QR code' : 'bon'} de retour est disponible avec le bouton ci-dessous. Le retour est offert.` : 'Pour obtenir le QR code de retour (le retour est offert) :',
-      lien ? null : { etapes: ETAPES_RETOUR_QR },
+      lien ? null : { etapes: etapesRetourQr(formule) },
       RETOUR_DECES,
       { petit: `${montant ? `Sans retour à cette date, le matériel prêté (${euros(montant)}) serait facturé. ` : ''}Si vous avez déjà déposé le colis, ne tenez pas compte de ce message.` },
     ], lien ? { texte: qr ? 'Afficher le QR code' : 'Imprimer le bon de retour', lien } : APPLI_RETOUR);
@@ -1249,7 +1257,7 @@ function rappelRestitution({ nom, avant, lien, qr, montant, deces }) {
     bonjour(nom),
     { encadre: `<b>Nous n'avons pas encore reçu la tablette.</b> Déposez-la dans un point relais Mondial Relay avant le <b>${dateEnClair(avant)}</b>${montant ? ` : sans retour à cette date, ${euros(montant)} seront prélevés sur votre compte` : ''}.` },
     lien ? `Votre ${qr ? 'QR code' : 'bon'} de retour est disponible avec le bouton ci-dessous. Le retour est offert.` : 'Pour obtenir le QR code de retour (le retour est offert) :',
-    lien ? null : { etapes: ETAPES_RETOUR_QR },
+    lien ? null : { etapes: etapesRetourQr(formule) },
     { petit: 'Si vous avez déjà déposé le colis, ne tenez pas compte de ce message.' },
   ], lien ? { texte: qr ? 'Afficher le QR code' : 'Imprimer le bon de retour', lien } : APPLI_RETOUR);
 }
@@ -1277,7 +1285,8 @@ function avantEffacement({ nom, famille, le, deces, lien }) {
 // deces : sans point d'exclamation, avec un mot pour la famille (2e passe du 09/12).
 // dette : { montant, lien } des mois d'abonnement encore impayés (dette.js) : jamais « plus rien ne sera prélevé » alors.
 function tabletteRecue({ nom, rembourse, manquants, montant, retenue = 0, echec, deces = false, dette = null }) {
-  const reste = dette && dette.montant > 0;
+  const du = dette && dette.montant > 0;
+  const reste = du && !deces; // après un décès, Papote décide : rien n'est réclamé ni promis ici
   const liste = manquants && manquants.length ? manquants.map(echapper).join(', ') : '';
   const preleve = montant - retenue;
   const deduit = !retenue ? '' : `${deces ? ' ' : ' Comme prévu, '}<b>${euros(retenue)}</b> ${deces ? 'ont été' : 'sont'} retirés de votre remboursement.`;
@@ -1297,7 +1306,7 @@ function tabletteRecue({ nom, rembourse, manquants, montant, retenue = 0, echec,
       : null,
     rembourse ? `Nous venons de vous rembourser <b>${euros(rembourse)}</b> : la somme apparaît sur votre compte sous 5 à 10 jours.` : null,
     reste ? `Il reste seulement <b>${euros(dette.montant)}</b> d'abonnement à régler, pour les mois passés : touchez le bouton ci-dessous pour régler par carte.`
-      : rembourse ? null : (liste ? 'À part cela, plus rien ne sera prélevé.' : 'Vous n\'avez plus rien à faire, et plus rien ne sera prélevé.'),
+      : rembourse || du ? null : (liste ? 'À part cela, plus rien ne sera prélevé.' : 'Vous n\'avez plus rien à faire, et plus rien ne sera prélevé.'),
     deces ? 'Nous pensons bien à vous et à votre famille.' : null,
   ], reste && dette.lien ? boutonDette(dette.montant, dette.lien) : undefined);
 }
@@ -1495,9 +1504,10 @@ function annulationAvantEnvoi({ nom, email, code, commande }) {
 }
 
 // Prévient Papote d'une résiliation (ou d'une commande annulée après l'envoi) : la page de la commande en lien.
-function resiliation({ nom, email, code, commande, retractation, suivi, lienSuivi }) {
+// impaye : arrêt automatique après 30 jours de pause, le client n'a rien demandé.
+function resiliation({ nom, email, code, commande, retractation, suivi, lienSuivi, impaye = false }) {
   const qui = nom || email || 'Un client';
-  return message(`${qui} a ${retractation != null ? 'annulé sa commande' : 'résilié son abonnement'}${code ? ` (commande ${code})` : ''}`, [
+  return message(`${impaye && retractation == null ? `Abonnement arrêté pour impayé : ${qui}` : `${qui} a ${retractation != null ? 'annulé sa commande' : 'résilié son abonnement'}`}${code ? ` (commande ${code})` : ''}`, [
     { fiche: [['Client', echapper(qui)], ['E-mail', email && nom ? echapper(email) : null], ['Commande', code ? echapper(code) : null]] },
     lienSuivi
       ? `<b>Rien à faire pour l'instant.</b> Le client a reçu le mode d'emploi et l'étiquette de retour. Suivi du colis : ${lienHtml(lienSuivi, echapper(suivi || 'suivre le colis'))}.`

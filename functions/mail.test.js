@@ -618,7 +618,7 @@ test('code promo : la confirmation dit ce qui est réglé et ce qui vient ensuit
   assert.match(offert.text, /Ensuite : rien non plus : votre code promo couvre aussi l'abonnement/);
   assert.doesNotMatch(offert.text, /60 €|29,90 €/);
   const trois = mail.commandeConfirmee({ nom: 'Paul', codePromo: { code: 'AMI', pourcent: 100, duree: 'repeating', mois: 3 }, payeAujourdhui: 0 });
-  assert.match(trois.text, /Ensuite : offert pendant 3 mois, puis 29,90 € par mois/);
+  assert.match(trois.text, /Ensuite : rien à payer jusqu'au \d.* \d{4}, puis 29,90 € par mois/);
   const moitie = mail.commandeConfirmee({ nom: 'Paul', codePromo: { code: 'COLLAB', pourcent: 50, duree: 'once' }, payeAujourdhui: 3000 });
   assert.match(moitie.text, /Réglé : 30,00 € de mise en service \(code promo déduit\)|Réglé : 30 € de mise en service \(code promo déduit\)/);
   assert.match(moitie.text, /Ensuite : 29,90 € par mois, tout compris/);

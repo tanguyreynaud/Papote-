@@ -640,7 +640,7 @@ test('à faire : l\'argent d\'abord, seulement ce que Tanguy fait lui-même (imp
       { id: 'b', expedition: 'envoyee', fid: 'f4', restitution: { statut: 'echec' } },
       { id: 'c', expedition: 'paiement-en-attente', creeLe: j(11) },
       { id: 'd', expedition: 'paiement-en-attente', creeLe: j(2) },
-      { id: 'e', expedition: 'annulee', contestations: [{ id: 'dp_1' }] },
+      { id: 'e', expedition: 'annulee', nom: 'Paul Roux', contestations: [{ id: 'dp_1', montant: 6000 }] },
       { id: 'g', nom: 'Paul Martin', expedition: 'envoyee', fid: null, envoyeeLe: j(12), etiquettes: { aller: { colis: 1, retourExpediteur: true } } },
     ],
     stock: [],
@@ -651,7 +651,7 @@ test('à faire : l\'argent d\'abord, seulement ce que Tanguy fait lui-même (imp
     'Famille Mamie D en pause pour impayé depuis 33 jours : l\'arrêt automatique n\'a pas marché, toucher « Arrêter l\'abonnement » sur sa commande',
     '1 dernier mois refusé par la banque, à relancer depuis Stripe',
     '1 prélèvement du matériel non rendu refusé, à réclamer depuis la fiche du client',
-    '1 commande avec un prélèvement contesté à la banque',
+    'Prélèvement contesté à la banque : Paul Roux (60 €), voir le litige dans Stripe',
     'Colis de Paul Martin en retour chez vous (jamais retiré) : « Colis revenu » sur la commande l\'annule et rembourse',
     '1 tablette à récupérer',
   ]);

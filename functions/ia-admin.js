@@ -261,7 +261,7 @@ function ligneCommande(c, maintenant, liens) {
   const pause = enMillis(c.pauseJusqua);
   if (pause && pause > maintenant) morceaux.push(`pause hospitalisation jusqu'au ${date(pause)}`);
   if (c.dernierMois && c.dernierMois.statut === 'echec') morceaux.push('dernier mois refusé par la banque');
-  if ((c.contestations || []).length) morceaux.push('prélèvement contesté');
+  if (require('./contestations').ouvertes(c).length) morceaux.push('prélèvement contesté');
   return `- ${morceaux.join(' · ')}`;
 }
 
@@ -456,7 +456,7 @@ function commandeVue(id, c, familles) {
     remboursement: c.remboursement ? { statut: c.remboursement.statut || null } : null,
     annulation: c.annulation ? { le: c.annulation.le || null } : null,
     dernierMois: c.dernierMois ? { statut: c.dernierMois.statut || null } : null,
-    contestations: Array.isArray(c.contestations) ? c.contestations.map(() => ({})) : null,
+    contestations: Array.isArray(c.contestations) ? c.contestations.map((x) => ({ montant: x.montant || 0, issue: x.issue || null, regleeLe: x.regleeLe || null })) : null,
     pauseJusqua: (c.pause && c.pause.jusqua) || null, offerte: c.offerte === true,
     // Pour la liste « À faire » (gestion.aFaire) seulement.
     alerteConnexion: c.alerteConnexion || null, premierRepousseLe: c.premierRepousseLe || null,

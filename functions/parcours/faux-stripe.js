@@ -20,7 +20,7 @@ function creerFauxStripe(horloge) {
   const secondes = () => Math.floor(horloge() / 1000);
   const etat = {
     sessions: new Map(), abonnements: new Map(), clients: new Map(), factures: new Map(),
-    paiements: new Map(), mandats: new Map(), coupons: new Map(), refus: new Set(), remboursements: [], lignes: [], evenements: [], avoirs: [],
+    paiements: new Map(), mandats: new Map(), coupons: new Map(), refus: new Set(), remboursements: [], lignes: [], evenements: [], avoirs: [], litiges: [],
   };
   const charges = () => [...etat.paiements.values()].map((p) => p.latest_charge).filter(Boolean);
   const prix = new Map(Object.entries(TARIFS).map(([cle, t]) => [`price_${cle}`, {
@@ -307,6 +307,11 @@ function creerFauxStripe(horloge) {
         return copie(a);
       },
     },
+    // Paiements contestés (contester, clore plus bas), avec leur paiement si on le demande.
+    disputes: {
+      list: ({ created } = {}) => liste(etat.litiges.filter((l) => !created || ((!created.gte || l.created >= created.gte) && (!created.lt || l.created < created.lt)))
+        .map((l) => ({ ...l, charge: charges().find((c) => c.id === l.charge) || l.charge }))),
+    },
     refunds: {
       list: ({ created, payment_intent: pi } = {}) => liste(etat.remboursements.filter((r) => (!pi || r.payment_intent === pi) && (!created || !created.gte || r.created >= created.gte))
         .map((r) => ({ ...r, charge: charges().find((c) => c.id === r.charge) || r.charge }))),
@@ -316,6 +321,10 @@ function creerFauxStripe(horloge) {
         const deja = cle && etat.remboursements.find((r) => r.cle === cle);
         if (deja) return copie(deja);
         const pi = lire('paiements', 'payment_intent', x);
+        // Comme Stripe : un paiement que la banque a repris ne se rembourse plus.
+        if (etat.litiges.some((l) => l.payment_intent === x && l.status !== 'won')) {
+          throw Object.assign(new Error(`Charge ${pi.latest_charge.id} has been charged back; cannot issue a refund.`), { code: 'charge_disputed', type: 'StripeInvalidRequestError', statusCode: 400 });
+        }
         const reste = pi.latest_charge.amount - pi.latest_charge.amount_refunded;
         const montant = amount == null ? reste : amount;
         if (montant > reste || montant <= 0) throw new Error(`Charge ${pi.latest_charge.id} has already been refunded.`);
@@ -621,13 +630,23 @@ function creerFauxStripe(horloge) {
       && (etat.factures.get(etat.paiements.get(r.payment_intent).invoice) || {}).subscription === abonnement)
     .reduce((t, r) => t + r.amount, 0);
 
+  // Le client conteste un paiement à sa banque : l'argent est repris, la facture reste « paid ». SEPA : perdu d'avance.
+  function contester(paiement, statut = 'needs_response') {
+    const pi = lire('paiements', 'payment_intent', paiement);
+    const l = { id: id('dp'), object: 'dispute', amount: pi.amount, reason: 'fraudulent', status: statut, payment_intent: pi.id, charge: pi.latest_charge.id, created: secondes() };
+    etat.litiges.push(l);
+    evenement('charge.dispute.created', l);
+    return l;
+  }
+  function clore(litige, statut) { litige.status = statut; evenement('charge.dispute.closed', litige); }
+
   // La banque du client refuse, plus tard, un remboursement accepté par Stripe.
   function remboursementRefuse(r) {
     r.status = 'failed';
     evenement('refund.failed', r);
   }
 
-  return { carteChangee, remboursementRefuse, api, etat, payerSession, signerMandatSepa, mettreSaCarte, banqueAccepte, banqueRefuse, prelevementMensuel, carteExpiree, banqueRefusePrelevement, moisEnBrouillon, banqueAccepteEnRetard, expirerSession, finirEssai, arreterALaDate, payerFacture, rembourse, vider };
+  return { contester, clore, carteChangee, remboursementRefuse, api, etat, payerSession, signerMandatSepa, mettreSaCarte, banqueAccepte, banqueRefuse, prelevementMensuel, carteExpiree, banqueRefusePrelevement, moisEnBrouillon, banqueAccepteEnRetard, expirerSession, finirEssai, arreterALaDate, payerFacture, rembourse, vider };
 }
 
 module.exports = { creerFauxStripe };

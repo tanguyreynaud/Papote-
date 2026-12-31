@@ -44,6 +44,12 @@ test('Attestations : un remboursement ne dépasse jamais la part service de sa f
   assert.deepStrictEqual(m, {});
 });
 
+test('Attestations : jours de pause retirés de la facture (ligne négative) déduits', () => {
+  const factures = [{ id: 'f', client: 'c', payeeLe: paris('2027-05-01T10:00:00+02:00'), lignes: [{ description: 'Papote', montant: 2990 }, { description: 'Jours de pause non comptés : 20 sur 30', montant: -1993 }] }];
+  assert.strictEqual(a.montantsParClient({ factures, remboursements: [], annee: 2027 }).c.centimes, 997);
+  assert.deepStrictEqual(a.montantsParClient({ factures, remboursements: [{ facture: 'f', montant: 997, le: paris('2027-05-10T10:00:00+02:00') }], annee: 2027 }), {});
+});
+
 test('Attestations : remises Stripe déduites de la ligne', () => {
   const f = a.versFacture({ id: 'in_1', customer: 'cus_1', created: 1, status_transitions: { paid_at: 2 }, subscription_details: { metadata: { fid: 'F' } },
     lines: { data: [{ description: 'Mise en service', amount: 6000, discount_amounts: [{ amount: 6000 }] }, { description: 'Papote', amount: 2990 }] } });
@@ -85,6 +91,7 @@ test('Attestations : un envoi complet (faux Stripe, fausse base), puis rien le l
   const stripe = {
     invoices: { list: () => liste(factures) },
     refunds: { list: () => liste([]) },
+    disputes: { list: () => liste([{ id: 'dp_1', status: 'lost', amount: 1000, created: 1800000000, charge: { invoice: 'in_1' } }, { id: 'dp_2', status: 'won', amount: 2990, created: 1800000000, charge: { invoice: 'in_1' } }]) },
     customers: { retrieve: async (id) => (id === 'cus_ok'
       ? { name: 'Jeanne Martin', email: 'j@exemple.fr', address: { line1: '3 rue des Lilas', postal_code: '07160', city: 'Le Cheylard' } }
       : { name: 'Paul', email: 'p@exemple.fr' }) },
@@ -99,7 +106,7 @@ test('Attestations : un envoi complet (faux Stripe, fausse base), puis rien le l
   assert.strictEqual(envois.length, 1);
   assert.strictEqual(envois[0][0], 'j@exemple.fr');
   assert.match(envois[0][1].subject, /attestation fiscale 2027/i);
-  assert.match(envois[0][1].text, /29,90 €/);
+  assert.match(envois[0][1].text, /19,90 €/, 'paiement repris par la banque : pas attesté');
   assert.strictEqual(envois[0][1].attachments[0].contentType, 'application/pdf');
   assert.strictEqual(docs['attestations/2027_cus_ok'].statut, 'envoyee');
   assert.match(docs['attestations/2027_cus_ok'].lien, /token=/);
@@ -109,4 +116,15 @@ test('Attestations : un envoi complet (faux Stripe, fausse base), puis rien le l
   assert.strictEqual(r2.deja, 1);
   assert.deepStrictEqual(r2.sansAdresse, [], 'déjà signalé');
   assert.strictEqual(envois.length, 1);
+});
+
+test('Attestations : payé en décembre, rendu début janvier : déduit de l\'année du paiement, et une seule fois', () => {
+  const factures = [
+    { id: 'in_1', client: 'cus_1', payeeLe: paris('2027-12-20T10:00:00+01:00'), lignes: [{ description: 'Mise en service Papote', montant: 6000 }] },
+    { id: 'in_2', client: 'cus_1', payeeLe: paris('2028-02-20T10:00:00+01:00'), lignes: [{ description: 'Papote', montant: 2990 }] },
+  ];
+  const rendu = (le) => [{ facture: 'in_1', montant: 6000, le: paris(le) }];
+  const totaux = (r) => [2027, 2028].map((annee) => (a.montantsParClient({ factures, remboursements: r, annee }).cus_1 || { centimes: 0 }).centimes);
+  assert.deepStrictEqual(totaux(rendu('2028-01-05T10:00:00+01:00')), [0, 2990]);
+  assert.deepStrictEqual(totaux(rendu('2028-01-20T10:00:00+01:00')), [6000, 0], 'attestation déjà partie : déduit l\'année d\'après');
 });
