@@ -33,6 +33,7 @@ const MORCEAUX = [
     'alerte-pas-vue.test.js', 'badges.test.js', 'chat-aller.test.js', 'clavier-bas.test.js',
     'debordement.test.js', 'installation.test.js', 'largeur.test.js', 'mauvais-jours.test.js',
     'mes-informations.test.js', 'retour-balayage.test.js', 'wifi.test.js',
+    'changer-famille-propre.test.js', // 31/12 (rien de commencé ne passe d'une famille à l'autre)
     'admin-panne-annulee.test.js', // 10/12 (lot v)
     'appels-sim-cloche.test.js', // 18/12 (appels SIM dans la cloche)
     'visionneuse-total.test.js', // 18/12 (vrai total de la visionneuse)
