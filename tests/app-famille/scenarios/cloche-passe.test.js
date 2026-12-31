@@ -69,3 +69,42 @@ test('la cloche ouverte avant la réponse du serveur : des points, pas « Rien d
   await p.evaluate(async () => (await import('./js/notifs.js')).setNotifMembers([]));
   assert.deepStrictEqual(await p.evaluate(() => [document.getElementById('notifs-empty').hidden, document.getElementById('notifs-more').classList.contains('attend')]), [true, true]);
 });
+
+test('la cloche : le gras gardé au retour, une nouvelle lue sur place, deux touchers vifs', async () => {
+  const julie = await banc.telephone('Julie');
+  const { fid, tab } = await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie' });
+  const p = julie.page;
+  const fam = s.db.doc(`families/${fid}`);
+  const le = (h) => s.Timestamp.fromMillis(Date.now() - h * HEURE);
+  const moi = (await fam.collection('members').get()).docs.find((d) => d.data().name === 'Julie');
+  await moi.ref.update({ joinedAt: le(200), notifsVues: le(100) });
+  await fam.collection('members').doc('paul').set({ uid: 'paul', name: 'Paul', role: 'famille', status: 'active', joinedAt: le(2) });
+  await fam.collection('calls').doc('manque').set({ state: 'missed', callerUid: tab.tabletUid, callerName: 'Mamie Emma', calleeUid: moi.id, calleeName: 'Julie', createdAt: le(1), endedAt: le(1) });
+  await fam.collection('calls').doc('sos').set({ state: 'missed', callerUid: tab.tabletUid, callerName: 'Mamie Emma', calleeName: 'SOS', createdAt: le(3), endedAt: le(3) });
+  await p.evaluate(() => { for (const k of Object.keys(localStorage)) if (k.startsWith('papote.notifs')) localStorage.removeItem(k); });
+  await g.rechargerAccueil(julie);
+  await p.waitForFunction(() => document.getElementById('nav-badge').textContent === '3', null, { timeout: 15_000 });
+  await p.click('#btn-bell');
+  await g.attendreVue(julie, 'view-notifs');
+  const manque = p.locator('#notifs li', { hasText: 'Appel manqué de Mamie Emma' });
+  await p.locator('#notifs li.fresh', { hasText: 'Appel manqué' }).waitFor();
+  // Un SOS sans réponse garde son dessin, pas celui d'un appel manqué.
+  assert.strictEqual(await p.locator('#notifs li.n-sos use').getAttribute('href'), '#i-sos');
+
+  // Deux touchers vifs sur « Paul a rejoint » : sa fiche s'éclaire, son menu ne s'ouvre pas ; un seul retour suffit.
+  const boite = await p.locator('#notifs li', { hasText: 'Paul a rejoint' }).boundingBox();
+  await p.mouse.click(boite.x + 100, boite.y + 20);
+  await p.mouse.click(boite.x + 100, boite.y + 20);
+  await g.attendreVue(julie, 'view-settings');
+  await p.waitForTimeout(500);
+  assert.strictEqual(await p.locator('.dialog-back').count(), 0);
+  await p.goBack();
+  await g.attendreVue(julie, 'view-notifs');
+  assert.match(await manque.getAttribute('class'), /fresh/); // pas encore touché : toujours en gras
+
+  // Une nouvelle arrivée sous les yeux n'est plus annoncée par la cloche une fois sur l'accueil.
+  await fam.collection('posts').doc('neuf').set({ type: 'message', text: 'Tout frais', authorUid: 'paul', authorName: 'Paul', createdAt: s.Timestamp.now() });
+  await p.locator('#notifs li.fresh', { hasText: 'Tout frais' }).waitFor();
+  await g.retourAccueil(julie);
+  assert.strictEqual(await p.locator('#nav-badge').isHidden(), true);
+});

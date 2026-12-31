@@ -1112,9 +1112,20 @@ function ouvrirMembres() {
   majReglagesChoix('view-settings');
 }
 $('invite-voir-membres')?.addEventListener('click', () => { ouvrirMembres(); allerA(() => $('members')); });
+// Touchée deux fois vite : le 2e toucher tombait sur la page qui vient de s'ouvrir (photo ouverte en grand, menu d'un
+// proche avec « Retirer de la famille »). Au même endroit et dans la foulée, il est ignoré.
+let notifTouchee = null;
+document.addEventListener('click', (e) => {
+  const t = notifTouchee;
+  if (t && e.isTrusted && !e.target.closest('#notifs') && e.timeStamp - t.timeStamp < 400 && Math.hypot(e.clientX - t.clientX, e.clientY - t.clientY) < 40) { e.preventDefault(); e.stopPropagation(); }
+}, true);
+$('notifs').addEventListener('keydown', (e) => {
+  if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('.notif-body')) { e.preventDefault(); e.target.click(); }
+});
 $('notifs').addEventListener('click', (e) => {
   const li = e.target.closest('li.notif');
   if (!li?.dataset.page) return;
+  notifTouchee = e;
   const { post, membre, rappeler, sos, sosFin, rappel, anniv } = li.dataset;
   // Appel manqué, SOS : la fenêtre « Rappeler … ? » (ou celle du SOS) s'ouvre tout de suite par-dessus les
   // notifications, sans repasser par l'accueil (Tanguy, 16/12 : « la popup doit directement apparaître »).
