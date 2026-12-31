@@ -29,9 +29,9 @@ test('Offre sur la box : le code Wi-Fi est annoncé à l\'arrivée, le guide ne 
   const carte = julie.page.locator('#attente-tablette');
   const dit = (hasText) => carte.filter({ hasText }).waitFor();
   await s.db.doc(`families/${fid}`).update({ colis: { etape: 'arrivee' } });
-  await dit(/La tablette est arrivée\s*Branchez-la : elle retrouve la famille toute seule\./);
+  await dit(/La tablette est arrivée\s*Branchez-la, puis appuyez 3\u00a0secondes sur le bouton d'allumage : elle retrouve la famille toute seule\./);
   await formule(fid, 'wifi');
-  await dit('Branchez-la et entrez le code Wi-Fi de la box : elle retrouve la famille toute seule.');
+  await dit('Branchez-la, puis appuyez 3\u00a0secondes sur le bouton d\'allumage et entrez le code Wi-Fi de la box : elle retrouve la famille toute seule.');
   await capture(julie, 'box-arrivee');
   // Tablette arrivée : « Réglons la tablette » à l'ouverture suivante.
   await acteurs.entrerDansLaFamille(tab);

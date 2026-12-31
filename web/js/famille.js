@@ -929,6 +929,9 @@ function accueilLibre() {
 function appelEnAttente() {
   return membresDuCache && !!session?.family?.installation?.preparee && !tabletMembers.some((m) => m.canCall);
 }
+// session.pasEncoreLa : le serveur l'a déjà dit depuis l'ouverture (fiches sans tablette, ou colis pas encore arrivé, écrit
+// sur la famille et effacé quand elle y entre). Sans ça, un réseau lent ou coupé remettait l'accueil entier, « Appel
+// vidéo » compris, à la place de l'attente (31/12).
 // Pas après un arrêt (2e passe du 09/12) : commande annulée avant l'envoi, ou tablette rendue et sortie de la famille,
 // la carte disait encore « La tablette est en route. À son arrivée, branchez-la » sous « L'abonnement est arrêté ».
 function tabletteEnRoute() {
@@ -936,7 +939,7 @@ function tabletteEnRoute() {
   if (fam?.abonnement?.statut === 'resilie' || fam?.colis?.etape === 'annulee') return false;
   // Déjà réglée (reglee, écrit une fois la tablette là) puis sortie de la famille (remise à zéro, perte) : elle n'est plus
   // « en route ». installation.etape ne le dit pas : une famille préparée est « fini » dès la commande.
-  return !!((fam?.installation?.preparee && !fam.reglee) || fam?.chezPapote) && !membresDuCache && !tabletMembers.length;
+  return !!((fam?.installation?.preparee && !fam.reglee) || fam?.chezPapote) && (!membresDuCache || !!session.pasEncoreLa) && !tabletMembers.length;
 }
 // Tablette encore chez Papote (préparation du colis, réparation ; Tanguy, 23/12) : dans la famille, mais pour les proches
 // elle n'est pas arrivée (jamais « en ligne », pas d'appel). Statut écrit par le serveur (functions/chez-papote.js).
@@ -1599,7 +1602,7 @@ const VUES_PARCOURS = ['view-bienvenue', 'view-login', 'view-code', 'view-link-e
 // Double toucher sur un écran de parcours : le 2e tombait sur le bouton arrivé à la même place sur l'écran suivant
 // (« Plus tard » ouvrait « Supprimer votre compte ? », « Commencer » ouvrait « Installer Papote »). Même endroit,
 // moins d'une demi-seconde, écran changé entre-temps : ce toucher-là ne compte pas.
-const ecranParcours = () => `${VUES_PARCOURS.find((v) => !$(v).hidden) || ''} ${pageMoi} ${$('configurer')?.dataset.etape || ''}`;
+const ecranParcours = () => `${VUES_PARCOURS.find((v) => !$(v).hidden) || ''} ${pageMoi} ${$('configurer')?.dataset.etape || ''} ${page || ''}`;
 let toucherParcours = null;
 document.addEventListener('click', (e) => {
   if (!e.isTrusted || !e.detail) return; // touche Entrée, .click() : pas un doigt
@@ -1612,7 +1615,7 @@ document.addEventListener('click', (e) => {
     return;
   }
   // La flèche, elle, se touche deux fois exprès pour reculer de deux pages.
-  toucherParcours = e.target.closest?.('.pas') && !e.target.closest('.pas-retour') ? { t, x: e.clientX, y: e.clientY, ecran: ecranParcours() } : null;
+  toucherParcours = e.target.closest?.('.pas, #attente-tablette') && !e.target.closest('.pas-retour') ? { t, x: e.clientX, y: e.clientY, ecran: ecranParcours() } : null;
 }, true);
 document.addEventListener('input', () => { toucherParcours = null; }, true); // quelque chose rempli entre-temps
 
@@ -1892,7 +1895,7 @@ function galleryItem(post, what, onOpen) {
       ? `Vu par ${session.family.name} ${timeLabel(toDate(post.seenAt))}.`
       : attente
         ? texteAttenteVideo(attente, 'envoi').replace(/^Vidéo envoyée\. /, '')
-        : `${session.family.name} ne l'a pas encore vue.`);
+        : avantArrivee() ? 'Elle attend la tablette.' : `${session.family.name} ne l'a pas encore vue.`);
   });
   meta.append(badge);
   if (canDelete(post)) {
@@ -12648,7 +12651,7 @@ function abonnerMembres() {
   membresServeur = new Promise((ok) => { pret = ok; });
   stopMembers = watchMembers(fid, (all, fromCache) => {
     membresDuCache = fromCache;
-    if (!fromCache) pret();
+    if (!fromCache) { pret(); if (session) session.pasEncoreLa = !all.some((m) => m.role === 'tablette' && m.status !== 'pending' && !chezPapote(m)); }
     // Ma fiche n'y est plus : retiré par un responsable ? Vérifié auprès du serveur avant de le dire.
     if (!fromCache && !all.some((m) => m.id === session.uid)) { verifierRetrait(fid, `liste sans moi (${all.length})`); return; }
     renderMembers(all);
