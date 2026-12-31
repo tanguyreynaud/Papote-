@@ -3340,23 +3340,18 @@ function alertesSim(l) {
     else if (j <= 60) liste.push(`${carte} expire dans ${j}\u00a0j`);
   }
   if (l.statut === 'suspendue') liste.push('suspendue : à résilier ou réactiver');
-  const recharge = alerteRecharge(l);
-  if (recharge) liste.unshift(recharge);
   return liste;
 }
-// Forfait d'une ligne (Tanguy, 08/12) : nos cartes sont des forfaits mensuels (Sosh 1 Go) qui repartent tout seuls le
-// même jour chaque mois, sans recharge. Même règle que functions/forfait-sim.js : un « pass » en jours (Lyca, abandonné)
-// seulement pour une ligne notée « En jours », sans jour de renouvellement et rechargée à la main.
-const estPass = (l) => !!l && l.periode === 'jours' && !l.jourRenouvellement && l.renouvellementAuto !== true;
+// Forfait d'une ligne : toutes nos cartes se renouvellent seules le même jour chaque mois (Tanguy 31/12 : « il n'y aura
+// plus de sim sans rechargement automatique »). Plus de « pass » rechargé à la main : aucun en service ni en stock.
 function jourDuForfait(l) {
   const n = l && l.jourRenouvellement;
   if (Number.isInteger(n) && n >= 1 && n <= 31) return n;
   const repere = l && (l.activation || l.prochaineRecharge || l.derniereRecharge);
   return repere ? new Date(repere).getDate() : null;
 }
-// Prochain renouvellement (minuit), le dernier jour du mois quand le jour n'existe pas (le 31 → le 30). Pass : la fin notée.
+// Prochain renouvellement (minuit), le dernier jour du mois quand le jour n'existe pas (le 31 → le 30).
 function prochainRenouvellement(l, maintenant = Date.now()) {
-  if (estPass(l)) return l.prochaineRecharge || null;
   const jour = jourDuForfait(l);
   if (!jour) return null;
   const auj = new Date(maintenant);
@@ -3365,14 +3360,6 @@ function prochainRenouvellement(l, maintenant = Date.now()) {
   return t <= new Date(auj.getFullYear(), auj.getMonth(), auj.getDate()).getTime() ? le(auj.getFullYear(), auj.getMonth() + 1) : t;
 }
 const dansJ = (j) => (j > 1 ? `dans ${j} jours` : j === 1 ? 'demain' : j === 0 ? 'aujourd\'hui' : `il y a ${-j} j`);
-// Ancien pass rechargé à la main : rappel 3 jours avant la fin. Forfait mensuel : jamais rien à recharger.
-function alerteRecharge(l) {
-  if (l.statut !== 'active' || !estPass(l) || !l.prochaineRecharge) return null;
-  const j = Math.ceil((l.prochaineRecharge - Date.now()) / JOUR_MS);
-  if (j < 0) return 'forfait fini : à recharger';
-  if (j === 0) return 'à recharger aujourd\'hui';
-  return j <= 3 ? `à recharger dans ${j} j` : null;
-}
 const STATUT_CLASSE = { commandee: 'neutre etat-commandee', active: 'ok etat-active', stock: 'info etat-en-stock', suspendue: 'ko etat-suspendue', resiliee: 'neutre etat-resiliee' };
 const fin4 = (iccid) => (iccid ? `…${String(iccid).slice(-4)}` : '');
 
@@ -3523,7 +3510,6 @@ function remplirPageSim(id) {
   // le prochain renouvellement, le réseau, le hors-forfait.
   const go = l.go != null ? l.go : 1;
   const conso = vue ? consoForfait(vue.sim, go) : null;
-  const pass = estPass(l);
   const prochain = prochainRenouvellement(l);
   const jProchain = prochain ? Math.ceil((prochain - Date.now()) / JOUR_MS) : null;
   tete.querySelector('h2').after(badge(donnees.statutsSim[l.statut] || l.statut, STATUT_CLASSE[l.statut]), h('span', { class: 'espace' }));
@@ -3554,16 +3540,14 @@ function remplirPageSim(id) {
     ...(l.statut === 'stock' ? [modif('À activer avant', null, 'activerAvant', { valeur: dateChamp(l.activerAvant), type: 'date', convertir: (v) => (v ? dateSaisie(v) : null) })] : []),
     modif('Achat', null, 'depense', { valeur: l.depense || '', liste: listeAchats(), convertir: (v) => v || null }),
     ...facultatives.filter(([, x]) => x[1]._modif.libelle !== 'Fin de la promo').map(([, x]) => x),
-  ] : [...champsForfait, ...(pass ? champsPass(l, modif) : []),
+  ] : [...champsForfait,
     ...(l.cb || l.cbExp ? [champ('Carte bancaire'), champ('Expiration de la carte')] : [])].filter(Boolean);
   const ddDe = (champs) => champs.map((c) => c[1]);
   const ouvrirModif = (titreFenetre, champs) => () => modifierCarte(titreFenetre, ddDe(champs));
   const fin = FINS_FORFAIT.find(([v]) => v === (l.finForfait === 'bloque' ? 'bloque' : 'reduit'))[1];
   const chiffres = l.statut === 'resiliee' ? [] : [
     { valeur: conso ? moOuGo(conso.mo) : '—', texte: `sur ${String(go).replace('.', ',')} Go ce mois-ci`, rouge: conso && conso.pc >= 80 },
-    pass
-      ? { valeur: l.prochaineRecharge ? jourCourt(l.prochaineRecharge) : 'à noter', texte: 'fin du pass', rouge: jProchain != null && jProchain <= 3 }
-      : { valeur: prochain ? jourCourt(prochain) : (pasActivee ? 'à l\'activation' : 'à noter'), texte: 'renouvellement' },
+    { valeur: prochain ? jourCourt(prochain) : (pasActivee ? 'à l\'activation' : 'à noter'), texte: 'renouvellement' },
     { valeur: cout != null ? euros(cout) : '—', texte: ['par mois', l.operateur].filter(Boolean).join(', ') },
   ];
   const lienTab = t ? h('a', { href: `#tablette/${encodeURIComponent(t.id)}` }, t.ref || t.numero || t.modele || 'tablette') : null;
@@ -3575,11 +3559,8 @@ function remplirPageSim(id) {
     ['Go épuisé', fin],
     vue && vue.sim.reseau ? ['Réseau', `${vue.sim.reseau}${vue.sim.signal >= 0 ? `, signal ${vue.sim.signal} sur 4` : ''}`] : null,
     l.statut === 'stock' && l.activerAvant ? ['À activer avant', jour(l.activerAvant)] : null,
-    ...(pass ? lignesPass(l) : []),
   ].filter(Boolean);
-  const principal = actions.find((a) => a && ['Je l\'ai reçue…', 'Activer la ligne', 'Réactiver la ligne'].includes(a.libelle))
-    // Ancien pass rechargé à la main : « J'ai rechargé » est l'action du jour (fiche en gros, plus de carte à part).
-    || (pass && l.statut === 'active' ? { libelle: 'J\'ai rechargé', faire: () => noterRecharge(l) } : null);
+  const principal = actions.find((a) => a && ['Je l\'ai reçue…', 'Activer la ligne', 'Réactiver la ligne'].includes(a.libelle));
   const boutons = h('div', { class: 'fg-boutons no-print' },
     principal ? h('button', { type: 'button', class: 'primary fg-bouton', onclick: principal.faire }, principal.libelle.replace('…', '')) : null,
     l.statut !== 'resiliee' ? h('button', { type: 'button', class: 'secondary fg-bouton', 'data-modifier-forfait': '',
@@ -3612,28 +3593,6 @@ function convertirEuros(v) {
   return c;
 }
 
-// Ancien pass prépayé (Lyca, abandonné) rechargé à la main : fin du pass, « J'ai rechargé » et les recharges payées.
-// Seulement pour une ligne déjà notée ainsi ; « Automatique, par l'opérateur » la passe en forfait mensuel.
-function lignesPass(l) {
-  const annee = new Date().getFullYear();
-  const cetteAnnee = donnees.depenses.filter((d) => d.sim === l.id && new Date(d.date).getFullYear() === annee).reduce((t, d) => t + (d.montant || 0), 0);
-  return [
-    ['Durée du pass', `${l.dureeForfait || 30} jours, rechargé à la main`],
-    cetteAnnee ? [`Payé en ${annee}`, euros(cetteAnnee)] : null,
-  ];
-}
-// Champs du pass dans « Modifier le forfait » : fin, durée, et le passage en forfait mensuel automatique.
-function champsPass(l, modif) {
-  const duree = l.dureeForfait || 30;
-  return [
-    modif('Fin du pass', null, 'prochaineRecharge', { valeur: dateChamp(l.prochaineRecharge), type: 'date', vide: 'pas notée',
-      convertir: (v) => (v ? dateSaisie(v) : null) }),
-    modif('Durée du pass', null, 'dureeForfait', { valeur: String(duree), mode: 'numeric', suffixe: 'jours',
-      convertir: (v) => { const n = Number(v); if (!Number.isInteger(n) || n < 1 || n > 366) throw new Error('Un nombre de jours, ex. 30.'); return n; } }),
-    modif('Renouvellement', null, 'renouvellementAuto', {
-      valeur: '', options: [['', 'À la main'], ['oui', 'Automatique, par l\'opérateur (forfait mensuel)']], convertir: (v) => v === 'oui' }),
-  ];
-}
 // Blocages demandés à l'opérateur (Tanguy, 11/11 et 19/11) : le hors-forfait, obligatoire, puis les quatre autres.
 // Notés une fois sur la carte : « Préparer l'envoi » ne les redemande plus, et le serveur refuse l'étiquette et
 // « Colis déposé » tant qu'il en manque un.
@@ -3718,31 +3677,6 @@ function tableRecharges(recharges) {
   return table;
 }
 
-// « J'ai rechargé » : le montant payé (prix du forfait proposé), puis la dépense et la nouvelle fin du forfait.
-async function noterRecharge(l) {
-  const v = await saisir(`Noter la recharge de ${l.numero || 'cette carte'} ?\n\nMontant payé aujourd'hui, en euros :`, enEuros(coutLigne(l)) || '', { oui: 'Noter la recharge' });
-  if (v == null) return;
-  let montant;
-  try {
-    montant = convertirEuros(v);
-    if (!montant) throw new Error('Il manque le montant.\n\nPar exemple : 4,99.');
-  } catch (e) {
-    prevenir(e.message);
-    return;
-  }
-  try {
-    const r = await patienter('Recharge notée…', async () => {
-      const res = await appeler('gestionSim', { action: 'recharger', id: l.id, montant });
-      donnees = await lireDonnees(true);
-      return res;
-    });
-    afficherTout();
-    annoncer(r.prochaineRecharge ? `Recharge notée, prochaine le ${jour(r.prochaineRecharge)}` : 'Recharge notée');
-  } catch (e) {
-    prevenir(messageErreur(e), { lien: lienErreur(e) });
-  }
-}
-
 // attente : texte de la carte « en cours » pour une action du ⋮ (un crayon a déjà sa roue dans son bouton).
 async function modifierChampsSim(id, champs, fait, attente) {
   const travail = async () => {
@@ -3790,7 +3724,7 @@ function modifierSim(id) {
         [t.ref, t.numero || (t.ref ? null : 'sans n° de série'), t.modele, donnees.etats[etatTablette(t)]].filter(Boolean).join(' · '))));
   for (const k of ['operateur', 'numero', 'iccid', 'client', 'cb', 'cbExp', 'note']) f.elements[k].value = l[k] || '';
   f.go.value = l.go != null ? l.go : '';
-  f.jourRenouvellement.value = (!estPass(l) && jourDuForfait(l)) || '';
+  f.jourRenouvellement.value = jourDuForfait(l) || '';
   f.prix.value = enEuros(l.prix);
   f.prixApres.value = enEuros(l.prixApres);
   for (const k of ['finPromo', 'activation', 'activerAvant']) f.elements[k].value = dateChamp(l[k]);
