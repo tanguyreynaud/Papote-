@@ -103,16 +103,10 @@ function contenu({ numero, annee, centimes, client, le, organisme = ORGANISME })
     L('Bénéficiaire du service', { gras: true, espace: 18 }),
     L(client.nom),
     ...client.adresse.map((a) => L(a)),
-    L(`${organisme.nom} atteste que ${client.nom} a payé, du 1er janvier au 31 décembre ${annee},`, { espace: 22 }),
-    L(`pour le service de ${organisme.activite.charAt(0).toLowerCase()}${organisme.activite.slice(1)}`),
-    L('rendu à son domicile, la somme de :'),
+    L(`${organisme.nom} atteste que ${client.nom} a payé, du 1er janvier au 31 décembre ${annee}, pour le service de ${organisme.activite.charAt(0).toLowerCase()}${organisme.activite.slice(1)} rendu à son domicile, la somme de\u00a0:`, { espace: 22 }),
     L(euros(centimes), { taille: 20, gras: true, espace: 22 }),
-    L('Ce montant comprend l\'abonnement mensuel et la mise en service du service Papote, après remises et', { espace: 22 }),
-    L('remboursements. Il ne comprend aucune vente de matériel : la tablette est prêtée. Aucun CESU préfinancé'),
-    L('ni aucune aide n\'a été reçue par Papote pour ces sommes.'),
-    L('À reporter dans votre déclaration de revenus, rubrique « Emploi d\'un salarié à domicile / services à la', { espace: 18 }),
-    L('personne » (case 7DB en général). Crédit d\'impôt de 50 %, selon votre situation (article 199 sexdecies'),
-    L('du code général des impôts).'),
+    L('Ce montant comprend l\'abonnement mensuel et la mise en service du service Papote, après remises et remboursements. Il ne comprend aucune vente de matériel : la tablette est prêtée. Aucun CESU préfinancé ni aucune aide n\'a été reçue par Papote pour ces sommes.', { espace: 22 }),
+    L('À reporter dans votre déclaration de revenus, rubrique « Emploi d\'un salarié à domicile / services à la personne » (case 7DB en général). Crédit d\'impôt de 50 %, selon votre situation (article 199 sexdecies du code général des impôts).', { espace: 18 }),
     L(`Fait à Lyon, le ${dateFr(le)}.`, { espace: 26 }),
     L(organisme.dirigeant),
   ];
@@ -130,13 +124,31 @@ function winAnsi(t) {
   }
   return s;
 }
+// Un nom ou une adresse longs passent à la ligne (31/12 : la phrase sortait de la page à droite).
+const MARGE = 60;
+const LARGEUR = 595 - 2 * MARGE;
+function couper({ espace, ...l }) {
+  const { StandardFontEmbedder, StandardFonts } = require('pdf-lib');
+  const police = StandardFontEmbedder.for(l.gras ? StandardFonts.HelveticaBold : StandardFonts.Helvetica);
+  // Un caractère que la police n'a pas s'écrit « ? » (winAnsi) : mesuré pareil, jamais d'erreur.
+  const tient = (t) => police.widthOfTextAtSize([...t].map((c) => (WIN[c] != null || (c >= ' ' && c <= '~') || (c >= '\u00a1' && c <= '\u00ff') ? c : '?')).join(''), l.taille || 11) <= LARGEUR;
+  const morceaux = [''];
+  // Espaces ordinaires seulement : une espace insécable (« la somme de : ») ne se coupe pas.
+  for (const mot of String(l.texte).split(' ')) {
+    const fin = morceaux.length - 1;
+    const suite = morceaux[fin] ? `${morceaux[fin]} ${mot}` : mot;
+    if (!morceaux[fin] || tient(suite)) morceaux[fin] = suite;
+    else morceaux.push(mot);
+  }
+  return morceaux.map((texte, i) => ({ ...l, texte, ...(i || !espace ? {} : { espace }) }));
+}
 function pdf(lignes) {
   let y = 790;
   const flux = ['BT'];
-  for (const l of lignes) {
+  for (const l of lignes.flatMap(couper)) {
     const taille = l.taille || 11;
     y -= (l.espace || 0) + taille + 4;
-    flux.push(`/${l.gras ? 'F2' : 'F1'} ${taille} Tf 1 0 0 1 60 ${y} Tm (${winAnsi(l.texte)}) Tj`);
+    flux.push(`/${l.gras ? 'F2' : 'F1'} ${taille} Tf 1 0 0 1 ${MARGE} ${y} Tm (${winAnsi(l.texte)}) Tj`);
   }
   flux.push('ET');
   const corps = flux.join('\n');

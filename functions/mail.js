@@ -654,7 +654,9 @@ function installationFinie({ prenom, famille, lien }) {
 
 // Appel ou SOS de la tablette qui n'a fait sonner aucun téléphone (D1) : tous les proches le savent par e-mail.
 // « L'appli » (25/12) : la carte SIM de la tablette a pu faire sonner un téléphone, le serveur ne le sait pas.
-function appelSansTelephone({ nom, sos, lien }) {
+// surBox : tablette sans carte SIM (offre sur la box), elle n'appelle jamais un numéro de téléphone (CGV, article 2) :
+// on ne promet donc pas qu'elle appellera « comme un téléphone » (31/12).
+function appelSansTelephone({ nom, sos, lien, surBox = false }) {
   const qui = echapper(nom || 'Votre proche');
   return message(sos ? `SOS ${deOuD(nom || 'votre proche')}${nom || 'votre proche'} : l'appli n'a fait sonner aucun téléphone` : `${nom || 'Votre proche'} a appelé, l'appli n'a fait sonner aucun téléphone`, [
     'Bonjour,',
@@ -667,8 +669,8 @@ function appelSansTelephone({ nom, sos, lien }) {
       // Pas de chemin de menu ici (03/12) : il dépend du navigateur (Safari, Chrome, Firefox…) et l'e-mail ne sait pas
       // lequel sera utilisé. Le bouton de l'appli, lui, montre les étapes du vrai navigateur.
       'Sur iPhone, ajoutez d\'abord l\'appli à l\'écran d\'accueil : dans Papote, touchez la carte « Installer Papote », en haut de l\'accueil (ou Réglages, « Mon profil », « Installer l\'appli »), et suivez les étapes. Sinon, les notifications n\'arrivent pas.',
-      'Ajoutez votre numéro de portable (« Mon profil », « Mon numéro de portable ») : la tablette vous appellera comme un téléphone.',
-    ] },
+      surBox ? null : 'Ajoutez votre numéro de portable (« Mon profil », « Mon numéro de portable ») : la tablette vous appellera comme un téléphone.',
+    ].filter(Boolean) },
   ], { texte: 'Ouvrir l\'appli Papote', lien }, { alerte: true });
 }
 
@@ -1116,7 +1118,7 @@ function retardRegle({ nom, famille, avant, lien, annule = false }) {
     bonjour(nom),
     `<b>${annule ? 'Vous n\'avez plus rien à régler.' : 'Merci, votre retard est réglé.'}</b> L'abonnement Papote${de} continue comme avant : la tablette remarche, gardez-la. Les jours de pause seront déduits du prochain prélèvement.`,
     {
-      html: `<p style="${P}">Vous pouvez aussi ${lienHtml(lien, 'arrêter l\'abonnement')} avant le <b>${dateEnClair(avant)}</b> : plus rien ne sera prélevé.</p>`,
+      html: `<p style="${P}">Vous pouvez aussi ${lienHtml(lien, 'arrêter l\'abonnement')} avant le <b>${dateEnClair(avant)}</b>&nbsp;: plus rien ne sera prélevé.</p>`,
       texte: `Vous pouvez aussi arrêter l'abonnement avant le ${dateEnClair(avant)} (${lien}) : plus rien ne sera prélevé.`,
     },
   ], { texte: 'Ouvrir Papote', lien: APPLI });
@@ -1314,10 +1316,10 @@ function tabletteRecue({ nom, rembourse, manquants, montant, retenue = 0, echec,
 // Bouton « Régler » des mois impayés : toute la somme en une fois, la carte une seule fois (regler.js).
 // sommeDue : la somme en grand, sa date dessous ; petitTexte : ce qui se passe sinon, sous le bouton (Tanguy, 29/12).
 const sommeDue = (montant, quand) => ({
-  html: `<p style="${P}"><span style="font-size:34px;line-height:1.25;font-weight:700">${euros(montant)}</span><br><b>${quand}</b></p>`,
+  html: `<p style="${P}"><span style="font-size:34px;line-height:1.25;font-weight:700">${insecables(euros(montant))}</span><br><b>${insecables(quand)}</b></p>`,
   texte: `${euros(montant)} ${quand}`,
 });
-const petitTexte = (t) => ({ html: `<p style="margin:0 0 16px;font-size:15px;line-height:1.5;color:#5f5a6b">${t}</p>`, texte: sansBalises(t) });
+const petitTexte = (t) => ({ html: `<p style="margin:0 0 16px;font-size:15px;line-height:1.5;color:#5f5a6b">${insecables(t)}</p>`, texte: sansBalises(t) });
 const boutonDette = (montant, lien) => ({ texte: `Régler ${euros(montant)}`, lien });
 
 // Mois restés impayés après l'arrêt (dette.js) : après un nouvel essai de prélèvement refusé, à J+7 et J+21.
