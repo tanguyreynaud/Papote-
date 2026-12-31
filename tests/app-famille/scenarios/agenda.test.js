@@ -597,3 +597,63 @@ test('Rappel : neuf à chaque ajout, fin trop tôt, deux proches en même temps,
   await p.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
   await gouttes.locator('.seen').waitFor({ state: 'detached', timeout: 5000 });
 });
+
+// L'instant où il est cette heure-là à Paris.
+const aParis = (cle, h) => { const u = new Date(`${cle}T${h}:00Z`); return new Date(2 * u.getTime() - new Date(u.toLocaleString('sv-SE', { timeZone: 'Europe/Paris' }).replace(' ', 'T') + 'Z')); };
+test('Rappel : un rendez-vous déplacé par un autre pendant que l\'appli était fermée n\'est pas effacé à la réouverture', async () => {
+  const julie = await banc.telephone('Julie');
+  const { fid } = await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie' });
+  const uid = (await g.liste(`families/${fid}/members`)).find((m) => m.email === 'julie@exemple.fr').id;
+  const ref = s.db.doc(`families/${fid}/reminders/rdv`);
+  await ref.set({ title: 'Docteur', kind: 'rdv', time: '23:55', repeat: 'once', date: jour(0), days: [], avanceMin: 15, finLe: null, createdBy: 'Julie', auteur: uid, createdAt: new Date(), lastAck: null });
+  await g.ouvrirTuile(julie, 'agenda');
+  await julie.page.locator('#reminders li', { hasText: 'Docteur' }).waitFor();
+  await julie.page.waitForTimeout(1000);
+  await g.fermerAppli(julie);
+  await ref.update({ date: jour(5) });
+  await julie.page.clock.setFixedTime(aParis(jour(1), '12:00'));
+  await g.ouvrir(julie);
+  await g.attendreVue(julie, 'view-home');
+  await julie.page.waitForTimeout(4000);
+  // La copie du téléphone disait « hier » : effacé sans attendre la réponse du serveur, Mamie n'aurait jamais été prévenue.
+  assert.ok((await ref.get()).exists, 'le rendez-vous déplacé est toujours là');
+  // Vraiment passé, dit par le serveur : effacé tout seul, comme avant.
+  await ref.update({ date: jour(0) });
+  await g.attendreBase(async () => !(await ref.get()).exists, 'rendez-vous passé effacé');
+});
+
+test('Rappel : réseau lent, fenêtre refermée pendant l\'enregistrement puis ouverte sur un autre rappel', async () => {
+  const julie = await banc.telephone('Julie');
+  const p = julie.page;
+  const { fid } = await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie' });
+  const uid = (await g.liste(`families/${fid}/members`)).find((m) => m.email === 'julie@exemple.fr').id;
+  for (const [id, title] of [['a', 'Gouttes'], ['b', 'Cachet']]) {
+    await s.db.doc(`families/${fid}/reminders/${id}`).set({ title, kind: 'medicament', time: '08:00', repeat: 'daily', date: null, days: [], avanceMin: 15, finLe: null, createdBy: 'Julie', auteur: uid, createdAt: new Date(), lastAck: null });
+  }
+  await g.ouvrirTuile(julie, 'agenda');
+  const toucher = async (titre) => {
+    await p.locator('#reminders li', { hasText: titre }).locator('.reminder-title').click();
+    await p.locator('#sheet-reminder').waitFor({ state: 'visible' });
+  };
+  await toucher('Cachet');
+  let lacher;
+  const attente = new Promise((r) => { lacher = r; });
+  await p.route((u) => /Firestore\/Write/.test(u.pathname), async (r) => { await attente; return r.fallback(); });
+  await p.fill('#rem-time', '09:00');
+  await p.click('#btn-reminder');
+  await p.waitForTimeout(600);
+  await p.click('#reminder-close');
+  await p.locator('#sheet-reminder').waitFor({ state: 'hidden' });
+  await toucher('Gouttes');
+  await p.fill('#rem-title', 'Gouttes du soir');
+  lacher();
+  await g.toast(julie, 'Rappel modifié');
+  await p.waitForTimeout(500);
+  assert.strictEqual(await p.inputValue('#rem-title'), 'Gouttes du soir', 'ce qui est tapé reste');
+  await p.click('#btn-reminder');
+  await p.locator('#sheet-reminder').waitFor({ state: 'hidden' });
+  // Avant : un troisième rappel, « Gouttes » en double, donc deux sonneries pour le même médicament.
+  const lire = async () => (await g.liste(`families/${fid}/reminders`)).map((r) => `${r.title} ${r.time}`).sort();
+  await g.attendreBase(async () => (await lire()).includes('Gouttes du soir 08:00'), 'deuxième changement écrit');
+  assert.deepStrictEqual(await lire(), ['Cachet 09:00', 'Gouttes du soir 08:00']);
+});
