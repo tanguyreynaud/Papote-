@@ -6504,7 +6504,54 @@
       }
     }).observe(ecran, { childList: true });
   }
+  // Un mot à tiret ne se coupe jamais après son tiret : « Marie- / Claude », « T- / 004 », « Wi- / Fi » (Tanguy, 29/12). Une
+  // seule règle pour tous les textes, posés maintenant ou plus tard : le mot va dans un <mot-entier> (tablette.css). Le texte
+  // lu ne change pas. Exceptions : les tuiles de « Qui voulez-vous appeler ? », trop étroites (le prénom y reste écrit
+  // en grand, sur deux lignes), et les mots de plus de 17 caractères (12 dans la signature d'un envoi).
+  var A_TIRET = /([^\s\-\/@.,;:!?()«»"'’]+(?:-[^\s\-\/@.,;:!?()«»"'’]+)+)/;
+  function motEntier(m, max) { return m.length <= max && /^[A-ZÀ-Þ]/.test(m); }
+  function garderEntier(noeud) {
+    var parent = noeud.parentNode, p, i, trouve = false, max = 17;
+    if (!parent || noeud.data.indexOf('-') < 0) return;
+    for (p = parent; p && p !== document.body; p = p.parentNode) {
+      if (/^(mot-entier|script|style|textarea|option|svg)$/i.test(p.nodeName) || /\b(call-person-name|nom-entier)\b/.test(p.className)) return;
+      if (/\bln-sign\b/.test(p.className)) max = 12; // signature à côté d'une photo : colonne étroite
+    }
+    var morceaux = noeud.data.split(A_TIRET);
+    for (i = 1; i < morceaux.length; i += 2) if (motEntier(morceaux[i], max)) trouve = true;
+    if (!trouve) return;
+    var bouts = document.createDocumentFragment();
+    for (i = 0; i < morceaux.length; i++) {
+      if (!morceaux[i]) continue;
+      if (i % 2 && motEntier(morceaux[i], max)) {
+        var e = document.createElement('mot-entier');
+        e.appendChild(document.createTextNode(morceaux[i]));
+        bouts.appendChild(e);
+      } else bouts.appendChild(document.createTextNode(morceaux[i]));
+    }
+    // Rangée (flex) : chaque bout y deviendrait une case à part, le texte reste donc d'un seul tenant.
+    if (bouts.childNodes.length > 1 && /flex|grid/.test(getComputedStyle(parent).display)) {
+      var tout = document.createElement('texte-entier');
+      tout.appendChild(bouts);
+      bouts = tout;
+    }
+    parent.replaceChild(bouts, noeud);
+  }
+  function garderEntiers(racine) {
+    if (racine.nodeType === 3) { garderEntier(racine); return; }
+    if (racine.nodeType !== 1 || racine.textContent.indexOf('-') < 0) return;
+    var noeuds = [], i, marche = document.createTreeWalker(racine, NodeFilter.SHOW_TEXT, null, false);
+    while (marche.nextNode()) if (marche.currentNode.data.indexOf('-') >= 0) noeuds.push(marche.currentNode);
+    for (i = 0; i < noeuds.length; i++) garderEntier(noeuds[i]);
+  }
   if (window.MutationObserver) {
+    garderEntiers(document.body);
+    new MutationObserver(function (recs) {
+      for (var i = 0; i < recs.length; i++) {
+        if (recs[i].type === 'characterData') { garderEntier(recs[i].target); continue; }
+        for (var j = 0; j < recs[i].addedNodes.length; j++) if (document.body.contains(recs[i].addedNodes[j])) garderEntiers(recs[i].addedNodes[j]);
+      }
+    }).observe(document.body, { subtree: true, childList: true, characterData: true });
     new MutationObserver(douxCouches).observe(document.body, { attributes: true, attributeFilter: ['hidden'], subtree: true });
   }
 

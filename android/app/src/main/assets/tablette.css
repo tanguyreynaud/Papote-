@@ -2580,3 +2580,5 @@ html .overlay.papier .ln-media img { border-radius: 3vmin; }
    des photos, où la carte est étroite. */
 html .overlay.papier.seul:not(.wide) #overlay-actions .ln-btn.listen { width: auto; padding: 0 6vmin; border-radius: 99vmin; }
 html .overlay.papier.seul:not(.wide) #overlay-actions .ln-btn.listen span { display: inline; font-size: 6vmin; }
+/* « Marie-Claude », « T-004 », « Wi-Fi » : jamais coupés après le tiret (garderEntiers, tablette.js, 29/12). */
+mot-entier { white-space: nowrap; }
