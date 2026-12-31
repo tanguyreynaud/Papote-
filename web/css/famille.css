@@ -4149,3 +4149,21 @@ body.abo-pause #view-home > #abo-banner:not([hidden]) { flex: 1 0 auto; }
 @media (max-width: 345px) { #badges-liste > .join-card.af { padding-right: 98px; } #badges-liste > .join-card.af .small { padding-right: 8px; } }
 /* Pas de connexion : le bandeau prend sa place en haut, l'accueil se mettait à défiler dans le vide. */
 body:has(#hors-ligne-bandeau:not([hidden])) #view-home:not([hidden]):has(> .tiles.souple:not(.serre)) { min-height: calc(100dvh - 64px); }
+
+/* ---------- Messages, passe du 31/12 ---------- */
+/* Ce qui reste à écrire (« 25 ») : au-dessus du bouton rond, plus à cheval sur les messages tout prêts. */
+#message-count { top: auto; bottom: 56px; right: -58px; width: 50px; text-align: center; font-variant-numeric: tabular-nums; }
+/* « Écrire à Mamie Marie… » : sur une ligne, plus une deuxième ligne coupée en deux. */
+@media (min-width: 301px) { #message-text:placeholder-shown { white-space: nowrap; } }
+/* Messages tout prêts : ils défilent d'un bord à l'autre de l'écran, plus coupés net avant le bord. */
+.quick-messages { margin-inline: -12px; padding-inline: 12px; scroll-padding-inline: 12px; flex-basis: calc(100% + 24px); }
+/* Long message en cours d'écriture : le dernier message reste entier au-dessus de la zone (sa hauteur : famille.js). */
+#view-messages { padding-bottom: calc(max(160px, var(--msg-barre, 0px) + 28px) + env(safe-area-inset-bottom)); }
+/* Plus de « ! » seul à la dernière ligne. */
+.msg-texte { text-wrap: pretty; }
+/* Petit téléphone : le « + » des réactions sortait de l'écran. */
+@media (max-width: 348px) {
+  .reac-voile:has(> .msg) :is(.reac-barre .reac-emoji, .reac-plus) { width: calc((100vw - 46px) / 8); font-size: min(25px, 7vw); }
+  .reac-voile:has(> .msg) .reac-grille { grid-template-columns: repeat(6, calc((100vw - 46px) / 6)); }
+  .reac-voile:has(> .msg) .reac-grille .reac-emoji { width: auto; }
+}
