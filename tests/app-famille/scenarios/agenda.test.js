@@ -524,3 +524,87 @@ test('Rappel d\'une seule fois, aujourd\'hui : l\'heure proposée est à venir, 
   await julie.page.fill('#rem-date', jour(0));
   assert.strictEqual(await heure(), '23:25');
 });
+
+// 2e passe par écran, 31/12 : ce qui trompait sans rien dire.
+test('Rappel : neuf à chaque ajout, fin trop tôt, deux proches en même temps, déjà confirmé, appli rouverte le lendemain', async () => {
+  const julie = await banc.telephone('Julie');
+  const p = julie.page;
+  const { fid } = await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie' });
+  await g.ouvrirTuile(julie, 'agenda');
+  // La page seule est à demain, midi à Paris (après l'heure du serveur : Firestore signale une heure en retard).
+  const utc = new Date(`${jour(1)}T12:00:00Z`);
+  const midi = utc.getTime() - (new Date(utc.toLocaleString('sv-SE', { timeZone: 'Europe/Paris' }).replace(' ', 'T') + 'Z') - utc);
+  await p.clock.setFixedTime(new Date(midi));
+  const fermee = () => p.locator('#sheet-reminder').waitFor({ state: 'hidden' });
+
+  await ouvrirAjout(julie);
+  await p.fill('#rem-title', 'Kiné');
+  await p.check('input[name="rem-kind"][value="rdv"]');
+  await p.selectOption('#rem-repeat', 'weekly');
+  const semaine = (n) => new Date(`${jour(n)}T12:00:00Z`).getUTCDay();
+  await p.locator(`#rem-days input[value="${semaine(4)}"]`).check();
+  await p.fill('#rem-time', '14:30');
+  // Jusqu'à demain, alors qu'il tombe dans 3 jours : il n'aurait jamais sonné.
+  await p.fill('#rem-fin', jour(2));
+  await p.click('#btn-reminder');
+  await p.locator('#rem-error', { hasText: 'Il ne sonnera pas d\'ici là' }).waitFor();
+  await p.fill('#rem-fin', jour(4));
+  await p.click('#btn-reminder');
+  await fermee();
+  await ouvrirAjout(julie);
+  assert.deepStrictEqual(await p.evaluate(() => [document.querySelector('input[name="rem-kind"]:checked').value, document.getElementById('rem-repeat').value, document.getElementById('rem-time').value]),
+    ['medicament', 'daily', '09:00'], 'rien du rappel précédent');
+  await p.fill('#rem-title', 'Gouttes');
+  await p.click('#btn-reminder');
+  await fermee();
+  const gouttes = p.locator('#reminders li', { hasText: 'Gouttes' });
+  const lire = async () => (await g.liste(`families/${fid}/reminders`)).find((r) => /^Gouttes/.test(r.title));
+  const { id } = await g.attendreBase(lire, 'rappel écrit');
+  const ref = s.db.doc(`families/${fid}/reminders/${id}`);
+
+  // Fenêtre ouverte, un autre proche change l'heure : corriger le texte ne remet pas l'ancienne heure.
+  await gouttes.locator('.reminder-title').click();
+  await p.locator('#sheet-reminder').waitFor({ state: 'visible' });
+  await ref.update({ time: '08:00' });
+  await gouttes.filter({ hasText: 'à 8 h' }).waitFor();
+  await p.fill('#rem-title', 'Gouttes des yeux');
+  await p.click('#btn-reminder');
+  await fermee();
+  const r = await g.attendreBase(async () => { const x = await lire(); return x.title === 'Gouttes des yeux' && x; }, 'texte modifié');
+  assert.strictEqual(r.time, '08:00', 'l\'heure de l\'autre proche est gardée');
+
+  // « Enregistrer » sans rien changer : rien n'est écrit.
+  await gouttes.locator('.reminder-title').click();
+  await p.locator('#sheet-reminder').waitFor({ state: 'visible' });
+  await p.click('#btn-reminder');
+  await fermee();
+  await g.toast(julie, 'Rien n\'a changé');
+  assert.ok((await lire()).modifieLe.isEqual(r.modifieLe));
+
+  // Confirmé ce matin, remis à ce soir : la tablette ne sonnera pas aujourd'hui, c'est dit.
+  await ref.update({ lastAck: `${jour(1)} 08:05` });
+  await gouttes.locator('.seen').waitFor();
+  await gouttes.locator('.reminder-title').click();
+  await p.locator('#sheet-reminder').waitFor({ state: 'visible' });
+  await p.fill('#rem-time', '20:00');
+  await p.click('#btn-reminder');
+  await p.locator('.dialog', { hasText: /a déjà confirmé ce rappel aujourd'hui\. Il ne sonnera donc pas aujourd'hui à 20 h/ }).waitFor();
+  await p.waitForTimeout(550);
+  await g.repondre(julie, 'OK');
+
+  // Un rendez-vous confirmé puis repoussé sonne à sa nouvelle heure (tablette 2.99.155) : rien à dire.
+  await ref.update({ kind: 'rdv' });
+  await gouttes.filter({ hasText: /Rendez-vous/i }).waitFor();
+  await gouttes.locator('.reminder-title').click();
+  await p.locator('#sheet-reminder').waitFor({ state: 'visible' });
+  await p.fill('#rem-time', '21:00');
+  await p.click('#btn-reminder');
+  await gouttes.filter({ hasText: 'à 21 h' }).waitFor();
+  await p.waitForTimeout(900);
+  assert.strictEqual(await p.locator('.dialog', { hasText: 'déjà confirmé' }).count(), 0);
+
+  // Appli rouverte le lendemain, sans rien de neuf dans la base : la confirmation d'hier n'est plus « aujourd'hui ».
+  await p.clock.setFixedTime(new Date(midi + 86_400_000));
+  await p.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await gouttes.locator('.seen').waitFor({ state: 'detached', timeout: 5000 });
+});
