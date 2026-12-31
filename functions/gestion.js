@@ -5368,9 +5368,8 @@ async function livresDe(debut, fin, cle) {
     lireMouvements({ gte: Math.floor(fin / 1000), lt: Math.floor((fin + JOURS(10)) / 1000) }),
     piecesVente().get(),
   ]);
-  const test = factures.some((f) => f.livemode === false);
   const controle = ventes.controleMois({
-    factures: await facturesAGarder(factures, test),
+    factures: await facturesAGarder(factures, stripeEnTest()),
     mouvements: [...mouvements, ...apres],
     pieces: pieces.docs.map((d) => ({ id: d.id, ...d.data() })),
   });
