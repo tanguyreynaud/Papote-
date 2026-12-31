@@ -302,7 +302,7 @@ test('Rien de bancaire ni de secret dans ce que le navigateur garde de la comman
   const { ctx, page } = await ouvrir('commande.html', { commander: 'attend' });
   await remplir(page);
   const cles = await page.evaluate(() => Object.keys(JSON.parse(localStorage.getItem('papote-commande'))).sort());
-  assert.deepStrictEqual(cles, ['accord', 'box', 'cp', 'email', 'nom', 'nomProche', 'pays', 'proche', 'relais', 't', 'ville'].sort());
+  assert.deepStrictEqual(cles, ['accord', 'box', 'cp', 'email', 'nom', 'nomProche', 'pays', 'proche', 'relais', 't', 'ville', 'villeRelais'].sort());
   await ctx.close();
 });
 
@@ -1274,4 +1274,119 @@ test('« Plus que 2 tablettes disponibles » : seulement quand le serveur donne 
     assert.strictEqual(await page.locator('.ligne-stock').count(), 0, JSON.stringify(stock));
     await ctx.close();
   }
+});
+
+// ---------- Passe d'un agent neuf sur la seule page de commande (31/12) ----------
+
+const barreDit = (page, re) => page.waitForFunction((r) => { const m = document.getElementById('manque'); return !m.hidden && new RegExp(r).test(m.textContent); }, re.source);
+const pointsLa = (page) => page.locator('#points .point:not(.fantome)').first().waitFor();
+
+test('Page rechargée sans point relais choisi : la liste revient toute seule', async () => {
+  const { ctx, page, erreurs } = await ouvrir('commande.html');
+  await page.fill('#adresse', 'lyon');
+  await page.locator('#suggestions .point').first().click();
+  await pointsLa(page);
+  await page.fill('#proche-nom', 'Mamie');
+  await page.reload();
+  await pointsLa(page);
+  assert.strictEqual(await page.inputValue('#cp'), '69001');
+  assert.deepStrictEqual(erreurs, []);
+  await ctx.close();
+});
+test('Point relais refusé par le serveur (?refus=relais) : la liste est là pour en choisir un autre', async () => {
+  const { ctx, page } = await ouvrir('commande.html', { commander: (r) => renvoi(r, `${srv.url}/commande.html?refus=relais`) });
+  await remplir(page);
+  await payer(page);
+  await page.locator('#avis').waitFor({ state: 'visible' });
+  await pointsLa(page);
+  await ctx.close();
+});
+test('E-mail que la page de paiement refuserait : arrêté avant, avec la raison ; un copier-coller est nettoyé', async () => {
+  const { ctx, page } = await ouvrir('commande.html');
+  await remplir(page);
+  for (const [mel, re] of [['sophié@gmail.com', /enlever l'accent/], ['sophie.@gmail.com', /corriger votre e-mail/], ['sophie.gmail.com', /corriger votre e-mail/]]) {
+    await page.fill('#email', mel);
+    await page.locator('#email').blur();
+    await barreDit(page, re);
+    assert.strictEqual(await page.locator('#payer').getAttribute('aria-disabled'), 'true', mel);
+  }
+  for (const mel of ['<sophie@gmail.com>', 'mailto:sophie@gmail.com', 'sophie@gmail.com. ']) {
+    await page.fill('#email', mel);
+    await page.locator('#email').blur();
+    assert.strictEqual(await page.inputValue('#email'), 'sophie@gmail.com');
+    assert.strictEqual(new URL(await page.locator('#payer').getAttribute('href')).searchParams.get('email'), 'sophie@gmail.com');
+  }
+  await ctx.close();
+});
+test('Ville tapée mais pas choisie : la barre dit de la toucher ; Entrée la choisit', async () => {
+  const { ctx, page } = await ouvrir('commande.html');
+  await page.fill('#adresse', 'lyon');
+  await page.locator('#suggestions .point').first().waitFor();
+  await page.fill('#proche-nom', 'Mamie');
+  await barreDit(page, /Touchez la ville de votre proche dans la liste/);
+  await page.fill('#adresse', 'Lyon');
+  await page.locator('#adresse').press('Enter'); // avant l'arrivée de la liste
+  await page.locator('#verdict.oui').waitFor();
+  await ctx.close();
+});
+test('Arrondissement : la 4G est lue pour la ville entière, l\'adresse n\'est pas demandée', async () => {
+  const { ctx, page } = await ouvrir('commande.html');
+  const vus = [];
+  await page.route(/data\.geopf\.fr/, (r) => r.fulfill({ contentType: 'application/json', headers: CORS, body: JSON.stringify({ features: [{ geometry: { coordinates: [4.85, 45.75] },
+    properties: { label: 'Lyon 3e Arrondissement', name: 'Lyon 3e Arrondissement', postcode: '69003', citycode: '69383', context: '69, Rhône', type: 'municipality' } }] }) }));
+  await page.route('**/couverture?**', (r) => { const i = new URL(r.request().url()).searchParams.get('insee'); vus.push(i); return r.fulfill({ contentType: 'application/json', headers: CORS, body: JSON.stringify({ part: 1, eligible: i === '69123' }) }); });
+  await page.fill('#adresse', 'lyon 3');
+  await page.locator('#suggestions .point').first().click();
+  await page.locator('#verdict.oui').waitFor();
+  assert.deepStrictEqual(vus, ['69123']);
+  await ctx.close();
+});
+test('Code postal avec une espace, ou 75000 : compris', async () => {
+  const { ctx, page } = await ouvrir('commande.html');
+  const codes = [];
+  await page.route(/geo\.api\.gouv\.fr/, (r) => { const c = new URL(r.request().url()).searchParams.get('codePostal'); codes.push(c); return r.fulfill({ contentType: 'application/json', headers: CORS, body: JSON.stringify([{ nom: 'Paris', code: '75056', codesPostaux: [c], centre: { coordinates: [2.35, 48.86] }, departement: { code: '75', nom: 'Paris' } }]) }); });
+  await page.fill('#adresse', '75000');
+  await page.locator('#suggestions .point').first().waitFor();
+  await page.fill('#cp', '69 001');
+  await pointsLa(page);
+  assert.strictEqual(await page.inputValue('#cp'), '69001');
+  assert.deepStrictEqual(codes, ['75001', '69001']);
+  await ctx.close();
+});
+test('Aucun point relais à ce code postal : la page le dit, sans ouvrir la carte', async () => {
+  const { ctx, page } = await ouvrir('commande.html');
+  await page.route(/servicepoints\.sendcloud\.sc/, (r) => r.fulfill({ contentType: 'application/json', headers: CORS, body: '[]' }));
+  await page.fill('#cp', '69001');
+  await page.locator('#erreur-carte').waitFor({ state: 'visible' });
+  assert.match(await page.locator('#erreur-carte').innerText(), /Aucun point relais trouvé\.\s+Vérifiez le code postal\./);
+  assert.ok(!(await visible(page, '#points')));
+  await ctx.close();
+});
+test('Retour du téléphone sur « C\'est bien votre e-mail ? » : la fenêtre se ferme, la commande reste', async () => {
+  const { ctx, page } = await ouvrir('commande.html');
+  await remplir(page);
+  const avant = await page.evaluate(() => history.length);
+  await page.locator('#payer').tap();
+  await page.locator('#mel-boite').waitFor();
+  await page.goBack();
+  await page.locator('#mel-boite').waitFor({ state: 'hidden' });
+  assert.match(page.url(), /commande\.html/);
+  assert.strictEqual(await page.inputValue('#email'), 'marie@exemple.fr');
+  // Rouverte puis payée : une seule page de plus dans l'historique.
+  await payer(page);
+  await page.waitForURL(/checkout\.stripe\.test/);
+  assert.ok(await page.evaluate(() => history.length) <= avant + 2);
+  await page.goBack();
+  await page.waitForURL(/commande\.html/);
+  assert.ok(!(await visible(page, '#mel-boite')));
+  await ctx.close();
+});
+test('Petit téléphone : le prix des deux offres reste dans son cadre ; le numéro du point relais est avant la rue', async () => {
+  const { ctx, page } = await ouvrir('commande.html', { taille: TELEPHONES[0] });
+  const reste = await page.evaluate(() => [...document.querySelectorAll('.formules .opt')].map((o) => o.getBoundingClientRect().right - o.querySelector('.prix').getBoundingClientRect().right));
+  for (const r of reste) assert.ok(r >= 10, `prix à ${r} px du bord`);
+  await page.fill('#cp', '69001');
+  await pointsLa(page);
+  assert.match(await page.locator('#points .point').first().innerText(), /12 Rue Carnot, 69001 Lyon/);
+  await ctx.close();
 });
