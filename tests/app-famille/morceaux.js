@@ -26,7 +26,7 @@ const MORCEAUX = [
   [
     'admin-colis-en-route.test.js', 'admin-etat.test.js', 'admin-remplacement.test.js', 'admin-sim-installation.test.js',
     'changement-compte.test.js', 'deux-proches.test.js', 'envois.test.js', 'limites.test.js', 'natif.test.js',
-    'proches.test.js', 'retrait-certain.test.js', 'reglages.test.js', 'reseau.test.js', 'sos-ordre.test.js', 'sos-rappel.test.js',
+    'proches.test.js', 'retrait-certain.test.js', 'connexion-passe-2.test.js', 'reglages.test.js', 'reseau.test.js', 'sos-ordre.test.js', 'sos-rappel.test.js',
   ],
   [
     'accueil.test.js', 'admin-hors-forfait.test.js', 'admin-journee.test.js', 'agenda.test.js',
@@ -54,7 +54,7 @@ const MORCEAUX = [
   ],
   [
     'videos-ecran.test.js', // 31/12 (une passe par écran)
-    'sos-fin.test.js', 'messages-preuve.test.js', 'autorisations.test.js', 'boite-noire.test.js', 'premier-contact.test.js',
+    'sos-fin.test.js', 'messages-preuve.test.js', 'autorisations.test.js', 'boite-noire.test.js', 'premier-contact.test.js', 'photos-2e-passe.test.js', 'proches-attente.test.js',
     'resiliation-responsables.test.js', 'resiliation.test.js',
     'photos-multiples.test.js', 'renvoi.test.js', 'reseau-parcours.test.js', 'boite-noire-touchers.test.js',
     'installer-navigateurs.test.js',
@@ -67,7 +67,7 @@ const MORCEAUX = [
     'interruptions.test.js', 'lien-connexion.test.js', 'plusieurs-proches.test.js', 'appels.test.js',
     'navigateurs.test.js', 'reseau-faible.test.js', 'appli-iphone.test.js', 'configurer.test.js',
     'progression.test.js', // 04/12, ~1 min 30
-    'tablette-occupee.test.js', 'tablette-arrivee.test.js', // vrai essai du 05/12, ~1 min 30 à eux deux
+    'tablette-occupee.test.js', 'appel-croise.test.js', 'reglages-a-deux.test.js', 'tablette-arrivee.test.js', // vrai essai du 05/12, ~1 min 30 à eux deux
     'payer-a-la-place.test.js', // 09/12 (lot u)
     'panne-prorata-admin.test.js', // 29/12 (panne finie : rembourser les jours sans tablette ?)
     'hospitalisation-admin.test.js', // 24/12 (dates d'entrée et de sortie, mois déjà prélevé remboursé)
