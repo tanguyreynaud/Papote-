@@ -1,6 +1,6 @@
 // Page « Services » de l'admin (Tanguy, 21/12) : chaque service payant ou limité dont Papote dépend (crédit Claude,
-// domaine et SMS OVH, Postmark, Google Cloud…), avec son prix, sa limite et son échéance. Rien n'est lu chez les
-// fournisseurs : Tanguy note l'échéance, l'admin la rappelle dans « À faire » avant qu'elle tombe.
+// domaine et SMS OVH, Postmark, Google Cloud…), avec son prix, sa limite et son échéance. Tanguy note
+// l'échéance, l'admin la rappelle dans « À faire » avant qu'elle tombe. Seul le solde des SMS est lu chez OVH (credits.js).
 //
 // Base : services/{id}. La liste de départ (DEPART) est montrée tant qu'un service n'a pas été modifié ; une fiche
 // modifiée est écrite sous le même id, une fiche retirée garde { retire: true } pour ne pas revenir.
@@ -26,7 +26,7 @@ const DEPART_LE = Date.UTC(2026, 11, 24, 11);
 // Liste de départ, d'après « Les limites qui pourraient bloquer Papote » (21/12). Échéances à remplir par Tanguy.
 const DEPART = [
   { id: 'ovh-domaine', paiement: 'an', nom: 'Nom de domaine mapapote.fr', fournisseur: 'OVH', sert: 'Site, appli, e-mails et connexion', prix: 'Environ 10 € par an', limite: 'Renouvelé chaque année', siBloque: 'Tout tombe : site, appli, e-mails, connexion', auto: false, lien: 'https://www.ovh.com/manager/' },
-  { id: 'ovh-sms', paiement: 'avance', nom: 'SMS des codes', fournisseur: 'OVH', sert: 'Code de vérification du numéro de portable', prix: 'Crédit payé d\'avance', limite: 'Crédit SMS', siBloque: 'Plus de code de vérification du numéro', auto: true, lien: 'https://www.ovh.com/manager/' },
+  { id: 'ovh-sms', paiement: 'avance', nom: 'SMS des codes', fournisseur: 'OVH', sert: 'Code de vérification du numéro de portable', prix: 'Crédit payé d\'avance', limite: 'Crédit SMS', siBloque: 'Plus de code de vérification du numéro', auto: false, lien: 'https://www.ovh.com/manager/' },
   { id: 'ovh-mail', paiement: 'inclus', nom: 'Boîte contact@', fournisseur: 'OVH', sert: 'Messages des familles, factures des fournisseurs', prix: 'Avec le domaine', limite: 'Taille de la boîte limitée', siBloque: 'Les factures fournisseurs n\'arrivent plus', auto: true, lien: 'https://www.ovh.com/manager/' },
   { id: 'anthropic', paiement: 'avance', nom: 'Crédit Claude', fournisseur: 'Anthropic', sert: 'Chat d\'aide, aide de l\'admin, lecture des factures', prix: 'Payé d\'avance', limite: '300 questions par jour au chat (notre code)', siBloque: 'Le chat dit « indisponible »', auto: true, lien: 'https://console.anthropic.com/settings/billing' },
   { id: 'postmark', paiement: 'mois', nom: 'E-mails automatiques', fournisseur: 'Postmark', sert: 'Tous les e-mails envoyés par Papote', prix: '15 $ par mois', limite: '10 000 e-mails par mois, puis 1,80 $ les 1 000', siBloque: 'Rien ne bloque : le surplus est payé', auto: true, lien: 'https://account.postmarkapp.com/' },
@@ -69,8 +69,13 @@ function fusionner(docs) {
 }
 
 async function lire(db) {
-  const snap = await db.collection('services').get();
-  return fusionner(snap.docs.map((d) => ({ id: d.id, ...d.data() })));
+  const [snap, credits] = await Promise.all([db.collection('services').get(),
+    Promise.resolve().then(() => require('./credits').lire(db)).catch(() => ({}))]);
+  // credit : ce qui reste des SMS et du crédit Claude (credits.js), jamais écrit dans la fiche.
+  return fusionner(snap.docs.map((d) => ({ id: d.id, ...d.data() }))).map((s) => {
+    const credit = credits[s.id];
+    return credit ? { ...s, credit, ...(credit.auto != null ? { auto: credit.auto } : {}) } : s;
+  });
 }
 
 // ---------- La dépense de chaque service (Tanguy, 24/12) ----------
@@ -156,6 +161,8 @@ const jourTexte = (t) => new Date(t).toLocaleDateString('fr-FR', { day: 'numeric
 function lignesAFaire(services, maintenant = Date.now()) {
   const lignes = [];
   for (const s of services) {
+    const credit = s.credit && require('./credits').ligneAFaire(s.id, s.credit);
+    if (credit) lignes.push(credit);
     const e = ms(s.echeance);
     if (!e || s.auto) continue;
     const jours = Math.ceil((e - maintenant) / JOUR);

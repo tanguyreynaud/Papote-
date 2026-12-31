@@ -41,26 +41,40 @@ const texteSms = (code, nomFamille) => {
 // compte SMS (« sms-ab12345-1 »). coding « 7bit » (relecture 18/12) : l'alphabet des SMS, 160 caractères pour 1 crédit ;
 // « 8bit » fait partir le message en 70 caractères par crédit, soit 2 crédits pour ce texte. À VÉRIFIER au premier vrai
 // SMS : la fonction rend le nombre de crédits pris (totalCreditsRemoved). Requête signée comme le demande OVH : "$1$" + sha1(as+ck+méthode+url+corps+heure).
-function envoyeurOvh(cles, fetchFn = fetch, heure = () => Math.round(Date.now() / 1000)) {
+// Un appel signé à l'API d'OVH (clés du secret OVH_SMS).
+async function appelOvh(cles, methode, chemin, corps = '', fetchFn = fetch, heure = () => Math.round(Date.now() / 1000)) {
+  const { ak, as, ck, compte } = typeof cles === 'string' ? JSON.parse(cles) : cles;
+  const url = `https://eu.api.ovh.com/1.0/sms/${encodeURIComponent(compte)}${chemin}`;
+  const ts = String(heure());
+  const signature = '$1$' + crypto.createHash('sha1').update([as, ck, methode, url, corps, ts].join('+')).digest('hex');
+  const r = await fetchFn(url, {
+    method: methode,
+    headers: { 'content-type': 'application/json', 'X-Ovh-Application': ak, 'X-Ovh-Consumer': ck,
+      'X-Ovh-Timestamp': ts, 'X-Ovh-Signature': signature },
+    ...(corps ? { body: corps } : {}),
+  });
+  if (!r.ok) throw new Error(`OVH SMS ${r.status}`);
+  return r;
+}
+
+function envoyeurOvh(cles, fetchFn = fetch, heure) {
   return async (t, texte) => {
-    const { ak, as, ck, compte } = typeof cles === 'string' ? JSON.parse(cles) : cles;
-    const url = `https://eu.api.ovh.com/1.0/sms/${encodeURIComponent(compte)}/jobs`;
     const corps = JSON.stringify({ message: texte, receivers: [`+33${t.slice(1)}`], sender: EXPEDITEUR,
       senderForResponse: false, noStopClause: true, priority: 'high', charset: 'UTF-8', coding: '7bit' });
-    const ts = String(heure());
-    const signature = '$1$' + crypto.createHash('sha1').update([as, ck, 'POST', url, corps, ts].join('+')).digest('hex');
-    const r = await fetchFn(url, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json', 'X-Ovh-Application': ak, 'X-Ovh-Consumer': ck,
-        'X-Ovh-Timestamp': ts, 'X-Ovh-Signature': signature },
-      body: corps,
-    });
-    if (!r.ok) throw new Error(`OVH SMS ${r.status}`);
+    const r = await appelOvh(cles, 'POST', '/jobs', corps, fetchFn, heure);
     const rep = await r.json().catch(() => ({}));
     // Numéro qu'OVH ne sait pas joindre (pas un portable, faute de frappe) : le souci du proche, pas une panne.
     if (rep.invalidReceivers && rep.invalidReceivers.length) throw Object.assign(new Error('OVH SMS numéro refusé'), { numeroRefuse: true });
     return { credits: rep.totalCreditsRemoved };
   };
+}
+
+// Le solde des SMS et la recharge automatique (credits.js). Demande le droit GET /sms/* en plus de l'envoi : sans lui, OVH
+// répond 403 et l'envoi des codes n'est pas touché. Recharge active : une quantité ET un seuil sont réglés chez OVH.
+async function soldeOvh(cles, fetchFn = fetch, heure) {
+  const s = await (await appelOvh(cles, 'GET', '', '', (url, o) => fetchFn(url, { ...o, signal: AbortSignal.timeout(15_000) }), heure)).json();
+  const seuilAuto = Number(s.creditThresholdForAutomaticRecredit) || 0;
+  return { solde: typeof s.creditsLeft === 'number' ? Math.floor(s.creditsLeft) : NaN, auto: Number(s.automaticRecreditAmount) > 0 && seuilAuto > 0, seuilAuto };
 }
 const ESSAIS = 5;
 const CODES_PAR_JOUR = 5;
@@ -212,7 +226,7 @@ async function demander({ db, uid, email, fid, codeFamille, tel, envoyerSms, ale
   try {
     const parti = await envoyerSms(t, texteSms(code, nomFamille));
     if (parti && parti.credits > 1) await prevenir('Codes SMS : un SMS coûte plus d\'un crédit', `Un SMS de code a pris ${parti.credits} crédits OVH au lieu de 1.`);
-    await db.doc(DOCUMENT_PANNE).set({ dernierSuccesLe: Timestamp.fromMillis(maintenant) }, { merge: true }).catch(() => {});
+    await noterRetourSms(db, { maintenant, prevenir });
   } catch (e) {
     // SMS pas parti (Tanguy 23/12) : il ne compte pas. La minute d'attente, le code du jour, le compteur du numéro et
     // celui de tout Papote sont rendus ; le code tiré est rendu inutilisable (personne ne l'a reçu).
@@ -248,7 +262,7 @@ async function noterPanneSms(db, { cause, maintenant = Date.now(), prevenir }) {
     const r = await db.runTransaction(async (tx) => {
       const snap = await tx.get(ref);
       const avant = snap.exists ? snap.get('alerteLe') : null;
-      const echec = { dernierEchecLe: Timestamp.fromMillis(maintenant), cause };
+      const echec = { dernierEchecLe: Timestamp.fromMillis(maintenant), cause, echecs: FieldValue.increment(1), ...(avant ? {} : { debut: maintenant }) };
       if (avant && maintenant - avant.toMillis() < DELAI_ALERTE) { tx.set(ref, echec, { merge: true }); return null; }
       tx.set(ref, { ...echec, alerteLe: Timestamp.fromMillis(maintenant) }, { merge: true });
       return { avant };
@@ -261,6 +275,20 @@ async function noterPanneSms(db, { cause, maintenant = Date.now(), prevenir }) {
   } catch (e) {
     return null;
   }
+}
+
+// Un SMS est parti : fin de la panne si Papote avait été prévenu (Tanguy, 29/12 : « au début et à la fin »).
+async function noterRetourSms(db, { maintenant = Date.now(), prevenir }) {
+  try {
+    const ref = db.doc(DOCUMENT_PANNE);
+    const fin = await db.runTransaction(async (tx) => {
+      const d = (await tx.get(ref)).data() || {};
+      tx.set(ref, { dernierSuccesLe: Timestamp.fromMillis(maintenant), alerteLe: FieldValue.delete(), echecs: FieldValue.delete(), debut: FieldValue.delete() }, { merge: true });
+      // Alerte d'avant cette version : pas de début noté, donc rien à raconter.
+      return d.alerteLe && d.debut ? { echecs: d.echecs || 1, debut: d.debut, dernier: d.dernierEchecLe ? d.dernierEchecLe.toMillis() : maintenant } : null;
+    });
+    if (fin) await prevenir('C\'est revenu : les codes SMS', `Rien à faire. ${require('./services-externes').resumeFin(fin.echecs, fin.debut, fin.dernier)}`);
+  } catch (e) { /* le SMS est parti : rien ne doit le faire passer pour un échec */ }
 }
 
 async function verifier({ db, uid, fid, code, maintenant = Date.now() }) {
@@ -303,4 +331,4 @@ async function verifier({ db, uid, fid, code, maintenant = Date.now() }) {
 // date limite (famille.js, telEnGrace). Rien à faire côté serveur.
 
 module.exports = {
-  DOCUMENT_PANNE, noterPanneSms, causeSms, demander, verifier, envoyeurOvh, texteSms, SMS_PAR_NUMERO_JOUR, SMS_PAR_JOUR_MIN, plafondDuJour, seuilAlerte, lienFamille, ATTENTE_MS, empreinte, espace, VALIDITE_MS, ESSAIS, CODES_PAR_JOUR };
+  DOCUMENT_PANNE, noterPanneSms, causeSms, demander, verifier, envoyeurOvh, soldeOvh, texteSms, SMS_PAR_NUMERO_JOUR, SMS_PAR_JOUR_MIN, plafondDuJour, seuilAlerte, lienFamille, ATTENTE_MS, empreinte, espace, VALIDITE_MS, ESSAIS, CODES_PAR_JOUR };

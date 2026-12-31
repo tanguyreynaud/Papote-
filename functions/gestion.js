@@ -3573,6 +3573,7 @@ async function noterJetonsLecture(u) {
     lectures: FieldValue.increment(1), entree: FieldValue.increment(entree), sortie: FieldValue.increment(sortie),
     microDollars: FieldValue.increment(entree * 2 + sortie * 10),
   }, { merge: true }).catch((e) => logger.warn('Compteur de jetons des factures', e.message));
+  await require('./credits').compter(db(), u);
 }
 
 async function lireDocument(contenu, type, { client: clientTest = null, nom = '', commentaire = null, note = null } = {}) {
@@ -4131,6 +4132,15 @@ exports.gestionService = onCall(avecHistorique('gestionService', async (request)
     // Un service de départ est écrit en entier la première fois : la fiche ne dépend plus de la liste du code.
     // paiementLe : le délai de 7 jours repart quand un service devient payant.
     await ref.set({ ...(depart || {}), ...champs, ...('paiement' in champs ? { paiementLe: FieldValue.serverTimestamp() } : {}), majLe: FieldValue.serverTimestamp(), par: qui }, { merge: true });
+    return { ok: true };
+  }
+  // Le solde du crédit Claude, lu par Tanguy dans la console d'Anthropic (credits.js).
+  if (d.action === 'noterSolde' && id === 'anthropic') {
+    const solde = Number(d.solde);
+    const finLe = d.finLe == null || d.finLe === '' ? null : Number(d.finLe);
+    if (d.solde == null || d.solde === '' || !Number.isFinite(solde) || solde < 0 || solde > 100000) throw new HttpsError('invalid-argument', 'Solde illisible.');
+    if (finLe != null && !(finLe > Date.now() && finLe < 4102444800000)) throw new HttpsError('invalid-argument', 'Cette date est déjà passée.');
+    await require('./credits').noterClaude(db(), { solde, finLe });
     return { ok: true };
   }
   if (d.action === 'retirer') {

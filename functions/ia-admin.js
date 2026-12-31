@@ -556,6 +556,7 @@ function creer({ db, client, maintenant = () => Date.now(), signalerCle = requir
     const corps = requete(question, etat, t, historique);
     try {
       const r = await client().messages.create(corps);
+      await require('./credits').compter(db(), r.usage, t);
       const brut = r.stop_reason === 'refusal' ? '' : (r.content || []).filter((b) => b.type === 'text').map((b) => b.text).join('\n');
       const reponse = filtrerLiens(brut, [...LIENS_FIXES, ...etat.liens]);
       if (!reponse) return { ok: false, raison: 'vide', reponse: MESSAGE_VIDE };

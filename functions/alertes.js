@@ -175,29 +175,40 @@ async function tablettesARegarder(db, maintenant) {
 // Tablettes sans doute muettes à cause d'une panne de Papote (panne-tablettes.js) : ensemble de leurs chemins. Lu
 // seulement quand une alerte « ne répond plus » va partir ou est retenue : rien de plus à lire quand tout va bien.
 async function tablettesEnPanne(db, maintenant, enPause, enRetour) {
-  const { tombeesEnsemble, TOUR_MANQUE_MS } = require('./panne-tablettes');
+  const { tombeesEnsemble, FAMILLES_MIN, TOUR_MANQUE_MS } = require('./panne-tablettes');
   const membres = db.collectionGroup('members').where('role', '==', 'tablette');
-  const [manquantes, parc] = await Promise.all([
-    membres.where('lastOnline', '<', new Date(maintenant - TOUR_MANQUE_MS)).get(),
-    membres.count().get(),
-  ]);
+  const limite = new Date(maintenant - TOUR_MANQUE_MS);
+  const presentes = membres.where('lastOnline', '>=', limite);
+  const manquantes = await membres.where('lastOnline', '<', limite).get();
   // Déjà signalées avant (muettes depuis longtemps) : elles ne disent rien de ce qui arrive maintenant.
   const docs = manquantes.docs.filter((d) => !(d.get('alerteType') === 'silence' && !d.get('alerteRetenue')) && !enRetour.has(d.id));
-  const fids = [...new Set(docs.map((d) => d.ref.parent.parent.id))];
-  if (fids.length < 2) return new Set();
-  const familles = new Map((await db.getAll(...fids.map((fid) => db.doc(`families/${fid}`)), { fieldMask: ['abonnement', 'veille', 'chezPapote'] }))
-    .filter((f) => f.exists).map((f) => [f.id, f.data()]));
-  const muettes = docs.filter((d) => {
-    const fid = d.ref.parent.parent.id;
-    const f = familles.get(fid);
-    if (!f || !estActif(f.abonnement) || enPause.has(fid) || !require('./chez-papote').chezLaFamille(f, [d]).length) return false;
+  const fidDe = (d) => d.ref.parent.parent.id;
+  if (new Set(docs.map(fidDe)).size < FAMILLES_MIN) return new Set();
+  const familles = new Map();
+  // Tablettes chez une famille cliente active : ni en pause, ni en retour, ni chez Papote.
+  const chezUnClient = async (liste) => {
+    const fids = [...new Set(liste.map(fidDe))].filter((fid) => !familles.has(fid));
+    if (fids.length) {
+      for (const f of await db.getAll(...fids.map((fid) => db.doc(`families/${fid}`)), { fieldMask: ['abonnement', 'veille', 'chezPapote'] })) if (f.exists) familles.set(f.id, f.data());
+    }
+    return liste.filter((d) => {
+      const f = familles.get(fidDe(d));
+      return f && estActif(f.abonnement) && !enPause.has(fidDe(d)) && !enRetour.has(d.id) && require('./chez-papote').chezLaFamille(f, [d]).length > 0;
+    });
+  };
+  const muettes = (await chezUnClient(docs)).filter((d) => {
     // Encore au rythme de la nuit (un signe toutes les 2 h) : pas en retard.
-    return silenceTolere(f.veille, maintenant) === SILENCE_MS || etatAlerte(d.data(), maintenant, f.veille) === 'silence';
-  }).map((d) => ({ cle: d.ref.path, fid: d.ref.parent.parent.id, vue: enMillis(d.get('lastOnline')) }));
-  return tombeesEnsemble(muettes, parc.data().count);
+    const { veille } = familles.get(fidDe(d));
+    return silenceTolere(veille, maintenant) === SILENCE_MS || etatAlerte(d.data(), maintenant, veille) === 'silence';
+  }).map((d) => ({ cle: d.ref.path, fid: fidDe(d), vue: enMillis(d.get('lastOnline')) }));
+  const touchees = new Set(muettes.map((m) => m.fid)).size;
+  if (touchees < FAMILLES_MIN) return new Set();
+  // Très loin du plus petit seuil (10 %) : inutile de lire tout le parc.
+  if (touchees < 0.05 * (await presentes.count().get()).data().count) return new Set();
+  return tombeesEnsemble(muettes, (await chezUnClient((await presentes.get()).docs)).map(fidDe));
 }
 const retenueDe = (t) => (t.alerteRetenue
-  ? { le: enMillis(t.alerteRetenue.le) || 0, vueLe: enMillis(t.alerteRetenue.vueLe) || 0, dite: !!t.alerteRetenue.dite } : null);
+  ? { le: enMillis(t.alerteRetenue.le) || 0, vueLe: enMillis(t.alerteRetenue.vueLe) || 0, dite: !!t.alerteRetenue.dite, diteLe: enMillis(t.alerteRetenue.diteLe) } : null);
 
 // secrets : le mot de passe des e-mails, pour la relance des demandes restées en attente (demande-relance.js).
 exports.alertesTablettes = onSchedule({ schedule: 'every 5 minutes', timeZone: 'Europe/Paris', secrets: [require('./sonnerie-perdue').MAIL_MOT_DE_PASSE] }, async () => {
@@ -212,7 +223,8 @@ exports.alertesTablettes = onSchedule({ schedule: 'every 5 minutes', timeZone: '
   // Battement : le bilan de chaque heure et la page santé voient si cette surveillance s'arrête (surveillance.js).
   await require('./surveillance').battre(db, 'alertesTablettes', { maintenant, logger });
   // Les fonctions que quelqu'un attend (appels, SOS, connexion, site) ne s'endorment pas (garde-au-chaud.js, 27/12).
-  await require('./garde-au-chaud').garder({ maintenant });
+  // En même temps, une question à chaque service extérieur : Papote est prévenu au début et à la fin d'une panne (29/12).
+  await Promise.all([require('./garde-au-chaud').garder({ maintenant }), require('./services-externes').essayer(db, { maintenant })]);
   const [enPause, parFamille, enRetour] = await Promise.all([
     famillesEnPause(db, maintenant).catch((e) => { logger.warn('Pauses illisibles', e.message); return new Set(); }),
     tablettesARegarder(db, maintenant),
@@ -249,7 +261,7 @@ exports.alertesTablettes = onSchedule({ schedule: 'every 5 minutes', timeZone: '
         // Muette en même temps que beaucoup d'autres : sans doute une panne de Papote, l'alerte est retenue.
         const suite = type === 'silence' ? require('./panne-tablettes').decider({ enPanne: (await pannes()).has(t.ref.path), retenue: retenueDe(tablette), maintenant })
           : { action: 'alerter', retenue: null };
-        const retenue = suite.retenue && { le: new Date(suite.retenue.le), vueLe: new Date(suite.retenue.vueLe), dite: suite.retenue.dite };
+        const retenue = suite.retenue && { le: new Date(suite.retenue.le), vueLe: new Date(suite.retenue.vueLe), dite: suite.retenue.dite, diteLe: suite.retenue.diteLe ? new Date(suite.retenue.diteLe) : null };
         if (suite.action !== 'alerter') {
           const premiere = tablette.alerteType !== 'silence';
           await t.ref.update({ alerteRetenue: retenue, ...(premiere ? { alerteType: 'silence', alerteLe: new Date(maintenant), muetteDepuis: tablette.lastOnline || null } : {}) });
@@ -258,7 +270,7 @@ exports.alertesTablettes = onSchedule({ schedule: 'every 5 minutes', timeZone: '
             try {
               await envoyer(db, fam.id, await responsablesActifs(db, fam.id, famille, { logger }), { type: 'alerte', fid: fam.id, ...require('./panne-tablettes').messagePanne(nom) }, 6 * 3600);
             } catch (e) {
-              await t.ref.update({ 'alerteRetenue.dite': false }); // rien n'est parti : le tour suivant réessaie
+              await t.ref.update({ 'alerteRetenue.dite': false, 'alerteRetenue.diteLe': null }); // rien n'est parti : le tour suivant réessaie
               throw e;
             }
           }

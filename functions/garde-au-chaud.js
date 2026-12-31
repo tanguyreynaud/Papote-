@@ -20,7 +20,7 @@ const DECLENCHEURS = ['reveilAppel', 'appelsSonnerie'];
 const TOUJOURS = ['sosJeMenOccupe'];
 // Le reste : de 6 h à minuit (heure de Paris).
 const LE_JOUR = [
-  'accueil', 'temoignages', 'stockDisponible', 'commander', // site
+  'accueil', 'temoignages', 'stockDisponible', 'commander', 'couverture', // site
   'lienConnexion', 'connexionParCode', 'demanderCodeTelephone', 'verifierCodeTelephone', // entrer dans l'appli
   'inviterParEmail', 'finDeContrat', 'supportChat', // appli et chat d'aide
 ];
@@ -67,7 +67,8 @@ async function garder({ maintenant = Date.now(), appel = fetch, enLigne = !!proc
         method: 'PUT', body: '{}', signal: AbortSignal.timeout(DELAI_MS),
         headers: { Authorization: `Bearer ${jeton}`, 'Content-Type': 'application/json' },
       });
-      if (r.status !== 404) throw new Error(`réponse ${r.status}`); // 403 : le compte n'a pas le droit de l'appeler
+      // 404 aux essais ; en ligne, 200 en 3 ms sans que la fonction ne tourne (journaux du 29/12) : éveillée dans les deux cas.
+      if (r.status !== 404 && r.status !== 200) throw new Error(`réponse ${r.status}`); // 403 : le compte n'a pas le droit de l'appeler
     })),
   ]);
   if (rates.length) logger.info('Fonctions pas gardées éveillées', { rates });

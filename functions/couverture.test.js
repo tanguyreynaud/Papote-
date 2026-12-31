@@ -98,14 +98,14 @@ test('commune seule : part de sa surface bien couverte', () => {
 
 test('commune seule : acceptée à partir de 95 % bien couverts, sinon la rue est demandée', async () => {
   const contour = (g) => async (url) => {
-    assert.match(url, /code_insee%3D'69123'/);
+    assert.match(url, /code_insee%3D'69999'/);
     return { ok: true, json: async () => ({ features: g ? [{ geometry: g }] : [] }) };
   };
-  assert.deepStrictEqual(await c.verifierCommune('69123', { chercher: contour(carre(45.764, 4.835, 1000)) }), { part: 1, reseau: 'bouygues', eligible: true, trimestre: '2026_T2' });
+  assert.deepStrictEqual(await c.verifierCommune('69999', { chercher: contour(carre(45.764, 4.835, 1000)) }), { part: 1, reseau: 'bouygues', eligible: true, trimestre: '2026_T2' });
   assert.strictEqual(await c.verifierCommune('abc', { chercher: contour(null) }), null, 'code INSEE invalide');
-  const p = await c.procheDepuisRequete({ padr: 'Lyon', plat: '45.76', plon: '4.83', pinsee: '69123' });
+  const p = await c.procheDepuisRequete({ padr: 'Lyon', plat: '45.76', plon: '4.83', pinsee: '69999' });
   assert.deepStrictEqual(p, { adresse: 'Lyon', lat: 45.76, lon: 4.83, niveau: 'commune:100', reseau: 'bouygues', eligible: true }, 'résultat gardé en mémoire');
-  const bof = { padr: 'Quelque part', plat: String(ARDECHE.rien[0]), plon: String(ARDECHE.rien[1]), pinsee: '07037' };
+  const bof = { padr: 'Quelque part', plat: String(ARDECHE.rien[0]), plon: String(ARDECHE.rien[1]), pinsee: '07999' };
   const panne = async () => ({ ok: false, status: 500 });
   // Contours en panne au moment de payer : le point de la ville est vérifié à la place (audit du 11/11).
   const { niveau, eligible } = c.verifier(...ARDECHE.rien);
@@ -120,4 +120,28 @@ test('offre sur la box : le nom du proche voyage seul, sans ville ni réseau (30
   const p = c.procheDepuisMeta(c.procheVersMeta({ nom: 'Mamie Emma' }));
   assert.deepStrictEqual(c.avecReseaux(p), { nom: 'Mamie Emma' });
   assert.strictEqual(c.procheDepuisMeta(c.procheVersMeta({})), null);
+});
+
+test('commune connue : part calculée d\'avance, aucun service demandé ; fichier du même trimestre que les cartes', async () => {
+  const personne = async () => { throw new Error('aucune demande attendue'); };
+  const v = await c.verifierCommune('69123', { chercher: personne });
+  assert.ok(v.eligible && v.part >= 0.95, 'Lyon');
+  assert.strictEqual((await c.verifierCommune('2A004', { chercher: personne })).eligible, false, 'Ajaccio : la rue est demandée');
+  // null si communes.json.gz est absent ou d'un autre trimestre : relancer outils/couverture/communes.js.
+  assert.ok(c.partCalculee('07186').part > 0.9);
+  assert.strictEqual(c.coder({ part: 0.97, reseau: 'free' }), 'f97');
+});
+
+test('commune nouvelle, IGN en panne : l\'annuaire des communes donne le contour', async () => {
+  const [lat, lon] = [45.764, 4.835];
+  const d = 0.005;
+  const contour = { type: 'Polygon', coordinates: [[[lon - d, lat - d], [lon + d, lat - d], [lon + d, lat + d], [lon - d, lat + d], [lon - d, lat - d]]] };
+  const vus = [];
+  const chercher = async (url) => {
+    vus.push(new URL(url).host);
+    return url.includes('geopf') ? { ok: false, status: 503 } : { ok: true, status: 200, json: async () => ({ contour }) };
+  };
+  assert.deepStrictEqual(await c.verifierCommune('69998', { chercher }), { part: 1, reseau: 'bouygues', eligible: true, trimestre: '2026_T2' });
+  assert.deepStrictEqual(vus, ['data.geopf.fr', 'geo.api.gouv.fr']);
+  await assert.rejects(c.verifierCommune('69997', { chercher: async () => ({ ok: false, status: 503 }) }), /503/);
 });

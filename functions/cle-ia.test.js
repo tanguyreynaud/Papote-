@@ -12,14 +12,14 @@ const erreurApi = (statut, type) => Anthropic.APIError.generate(statut, { type: 
 function fausseBase() {
   const docs = new Map();
   const ecrire = (chemin, v) => docs.set(chemin, { ...(docs.get(chemin) || {}), ...v });
-  const doc = (chemin) => ({ chemin, set: async (v) => ecrire(chemin, v) });
+  const doc = (chemin) => ({ chemin, get: async () => ({ exists: docs.has(chemin), data: () => docs.get(chemin) }), set: async (v) => ecrire(chemin, v) });
   return {
     docs,
     doc,
     async runTransaction(f) {
       return f({
         get: async (r) => ({ exists: docs.has(r.chemin), data: () => ({ ...docs.get(r.chemin) }) }),
-        set: (r, v) => ecrire(r.chemin, v),
+        set: (r, v, o) => (o && o.merge ? ecrire(r.chemin, v) : docs.set(r.chemin, { ...v })),
       });
     },
   };
@@ -146,7 +146,7 @@ test('creditEpuise / erreurDefinitive : 400 crédit ≠ 400 document ; 402 ; pan
   assert.strictEqual(erreurDefinitive(new Anthropic.APIConnectionTimeoutError()), false);
 });
 
-test('crédit épuisé : alerte « crédit Anthropic épuisé », une seule par 24 h, distincte de la clé refusée', async () => {
+test('crédit épuisé : alerte « crédit Anthropic épuisé », une seule jusqu\'à la recharge, distincte de la clé refusée', async () => {
   const db = fausseBase();
   const { envoyes, prevenir } = temoin();
   const credit = erreurMsg(400, 'invalid_request_error', MSG_CREDIT);
@@ -161,8 +161,8 @@ test('crédit épuisé : alerte « crédit Anthropic épuisé », une seule par 
   assert.ok(db.docs.has(DOCUMENT_CREDIT) && !db.docs.has(DOCUMENT), 'document à part');
   // La clé refusée a son propre anti-doublon : une alerte malgré celle du crédit.
   assert.strictEqual(await signalerCleIA(erreurApi(401, 'authentication_error'), { db, prevenir, maintenant: T0 + 2 * HEURE }), 'alerte');
-  assert.strictEqual(await signalerCleIA(credit, { db, prevenir, maintenant: T0 + 25 * HEURE }), 'alerte');
-  assert.strictEqual(envoyes.length, 3);
+  assert.strictEqual(await signalerCleIA(credit, { db, prevenir, maintenant: T0 + 25 * HEURE }), 'deja');
+  assert.strictEqual(envoyes.length, 2);
   // Un 400 ordinaire n'alerte pas.
   assert.strictEqual(await signalerCleIA(erreurMsg(400, 'invalid_request_error', 'document: bad'), { db, prevenir, maintenant: T0 + 26 * HEURE }), null);
 });
@@ -227,4 +227,19 @@ test('panne d\'Anthropic : e-mail pas parti = l\'alerte pourra repartir au proch
   const { envoyes, prevenir } = temoin();
   assert.strictEqual(await signalerPanneIA(e, { db, prevenir, maintenant: T0 + 10 }), 'alerte');
   assert.strictEqual(envoyes.length, 1);
+});
+
+test('fin de panne du chat : dite une fois, quand plus rien ne rate depuis 15 minutes (29/12)', async () => {
+  const { signalerRetourIA } = require('./cle-ia');
+  const db = fausseBase();
+  const dits = [];
+  const prevenir = async (titre, detail) => { dits.push({ titre, detail: [].concat(detail).join(' ') }); };
+  const T = Date.parse('2026-12-29T09:00:00Z');
+  for (let i = 0; i < 5; i++) await signalerPanneIA(erreurApi(529, 'overloaded_error'), { db, prevenir, maintenant: T + i * 60_000 });
+  assert.strictEqual(dits.length, 1);
+  assert.strictEqual(await signalerRetourIA({ db, prevenir, maintenant: T + 10 * 60_000, forcer: true }), null, 'trop tôt');
+  assert.strictEqual(await signalerRetourIA({ db, prevenir, maintenant: T + 30 * 60_000, forcer: true }), 'fin');
+  assert.match(dits[1].titre, /C'est revenu : le chat/);
+  assert.match(dits[1].detail, /5 échecs entre 10 h 00 et 10 h 04/);
+  assert.strictEqual(await signalerRetourIA({ db, prevenir, maintenant: T + 60 * 60_000, forcer: true }), null, 'une seule fois');
 });

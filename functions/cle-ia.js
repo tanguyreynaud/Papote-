@@ -13,7 +13,7 @@
 // précédent date de plus de 24 h. La clé elle-même n'est jamais lue ici, ni journalisée, ni enregistrée (pas même
 // le message d'erreur d'Anthropic : seulement le code HTTP et le type d'erreur).
 //
-// Crédit Anthropic épuisé (19/11) : même alerte, même rythme (au plus une par 24 h), document interne/creditIa,
+// Crédit Anthropic épuisé (19/11) : une seule alerte jusqu'à ce que ce soit rechargé (29/12), document interne/creditIa,
 // texte « crédit Anthropic épuisé ». Anthropic répond 400 invalid_request_error « Your credit balance is too low… »
 // (ou 402 billing_error) : sans cette alerte, la lecture des factures disait seulement « ne répond pas ».
 //
@@ -40,7 +40,7 @@ const TEXTE = 'La clé IA (Anthropic) est refusée : chat du site, IA de l\'admi
   + 'Créer une nouvelle clé dans la console Anthropic (rubrique API keys), puis prévenir Claude dans le projet Papote : il dit où la coller.';
 // L'e-mail (épuration du 27/11) : ce qu'il faut faire en gras, puis ce qui est en panne.
 const GESTE = 'Créer une nouvelle clé dans la console Anthropic (rubrique API keys), puis prévenir Claude dans le projet Papote : il dit où la coller.';
-const GESTE_CREDIT = 'Recharger le crédit dans la console Anthropic, rubrique Billing. Rien à republier.';
+const GESTE_CREDIT = 'Recharger le crédit dans la console Anthropic, rubrique Billing, puis noter le nouveau solde dans l\'admin, page Services.';
 const EFFET = 'En attendant, le chat du site, l\'IA de l\'admin et la lecture des factures sont en panne.';
 
 const TITRE_CREDIT = 'Crédit Anthropic épuisé';
@@ -139,7 +139,8 @@ async function signalerCleIA(erreur, { source = null, db = null, prevenir = prev
       const snap = await t.get(ref);
       const d = snap.exists ? snap.data() : {};
       const derniere = ms(d.alerteLe);
-      if (derniere && maintenant - derniere < DELAI) {
+      // Crédit épuisé : un seul message, jusqu'à ce qu'une réponse repasse (credits.js le dit et efface alerteLe, 29/12).
+      if (derniere && (motif.document === DOCUMENT_CREDIT || maintenant - derniere < DELAI)) {
         t.set(ref, refus, { merge: true });
         return { deja: true };
       }
@@ -194,7 +195,7 @@ async function signalerPanneIA(erreur, { source = null, db = null, prevenir = pr
       const snap = await t.get(ref);
       const d = snap.exists ? snap.data() : {};
       const echecs = [...(Array.isArray(d.echecs) ? d.echecs : []), maintenant].filter((x) => maintenant - x < PANNE_FENETRE).slice(-10);
-      const maj = { echecs, dernierEchecLe: Timestamp.fromMillis(maintenant), cause, source };
+      const maj = { echecs, dernierEchecLe: Timestamp.fromMillis(maintenant), cause, source, echecsPanne: (d.alerteLe ? Number(d.echecsPanne) || 0 : echecs.length - 1) + 1, debut: d.alerteLe && d.debut ? d.debut : echecs[0] };
       const derniere = ms(d.alerteLe);
       if (echecs.length < PANNE_SEUIL || (derniere && maintenant - derniere < DELAI)) {
         t.set(ref, maj, { merge: true });
@@ -222,7 +223,35 @@ async function signalerPanneIA(erreur, { source = null, db = null, prevenir = pr
   }
 }
 
+// Une réponse d'Anthropic est arrivée : fin de la panne si Papote avait été prévenu et si plus rien ne rate depuis
+// 15 minutes (une surcharge laisse passer une question sur deux). Le document n'est relu qu'une fois par 5 minutes.
+const RETOUR_CALME = 15 * 60_000;
+const RELIRE = 5 * 60_000;
+let relueLe = 0;
+async function signalerRetourIA({ db = null, prevenir = prevenirParDefaut, maintenant = Date.now(), forcer = false } = {}) {
+  if (!forcer && maintenant - relueLe < RELIRE) return null;
+  relueLe = maintenant;
+  try {
+    const base = typeof db === 'function' ? db() : db || require('./base').db();
+    const ref = base.doc(DOCUMENT_PANNE);
+    if (!((await ref.get()).data() || {}).alerteLe) return null;
+    const fin = await base.runTransaction(async (t) => {
+      const d = (await t.get(ref)).data() || {};
+      if (!d.alerteLe || maintenant - ms(d.dernierEchecLe) < RETOUR_CALME) return null;
+      t.set(ref, { dernierEchecLe: d.dernierEchecLe, cause: d.cause || null, echecs: [] });
+      return d;
+    });
+    // Alerte d'avant le 29/12 : pas de début noté, elle s'efface sans rien dire.
+    if (!fin || !fin.debut) return null;
+    await prevenir('C\'est revenu : le chat d\'aide', ['Rien à faire.', require('./services-externes').resumeFin(fin.echecsPanne || 1, fin.debut, ms(fin.dernierEchecLe))]);
+    return 'fin';
+  } catch (e) {
+    logger.error('Fin de panne du chat non dite', e && e.message);
+    return null;
+  }
+}
+
 module.exports = {
-  signalerCleIA, signalerPanneIA, panneAnthropic, DOCUMENT_PANNE, PANNE_SEUIL, PANNE_FENETRE, refusDeCle, creditEpuise, erreurDefinitive, causeErreurIA,
+  signalerRetourIA, prevenirParDefaut, signalerCleIA, signalerPanneIA, panneAnthropic, DOCUMENT_PANNE, PANNE_SEUIL, PANNE_FENETRE, refusDeCle, creditEpuise, erreurDefinitive, causeErreurIA,
   DOCUMENT, DOCUMENT_CREDIT, DELAI, TEXTE, TITRE, TEXTE_CREDIT, TITRE_CREDIT,
 };

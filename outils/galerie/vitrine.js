@@ -186,7 +186,7 @@ const SCENES = [
   { groupe: 'Commande', titre: 'Vérifier la 4G : « Commander la tablette » touché, la commande entière', fichier: 'commande.html?verifier=4g', faire: async (p) => { await villeChoisie(p, 0); await p.click('#continuer'); await pause(p, 600); } },
   { groupe: 'Commande', titre: 'Commande : vérification de la 4G en cours', fichier: 'commande.html', routes: (p) => p.route('**/couverture?**', () => {}), faire: (p) => villeChoisie(p, 0) },
   { groupe: 'Commande', titre: 'Commande : la vérification de la 4G ne répond pas', fichier: 'commande.html', routes: (p) => p.route('**/couverture?**', (r) => r.fulfill({ status: 500, body: '' })), faire: (p) => villeChoisie(p, 0) },
-  { groupe: 'Commande', titre: 'Commande : les adresses ne s’affichent pas', fichier: 'commande.html', routes: (p) => p.route(/data\.geopf\.fr/, (r) => r.fulfill({ status: 500, body: '' })), faire: async (p) => {
+  { groupe: 'Commande', titre: 'Commande : les adresses ne s’affichent pas', fichier: 'commande.html', routes: (p) => p.route(/data\.geopf\.fr|geo\.api\.gouv\.fr/, (r) => r.fulfill({ status: 500, body: '' })), faire: async (p) => {
     await p.fill('#adresse', 'lyon'); await pause(p, 1200);
   } },
   { groupe: 'Commande', titre: 'Commande : point relais par code postal (une ville)', fichier: 'commande.html', faire: async (p) => {

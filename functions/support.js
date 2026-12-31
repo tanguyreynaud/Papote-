@@ -540,6 +540,7 @@ async function noterUsage(usage, db = base()) {
   logger.info('supportChat jetons', { lu: n(usage.cache_read_input_tokens), ecrit: n(usage.cache_creation_input_tokens),
     entree: n(usage.input_tokens), sortie: n(usage.output_tokens) });
   await db.doc(`supportQuota/${jour}`).set({ ia }, { merge: true }).catch((e) => logger.warn('Compteur de jetons du chat', e.message));
+  await require('./credits').compter(db, usage);
 }
 
 // Prix Claude Sonnet 5.5 en dollars par million de jetons (vérifiés le 06/12/2026 sur platform.claude.com).
@@ -867,6 +868,7 @@ exports.supportChat = onRequest(
         reponse = await client.messages.create(corps, { signal: abandon.signal });
       }
       await noterUsage(reponse.usage);
+      await require('./cle-ia').signalerRetourIA({ db: base });
       const brut = reponse.stop_reason === 'refusal' ? ''
         : reponse.content.filter((b) => b.type === 'text').map((b) => b.text).join('\n').trim();
       const derniere = messages.length && messages[messages.length - 1].role === 'user' ? messages[messages.length - 1].content.replace(MENTION_IMAGE, '').trim().slice(0, 600) : '';

@@ -217,7 +217,7 @@ test('index.js : deux fonctions planifiées seulement, alertesTablettes inchang�
     assert.strictEqual(typeof fonctions.tachesHoraires.taches[nom], 'function', `${nom} branchée`);
   }
   const secrets = fonctions.tachesHoraires.__endpoint.secretEnvironmentVariables.map((s) => s.key).sort();
-  assert.deepStrictEqual(secrets, ['ANTHROPIC_API_KEY', 'FACTURES_MOT_DE_PASSE', 'MAIL_MOT_DE_PASSE', 'SENDCLOUD_API', 'STRIPE_SECRET']);
+  assert.deepStrictEqual(secrets, ['ANTHROPIC_API_KEY', 'FACTURES_MOT_DE_PASSE', 'MAIL_MOT_DE_PASSE', 'OVH_SMS', 'SENDCLOUD_API', 'STRIPE_SECRET']);
   // Aucun autre onSchedule dans le code (au-delà de 3, Cloud Scheduler est payant).
   const appels = fs.readdirSync(__dirname).filter((f) => f.endsWith('.js') && !f.endsWith('.test.js'))
     .flatMap((f) => (fs.readFileSync(path.join(__dirname, f), 'utf8').match(/onSchedule\(/g) || []).map(() => f));

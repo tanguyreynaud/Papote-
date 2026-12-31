@@ -143,8 +143,11 @@ function lecturesPar(db) {
       const snaps = await db.getAll(...fids.map((fid) => db.doc(`families/${fid}`)), { fieldMask: ['name', 'abonnement', 'createdBy', 'admins'] });
       return new Map(snaps.filter((s) => s.exists).map((s) => [s.id, s.data()]));
     },
-    // Nombre de tablettes du parc (une agrégation, 1 lecture par 1 000) : pour les seuils proportionnels.
-    tablettesTotal: async () => (await db.collectionGroup('members').where('role', '==', 'tablette').count().get()).data().count,
+    // Nombre de tablettes du parc (une agrégation, 1 lecture par 1 000) : pour les seuils proportionnels. Chaque tablette
+    // a deux comptes (affichage et appels) et seul l'affichage donne signe de vie : sans ce filtre, le parc comptait
+    // double et « 10 % » voulait dire 20 % (29/12).
+    tablettesTotal: async () => (await db.collectionGroup('members').where('role', '==', 'tablette')
+      .where('lastOnline', '>', new Date(0)).count().get()).data().count,
     impayes: async () => (await db.collection('families').where('abonnement.statut', 'in', ['impaye', 'suspendu']).get()).docs
       .map((d) => ({ fid: d.id, nom: d.get('name') || null, statut: d.get('abonnement.statut'), depuis: ms(d.get('abonnement.majLe')) || ms(d.get('abonnement.impayeLe')) })),
     alertes: async (depuis) => (await db.collection('alertes').where('le', '>', Timestamp.fromMillis(depuis)).get()).docs
@@ -165,6 +168,10 @@ function lecturesPar(db) {
       const s = await db.doc(require('./code-telephone').DOCUMENT_PANNE).get();
       return s.exists ? { echec: ms(s.get('dernierEchecLe')), succes: ms(s.get('dernierSuccesLe')), cause: s.get('cause') || null } : {};
     },
+    // Services extérieurs en panne (services-externes.js), avec leur propre alerte de début et de fin.
+    services: async () => (await db.doc(require('./services-externes').DOCUMENT).get()).data() || {},
+    // Crédits payés d'avance (credits.js), avec leur propre alerte de début et de fin.
+    credits: () => require('./credits').lire(db),
     sauvegarde: async () => { const s = await db.doc(require('./sauvegarde-alerte').DOCUMENT).get(); return s.exists ? s.data() : null; },
     // Coupe-circuit des dépenses Google (budget.js) : son document, écrit à chaque relevé de Google.
     budget: async () => { const s = await db.doc(require('./budget').DOCUMENT).get(); return s.exists ? s.data() : null; },
@@ -194,6 +201,8 @@ async function constat(db, { maintenant = Date.now(), lectures = lecturesPar(db)
     lire(lectures.tablettesTotal || (async () => null)),
     lectures.smsOvh ? lire(lectures.smsOvh) : null,
   ]);
+  const services = lectures.services ? await lire(lectures.services) : null;
+  const credits = lectures.credits ? await lire(lectures.credits) : null;
   const budget = lectures.budget ? await lire(lectures.budget) : null;
   // Parc inconnu (lecture ratée) : seuls les minimums jouent.
   const nbTablettes = parc.ok && Number.isFinite(parc.v) ? parc.v : 0;
@@ -345,6 +354,18 @@ async function constat(db, { maintenant = Date.now(), lectures = lecturesPar(db)
     }
   }
 
+  // 6 ter. Services extérieurs (29/12).
+  if (services) {
+    if (!services.ok) illisible('services', 'Services extérieurs');
+    else lignes.push(require('./services-externes').ligne(services.v));
+  }
+
+  // 6 quater. Crédits payés d'avance : SMS et Claude (29/12).
+  if (credits) {
+    if (!credits.ok) illisible('credits', 'Crédits');
+    else lignes.push(require('./credits').ligne(credits.v));
+  }
+
   // 7. Erreurs de l'appli des proches (boîte noire) : à regarder, jamais un e-mail (trop bavard).
   if (!incidents.ok) illisibles.add('incidents');
   else {
@@ -426,7 +447,7 @@ const ATTENTE_COURRIEL_FAMILLE = { debranchee: 3 * 3600e3, silence: 80 * 60e3 };
 // d'e-mails partis. Rend { nouveaux, secours, sante }.
 // releveMaj : ce que releverMaj vient de rendre (index.js). Le relevé et le nombre de tablettes ne sont pas relus.
 async function bilanSurveillance({ db, prevenir, secourir, responsables, messageTablette, maintenant = Date.now(), lectures, releveMaj = null, estActif, logger = console }) {
-  if (releveMaj) lectures = { ...(lectures || lecturesPar(db)), majTablettes: async () => releveMaj, tablettesTotal: async () => releveMaj.compte.total };
+  if (releveMaj) lectures = { ...(lectures || lecturesPar(db)), majTablettes: async () => releveMaj, tablettesTotal: async () => releveMaj.compte.enService ?? releveMaj.compte.total };
   const c = await constat(db, { maintenant, lectures, estActif });
   const doc = c.doc || {};
   const avant = doc.signales || {};
