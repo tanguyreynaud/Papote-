@@ -53,7 +53,7 @@ test('SOS sans réponse : « Appeler le 15 » au-dessus de « Fermer », l’éc
   const b = await tablette();
   try {
     await sosSansReponse(b);
-    assert.match(await ecran(b), /La famille a reçu votre SOS/);
+    assert.match(await ecran(b), /Votre SOS est parti/);
     assert.doesNotMatch(await ecran(b), /Si c’est grave/, 'le bouton remplace la phrase');
     const p = await positions(b);
     assert.ok(p.quinze && p.fermer, 'les deux boutons');

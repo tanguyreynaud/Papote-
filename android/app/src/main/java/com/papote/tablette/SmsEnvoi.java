@@ -26,7 +26,7 @@ import java.util.concurrent.atomic.AtomicInteger;
  *
  * Pas parti (décision Tanguy, 18/12) : les appels du SOS partent quand même (rien ici ne les retient) ; un nouvel essai
  * 10 s après ; puis un essai par minute pendant 30 minutes, ce qui le fait partir au retour du réseau. Chaque échec et
- * chaque envoi réussi vont au journal. La tablette ne dit « la famille a reçu votre SOS » qu'une fois le SMS parti.
+ * chaque envoi réussi vont au journal. La tablette ne dit « votre SOS est parti » qu'une fois le SMS parti.
  * On ne garde que « parti ou pas » : l'accusé « remis au téléphone » dépend trop de l'opérateur.
  */
 public final class SmsEnvoi extends BroadcastReceiver {
@@ -131,7 +131,7 @@ public final class SmsEnvoi extends BroadcastReceiver {
         String quoi = lot.sos ? "SMS de SOS" : "SMS";
         if (parti) {
             Journal.log(app, quoi + " parti vers " + lot.numero + (lot.essai > 1 ? " (essai " + lot.essai + ")" : ""));
-            // Un seul SMS parti suffit pour « La famille a reçu votre SOS » (Tanguy, 18/12) ; les autres sont retentés.
+            // Un seul SMS parti suffit pour « Votre SOS est parti » (Tanguy, 18/12) ; les autres sont retentés.
             if (lot.sos) {
                 etatSos = "parti";
                 sosPartis++;

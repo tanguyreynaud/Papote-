@@ -3573,7 +3573,7 @@
   // Vrai seulement si Android a bien envoyé le SMS du SOS (pas de carte SIM, pas de réseau : faux).
   var sosSmsParti = false;
   function renderSos(state, title, uid, name) {
-    renderCall(state, title, sosSmsParti ? 'La famille a reçu votre SOS par SMS.' : '', uid, name);
+    renderCall(state, title, sosSmsParti ? 'Votre SOS est parti par SMS.' : '', uid, name);
     callScreen.className += ' sos';
   }
 
@@ -4381,7 +4381,7 @@
   function smsSosEtat() {
     try { return (android() && android().smsSosEtat) ? String(android().smsSosEtat()) : 'parti'; } catch (e) { return 'attente'; }
   }
-  // Attend l'accusé du réseau (2 min au plus) : « La famille a reçu votre SOS » seulement une fois le SMS parti. Les
+  // Attend l'accusé du réseau (2 min au plus) : « Votre SOS est parti » seulement une fois le SMS parti. Les
   // nouveaux essais (10 s, puis chaque minute) sont faits par la tablette ; s'il part plus tard, l'écran le dira.
   // Un seul SMS parti suffit (Tanguy, 18/12 : « si une personne l'a reçu ») ; les autres sont retentés par la tablette.
   var sosSmsSuivi = null;
@@ -4395,7 +4395,7 @@
     // Écran du SOS déjà affiché : la phrase arrive sous le titre, sans tout redessiner.
     if (callScreen && /\bsos\b/.test(callScreen.className) && !callScreen.querySelector('.call-sub')) {
       var titre = callScreen.querySelector('.call-title');
-      if (titre) titre.insertAdjacentElement('afterend', el2('p', 'call-sub', 'La famille a reçu votre SOS par SMS.'));
+      if (titre) titre.insertAdjacentElement('afterend', el2('p', 'call-sub', 'Votre SOS est parti par SMS.'));
     }
     return true;
   }
@@ -4757,7 +4757,7 @@
     // Les appels et le SMS par la carte SIM sont passés avant : la famille a le SMS, le SOS est bien arrivé.
     if (sosEtat.telFait && sosSmsVu()) {
       sosFini();
-      sosEcranUrgence('La famille a reçu votre SOS', 'Elle a reçu un message.');
+      sosEcranUrgence('Votre SOS est parti', 'Un SMS a été envoyé à votre famille.');
       return;
     }
     var deja = sosEtat.sonne || sosEtat.telFait; // les téléphones ont sonné avant la coupure
@@ -4854,7 +4854,7 @@
     var appeles = liste.slice(0, SOS_APPELS_MAX);
     var tels = [];
     for (var k = 0; k < appeles.length; k++) if (appeles[k].tel && tels.indexOf(appeles[k].tel) < 0) tels.push(appeles[k].tel);
-    // Ne jamais dire « la famille a reçu votre SOS » si le SMS n'est pas parti (audit Fable, 5/11).
+    // Ne jamais dire « votre SOS est parti » si le SMS n'est pas parti (audit Fable, 5/11).
     // Un SMS de SOS déjà parti il y a moins de 10 min (appuis répétés) : pas de deuxième, la famille l'a.
     // 18/12 : « parti » seulement quand le réseau l'a pris (accusé d'envoi d'Android, SmsEnvoi.java), pas quand il
     // est confié au téléphone. Pas parti : les appels partent quand même, la tablette refait l'envoi toute seule.
@@ -4930,8 +4930,8 @@
         if (sosEtat) sosNoter({ telFait: true });
         if (callApiReady()) { startSos(2); return; }
         sosFini();
-        sosEcranUrgence(sosSmsParti ? 'La famille a reçu votre SOS' : 'Personne n’a pu répondre',
-          sosSmsParti ? 'Elle a reçu un message.' : 'Réessayez dans un moment.');
+        sosEcranUrgence(sosSmsParti ? 'Votre SOS est parti' : 'Personne n’a pu répondre',
+          sosSmsParti ? 'Un SMS a été envoyé à votre famille.' : 'Réessayez dans un moment.');
         return;
       }
       sosNoter({ phase: 'tel', index: n, enLigneDepuis: 0, depart: 0 });

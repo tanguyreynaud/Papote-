@@ -298,7 +298,7 @@ test('SOS par téléphone : un SMS aux proches de l’ordre, Paul (responsable) 
     assert.deepStrictEqual((await b.appels('phoneCall')).map((a) => a.args[0]), ['0700000000']);
     // Un écran SOS clair, pas « Appel vers Paul… » (galerie du 29/10).
     assert.match(await b.texte('.call-out .call-title'), /SOS : on appelle Paul/);
-    assert.match(await b.texte('.call-out'), /La famille a reçu votre SOS par SMS/);
+    assert.match(await b.texte('.call-out'), /Votre SOS est parti par SMS/);
     assert.ok(await b.page.evaluate(() => /\bsos\b/.test(document.querySelector('.call-out').className)), 'classe sos');
     await b.android('onGsm', { etat: 'appel', sortant: true, numero: '0700000000', uid: 'paul', name: 'Paul' });
     assert.match(await b.texte('.call-out .call-title'), /SOS : ça sonne chez Paul/);
@@ -337,7 +337,7 @@ test('SOS par téléphone : personne ne décroche, pas d’appel internet → l�
     assert.strictEqual((await b.appels('phoneCall')).length, 2);
     // appels.js ne charge pas (appelsKo) : pas de 2e essai par internet. Le SMS du SOS est parti (banc) :
     // l'écran le dit, sans promettre de rappel (audits Fable et promesses, 05/11).
-    assert.match(await b.texte('.call-out'), /La famille a reçu votre SOS/);
+    assert.match(await b.texte('.call-out'), /Votre SOS est parti/);
     assert.doesNotMatch(await b.texte('.call-out'), /va vous rappeler/);
     await sansErreur(b);
   } finally { await b.fermer(); }

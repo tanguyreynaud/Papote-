@@ -169,7 +169,7 @@ test('Le 1er essai a sonné, puis internet se coupe : « Personne n’a encore r
   } finally { await b.fermer(); }
 });
 
-test('Téléphone oui, internet non, personne ne décroche en deux tours : « La famille a reçu votre SOS », pas 3 min de silence', async () => {
+test('Téléphone oui, internet non, personne ne décroche en deux tours : « Votre SOS est parti », pas 3 min de silence', async () => {
   const b = await tablette({ telephone: true, reseau: reseau(false, true) });
   try {
     for (let i = 0; i < 4; i++) {
@@ -178,7 +178,7 @@ test('Téléphone oui, internet non, personne ne décroche en deux tours : « La
     }
     assert.deepStrictEqual(await departs(b), [2], 'après les deux tours, l’appel par internet');
     await b.avancer(16000);
-    assert.match(await ecran(b), /La famille a reçu votre SOS/);
+    assert.match(await ecran(b), /Votre SOS est parti/);
     await b.avancer(60000);
     assert.strictEqual((await tel(b)).length, 4, 'les deux tours ne recommencent pas');
     await sansErreur(b);

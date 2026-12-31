@@ -5,7 +5,7 @@ const assert = require('node:assert');
 const { ouvrir, envoi, lot, ORIGIN } = require('./banc');
 
 // Chaque essai vérifie aussi qu'aucune erreur JavaScript n'est passée.
-// attendus : notes voulues dans le journal (logError) que l'essai vérifie lui-même (ex. « Papote est prévenu »).
+// attendus : notes voulues dans le journal (logError) que l'essai vérifie lui-même (ex. « tablette pas reliée »).
 async function sansErreur(b, attendus = []) {
   const erreurs = (await b.appels('erreurJS')).concat((await b.appels('logError'))
     .filter((a) => !attendus.some((m) => m.test(String(a.args && a.args[0])))));
