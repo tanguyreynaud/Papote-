@@ -142,3 +142,29 @@ test('refusé, en pause, arrêt annoncé : « Régler » règle les deux mois en
   assert.match(await partir.innerText(), /à la fin du mois en cours\. Plus rien ne sera prélevé\./);
   await capture(julie, 'retard-resilier.png');
 });
+
+test('résilier avec un paiement en retard : la fenêtre dit que le retard reste à régler', async () => {
+  const julie = await banc.telephone('Julie');
+  const { tab } = await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie' });
+  s.avancer(31);
+  s.stripe.finirEssai(tab.commande);
+  await s.calme();
+  s.avancer(30);
+  s.stripe.banqueRefusePrelevement(tab.commande);
+  await s.calme();
+  const ouvrir = async (texte, nom) => {
+    await julie.page.goto(`${banc.origine}/?abonnement=arreter`);
+    await g.attendreVue(julie, 'view-abonnement');
+    await julie.page.locator('#btn-resilier').click();
+    await g.repondre(julie, 'Une autre raison');
+    const partir = julie.page.locator('.dialog-back:not(.closing) .dialog', { hasText: 'Avant de partir' });
+    await partir.waitFor();
+    assert.match(await partir.innerText(), texte);
+    await capture(julie, nom);
+  };
+  await ouvrir(/Le paiement en retard reste à régler\. Ce dernier mois est prélevé à l'arrêt, puis plus rien\./, 'resilier-refuse.png');
+  s.avancer(8);
+  await s.tache('finDeGrace');
+  await s.calme();
+  await ouvrir(/à la fin du mois en cours\. Les mois en retard restent à régler\./, 'resilier-pause.png');
+});
