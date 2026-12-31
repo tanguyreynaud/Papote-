@@ -17,6 +17,13 @@ const cle = (ms = Date.now()) => new Date(ms).toLocaleDateString('sv-SE', { time
 const auMoisSuivant = () => { const c = cle(); while (cle() === c) s.avancer(1); };
 const livre = async (type, c) => s.contenus.get(`gestion/archives/${c}/${type}-${c}.csv`).toString('utf8');
 
+// Les livres et le récap ne comptent l'argent qu'avec la vraie clé Stripe (en mode test : 0 €, taches-31-12.parcours.js).
+const enVrai = async (tache) => {
+  const c = process.env.STRIPE_SECRET;
+  process.env.STRIPE_SECRET = 'sk_live_simulation';
+  try { await s.tache(tache); } finally { process.env.STRIPE_SECRET = c; }
+};
+
 test('paiement repris par la banque : ôté des encaissements (admin, livre des recettes, récap) ; litige gagné, il revient', async () => {
   await abonnee('Simone');
   const pi = encaisse().at(-1);
@@ -30,7 +37,7 @@ test('paiement repris par la banque : ôté des encaissements (admin, livre des 
   };
   assert.strictEqual(await lire(), total - pi.amount, 'admin');
   s.boite.length = 0;
-  await s.tache('gestionRecap');
+  await enVrai('gestionRecap');
   await s.calme();
   const recap = s.boite.find((m) => m.a === PAPOTE);
   assert.match(recap.texte, new RegExp(`${(pi.amount / 100).toFixed(2).replace('.', ',')}\\s€ remboursés`), recap.texte.slice(0, 600));
@@ -41,7 +48,7 @@ test('paiement repris par la banque : ôté des encaissements (admin, livre des 
   const c = cle();
   const duMois = somme(encaisse().filter((p) => cle(p.created * 1000) === c).map((p) => p.amount));
   auMoisSuivant();
-  await s.tache('gestionCloture');
+  await enVrai('gestionCloture');
   await s.calme();
   assert.strictEqual((await s.lire('gestion/archives')).mois[c].recettes.total, duMois - pi.amount, 'livre des recettes');
   assert.match(await livre('livre-des-recettes', c), /Contestation bancaire/);
@@ -69,7 +76,7 @@ test('matériel non rendu prélevé et facturé : la clôture ne dit pas « aucu
   assert.ok(facture && facture.number, 'facture du matériel');
   const c = cle();
   auMoisSuivant();
-  await s.tache('gestionCloture');
+  await enVrai('gestionCloture');
   await s.calme();
   const fiche = (await s.lire('gestion/archives')).mois[c];
   assert.deepStrictEqual(fiche.controle, []);
