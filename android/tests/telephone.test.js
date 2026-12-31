@@ -301,7 +301,7 @@ test('SOS par téléphone : un SMS aux proches de l’ordre, Paul (responsable) 
     assert.match(await b.texte('.call-out'), /La famille a reçu votre SOS par SMS/);
     assert.ok(await b.page.evaluate(() => /\bsos\b/.test(document.querySelector('.call-out').className)), 'classe sos');
     await b.android('onGsm', { etat: 'appel', sortant: true, numero: '0700000000', uid: 'paul', name: 'Paul' });
-    assert.match(await b.texte('.call-out .call-title'), /SOS : ça sonne chez Paul/);
+    assert.match(await b.texte('.call-out .call-title'), /SOS : on appelle Paul/);
     await b.avancer(46000);
     assert.strictEqual((await b.appels('phoneHangup')).length, 1, 'Paul ne répond pas : raccroché');
     await b.android('onGsm', { etat: 'fin', sortant: true, cause: 'raccroche', numero: '0700000000', uid: 'paul', name: 'Paul' });

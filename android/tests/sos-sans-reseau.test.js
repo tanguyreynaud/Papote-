@@ -188,6 +188,7 @@ test('Téléphone oui, internet non, personne ne décroche en deux tours : « La
 test('Même cas, SMS pas parti : la tablette réessaie par internet, sans refaire les deux tours', async () => {
   const b = await tablette({ telephone: true, smsKo: true, reseau: reseau(false, true) });
   try {
+    await b.avancer(12000); // le premier appel a eu le temps de sonner
     for (let i = 0; i < 4; i++) {
       await b.android('onGsm', { etat: 'fin' });
       await b.avancer(6000);
@@ -309,6 +310,7 @@ test('Un proche appelle pendant l’attente sans être décroché : l’écran r
 const JULIE = { etat: 'sonne', uid: 'julie', name: 'Julie', numero: '0612345678' };
 async function apresDeuxTours(etat) {
   const b = await tablette({ telephone: true, reseau: reseau(false, true), ...etat });
+  await b.avancer(12000); // le premier appel a eu le temps de sonner
   for (let i = 0; i < 4; i++) { await b.android('onGsm', { etat: 'fin' }); await b.avancer(i < 3 ? 6000 : 600); }
   assert.deepStrictEqual(await departs(b), [2]);
   return b;
@@ -475,4 +477,69 @@ test('Le téléphone revient et Julie appelle aussitôt : aucun appel à Paul pa
     assert.deepStrictEqual(await tel(b), ['0700000000'], 'pas décrochée : le SOS reprend');
     await sansErreur(b);
   } finally { await b.fermer(); }
+});
+
+// Essai réel sur la T-004 (31/12) : carte SIM dont l'opérateur bloque appels et SMS (fin « occupé » en une seconde), Wi-Fi coupé.
+test('Ligne bloquée par l’opérateur, pas d’internet : « SOS pas encore parti », jamais « ça sonne » ni « Personne n’a répondu »', async () => {
+  const b = await tablette({ telephone: true, reseau: reseau(false, true), smsKo: true });
+  const vus = [];
+  const voir = async () => vus.push(await ecran(b));
+  try {
+    for (let i = 0; i < 4; i++) {
+      const numero = (await tel(b)).slice(-1)[0];
+      await b.android('onGsm', { etat: 'appel', sortant: true, numero });
+      await voir();
+      await b.avancer(1000);
+      await b.android('onGsm', { etat: 'fin', sortant: true, numero, cause: 'occupe' });
+      await b.avancer(i % 2 ? 6000 : 600);
+      await voir();
+    }
+    await b.avancer(16000);
+    await voir();
+    assert.match(vus.slice(-1)[0], ATTENTE);
+    assert.ok(!vus.some((x) => /sonne|répondu/.test(x)), vus.join(' | '));
+    // La famille l'apprendra au retour d'internet si rien ne part.
+    assert.ok(await b.page.evaluate(() => localStorage.getItem('papote.sosRetard')));
+    // Le Wi-Fi revient : le SOS part, plus rien à annoncer.
+    await genre(b, 'sonne');
+    await b.etat({ reseau: reseau(true, true) });
+    await b.avancer(4000);
+    assert.match(await ecran(b), /Ça sonne encore/);
+    assert.strictEqual(await b.page.evaluate(() => localStorage.getItem('papote.sosRetard')), null);
+    await sansErreur(b);
+  } finally { await b.fermer(); }
+});
+
+test('Ligne bloquée et box qui ne revient pas : au bout de 10 minutes, « SOS pas parti »', async () => {
+  const b = await tablette({ telephone: true, reseau: reseau(false, true), smsKo: true });
+  try {
+    for (let i = 0; i < 4; i++) { await b.android('onGsm', { etat: 'fin', cause: 'occupe' }); await b.avancer(i % 2 ? 6000 : 600); }
+    await b.avancer(10 * 60000);
+    assert.match(await ecran(b), /SOS pas parti.*Réessayez plus tard/);
+    await sansErreur(b);
+  } finally { await b.fermer(); }
+});
+
+const bloquer = async (b) => { for (let i = 0; i < 4; i++) { await b.android('onGsm', { etat: 'fin', cause: 'occupe' }); await b.avancer(i % 2 ? 6000 : 600); } };
+const retard = (b) => b.page.evaluate(() => localStorage.getItem('papote.sosRetard'));
+
+test('Ligne bloquée, puis le SMS finit par partir : l’écran le dit, et la famille n’est pas prévenue une deuxième fois', async () => {
+  for (const apres of [false, true]) { // pendant le SOS, ou une fois la tablette arrêtée d'essayer
+    const b = await tablette({ telephone: true, reseau: reseau(false, true), smsEtat: 'attente' });
+    try {
+      await bloquer(b);
+      await b.avancer(16000);
+      assert.match(await ecran(b), ATTENTE);
+      assert.ok(await retard(b));
+      if (apres) await b.avancer(10 * 60000);
+      await b.etat({ smsEtat: 'parti' });
+      await b.avancer(4000);
+      if (!apres) assert.match(await ecran(b), /La famille a reçu votre SOS/);
+      await b.etat({ reseau: reseau(true, true) });
+      await b.avancer(12000);
+      assert.strictEqual(await retard(b), null);
+      assert.deepStrictEqual(await b.appels('sosRetard'), []);
+      await sansErreur(b);
+    } finally { await b.fermer(); }
+  }
 });

@@ -76,7 +76,7 @@ test('A47-1 : relance pendant que ça sonne chez Paul : l’appel reste un appel
     assert.deepStrictEqual(await appelsTel(b), ['0700000000']);
     await b.android('onGsm', { etat: 'appel', ...PAUL });
     await relancer(b, { appelGsm: { etat: 'appel', ...PAUL } });
-    assert.match(await ecran(b), /SOS : ça sonne chez Paul/, 'écran de SOS, pas « Ça sonne… Chez Paul »');
+    assert.match(await ecran(b), /SOS : on appelle Paul/, 'écran de SOS, pas « Ça sonne… Chez Paul »');
     assert.ok(await b.page.evaluate(() => /\bsos\b/.test(document.querySelector('.call-out').className)));
     assert.strictEqual((await b.appels('sendSms')).length, 0, 'pas de deuxième SMS');
     assert.deepStrictEqual(await appelsTel(b), [], 'Paul pas rappelé : l’appel est toujours là');
@@ -101,9 +101,9 @@ test('A47-1 : Android redonne l’appel en cours avant la reprise (onGsm « appe
     await b.page.reload();
     await donnees(b);
     await b.android('onGsm', { etat: 'appel', ...PAUL }); // AppelGsm.ecouter rejoue le dernier état
-    assert.match(await ecran(b), /SOS : ça sonne chez Paul/);
+    assert.match(await ecran(b), /SOS : on appelle Paul/);
     await b.avancer(2500);
-    assert.match(await ecran(b), /SOS : ça sonne chez Paul/, 'la reprise ne le double pas');
+    assert.match(await ecran(b), /SOS : on appelle Paul/, 'la reprise ne le double pas');
     assert.deepStrictEqual(await appelsTel(b), []);
     // 45 s sans réponse : la tablette raccroche, Julie ensuite.
     await b.avancer(45000);

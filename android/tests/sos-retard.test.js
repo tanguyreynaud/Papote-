@@ -246,3 +246,17 @@ test('Internet revenu mais horloge encore fausse : dit une fois l’heure remise
     await sansErreur(b);
   } finally { await b.fermer(); }
 });
+
+test('Tablette éteinte pendant des appels bloqués : rien n’avait sonné, c’est dit ; un appel a sonné ou le SMS est parti : non', async () => {
+  for (const [extra, attendu] of [[{}, true], [{ joint: true }, false], [{ sms: true }, false]]) {
+    const b = await tablette();
+    try {
+      await b.page.evaluate((x) => { const debut = Date.now() - 20 * 60000; localStorage.setItem('papote.sos', JSON.stringify({ phase: 'tel', debut, maj: debut, liste: [], ...x })); }, extra);
+      await b.page.reload();
+      await b.android('onPosts', lot([], {}));
+      await b.android('onFamily', PROCHES);
+      await b.avancer(6000);
+      assert.strictEqual(!!(await note(b)), attendu, JSON.stringify(extra));
+    } finally { await b.fermer(); }
+  }
+});

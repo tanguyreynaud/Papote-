@@ -127,7 +127,7 @@ test('SOS : Paul ne répond pas : raccroché entre 17 et 19 s (plus 45 s), puis 
     await b.android('onGsm', { etat: 'appel', ...PAUL });
     await b.avancer(17000);
     assert.strictEqual(await raccroches(b), 0, 'pas encore à 17 s');
-    assert.match(await ecran(b), /SOS : ça sonne chez Paul/);
+    assert.match(await ecran(b), /SOS : on appelle Paul/);
     await b.avancer(2000);
     assert.strictEqual(await raccroches(b), 1, 'raccroché à 18 s');
     assert.match((await journal(b))[0], /SOS : Paul sans réponse après 18 s, raccroché, proche suivant/);

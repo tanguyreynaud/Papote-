@@ -3831,7 +3831,9 @@
       return;
     }
     if (e === 'appel') {
-      if (gsm.sos) renderSos('ringing', 'SOS : ça sonne chez ' + gsm.who + '…', gsm.uid, gsm.name);
+      // Android dit seulement que l'appel part, pas qu'il sonne : « ça sonne chez Tanguy » s'affichait alors que l'opérateur
+      // bloquait la ligne (T-004, 31/12).
+      if (gsm.sos) renderSos('ringing', 'SOS : on appelle ' + gsm.who + '…', gsm.uid, gsm.name);
       else renderCall('ringing', 'Ça sonne…', gsm.urgence ? 'Le 15 (SAMU)' : 'Chez ' + gsm.who, gsm.uid, gsm.name);
       gsmSurveiller();
     } else if (e === 'enLigne') {
@@ -3872,6 +3874,7 @@
       var who = gsm.who;
       noterAppelSim(gsm, etat, repondu);
       if (gsm.sos && gsm.enLigne && !repondu) sosNoterMessagerie(gsm);
+      if (gsm.sos && sosEtat && !sosEtat.joint && sosAppelPasse(gsm, etat)) sosNoter({ joint: true });
       if (repondu) {
         gsmFinish('Appel terminé', '', false, true);
       } else if (!gsm.sortant) {
@@ -4745,12 +4748,13 @@
   function sosPasParti() {
     if (!sosEtat) return;
     // Les appels et le SMS par la carte SIM sont passés avant : la famille a le SMS, le SOS est bien arrivé.
-    if (sosEtat.telFait && sosSmsVu()) {
+    if (sosEtat.telFait && (sosEtat.sms || sosSmsVu())) {
+      sosRetardOublier(); // noté quand le SMS n'était pas encore parti
       sosFini();
       sosEcranUrgence('La famille a reçu votre SOS', 'Elle a reçu un message.');
       return;
     }
-    var deja = sosEtat.sonne || sosEtat.telFait; // les téléphones ont sonné avant la coupure
+    var deja = sosASonne(sosEtat); // les téléphones ont sonné avant la coupure
     sosNoter({ phase: 'attente-reseau' });
     if (!deja) sosRetardNoter(sosEtat.debut);
     noterAppel('SOS : pas parti, ni internet ni téléphone ; la tablette réessaie');
@@ -4770,6 +4774,7 @@
   var SOS_RETARD_CLE = 'papote.sosRetard';
   var SOS_RETARD_TOUR_MS = 5000;
   var sosRetardTours = 0;
+  var SOS_RETARD_SMS_MS = 11 * 60000; // un SOS dure 10 minutes au plus : son SMS est confié pendant ce temps
   function sosRetardLu() {
     try { var r = JSON.parse(localStorage.getItem(SOS_RETARD_CLE) || 'null'); return r && r.debut > 0 ? r : null; } catch (e) { return null; }
   }
@@ -4783,11 +4788,18 @@
     sosRetardTours = 0;
     try { localStorage.removeItem(SOS_RETARD_CLE); } catch (e) { }
   }
+  // Le SMS de ce SOS est parti après coup (Android le réessaie 30 minutes) : la famille le sait déjà.
+  function sosRetardSmsParti(r) {
+    var a = 0;
+    try { a = +localStorage.getItem(SOS_SMS_CLE) || 0; } catch (e) { }
+    return a >= r.debut && a < r.debut + SOS_RETARD_SMS_MS && smsSosEtat() === 'parti';
+  }
   function sosRetardDire() {
     // Le SOS peut encore partir, ou repartir si l'appel qui sonne n'est pas décroché ; ou elle est en appel.
     if (sosEtat || gsm || etatAppelsInternet() || sosRelance || Date.now() - sosARelancer < SOS_RELANCE_MS) return;
     var r = sosRetardLu();
     if (!r || !internetLa()) return;
+    if (sosRetardSmsParti(r)) { sosRetardOublier(); return; }
     // Horloge pas encore remise à l'heure : le signalement serait daté de travers, l'appli le croirait vieux. 10 min au plus.
     if (!heureSure() && ++sosRetardTours * SOS_RETARD_TOUR_MS < 10 * 60000) return;
     var pris = false;
@@ -4806,7 +4818,7 @@
       var enAppel = gsm || (etatAppelsInternet() && !sosEssai);
       if (!sosEtat || !sosValable(sosEtat)) {
         if (enAppel) return;
-        var deja = sosEtat && (sosEtat.sonne || sosEtat.telFait);
+        var deja = sosASonne(sosEtat);
         sosSurVerrou();
         sosFini();
         noterAppel('SOS : toujours pas de réseau 10 min après, la tablette arrête d’essayer');
@@ -4815,7 +4827,7 @@
         return;
       }
       if (enAppel) { sosLacherEssai(); return; } // le 15, ou un proche qui appelle : on attend la fin
-      if (sosEtat.telFait && sosSmsVu()) { sosPasParti(); return; }
+      if (sosEtat.telFait && (sosEtat.sms || sosSmsVu())) { sosPasParti(); return; }
       if (!sosEtat.telFait && gsmReady() && phonePeople().length) {
         sosLacherEssai();
         clearInterval(sosVeilleReseau);
@@ -4912,6 +4924,18 @@
     sosChaine(appeles, 0)(false);
   }
 
+  // Cet appel du SOS a-t-il eu une chance de sonner chez le proche ? Ligne bloquée par l'opérateur, occupé, téléphone éteint :
+  // non (31/12, carte dont les appels étaient bloqués : l'écran disait « Personne n'a encore répondu », comme si les
+  // téléphones avaient sonné). Android ne distingue pas un refus du proche d'un blocage : dans le doute, non.
+  var SOS_SONNE_MS = 10000;
+  function sosAppelPasse(g, etat) {
+    if (g.enLigne || g.sansReponse) return true;
+    if (g.messagerie || etat.cause === 'occupe' || etat.cause === 'erreur') return false;
+    return !!g.depart && Date.now() - g.depart >= SOS_SONNE_MS;
+  }
+  // Des téléphones ont-ils sonné pour ce SOS, par internet ou par la carte SIM ?
+  function sosASonne(e) { return !!e && !!(e.sonne || (e.telFait && e.joint)); }
+
   // Un répondeur raccroche seul vers 2 min 07 (mesuré, 13/11) : ce proche n'est pas rappelé au 2e tour, le SOS n'y perd
   // pas 2 minutes de plus. Un appel plus court ne dit rien : il est rappelé.
   var SOS_REPONDEUR_MS = 120000;
@@ -4961,6 +4985,7 @@
         // Personne n'a décroché : la famille est prévenue par le serveur (appel internet, 2e essai).
         if (sosEtat) sosNoter({ telFait: true });
         if (callApiReady()) { startSos(2); return; }
+        if (sosEtat && !sosSmsParti && !sosASonne(sosEtat)) { sosPasParti(); return; } // rien n'est parti : elle réessaie
         sosFini();
         sosEcranUrgence(sosSmsParti ? 'La famille a reçu votre SOS' : 'Personne n’a pu répondre',
           sosSmsParti ? 'Elle a reçu un message.' : 'Réessayez dans un moment.');
@@ -5014,7 +5039,8 @@
     if (!e) return false;
     if (!sosValable(e)) {
       // Tablette éteinte avant que l'écran ait pu dire « pas parti » : personne ne l'a su.
-      if (e.phase === 'internet' && !e.sonne && !e.telFait && e.debut) sosRetardNoter(e.debut);
+      // Pendant les appels par la carte SIM aussi (ligne bloquée) : aucun n'a sonné, aucun SMS n'est parti.
+      if ((e.phase === 'internet' || e.phase === 'tel') && !e.sonne && !e.joint && !e.sms && e.debut) sosRetardNoter(e.debut);
       sosFini();
       return false;
     }
