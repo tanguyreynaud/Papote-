@@ -11,7 +11,8 @@
 //      ses codes de jumelage confirmés sont annulés (sinon elle rentre seule dans la famille pendant 24 h).
 //   3. compte des appels désactivé tout de suite (il ne sert qu'à la visio) ; jetons des deux comptes révoqués.
 //      Révoquer seul ne suffit pas : la tablette garde son mot de passe (Firebase.java token()) et se reconnecte.
-//   4. clés App Check de ce n° de série supprimées (plus de jeton App Check).
+//   4. clés App Check de ce n° de série supprimées (plus de jeton App Check) : tout de suite sans ordre à lire, sinon dès
+//      que l'ordre est exécuté (cles, plus bas). Sans clé, une tablette rallumée des jours plus tard ne lirait pas l'ordre.
 //   5. compte de la tablette : désactivé tout de suite si couperTout (l'ordre ne pourra alors plus être lu),
 //      sinon dès que l'ordre est exécuté (apresOrdre), ou à la main.
 //   6. fiche stock : état « perdue », famille et comptes oubliés (comme gestionStock).
@@ -79,8 +80,7 @@ async function revoquer(deps, params) {
   for (const uid of plan.revoquer) {
     try { await auth.revokeRefreshTokens(uid); fait.revoques.push(uid); } catch (e) { fait.erreurs.push(`${uid} : ${e.message}`); }
   }
-  const cles = await db.collection('clesTablettes').where('serie', '==', p.serie).get();
-  for (const c of cles.docs) { await c.ref.delete(); fait.cles += 1; }
+  if (!plan.ordre || p.couperTout) fait.cles = await retirerCles(db, p.serie);
 
   const maj = {
     fid: null, tabletUid: null, callsUid: null, jumeleeLe: deps.supprimerChamp(),
@@ -94,7 +94,7 @@ async function revoquer(deps, params) {
   }
   await doc.ref.update(maj);
   return { ok: true, ...fait, attente: plan.ordre && !p.couperTout
-    ? 'Le compte de la tablette sera désactivé dès qu\'elle aura exécuté l\'ordre (ou à la main dans la console).'
+    ? 'Le compte de la tablette et sa clé App Check seront coupés dès qu\'elle aura exécuté l\'ordre (ou à la main dans la console).'
     : null };
 }
 
@@ -144,6 +144,14 @@ function tabletteSortie(avant, apres) {
   return !!(avant && avant.role === 'tablette' && !apres);
 }
 
+// Clés App Check d'un n° de série, supprimées. Renvoie leur nombre.
+async function retirerCles(db, serie) {
+  if (typeof serie !== 'string' || serie.length < SERIE_MIN) return 0;
+  const cles = await db.collection('clesTablettes').where('serie', '==', serie).get();
+  for (const c of cles.docs) await c.ref.delete();
+  return cles.docs.length;
+}
+
 // Déclencheur sur families/{fid}/commands/{id} : l'ordre de révocation est exécuté (ou refusé) → compte désactivé.
 // Renvoie l'uid à désactiver, ou null (pure).
 function apresOrdre(avant, apres) {
@@ -170,4 +178,4 @@ async function effacerSousFiche(db, fid, uid) {
   return n;
 }
 
-module.exports = { verifierParams, planRevocation, revoquer, apresOrdre, fermerCodes, tabletteSortie, effacerSousFiche };
+module.exports = { verifierParams, planRevocation, revoquer, apresOrdre, retirerCles, fermerCodes, tabletteSortie, effacerSousFiche };

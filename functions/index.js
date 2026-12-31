@@ -4950,6 +4950,7 @@ exports.tabletteVoleeSuite = onDocumentUpdated(
     const uid = tabletteVolee.apresOrdre(event.data.before.data(), event.data.after.data());
     if (!uid) return;
     await admin.auth().updateUser(uid, { disabled: true }).catch((e) => logger.error(`Révocation ${uid} : ${e.message}`));
+    await tabletteVolee.retirerCles(db, event.data.after.get('serie'));
   });
 
 // Stock de tablettes, commandes, factures et comptabilité (page web/gestion.html, admin).

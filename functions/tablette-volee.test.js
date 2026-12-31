@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert');
-const { verifierParams, planRevocation, revoquer, apresOrdre } = require('./tablette-volee');
+const { verifierParams, planRevocation, revoquer, apresOrdre, retirerCles } = require('./tablette-volee');
 
 // Fausse base Firestore : juste ce que revoquer() utilise.
 function fausseBase(docs) {
@@ -93,9 +93,13 @@ test('révocation complète : ordre, fiches membre, comptes, clés App Check, fi
   // 3. compte appels désactivé, les deux révoqués ; la tablette reste active pour lire l'ordre
   assert.deepStrictEqual(auth.desactives, ['app']);
   assert.deepStrictEqual(auth.revoques.sort(), ['app', 'tab']);
-  // 4. seule la clé de cette tablette est retirée
+  // 4. sa clé App Check reste le temps de lire l'ordre (rallumée des jours plus tard), puis part, elle seule
+  assert.ok(docs['clesTablettes/abc']);
+  assert.strictEqual(r.cles, 0);
+  assert.strictEqual(await retirerCles(db, ordre.serie), 1);
   assert.strictEqual(docs['clesTablettes/abc'], undefined);
   assert.ok(docs['clesTablettes/def']);
+  assert.strictEqual(await retirerCles(db, undefined), 0);
   // 5. fiche stock
   const s = docs['stock/T-007'];
   assert.strictEqual(s.etat, 'perdue');
@@ -112,6 +116,7 @@ test('compte déjà supprimé : le reste se fait quand même', async () => {
   assert.strictEqual(r.ok, true);
   assert.deepStrictEqual(auth.desactives, ['tab']);
   assert.strictEqual(r.erreurs.length, 2);
+  assert.strictEqual(docs['clesTablettes/abc'], undefined, 'tout coupé tout de suite : sa clé aussi');
   assert.strictEqual(docs['stock/T-007'].etat, 'perdue');
 });
 
