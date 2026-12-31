@@ -684,11 +684,13 @@ let envoiVise = 0; // rang de l'envoi d'une notification touchée (notifs.js) : 
 // Une image n'arrive jamais d'un coup (Tanguy, 1/12) : son cadre gris respire tant qu'elle charge, puis elle vient en
 // fondu. Une seule fois par image : la liste est redessinée en entier à chaque nouveauté, une image déjà montrée ne
 // doit pas clignoter (cle = l'envoi, et le rang de la photo dans un envoi à plusieurs).
-const imagesMontrees = new Set();
+const imagesMontrees = new Map(); // cle → sa forme (largeur / hauteur)
 function imageDouce(img, cle) {
+  // Déjà montrée : sa vraie forme tout de suite. Avant, chaque liste redessinée la reprenait en 4:3 un instant (31/12).
+  if (imagesMontrees.get(cle)) img.style.aspectRatio = `auto ${imagesMontrees.get(cle)}`;
   if (imagesMontrees.has(cle) || !img.getAttribute('src')) return;
   img.classList.add('charge');
-  const fin = () => { imagesMontrees.add(cle); img.classList.remove('charge'); };
+  const fin = () => { imagesMontrees.set(cle, img.naturalHeight ? `${img.naturalWidth} / ${img.naturalHeight}` : ''); img.classList.remove('charge'); };
   img.addEventListener('load', fin, { once: true });
   img.addEventListener('error', fin, { once: true });
 }
@@ -1792,7 +1794,10 @@ function amFamilyAdmin() {
 
 // Question, attente, « Photo supprimée » ou l'échec avec « Réessayer » : dans la même fenêtre (Tanguy, 29/12). La réponse
 // se referme seule. Rend true si c'est supprimé.
-function confirmDelete(post, what, ligne = null) {
+function confirmDelete(post, quoi, ligne = null) {
+  // Un envoi de plusieurs photos part en entier : la question le dit (31/12 ; avant, « cette photo » en effaçait 5).
+  const plusieurs = post.type === 'photo' && post.photos?.length > 1;
+  const what = plusieurs ? `ces ${post.photos.length} photos` : quoi;
   return questionFaire(`Supprimer ${what} de la tablette ?`, async () => {
     const depart = partir(ligne);
     try {
@@ -1801,9 +1806,9 @@ function confirmDelete(post, what, ligne = null) {
     } catch (err) {
       depart.revenir();
       console.error(err);
-      throw new Rate(`${post.type === 'video' ? 'La vidéo' : post.type === 'photo' ? 'La photo' : 'Le message'} est toujours là`, 'La suppression n\'a pas marché. Vérifiez la connexion de ce téléphone.');
+      throw new Rate(plusieurs ? 'Les photos sont toujours là' : `${post.type === 'video' ? 'La vidéo' : post.type === 'photo' ? 'La photo' : 'Le message'} est toujours là`, 'La suppression n\'a pas marché. Vérifiez la connexion de ce téléphone.');
     }
-    return [post.type === 'video' ? 'Vidéo supprimée' : post.type === 'photo' ? 'Photo supprimée' : 'Message supprimé', '', { bref: true }];
+    return [plusieurs ? 'Photos supprimées' : post.type === 'video' ? 'Vidéo supprimée' : post.type === 'photo' ? 'Photo supprimée' : 'Message supprimé', '', { bref: true }];
   });
 }
 
@@ -1928,7 +1933,7 @@ function galleryItem(post, what, onOpen) {
     const del = document.createElement('button');
     del.type = 'button';
     del.className = 'icon-btn del';
-    del.setAttribute('aria-label', `Supprimer ${what}`);
+    del.setAttribute('aria-label', `Supprimer ${post.type === 'photo' && post.photos?.length > 1 ? `ces ${post.photos.length} photos` : what}`);
     del.append(icon('trash'));
     del.addEventListener('click', () => confirmDelete(post, what, del.closest('li')));
     meta.append(del);
@@ -1995,6 +2000,7 @@ async function poserReaction(post, emoji) {
 function visionneuseSuivre(posts) {
   const post = viewerPost;
   if ($('viewer').hidden || !post || post.portrait) return;
+  if (suppressionEnGrand) return; // ma propre suppression, sa fenêtre encore ouverte : viewer-delete referme
   // Toujours là : la liste où l'on glisse et « Vu par … » suivent ce qui vient de changer (Mamie vient de la voir).
   const frais = posts.find((p) => p.id === post.id);
   if (frais) {
@@ -2017,8 +2023,18 @@ function renderPhotos(posts) {
   dernieresPhotos = posts;
   visionneuseSuivre(posts);
   const glisser = glisserDebut($('photos'));
+  // Rien ne bouge sous les yeux (31/12) : une photo ou un ❤️ qui arrive ne décale pas la page descendue plus bas, et un
+  // envoi de plusieurs photos reste sur celle qu'on regardait (il revenait à la première).
+  const replacer = window.scrollY > 120 ? garderPlace($('photos')) : null; // tout en haut : la nouvelle se montre
+  const rangs = new Map([...$('photos').querySelectorAll('.shot-strip')].filter((e) => e.scrollLeft > 0)
+    .map((e) => [e.closest('.shot').dataset.post, Math.round(e.scrollLeft / e.clientWidth)]));
   $('photos').replaceChildren(...posts.map((p) => galleryItem(p, 'cette photo', () => openPhoto(p))));
+  for (const [id, rang] of rangs) {
+    const bande = $('photos').querySelector(`[data-post="${CSS.escape(id)}"] .shot-strip`);
+    if (bande) bande.scrollLeft = rang * bande.clientWidth;
+  }
   fonduNouveaux($('photos'), posts.map((p) => p.id));
+  replacer?.();
   glisser();
   $('photos-empty').hidden = posts.length > 0;
   // Rien à télécharger sur une page vide (testeur, V14 du 17/11) : le bouton revient avec la première photo.
@@ -2080,6 +2096,7 @@ document.addEventListener('visibilitychange', () => { if (session && document.vi
 // ---------- Visionneuse ----------
 
 let viewerPost = null;
+let suppressionEnGrand = false; // la question « Supprimer… ? » de la visionneuse est ouverte
 // Les photos (ou les vidéos) de la page d'où l'on vient, dans l'ordre de la liste : on passe de l'une à l'autre en
 // glissant vers la gauche ou la droite, sans refermer (Tanguy, 08/12). Un envoi de plusieurs photos compte pour
 // autant de photos.
@@ -2505,8 +2522,14 @@ $('viewer-close').addEventListener('click', () => history.back());
 $('viewer-delete').addEventListener('click', async () => {
   const post = viewerPost;
   const what = post.type === 'video' ? 'cette vidéo' : 'cette photo';
-  // L'image reste derrière jusqu'à la réponse, puis se referme.
-  if (await confirmDelete(post, what) && !$('viewer').hidden && viewerPost === post) history.back();
+  // L'image reste derrière jusqu'à la réponse, puis se referme. Pendant ce temps, visionneuseSuivre attend : son retour
+  // fermait la petite fenêtre à la place, et la photo supprimée restait affichée en grand (31/12).
+  suppressionEnGrand = true;
+  let fait = false;
+  try { fait = await confirmDelete(post, what); } finally { suppressionEnGrand = false; }
+  if ($('viewer').hidden || viewerPost !== post) return;
+  if (fait) history.back();
+  else visionneuseSuivre(post.type === 'video' ? dernieresVideos : dernieresPhotos); // retirée par un autre entre-temps
 });
 
 // Enregistrer sur le téléphone : feuille de partage sur iPhone (« Enregistrer l'image »),
