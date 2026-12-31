@@ -1706,6 +1706,8 @@ function timeLabelCourt(date) {
   const yesterday = new Date(now);
   yesterday.setDate(now.getDate() - 1);
   if (date.toDateString() === yesterday.toDateString()) return `hier à ${hm}`;
+  // Presque un an ou plus : « 24 oct. 2025 », sinon on la croit de cette année ; l'heure n'apprend plus rien.
+  if (now - date > 300 * 86400000) return date.toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', year: 'numeric' });
   return `${date.toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' })} à ${hm}`;
 }
 
@@ -3806,7 +3808,7 @@ function modePremier(oui) {
   premier = oui;
   $('sheet-post').classList.toggle('premier', oui);
   $('in-photo-gallery').multiple = !oui;
-  $('post-text').placeholder = oui ? 'Votre petit mot (facultatif)' : 'Légende courte (60 caractères)';
+  $('post-text').placeholder = oui ? 'Votre petit mot (facultatif)' : 'Légende (facultative)';
   $('btn-send').textContent = motEnvoyer();
   if (oui) premierEnvoiOuvert(); else guideVu();
 }
@@ -3917,7 +3919,7 @@ function closeSheets() {
     finFeuillePhoto();
     // Fermée pendant « Envoi… » : l'envoi continue derrière ; la feuille, elle, se rouvrira neuve.
     feuilleNo++;
-    if ($('form-post').classList.contains('busy')) setBusy('');
+    if ($('form-post').classList.contains('busy')) { setBusy(''); toast('L\'envoi continue', 3000); }
     // Refermée par la personne (Retour, toucher à côté, glissement) : rien n'est jeté (Tanguy, 22/12). Photos,
     // vidéo prête ou qui se prépare encore, légende : tout est gardé 24 h et revient en rouvrant « Envoyer une
     // photo » ou « Envoyer une vidéo ». « Annuler » et la croix, eux, demandent puis oublient tout. Envoi parti : plus rien à garder.
@@ -4313,8 +4315,8 @@ async function addPhotoFiles(all) {
   const room = photosMax() - pendingPhotos.length;
   const files = all.slice(0, Math.max(0, room));
   if (all.length > room) {
-    const gardees = files.length === 0 ? 'aucune autre n\'est ajoutée' : files.length === 1 ? 'seule la première est gardée' : `les ${files.length} premières sont gardées`;
-    notice(premier ? 'Une seule photo pour commencer : la première est gardée.' : `${MAX_PHOTOS} photos au plus par envoi : ${gardees}.`);
+    const gardees = files.length === 0 ? 'Aucune autre n\'est ajoutée' : files.length === 1 ? 'Seule la première est gardée' : `Les ${files.length} premières sont gardées`;
+    notice(premier ? 'Une seule photo pour commencer : la première est gardée.' : `${MAX_PHOTOS} photos au plus par envoi. ${gardees}.`);
   }
   setStatus('');
   preparationPhoto++;
@@ -4325,6 +4327,7 @@ async function addPhotoFiles(all) {
   const { ici, vivant } = suiviCommence(b);
   const tropLong = setTimeout(() => alertePhoto('préparation de plus de 20 s'), 20_000);
   let restantes = files.length;
+  let illisibles = 0;
   b.aPreparer += restantes;
   photosAPreparer = b.aPreparer;
   syncAddSheet();
@@ -4337,7 +4340,7 @@ async function addPhotoFiles(all) {
       console.error(err);
       if (!vivant()) break;
       alertePhoto(`photo illisible (${file.type || '?'}, ${Math.round(file.size / 1000)} ko)`);
-      if (ici()) noticeAvecAide(`La photo « ${file.name} » n'a pas pu être lue.`);
+      illisibles++;
     }
     restantes--;
     b.aPreparer = Math.max(0, b.aPreparer - 1); // sa case se remplit
@@ -4348,6 +4351,11 @@ async function addPhotoFiles(all) {
   preparationPhoto--;
   if (!vivant()) return;
   notePhoto(`prêtes ${b.photos.length}`);
+  // Une seule fenêtre à la fin, sans nom de fichier (31/12 : « IMG_2026…heic » débordait, et une fenêtre par photo).
+  if (illisibles && ici()) {
+    const reste = b.photos.length ? 'Les autres sont gardées.' : illisibles > 1 ? 'Choisissez-en d\'autres.' : 'Choisissez-en une autre.';
+    noticeAvecAide(`${illisibles > 1 ? `${illisibles} photos ne s'ouvrent pas.` : files.length > 1 ? 'Une photo ne s\'ouvre pas.' : 'Cette photo ne s\'ouvre pas.'} ${reste}`);
+  }
   if (ici()) { photosAPreparer = b.aPreparer; syncAddSheet(); return; }
   // Prêtes fenêtre fermée : gardées sur le téléphone, pour la réouverture même après une fermeture de l'appli.
   b.le = Date.now();
@@ -4910,6 +4918,8 @@ async function renderOutbox() {
   // Retenus par autre chose que le réseau (24/12) : la vraie raison, sans parler de réseau.
   const suite = session && !abonnementOk(session.family) ? ' : départ à la reprise de l\'abonnement'
     : count && attente.every((item) => item.refuse) ? ', nouvel essai automatique…' : ' de réseau…';
+  // Une photo attend de partir : « Aucune photo pour l'instant » faisait croire qu'elle était perdue (31/12).
+  $('photos-empty').classList.toggle('photo-attend', attente.some((item) => item.kind === 'photo'));
   // Sur l'accueil et sur les pages d'envoi : un message envoyé sans réseau ne doit pas sembler perdu.
   document.querySelectorAll('.outbox').forEach((e) => {
     e.hidden = !count;
