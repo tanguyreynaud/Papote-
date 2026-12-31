@@ -452,6 +452,7 @@ function ouvrirSoi() {
   const nom = session.family.name || '';
   const n = naissanceSoi();
   editing = { coll: 'soi' };
+  champsDUnAutre = true;
   modeSoi(true);
   $('reminder-title').textContent = `Anniversaire ${deOuD(nom)}${nom}`;
   $('bday-name').value = '';
@@ -569,6 +570,7 @@ $('rem-repeat').addEventListener('change', syncRepeatFields);
 // Double appui (une ligne, « Modifier », +) : une seule fenêtre, une seule entrée d'historique, et le 2e toucher qui
 // tombe sur le voile ne la referme pas.
 let feuilleOuverteLe = 0;
+let champsDUnAutre = false; // la fenêtre a servi à modifier : ses valeurs ne sont pas celles d'un ajout
 function openSheet() {
   cacherDoublon();
   if (!$('sheet-reminder').hidden) return;
@@ -582,6 +584,16 @@ const pageDe = (s) => (s === 'birthday' ? 'anniversaires' : 'agenda');
 // « Ajouter » de l'onglet Rappels ou de l'onglet Anniversaires : la fenêtre du bon type, sans choix à faire (21/12).
 function ouvrirAjout(quoi) {
   editing = null;
+  // Après « Modifier », l'ajout suivant s'ouvrait avec l'heure, la date et le type du rappel modifié (ou le jour de
+  // l'anniversaire) : on pouvait les enregistrer sans les voir (31/12).
+  if (champsDUnAutre) {
+    champsDUnAutre = false;
+    for (const champ of $('form-reminder').querySelectorAll('select')) champ.value = champ.options[0].value;
+    $('rem-time').min = '';
+    $('rem-time').value = $('rem-time').defaultValue;
+    document.querySelector('input[name="rem-kind"]').checked = true;
+    $('rem-date').value = todayKey();
+  }
   modeSoi(false);
   $('reminder-title').textContent = quoi === 'birthday' ? 'Nouvel anniversaire' : 'Nouveau rappel';
   $('rem-title').value = '';
@@ -695,7 +707,7 @@ async function enregistrerSoi({ day, month, year }) {
   try {
     const ecriture = updateDoc(doc(db, 'families', session.fid), { naissance: { day, month, year }, rev: increment(1) });
     if (!await ecrireSansAttendre(ecriture)) toastAgenda(GARDE_SANS_RESEAU); else toastAgenda('Anniversaire enregistré');
-    editing = null;
+    if (feuilleOuverteLe === ouverture) editing = null;
     // Déjà ajoutée dans la liste comme un proche (avant le 21/12) : le dire, pour qu'elle n'y soit pas deux fois.
     const nom = String(session.family.name || '').trim().toLowerCase();
     const double = birthdays.find((b) => String(b.name || '').trim().toLowerCase() === nom);
@@ -712,6 +724,7 @@ async function enregistrerSoi({ day, month, year }) {
 // Modifier un rappel ou un anniversaire : même fenêtre, remplie, sans changer de type.
 function openEdit(coll, data) {
   editing = { coll, id: data.id };
+  champsDUnAutre = true;
   modeSoi(false);
   if (coll === 'reminders') {
     $('reminder-title').textContent = 'Modifier le rappel';
@@ -922,6 +935,8 @@ $('form-reminder').addEventListener('submit', async (e) => {
   // Feuille fermée pendant l'enregistrement (croix, retour du téléphone) : à la fin, on ne revient pas une page de
   // trop en arrière (passe « interruptions » du 04/12).
   const ouverture = feuilleOuverteLe;
+  const modifie = editing;
+  const sorte = seg;
   try {
     const batch = writeBatch(db);
     if (editing) {
@@ -945,15 +960,18 @@ $('form-reminder').addEventListener('submit', async (e) => {
     // 28/11). Elle est pourtant déjà dans la mémoire de l'appli (la liste la montre) et partira toute seule au retour
     // du réseau, même appli fermée : on ferme et on le dit, comme pour un message. Pareil si le serveur reste muet 15 s.
     const ecriture = batch.commit();
-    if (!await ecrireSansAttendre(ecriture)) toastAgenda(GARDE_SANS_RESEAU); else if (editing) toastAgenda(editing.coll === 'reminders' ? 'Rappel modifié' : 'Anniversaire modifié');
-    else toastAgenda(seg === 'reminder' ? 'Rappel ajouté' : 'Anniversaire ajouté');
-    if (!editing) oublierAgendaCommence();
+    if (!await ecrireSansAttendre(ecriture)) toastAgenda(GARDE_SANS_RESEAU); else if (modifie) toastAgenda(modifie.coll === 'reminders' ? 'Rappel modifié' : 'Anniversaire modifié');
+    else toastAgenda(sorte === 'reminder' ? 'Rappel ajouté' : 'Anniversaire ajouté');
+    // Fermée puis rouverte sur un autre rappel pendant l'enregistrement : ce qui y est écrit reste (31/12 : la
+    // modification suivante perdait son texte et s'ajoutait comme un nouveau rappel).
+    if (feuilleOuverteLe !== ouverture) return;
+    if (!modifie) oublierAgendaCommence();
     editing = null;
     $('rem-title').value = '';
     $('bday-name').value = '';
     $('bday-year').value = '';
     bdayPhoto = null;
-    if (!$('sheet-reminder').hidden && feuilleOuverteLe === ouverture) history.back();
+    if (!$('sheet-reminder').hidden) history.back();
   } catch (error) {
     // Refusé par les règles : les 10 rappels du jour sont peut-être déjà ajoutés (le dire calmement).
     if (nouveauRappel && error?.code === 'permission-denied' && await limiteDuJour(session.fid, 'rappelsBloquesJusqua')) {

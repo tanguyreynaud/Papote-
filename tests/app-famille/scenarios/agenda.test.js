@@ -496,3 +496,58 @@ test('Rappel d\'une seule fois, aujourd\'hui : l\'heure proposée est à venir, 
   await julie.page.fill('#rem-date', jour(0));
   assert.strictEqual(await heure(), '23:25');
 });
+
+// 2e agent neuf, 31/12 : l'heure, la date et le type du rappel qu'on vient de modifier restaient dans l'ajout suivant.
+test('Ajouter après avoir modifié : la fenêtre repart de zéro, pas des valeurs de l\'autre rappel', async () => {
+  const julie = await banc.telephone('Julie');
+  const { fid } = await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie' });
+  await s.db.collection(`families/${fid}/reminders`).add({ title: 'Cardiologue', kind: 'rdv', repeat: 'once', date: jour(20), time: '14:30', days: [], avanceMin: 60, finLe: null, createdBy: 'Julie', createdAt: s.FieldValue.serverTimestamp(), lastAck: null });
+  await g.ouvrirTuile(julie, 'agenda');
+  const lire = () => julie.page.evaluate(() => ({
+    kind: document.querySelector('input[name="rem-kind"]:checked').value,
+    ...Object.fromEntries(['rem-title', 'rem-repeat', 'rem-date', 'rem-time', 'rem-avance'].map((id) => [id, document.getElementById(id).value])),
+  }));
+  await ouvrirAjout(julie);
+  const neuf = await lire();
+  await julie.page.click('#reminder-close');
+  await julie.page.locator('#sheet-reminder').waitFor({ state: 'hidden' });
+  await julie.page.locator('#reminders li', { hasText: 'Cardiologue' }).locator('.member-more').click();
+  await g.repondre(julie, 'Modifier');
+  await julie.page.locator('#sheet-reminder').waitFor({ state: 'visible' });
+  assert.strictEqual(await julie.page.inputValue('#rem-time'), '14:30');
+  await julie.page.click('#reminder-close');
+  await julie.page.locator('#sheet-reminder').waitFor({ state: 'hidden' });
+  await ouvrirAjout(julie);
+  assert.deepStrictEqual(await lire(), neuf);
+});
+
+// Même passe : réseau lent, la fenêtre fermée puis rouverte sur un autre rappel avant la réponse du premier.
+test('Réseau lent : un 2e rappel ouvert pendant l\'enregistrement du 1er garde son texte et reste une modification', async () => {
+  const julie = await banc.telephone('Julie');
+  const { fid } = await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie' });
+  const base = { kind: 'autre', repeat: 'daily', time: '09:00', days: [], avanceMin: 15, finLe: null, createdBy: 'Julie', createdAt: s.FieldValue.serverTimestamp(), lastAck: null };
+  for (const title of ['Premier', 'Second']) await s.db.collection(`families/${fid}/reminders`).add({ ...base, title });
+  await g.ouvrirTuile(julie, 'agenda');
+  const modifier = async (titre) => {
+    await julie.page.locator('#reminders li', { hasText: titre }).locator('.member-more').click();
+    await g.repondre(julie, 'Modifier');
+    await julie.page.locator('#sheet-reminder').waitFor({ state: 'visible' });
+  };
+  const lent = banc.retenue();
+  await julie.page.route((u) => /Firestore\/Write/.test(u.pathname), (route) => lent.tenir(route));
+  await modifier('Premier');
+  await julie.page.fill('#rem-title', 'Premier corrigé');
+  await julie.page.click('#btn-reminder');
+  await julie.page.click('#reminder-close');
+  await julie.page.locator('#sheet-reminder').waitFor({ state: 'hidden' });
+  await modifier('Second');
+  await julie.page.fill('#rem-title', 'Second corrigé');
+  lent.lacher();
+  await g.attendreBase(async () => (await g.liste(`families/${fid}/reminders`)).some((r) => r.title === 'Premier corrigé'), '1er enregistré');
+  await julie.page.locator('#btn-reminder:not([disabled])').waitFor();
+  assert.strictEqual(await julie.page.inputValue('#rem-title'), 'Second corrigé');
+  await julie.page.click('#btn-reminder');
+  await julie.page.locator('#sheet-reminder').waitFor({ state: 'hidden' });
+  await g.attendreBase(async () => (await g.liste(`families/${fid}/reminders`)).some((r) => r.title === 'Second corrigé'), '2e enregistré');
+  assert.deepStrictEqual((await g.liste(`families/${fid}/reminders`)).map((r) => r.title).sort(), ['Premier corrigé', 'Second corrigé']);
+});
