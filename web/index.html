@@ -1499,12 +1499,13 @@
           removeEventListener('pagehide', garder);
           window.__papoteEcranCoupe = null;
           window.__papoteCoupe = false;
+          var page = document.getElementById(note.vue);
           if (coupe) {
             coupe.remove();
-            var page = document.getElementById(note.vue);
             if (page && !page.hidden && note.y) scrollTo(0, note.y);
           }
-          window.__papoteEcran = null;
+          // Touchée avant que l'appli soit prête : la note reste, elle s'ouvrira sur cette page et pas sur l'accueil.
+          if (!coupe || !page || !page.hidden) window.__papoteEcran = null;
           window.__papoteFinEcran = null;
           setTimeout(function () {
             // La vraie page est déjà posée : ses fondus d'arrivée ne se voient pas une deuxième fois.

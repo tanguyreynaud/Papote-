@@ -117,6 +117,16 @@ test('Rechargée sans réseau : la page reste, « Pas de connexion » ; elle rep
   await julie.page.locator('#hors-ligne-bandeau').waitFor({ state: 'hidden' });
   assert.strictEqual(await julie.page.evaluate(() => window.__memePage), true);
 
+  // Touchée avant que l'appli soit prête : elle s'ouvre quand même sur Messages, pas sur l'accueil.
+  await julie.page.route('**/js/famille.js*', async (r) => { await new Promise((ok) => { setTimeout(ok, 2000); }); await r.continue(); });
+  await julie.page.evaluate(() => sessionStorage.setItem('essai.coupe', '1'));
+  await julie.page.reload({ waitUntil: 'commit' });
+  await julie.page.locator('#rafraichir-coupe').click();
+  await julie.page.locator('#hors-ligne-bandeau').waitFor();
+  await julie.page.locator('#view-messages').waitFor();
+  assert.strictEqual(await julie.page.locator('#view-home').isVisible(), false);
+  await julie.page.unroute('**/js/famille.js*');
+
   // L'appli elle-même n'arrive pas : un toucher mène à l'écran « Pas de connexion internet », avec « Réessayer ».
   banc.absents.add('js/famille.js');
   await julie.page.evaluate(() => sessionStorage.setItem('essai.coupe', '1'));
