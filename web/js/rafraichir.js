@@ -110,7 +110,8 @@ export function garderEcran(vue) {
       const v = vue();
       if (!v) return;
       const nav = document.getElementById('nav');
-      const note = { le: Date.now(), vue: v.id, y: Math.round(scrollY), corps: document.body.className, polices, envois: envois(v), html: photographier(v) + (nav.hidden ? '' : nav.outerHTML) };
+      const date = ['il-mois', 'il-jour'].map((id) => document.getElementById(id)?.textContent || ''); // le dessin de « Rappels »
+      const note = { le: Date.now(), date, vue: v.id, y: Math.round(scrollY), corps: document.body.className, polices, envois: envois(v), html: photographier(v) + (nav.hidden ? '' : nav.outerHTML) };
       if (note.html.length > TAILLE_MAX) note.html = '';
       sessionStorage.setItem(CLE, JSON.stringify(note));
     } catch (e) { /* mémoire pleine ou refusée : l'écran de démarrage habituel */ }

@@ -1476,8 +1476,9 @@
         if (theme) racine.setAttribute('data-theme', theme);
         var corps = racine.firstChild;
         corps.className = note.corps;
-        var icones = document.querySelector('svg symbol');
-        if (icones) corps.appendChild(icones.closest('svg').cloneNode(true));
+        // Toutes les planches d'icônes : avec la première seule, les dessins des tuiles disparaissaient le temps du rechargement.
+        document.querySelectorAll('body > svg').forEach(function (planche) { if (planche.querySelector('symbol')) corps.appendChild(planche.cloneNode(true)); });
+        ['il-mois', 'il-jour'].forEach(function (id, i) { var t = corps.querySelector('#' + id); if (t && note.date) t.textContent = note.date[i]; });
         var main = document.createElement('main');
         main.innerHTML = note.html;
         corps.appendChild(main);

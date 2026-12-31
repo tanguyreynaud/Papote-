@@ -205,7 +205,6 @@
 
 /* Petits écrans, texte agrandi, clavier ouvert : la saisie et le bouton d'abord. */
 @media (max-height: 700px) { .pas { padding-top: calc(34px + env(safe-area-inset-top)); } .pas h1 { font-size: 31px; } :is(p.pas-phrase, .intro-back p.pas-phrase) { font-size: 17px; margin-top: 6px; } .pas-scene { min-height: 170px; } .pas .pas-carte { margin-top: 12px; padding-top: 12px; padding-bottom: 12px; } .pas-pied { padding-top: 34px; } .portrait .moi-rond, .moi-visage.portrait { width: 118px; height: 118px; } }
-@media (max-height: 700px) { .attente-tablette .pas-scene { flex-basis: 150px; min-height: 150px; margin-bottom: 14px; } #view-home > .attente-tablette.attente-tablette.attente-tablette:not([hidden]) { padding-top: 0; } }
 @media (max-height: 600px) and (orientation: portrait) { .pas { padding-top: calc(28px + env(safe-area-inset-top)); } .pas h1 { font-size: 27px; } .pas-scene { min-height: 120px; } .pas-pied .primary, .pas-pied .secondary { min-height: 50px; } .pas-pied .link { min-height: 40px; } }
 @media (max-width: 340px) { .pas h1 { font-size: 27px; } .pas-retour { left: 2px; top: calc(2px + env(safe-area-inset-top)); width: 40px; height: 40px; } }
 .clavier-ouvert .pas { min-height: 0; }
@@ -284,6 +283,12 @@
 .attente-tablette .pas-scene { flex-basis: 250px; margin: 0 -22px 30px; }
 .attente-tablette > button { position: relative; z-index: 5; width: 100%; max-width: 440px; min-height: 58px; margin: 10px auto 0; justify-content: center; border-radius: 16px; font-size: 18px; font-weight: 700; }
 .attente-tablette > .primary { margin-top: 0; box-shadow: 0 8px 20px color-mix(in srgb, var(--accent) 30%, transparent); }
+/* iPhone dans Safari, petit téléphone : le dessin rétrécit, les deux boutons restent au-dessus de la barre du bas. Placé après
+   les règles qu'il change : plus haut dans la feuille, il ne servait à rien et « Inviter la famille » était coupé (31/12). */
+@media (max-height: 700px) and (orientation: portrait) {
+  #view-home > .attente-tablette.attente-tablette.attente-tablette:not([hidden]) { padding-top: 0; }
+  .attente-tablette .pas-scene { flex-basis: 100px; min-height: 100px; margin-bottom: 14px; }
+}
 .attente-suivi { align-self: center; margin-top: 6px; padding: 10px 16px; color: var(--accent); font-size: 18px; font-weight: 700; text-decoration: none; }
 .attente-suivi[hidden] { display: none; }
 /* Réglages de la tablette, avant son arrivée : montrés en grisé. */
