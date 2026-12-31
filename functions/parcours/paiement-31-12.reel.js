@@ -18,7 +18,9 @@ if (!process.env.STRIPE_REEL) {
   test.after(async () => {
     for (const c of clients) await api.customers.del(c).catch(() => null);
     await s.arreter();
-  });
+  }, { timeout: 60_000 });
+  // L'erreur tout de suite dans le journal : le résumé de node ne vient qu'à la fin de tous les fichiers.
+  const essai = (nom, corps) => test(nom, () => corps().catch((e) => { console.log(`${nom}\n${e.stack}`); throw e; }));
   const merci = async (session) => (await s.requete('codeCommande', { query: { session } })).json;
   const jusqua = async (vrai, tours) => {
     for (let i = 0; i < tours; i += 1) { await s.calme(); if (await vrai()) return true; }
@@ -52,7 +54,7 @@ if (!process.env.STRIPE_REEL) {
     assert.deepStrictEqual(s.erreurs, [], 'erreurs des fonctions');
   };
 
-  test('P1. retour en arrière, puis carte refusée, puis bonne carte : une seule commande, 60 € une seule fois', async () => {
+  essai('P1. retour en arrière, puis carte refusée, puis bonne carte : une seule commande, 60 € une seule fois', async () => {
     const c = await commander('refus', { retourDAbord: true, refusDAbord: true });
     assert.strictEqual(c.tout.etat, 'payee');
     assert.strictEqual((await s.db.collection('commandes').get()).size, 1);
@@ -64,21 +66,28 @@ if (!process.env.STRIPE_REEL) {
     sansErreur();
   });
 
-  test('P2. prélèvement bancaire accepté plus tard : « reçue », puis confirmée', async () => {
+  essai('P2. prélèvement bancaire accepté plus tard : « reçue », puis confirmée', async () => {
     const c = await commander('sepaoui', { iban: 'FR3020041010050500013M02609' });
     assert.deepStrictEqual([c.tout.etat, c.tout.famille], ['attente', null]);
     assert.deepStrictEqual(mailsA(c.email), ['Votre commande Papote est bien reçue']);
-    assert.ok(await jusqua(async () => (await merci(c.session)).etat === 'payee' && (await commande(c.id)).expedition === 'a-preparer', 45), 'la banque de test a dit oui');
+    assert.ok(await jusqua(async () => (await merci(c.session)).etat === 'payee' && (await commande(c.id)).expedition === 'a-preparer', 100), 'la banque de test a dit oui');
     await s.calme();
     assert.match((await merci(c.session)).famille || '', /\?code=/);
     assert.deepStrictEqual(mailsA(c.email), ['Votre commande Papote est bien reçue', 'Merci pour votre commande Papote']);
     sansErreur();
   });
 
-  test('P3. prélèvement bancaire refusé plus tard : commande annulée, la page « Merci » le dit', async () => {
+  essai('P3. prélèvement bancaire refusé plus tard : commande annulée, la page « Merci » le dit', async () => {
     const c = await commander('sepanon', { iban: 'FR7920041010050500013M02600' });
     assert.strictEqual(c.tout.etat, 'attente');
-    assert.ok(await jusqua(async () => (await merci(c.session)).etat === 'refusee', 45), 'la banque de test a dit non');
+    const refus = await jusqua(async () => (await merci(c.session)).etat === 'refusee', 100);
+    if (!refus) { // ce que Stripe et Papote en disent, dans le journal
+      const cmd = await commande(c.id);
+      const abo = await api.subscriptions.retrieve(c.id, { expand: ['latest_invoice.payment_intent'] });
+      const pi = (abo.latest_invoice || {}).payment_intent || {};
+      console.log('P3, pas de refus vu :', JSON.stringify({ merci: await merci(c.session), expedition: cmd.expedition, statut: cmd.statut, abo: abo.status, facture: (abo.latest_invoice || {}).status, paiement: pi.status, mails: mailsA(c.email), erreurs: s.erreurs.map(String), evenements: (await api.events.list({ limit: 40 })).data.map((e) => e.type) }));
+    }
+    assert.ok(refus, 'la banque de test a dit non');
     assert.deepStrictEqual(mailsA(c.email), ['Votre commande Papote est bien reçue', 'Votre paiement Papote n\'a pas abouti']);
     assert.strictEqual((await api.subscriptions.retrieve(c.id)).status, 'canceled');
     sansErreur();
