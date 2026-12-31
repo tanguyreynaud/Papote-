@@ -526,6 +526,12 @@ const toucher = (...sels) => async (p) => {
     await pause(p);
   }
 };
+// « Branchez la tablette » : ce que le programme du PC lirait sur la tablette branchée, puis « Préparer l'envoi ».
+const brancher = (lu) => async (p) => {
+  await p.evaluate((x) => { window.__lecteurTablette = (zone, quandLue) => { setTimeout(() => quandLue(x), 100); return () => {}; }; }, lu);
+  await toucher('text=Préparer l\'envoi')(p);
+  await p.waitForTimeout(400);
+};
 // Pastilles au-dessus de la liste des clients (admin du 20/11) ; avant : des chiffres-onglets.
 const PASTILLES = { 'en route': 'En route', 'à récupérer': 'À récupérer', 'commandes au total': 'Tous' };
 const onglet = (t) => async (p) => {
@@ -652,6 +658,11 @@ const SCENES = [
   { groupe: 'Commandes', titre: 'Commandes : à envoyer', page: '#envois', tailles: ['pc', 'tel'], plein: true, donnees: () => donnees() },
   { groupe: 'Commandes', titre: 'Préparer l’envoi : 1 sur 5, la tablette', page: '#envois', tailles: ['pc', 'tel'], plein: true, donnees: () => donnees(), faire: toucher('text=Préparer l\'envoi') },
   { groupe: 'Commandes', titre: 'Préparer l’envoi : carte SIM déjà payée proposée d’abord', page: '#envois', tailles: ['pc', 'tel'], plein: true, donnees: () => donneesSimAReutiliser(), faire: toucher('text=Préparer l\'envoi') },
+  // « Branchez la tablette » (Tanguy 31/12) : la tablette branchée au PC est reconnue avec sa carte SIM (lecteur imité).
+  { groupe: 'Commandes', titre: 'Préparer l’envoi : branchez la tablette, on attend', page: '#envois', tailles: ['pc', 'tel'], plein: true, donnees: () => donneesSimAReutiliser(), faire: brancher({ erreur: 'aucune' }) },
+  { groupe: 'Commandes', titre: 'Préparer l’envoi : tablette branchée reconnue, carte déjà payée', page: '#envois', tailles: ['pc', 'tel'], plein: true, donnees: () => donneesSimAReutiliser(), faire: brancher({ serie: 'Tab60P15EEA026347', iccid: '8933200000000011', carte: true }) },
+  { groupe: 'Commandes', titre: 'Préparer l’envoi : tablette branchée, mauvaise carte SIM', page: '#envois', tailles: ['pc', 'tel'], plein: true, donnees: () => donneesSimAReutiliser(), faire: brancher({ serie: 'Tab60P15EEA026347', iccid: '8933150000000008', carte: true }) },
+  { groupe: 'Commandes', titre: 'Préparer l’envoi : tablette branchée déjà chez un client', page: '#envois', tailles: ['tel'], plein: true, donnees: () => donneesSimAReutiliser(), faire: brancher({ serie: 'BV60P-0001', iccid: '8933150000004821', carte: true }) },
   { groupe: 'Commandes', titre: 'Préparer l’envoi : 2 sur 5, la carte SIM', page: '#envois', tailles: ['pc', 'tel'], plein: true, donnees: () => avecPreparation(1, ['mode', 'tablette']), faire: toucher('text=Reprendre la préparation') },
   { groupe: 'Commandes', titre: 'Préparer l’envoi : 3 sur 5, relier et éteindre', page: '#envois', tailles: ['pc', 'tel'], plein: true, donnees: () => avecPreparation(2, ['mode', 'tablette', 'sim', 'sim-installer', 'operateur']), faire: toucher('text=Reprendre la préparation') },
   { groupe: 'Commandes', titre: 'Préparer l’envoi : 4 sur 5, le colis', page: '#envois', tailles: ['pc', 'tel'], plein: true, donnees: () => avecPreparation(3, ['mode', 'tablette', 'sim', 'sim-installer', 'operateur', 'famille', 'eteindre']), faire: toucher('text=Reprendre la préparation') },
