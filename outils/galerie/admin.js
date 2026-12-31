@@ -180,6 +180,23 @@ function gestionDonnees(o = {}) {
   const relies = require('../../functions/services').relier(d.services.map((s) => ({ creeLe: il(60), ...s })), d.depenses, MAINTENANT);
   d.services = relies.services;
   for (const x of d.depenses) x.serviceLie = relies.liens.get(x.id) || null;
+  // Réglages > Automatique (taches-admin.js, 29/12) : les tâches et leur dernier résultat, comme interrupteurs.pourAdmin.
+  d.taches = d.taches || {
+    taches: [
+      ['courrier', 'Ranger les factures reçues', true, true], ['depenses', 'Ajouter les dépenses du mois', true, true],
+      ['factures', 'Faire les factures et avoirs', true, true], ['materiel', 'Prélever le matériel pas rendu', true, false],
+      ['impayes', 'Arrêter les impayés', true, false], ['livres', 'Envoyer les comptes du mois', true, true],
+      ['attestations', 'Envoyer les attestations fiscales', true, false], ['recap', 'Envoyer mon récap du lundi', false, true],
+      ['photos', 'Demander une photo pour Mamie', false, false], ['anniversaires', 'Annoncer les anniversaires', false, false],
+      ['paniers', 'Relancer les commandes pas finies', false, false], ['forfait', 'Prévenir si internet s\'épuise', false, false],
+    ].map(([id, nom, argent, lancer], i) => ({ id, nom, argent, lancer, coupee: id === 'paniers' ? { le: il(-3), par: 'Tanguy' } : null,
+      resultat: i % 3 === 2 ? null : { le: il(-1), dernier: { n: i + 1, le: il(-1) } } })),
+    securite: [
+      { id: 'tablettes', nom: 'Alerter si la tablette s\'éteint', le: il(0) - 6e5, ok: true },
+      { id: 'colis', nom: 'Suivre les colis', le: il(-1), ok: true, lancer: true },
+      { id: 'sauvegarde', nom: 'Vérifier la sauvegarde', le: il(-1), ok: true },
+    ],
+  };
   if (o.vide) {
     for (const k of ['commandes', 'stock', 'depenses', 'familles', 'sims', 'alertes', 'accessoires']) d[k] = [];
     d.automatique = null; d.aVendre = 0;
