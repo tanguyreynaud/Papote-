@@ -10,7 +10,7 @@
 // Rien n'est retiré : la liste vient du dossier, chaque fichier est dans exactement un groupe, et le compte rendu de
 // chaque fichier est exigé à la fin (un groupe coupé ou un fichier oublié rend la commande rouge).
 
-const { spawn } = require('node:child_process');
+const { spawn, spawnSync } = require('node:child_process');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
@@ -101,6 +101,13 @@ function lancerGroupe(g, n, racine) {
   });
 }
 
+/** Outils et émulateur téléchargés une seule fois, avant les groupes : lancés ensemble sur une machine neuve, ils
+ * téléchargeaient tous le même fichier et lisaient celui d'un autre encore incomplet (groupes 1 et 4 rouges, 31/12). */
+function preparer() {
+  const r = spawnSync('npx --yes firebase-tools@14 setup:emulators:firestore', { cwd: path.join(ICI, '..'), shell: true, encoding: 'utf8' });
+  if (r.status !== 0) throw new Error(`Émulateur Firestore non préparé :\n${r.stdout}${r.stderr}`);
+}
+
 async function principal() {
   const args = process.argv.slice(2);
   const liste = fichiers(args.filter((a) => !a.startsWith('--')));
@@ -109,6 +116,7 @@ async function principal() {
   console.log(`${liste.length} parcours en ${groupes.length} groupe(s) :`);
   groupes.forEach((g, i) => console.log(`  ${i + 1} (~${Math.round(g.duree / 60)} min) : ${g.fichiers.map((f) => f.slice(0, -SUFFIXE.length)).join(' ')}`));
   if (args.includes('--liste')) return;
+  preparer();
   const racine = fs.mkdtempSync(path.join(os.tmpdir(), 'papote-parcours-'));
   const bilans = await Promise.all(groupes.map((g, i) => lancerGroupe(g, i, racine)));
   fs.rmSync(racine, { recursive: true, force: true });
