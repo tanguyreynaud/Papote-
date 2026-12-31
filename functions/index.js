@@ -1015,9 +1015,9 @@ exports.commander = onRequest({ secrets: [STRIPE_SECRET, MAIL_MOT_DE_PASSE] }, a
     res.redirect(303, `${SITE_VITRINE.value()}/commande.html?formule=${formule}`);
     return;
   }
-  // Adresse qui ne peut rien recevoir (domaine inexistant) : dite avant de payer (Tanguy, 31/12). Pas dans les émulateurs,
-  // dont les fausses adresses n'existent pas.
-  if (process.env.FUNCTIONS_EMULATOR !== 'true' && !(await require('./domaine-email').recoitDesEmails(email, { logger }))) {
+  // Adresse qui ne peut rien recevoir (domaine inexistant) : dite avant de payer (Tanguy, 31/12). Pas sur les émulateurs
+  // (parcours et essais avec le vrai Stripe de test compris) : leurs adresses @exemple.fr n'existent pas.
+  if (!require('./connexion').enEmulateur() && !(await require('./domaine-email').recoitDesEmails(email, { logger }))) {
     logger.info(`commander : ${email.split('@').pop()} ne reçoit pas d'e-mails`);
     res.redirect(303, `${SITE_VITRINE.value()}/commande.html?formule=${formule}&refus=email`);
     return;

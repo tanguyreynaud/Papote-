@@ -415,5 +415,5 @@ function creerBoiteProuvee({ db, auth, logger }) {
 module.exports = {
   billetPermis, donnerBillet, creerParBillet, creerBoiteProuvee, boiteProuveePour, empreinteBillet, BILLET_MS, BILLET_APRES_PAIEMENT_MS,
   creerParCode, nouveauCode, empreinte, CODE_MS, ESSAIS_CODE, VERIFS_PAR_IP, MESSAGE_CODE_FINI, MESSAGE_CODE_FAUX,
-  creer, sousPlafondDuJour, adresseValide, retourPermis, reglagesLien, lienSurNotreDomaine, retourAvecAdresse, compterEnvoi, envoiPermis, adresseAppelant, LIMITES_CONNEXION, MESSAGE_LIMITE, DOMAINES,
+  creer, sousPlafondDuJour, adresseValide, enEmulateur, retourPermis, reglagesLien, lienSurNotreDomaine, retourAvecAdresse, compterEnvoi, envoiPermis, adresseAppelant, LIMITES_CONNEXION, MESSAGE_LIMITE, DOMAINES,
 };
