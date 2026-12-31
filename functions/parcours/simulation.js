@@ -652,6 +652,6 @@ async function remettreAZero() {
 
 module.exports = {
   demarrer, arreter, remettreAZero, calme, avancer, JOUR,
-  stripe, stripeReel, boite, notifications, erreurs, secretsLus, journal, voixFaites, fichiersEffaces, fichiersGardes, reglages, sendcloud,
+  stripe, stripeReel, boite, notifications, erreurs, secretsLus, journal, voixFaites, fichiersEffaces, fichiersGardes, contenus, reglages, sendcloud,
   fonctions, db, FieldValue, Timestamp, lire, compte, appeler, tache, enFonction, requete, compteur,
 };
