@@ -1116,10 +1116,11 @@ $('invite-voir-membres')?.addEventListener('click', () => { ouvrirMembres(); all
 $('notifs').addEventListener('click', (e) => {
   const li = e.target.closest('li.notif');
   if (!li?.dataset.page) return;
-  const { post, membre, rappeler, sos, rappel, anniv } = li.dataset;
+  const { post, membre, rappeler, sos, sosFin, rappel, anniv } = li.dataset;
   // Appel manqué, SOS : la fenêtre « Rappeler … ? » (ou celle du SOS) s'ouvre tout de suite par-dessus les
   // notifications, sans repasser par l'accueil (Tanguy, 16/12 : « la popup doit directement apparaître »).
-  if (sos) { offerCallBack({ quand: Number(sos) || 0 }); return; }
+  // Un SOS auquel quelqu'un a répondu : la fenêtre dit qui, jamais « Personne n'a pu répondre » (31/12).
+  if (sos) { offerCallBack({ quand: Number(sos) || 0, fini: sosFin ? JSON.parse(sosFin) : null }); return; }
   if (rappeler) { offerCallBack(); return; }
   if (li.dataset.page === 'home') {
     if (niveau() > 0) history.back(); else goHome();
@@ -1137,7 +1138,7 @@ $('notifs').addEventListener('click', (e) => {
   try { openPage(li.dataset.page); } finally { envoiVise = 0; }
   if (post) allerA(() => $(li.dataset.page).querySelector(`li[data-post="${CSS.escape(post)}"]`), li.dataset.page);
   else if (rappel) allerA(() => ligneVisible($('reminders').querySelector(`li[data-rappel="${CSS.escape(rappel)}"]`)), li.dataset.page);
-  else if (anniv) allerA(() => ligneVisible($('birthdays').querySelector(`li[data-anniv="${CSS.escape(anniv)}"]`)), li.dataset.page);
+  else if (anniv) allerA(() => ligneVisible($('birthdays').querySelector(`li[data-anniv="${CSS.escape(anniv)}"]`))); // la page ouverte est « agenda », pas « anniversaires »
 });
 
 // Cinq lignes, puis « Voir les plus anciennes » (Tanguy, 31/12). Une fois touché, la suite vient toute seule en
@@ -7264,6 +7265,7 @@ async function offerCallBack(sos = null) {
       // ou comment il s'est terminé.
       const suivi = sosDeLaTablette();
       if (suivi) { await sosFenetre(suivi, { notif: true }); return; }
+      if (sos.fini) { await sosFenetre({ debut: sos.quand, ...sos.fini }, { notif: true }); return; }
       if (!await fenetreSos(session.family.name, quandSos(sos.quand))) return;
       await rappelerTablette();
       return;
@@ -7358,7 +7360,7 @@ function sosContenu(s, notif) {
       : e.fin === 'arrete' ? `${nom} a arrêté le SOS`
         : e.fin === 'pris' ? (moi ? 'Vous vous en occupez' : `${e.nom || 'Un proche'} s'en occupe`)
           : 'Ce SOS est terminé';
-    const detail = e.message || (e.fin === 'repondu' && e.nom ? `${e.nom} a répondu.` : moi ? 'C\'est noté.' : '');
+    const detail = e.message || (e.fin === 'repondu' && e.uid === session.uid ? 'Vous avez répondu.' : e.fin === 'repondu' && e.nom ? `${e.nom} a répondu.` : moi ? 'C\'est noté.' : '');
     return {
       cle: `fin|${s.debut}|${e.fin}|${e.uid}|${e.nom}|${e.message}`,
       titre,

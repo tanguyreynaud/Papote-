@@ -4233,3 +4233,11 @@ body.abo-arrete #view-home .tiles :is(#tile-phone, #tile-call) :is(span, small) 
 /* « Toujours là ? » par-dessus « Déjà 10 min d'appel » : une seule fenêtre visible à la fois. */
 body:has(.dialog-back:not(.closing):not(.sous-appel)) .call-forfait { visibility: hidden; }
 .dialog.dialog-sos:has(> .dialog-title) > p { text-wrap: balance; }
+
+/* Cloche, passe du 31/12 : un long message ne prend plus toute la page (en entier une fois touché). Affichage agrandi
+   ou très petit écran : l'heure passe sous le texte, qui n'avait plus que deux ou trois mots par ligne. */
+.notif:is(.n-message, .n-photo, .n-video) .notif-body p:first-child { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden; }
+@media (max-width: 339px) {
+  .notif-body { flex-direction: column; align-items: stretch; gap: 2px; }
+  .notif-body p:first-child { flex: none; }
+}
