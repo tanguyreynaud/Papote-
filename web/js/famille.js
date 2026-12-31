@@ -24,7 +24,7 @@ import {
 } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-storage.js';
 import {
   db, doc, getDoc, setDoc, updateDoc, deleteDoc, collection, onSnapshot, ecouter, writeBatch, serverTimestamp, bumpRev, increment, deleteField,
-  ecrireMaintenant, horsReseau, PasDeReseauError, loadMembership, joinFamily, familleDuCode, leaveFamily, watchMembers, currentUser, savedFamilyId, saveFamilyId,
+  ecrireMaintenant, horsReseau, PasDeReseauError, finOuverture, ouvertureSurLaCopie, loadMembership, joinFamily, familleDuCode, leaveFamily, watchMembers, currentUser, savedFamilyId, saveFamilyId,
   addPost, deletePost, loadMedia, formatCode, normalizeCode, toDate, CodeInconnuError,
   MAX_VIDEO_CHUNKS, VIDEO_CHUNK,
   choisirBase, bucketUrl, auth, viderCacheLocal, changementEnAttente, suivreConnexion,
@@ -33,11 +33,11 @@ import { listeReactions, ligneReactions, fenetreQuiAReagi, barreReactions, reagi
 import { montrerCoeur, montrerEnvoi, montrerAdore, monterBulle, hauteurMontee, coeursBulle, fermerEnvol } from './envols.js';
 import { feteAMontrer, montrerFete } from './fete.js';
 import { habillerCarte, sceneInstaller, sceneDemande, sceneNumero, sceneCode, sceneContact, scenePhoto, sceneNotifs, scenePrelevement, scenePaiementRegle, sceneCarteExpire } from './scenes.js';
-import { choisirAccueil, ACCUEILS, fenetreEtapes, fenetreReessayer, fenetreAutoriser, askConfirm, demanderSuppression, notice, noticeAide, avantDePartir, chooseAction, fenetreFamilles, choisirPhoto, fermerFenetre, toujoursEnAppel, demanderQuitter, fenetreSos, fenetreSosSuivie, lireEtatTablette, fenetreEtatTablette, fenetreCamera, fenetreReglage, fenetreEcranTablette, fenetreDepanner, direReponseTablette, queFaireTablette, etapesInstaller, fonduNouveaux, glisserDebut, partir, heureFr, deOuD, hauteurDouce, voileSortie, appuiLong, fenetreForfait, fenetreChamp, fenetreContinuerSans, tenirLaMain, fenetreFaite, questionFaire, questionAnnulation, Rate, GARDE } from './ui.js';
+import { choisirAccueil, ACCUEILS, fenetreEtapes, fenetreReessayer, fenetreAutoriser, askConfirm, demanderSuppression, notice, noticeAide, avantDePartir, chooseAction, fenetreFamilles, choisirPhoto, fermerFenetre, toujoursEnAppel, demanderQuitter, fenetreSos, fenetreSosSuivie, lireEtatTablette, fenetreEtatTablette, fenetreCamera, fenetreReglage, fenetreEcranTablette, fenetreQrRetour, fenetreDepanner, direReponseTablette, queFaireTablette, etapesInstaller, fonduNouveaux, glisserDebut, partir, heureFr, deOuD, hauteurDouce, voileSortie, appuiLong, fenetreForfait, fenetreChamp, fenetreContinuerSans, tenirLaMain, fenetreFaite, questionFaire, questionAnnulation, Rate, GARDE } from './ui.js';
 import { guideVu, guideDejaVu, premierEnvoiEnCours, premierEnvoiOuvert } from './guide.js';
 import { poserScene, poserTitre, repondreScene, suivreMoi, erreurDouce, peindreCases } from './premiers-pas.js';
 import { habillerLesListes, fermerListeOuverte } from './listes.js';
-import { poserSansCoupure } from './ui.js'; // le petit message en bas d'écran
+import { poserSansCoupure, garderLesNomsEntiers, queOuQu } from './ui.js'; // le petit message en bas d'écran
 import { chercherVilles, sorteDeRecherche, detailVille } from './villes.js';
 import { garderEcran, ecranGarde, rendreEcran } from './rafraichir.js';
 habillerLesListes();
@@ -913,7 +913,7 @@ function chezPapote(m, liste = session?.family?.chezPapote) {
 
 function renderSansAbo() {
   const admin = amFamilyAdmin();
-  document.querySelectorAll('.sans-abo-nom').forEach((e) => { e.textContent = session.family.nomAChoisir ? 'votre proche' : session.family.name; });
+  document.querySelectorAll('.sans-abo-nom').forEach((e) => { const nom = session.family.nomAChoisir ? 'votre proche' : session.family.name; e.textContent = `${deOuD(nom)}${nom}`; });
   document.querySelectorAll('.sans-abo-admin').forEach((e) => { e.hidden = !admin; });
   $('sans-abo-membre').hidden = admin;
   // Un seul bouton plein par écran : « J'ai déjà un abonnement » pour un responsable, sinon « Poser une question ».
@@ -1062,6 +1062,7 @@ new MutationObserver((ms) => {
   }
 }).observe(document.body, { subtree: true, childList: true, characterData: true });
 document.querySelectorAll(ALERTES).forEach(faitPuisSuite);
+garderLesNomsEntiers(); // après la découpe des alertes, qui part du texte seul
 
 // Notifications n'en est plus un : page à part avec une flèche retour, sans barre du bas (Tanguy, 23/11). L'Aide en
 // est un depuis le 07/12 (dans la barre du bas).
@@ -2784,7 +2785,7 @@ async function envoyerMessage(text) {
   monteeDy = hauteurMontee(bulle.li, $('form-message'));
   monter(bulle.li);
   try {
-    if (!navigator.onLine) throw new Error('hors ligne');
+    if (horsReseau()) throw new Error('hors ligne');
     const envoi = envoyerGarde(item);
     if (await serveurMuet(envoi)) {
       // Le serveur ne répond pas : le message est déjà dans la conversation (mémoire de l'appli) et partira tout
@@ -2995,8 +2996,8 @@ function showIntroTablette() {
       const arrivee = tabletMembers.length > 0 || membresDuCache;
       titre = arrivee ? "C'est prêt !" : "C'est noté !";
       phrase = arrivee
-        ? `Invitez la famille pour que ${nom} reçoive des photos de tout le monde.`
-        : `La tablette prendra ces réglages dès son arrivée. Invitez la famille pour que ${nom} reçoive des photos.`;
+        ? `Invitez la famille pour ${queOuQu(nom)}${nom} reçoive des photos de tout le monde.`
+        : `La tablette prendra ces réglages dès son arrivée. Invitez la famille pour ${queOuQu(nom)}${nom} reçoive des photos.`;
     }
     poserTitre($i('h1'), titre, titre.includes(nom) ? nom : '');
     $i('.pas-phrase').textContent = phrase;
@@ -3439,7 +3440,7 @@ async function zipMois(m) {
       // Plus de réseau, ou trois fichiers ratés d'affilée : la connexion est perdue, le mois s'arrête ici.
       // Les ratés juste avant sont repris aussi à « Réessayer » (ils ne sont plus comptés comme manquants).
       ratesDeSuite += 1;
-      if (navigator.onLine === false || ratesDeSuite >= 3) {
+      if (horsReseau() || ratesDeSuite >= 3) {
         m.index -= ratesDeSuite - 1;
         m.manquants -= ratesDeSuite - 1;
         return 'echec';
@@ -3529,7 +3530,7 @@ function zipOublier() {
 // Les phrases suivent le moment de la journée (messages-rapides.js). Posées à l'ouverture de la page et au retour sur
 // l'appli, jamais pendant qu'on regarde : un bouton ne change pas de texte sous le doigt.
 function poserMessagesRapides() {
-  const phrases = messagesRapides(session?.family?.veille);
+  const phrases = messagesRapides(session?.family);
   document.querySelectorAll('.quick-msg').forEach((b, i) => { b.textContent = phrases[i]; });
 }
 document.addEventListener('visibilitychange', () => {
@@ -3832,7 +3833,7 @@ function syncAddSheet() {
   renderPreviews();
   // Photos encore en préparation : « Envoyer » attend qu'elles soient toutes prêtes.
   if (!$('form-post').classList.contains('busy')) $('btn-send').disabled = addMode === 'photo' && photosAPreparer > 0;
-  $('post-retirer').hidden = !aDuContenu(commence) || $('form-post').classList.contains('busy');
+  $('post-retirer').hidden = !aUnMedia(commence) || $('form-post').classList.contains('busy');
   garderBrouillonEnvoi(true);
 }
 
@@ -3845,9 +3846,9 @@ function closeSheets() {
     // Fermée pendant « Envoi… » : l'envoi continue derrière ; la feuille, elle, se rouvrira neuve.
     feuilleNo++;
     if ($('form-post').classList.contains('busy')) setBusy('');
-    // Refermée par la personne (croix, Retour, toucher à côté, glissement) : rien n'est jeté (Tanguy, 22/12). Photos,
+    // Refermée par la personne (Retour, toucher à côté, glissement) : rien n'est jeté (Tanguy, 22/12). Photos,
     // vidéo prête ou qui se prépare encore, légende : tout est gardé 24 h et revient en rouvrant « Envoyer une
-    // photo » ou « Envoyer une vidéo ». « Tout retirer » dans la fenêtre, lui, efface. Envoi parti : plus rien à garder.
+    // photo » ou « Envoyer une vidéo ». « Annuler » et la croix, eux, demandent puis oublient tout. Envoi parti : plus rien à garder.
     const b = commence;
     commence = null;
     if (b && !b.fini && aDuContenu(b)) {
@@ -3880,8 +3881,7 @@ document.querySelectorAll('.fab[data-add]').forEach((fab) => {
   fab.addEventListener('click', () => openAdd(fab.dataset.add));
 });
 $('photo-nudge').addEventListener('click', () => openAdd('photo'));
-$('post-close').addEventListener('click', () => history.back());
-// Un toucher à côté (ou un glissement vers le bas) ferme la fenêtre, comme la croix : ce qui est commencé est gardé
+// Un toucher à côté (ou un glissement vers le bas) ferme la fenêtre, comme le Retour : ce qui est commencé est gardé
 // (Tanguy, 22/12, à la place de « Pour fermer sans envoyer, touchez la croix »). Une vidéo qui se prépare continue
 // derrière, tant que Papote est à l'écran.
 const gardesFeuille = new Map();
@@ -3894,8 +3894,32 @@ $('sheet-post').addEventListener('click', (e) => {
   if (!e.target.isConnected || !aCoteDeLaFeuille(e)) return;
   history.back();
 });
-// « Tout retirer » : photos, vidéo (même en préparation) et légende sont effacés, la fenêtre redevient neuve.
-$('post-retirer').addEventListener('click', () => { if (retirerTout()) toast('Tout est retiré', 2500); });
+// « Annuler » et la croix (Tanguy, 29/12) : la même question avant de renoncer, « Ne pas envoyer cette photo ? ». Oui :
+// photos, vidéo (même en préparation) et légende sont oubliées, la fenêtre se ferme. Rien de choisi, ou un envoi déjà
+// parti (il continue derrière) : la croix ferme sans question. Pas le mot « effacer » : on croyait que la photo
+// allait disparaître de la tablette. Le Retour, un toucher à côté et le glissement ferment en gardant tout 24 h.
+function aUnMedia(b) {
+  return !!b && (b.photos.length > 0 || b.aPreparer > 0 || !!(b.video || b.enCours || b.prep || b.toucher));
+}
+function questionNePasEnvoyer(b) {
+  if (b.kind === 'video') return 'Ne pas envoyer cette vidéo ?';
+  return b.photos.length + b.aPreparer > 1 ? 'Ne pas envoyer ces photos ?' : 'Ne pas envoyer cette photo ?';
+}
+async function renoncerEnvoi() {
+  const b = commence;
+  const feuille = feuilleNo;
+  const libre = () => b && commence === b && !b.fini && feuilleNo === feuille && !$('form-post').classList.contains('busy');
+  if (!libre()) return;
+  if (!await askConfirm(questionNePasEnvoyer(b), 'Ne pas envoyer', 'Continuer') || !libre()) return;
+  notePhoto('pas envoyée');
+  oublierCommence(b); // marqué fini : la fermeture qui suit ne garde rien
+  history.back();
+}
+$('post-retirer').addEventListener('click', renoncerEnvoi);
+$('post-close').addEventListener('click', () => {
+  if (aUnMedia(commence) && !$('form-post').classList.contains('busy')) renoncerEnvoi(); else history.back();
+});
+// Page du tout premier envoi (« Retour ») : photos et légende oubliées, la page redevient neuve, sans se fermer.
 function retirerTout() {
   const b = commence;
   if (!b || $('form-post').classList.contains('busy')) return false;
@@ -4262,7 +4286,7 @@ async function addVideoFile(file) {
   if (!file) return;
   if (videoImpossible()) { notice(VIDEO_IMPOSSIBLE); return; }
   // Fenêtre refermée pendant « Votre vidéo se prépare » : la préparation continue tant que Papote est à l'écran, et
-  // la vidéo prête attend dans « Envoyer une vidéo » (Tanguy, 22/12). « Tout retirer » ou un envoi parti l'arrêtent.
+  // la vidéo prête attend dans « Envoyer une vidéo » (Tanguy, 22/12). « Annuler » ou un envoi parti l'arrêtent.
   // Elle n'arrive jamais dans « Envoyer une photo » (vrai essai de Tanguy du 10/12).
   const b = commence;
   const { ici, vivant } = suiviCommence(b);
@@ -4434,7 +4458,7 @@ $('form-post').addEventListener('submit', async (e) => {
   const fermer = () => { if (ici()) { setBusy(''); history.back(); } };
   try {
     for (const item of items) {
-      if (!navigator.onLine) throw new Error('hors ligne');
+      if (horsReseau()) throw new Error('hors ligne');
       setBusy(kind === 'video' ? 'Envoi de la vidéo…' : pendingPhotos.length > 1 ? `Envoi des ${pendingPhotos.length} photos…` : 'Envoi…');
       const envoi = envoyerGarde(item);
       // L'envoi est noté sur le téléphone (papote-envois) : c'est lui qui repartira, plus le brouillon de la feuille.
@@ -4494,7 +4518,7 @@ $('form-post').addEventListener('submit', async (e) => {
 // prête »). Une vidéo ou des photos qui se préparent continuent derrière, tant que Papote est à l'écran. Il est aussi
 // écrit dans la mémoire du téléphone (papote-brouillons) : l'appli fermée, rechargée par le téléphone ou tuée derrière
 // une autre, il revient pareil ; si la fenêtre était ouverte à ce moment-là, elle se rouvre toute seule (Tanguy, 04/12).
-// Effacé par « Tout retirer », par l'envoi, à la déconnexion, et après 24 h. Deux lignes par sorte : la légende
+// Effacé par « Annuler », par l'envoi, à la déconnexion, et après 24 h. Deux lignes par sorte : la légende
 // (réécrite à chaque lettre) et les images (seulement quand elles changent, elles sont lourdes). pid : l'identifiant du
 // futur envoi ; s'il est déjà dans papote-envois, c'est que « Envoyer » a été touché juste avant la fermeture : l'envoi
 // part tout seul et rien ne revient (pas de doublon).
@@ -4839,7 +4863,7 @@ let flushing = false;
 // juste après qu'il a quitté la file (24/12).
 const pidsPartis = new Set();
 async function flushOutbox() {
-  if (flushing || !session || !navigator.onLine) return;
+  if (flushing || !session || horsReseau()) return;
   flushing = true;
   try {
     const items = await outbox('readonly', (store) => store.getAll());
@@ -4890,7 +4914,7 @@ async function flushOutbox() {
         // (24/12 : un seul envoi repoussé arrêtait toute la file).
         item.refuse = err?.code === 'permission-denied';
         await outbox('readwrite', (store) => store.put(item)).catch(() => {});
-        if (navigator.onLine && (item.refuse || err?.reseauBloque || err?.photosEnAttente)) {
+        if (!horsReseau() && (item.refuse || err?.reseauBloque || err?.photosEnAttente)) {
           console.warn('Envoi gardé, nouvel essai plus tard', err);
           continue;
         }
@@ -4927,7 +4951,7 @@ let majVerifieeLe = 0;
 let majAttendue = false;
 let majMinuterie = 0;
 async function verifierMiseAJour() {
-  if (!/^[0-9a-f]{7,}/.test(VERSION_APPLI) || !navigator.onLine || document.visibilityState !== 'visible') return;
+  if (!/^[0-9a-f]{7,}/.test(VERSION_APPLI) || horsReseau() || document.visibilityState !== 'visible') return;
   if (!majAttendue) {
     if (Date.now() - majVerifieeLe < 60_000) return;
     majVerifieeLe = Date.now();
@@ -4974,6 +4998,8 @@ function rechargerSiLibre() {
 }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') verifierMiseAJour(); });
 addEventListener('online', () => verifierMiseAJour());
+// Ouverte sur la copie gardée (réseau trop lent) : une version plus neuve est maintenant sur le téléphone (sw.js).
+navigator.serviceWorker?.addEventListener('message', (e) => { if (e.data?.type === 'copie-a-jour') verifierMiseAJour(); });
 setInterval(() => verifierMiseAJour(), 10 * 60_000); // appli laissée ouverte à l'écran (ordinateur)
 setInterval(flushOutbox, 60_000);
 
@@ -5090,7 +5116,11 @@ async function upload(fid, blob, ext, avancement, st = storage, longtemps = fals
   // Toujours un transfert qu'on peut arrêter : le téléphone qui perd le réseau n'attend pas la fin des 2 minutes de
   // nouveaux essais, l'envoi passe tout de suite « en attente de réseau » (19/12).
   const tache = uploadBytesResumable(fileRef, blob, meta);
-  const stop = avancement ? tache.on('state_changed', (etat) => avancement(etat.totalBytes ? etat.bytesTransferred / etat.totalBytes : 0)) : null;
+  let arrives = 0;
+  const stop = tache.on('state_changed', (etat) => {
+    if (etat.bytesTransferred > arrives) { arrives = etat.bytesTransferred; window.papoteConnexion?.vivant(); }
+    avancement?.(etat.totalBytes ? etat.bytesTransferred / etat.totalBytes : 0);
+  }, () => {});
   let arrete = false;
   const horsLigne = () => { arrete = true; tache.cancel(); };
   addEventListener('offline', horsLigne);
@@ -5208,7 +5238,7 @@ async function sendPhotos(item) {
       uploaded.push({ imageUrl: file.url, storagePath: file.path, thumb: photo.small || photo.thumb, ...leger });
     }
   } catch (err) {
-    if (!navigator.onLine || err?.horsLigne) throw err; // les fichiers déjà transférés serviront à la reprise
+    if (horsReseau() || err?.horsLigne) throw err; // les fichiers déjà transférés serviront à la reprise
     // Réseau qui hésite (Storage sans réponse 10 s, 4G faible) : l'envoi n'est plus coupé en une photo par envoi.
     // Avant, 5 photos devenaient 5 envois : 5 cartes dans Photos, 10 lignes dans la cloche, 5 arrivées et 5 sons
     // chez Mamie (Tanguy, 17/12). Les photos déjà transférées sont gardées ; l'envoi attend et repart en un seul
@@ -5254,7 +5284,7 @@ async function sendPhoto(fid, photo, text, author, silencieux, pid) {
       return;
     } catch (err) {
       console.warn('Storage indisponible, envoi par la base', err);
-      if (!navigator.onLine || err?.horsLigne) throw err;
+      if (horsReseau() || err?.horsLigne) throw err;
       storageSansReponse(err); // refus, ou 2e coupure de suite : sans Storage pour les envois suivants de cette session
     }
   }
@@ -5287,7 +5317,7 @@ async function sendVideo(video, text, author, silencieux, pid, fid) {
       return;
     } catch (err) {
       console.warn('Storage indisponible, envoi par la base', err);
-      if (!navigator.onLine || err?.horsLigne) throw err;
+      if (horsReseau() || err?.horsLigne) throw err;
       // Le réseau n'a pas laissé passer la vidéo et elle est trop lourde pour la base : elle attend et repartira
       // par Storage (avant : « trop longue… gardez-la sous 30 secondes », alors que seul le réseau était en cause).
       // reseauBloque : on le dit en clair (voir queue).
@@ -5613,8 +5643,8 @@ async function renderPhoneCard() {
   $('phone-pause-toggle').classList.toggle('fige', pause === '0');
   push.classList.toggle('fige', push.checked);
   $('phone-pause-text').textContent = pause === '0'
-    ? `Votre téléphone sonne à chaque appel de ${nom}.`
-    : `Pour que votre téléphone sonne à chaque appel de ${nom}.`;
+    ? `Votre téléphone sonne à chaque appel ${deOuD(nom)}${nom}.`
+    : `Pour que votre téléphone sonne à chaque appel ${deOuD(nom)}${nom}.`;
   renderEssaiSonnerie();
 }
 
@@ -5688,7 +5718,7 @@ function sonnerieConfirmee() {
   essai.etat = 'repos';
   if (!session) return;
   renderPhoneCard();
-  toast(`C'est bon : ce téléphone reçoit les appels de ${session.family.name}. Gardez le son allumé.`);
+  toast(`C'est bon : ce téléphone reçoit les appels ${deOuD(session.family.name)}${session.family.name}. Gardez le son allumé.`);
 }
 // Chaque toucher sur ces lignes a un effet visible (Tanguy 17/11 : allumées, elles semblaient ne rien faire) :
 // la demande d'autorisation si elle est possible, sinon une phrase qui dit pourquoi et où le régler.
@@ -7865,7 +7895,7 @@ function renderNumeroMamie() {
     li.prepend(rond);
     li.querySelector('.numero-mamie-nom').textContent = nom;
     li.querySelector('.numero-mamie-tel').textContent = tel.replace(/ /g, '\u00a0');
-    li.querySelector('.numero-mamie-btn').setAttribute('aria-label', `Ajouter le numéro de ${nom} à mes contacts`);
+    li.querySelector('.numero-mamie-btn').setAttribute('aria-label', `Ajouter le numéro ${deOuD(nom)}${nom} à mes contacts`);
   }
   if (!numeroSuiteVue || numeroSuiteVue.fid !== session.fid || numeroSuiteVue.tel !== tel) li.querySelector('.contact-suite').hidden = true;
   if (list.firstElementChild !== li) list.prepend(li);
@@ -9161,7 +9191,12 @@ $('btn-resilier').addEventListener('click', async () => {
   const quand = dateArret(session.family.abonnement);
   // Retard réglé après l'annonce de l'arrêt : jusqu'à la date qui était prévue, plus aucun mois (functions, regleAvant).
   const regleAvant = session.family.abonnement?.regleAvant;
-  const ensuite = regleAvant && toDate(regleAvant) > new Date() ? 'Plus rien ne sera prélevé.' : "Ce dernier mois est prélevé à l'arrêt, puis plus rien.";
+  // En retard : la somme due le reste. En pause, le dernier mois n'est prélevé que si elle est réglée (l'e-mail le détaille).
+  const { statut, gratuit } = session.family.abonnement || {};
+  // Code promo « tout gratuit » (gratuit, functions) : aucun dernier mois non plus.
+  const ensuite = gratuit || (regleAvant && toDate(regleAvant) > new Date()) ? 'Plus rien ne sera prélevé.'
+    : statut === 'suspendu' ? 'Les mois en retard restent à régler.'
+      : `${statut === 'impaye' ? 'Le paiement en retard reste à régler. ' : ''}Ce dernier mois est prélevé à l'arrêt, puis plus rien.`;
   // Une seule étape avant la résiliation (la loi veut une résiliation en ligne simple).
   const suite = [`Papote s'arrêtera ${quand ? `le ${quand}, ` : ''}à la fin du mois en cours. ${ensuite}`];
   if (session.family.abonnement?.tablette !== 'achetee') suite.push('La tablette sera à nous renvoyer. Le retour est offert.');
@@ -9390,27 +9425,18 @@ async function renderFinDeContrat(abo) {
   if (reprisePossible()) $('abo-choices').hidden = true;
   const box = $('retour-box');
   box.hidden = true;
-  $('retour-etiquette').hidden = true;
+  $('btn-retour-bon').hidden = true;
   $('retour-info').hidden = true;
   $('retour-aide').hidden = true;
   $('btn-renvoyer').hidden = true;
-  $('retour-qr-box').hidden = true;
   // Matériel non rendu déjà prélevé (Tanguy, 12/11, A6) : la tablette peut encore revenir, et c'est remboursé.
   const preleve = rest?.statut === 'facturee';
   if (rest && (['attendue', 'echec'].includes(rest.statut) || preleve)) {
     box.hidden = false;
     $('retour-text').textContent = preleve ? 'Tablette pas encore rendue'
       : rest.avant ? `Tablette à nous rendre avant le ${jourMois(rest.avant)}` : 'Tablette à nous rendre';
-    // Le QR code n'est créé qu'au moment de déposer le colis (« Je renvoie la tablette »).
-    if (rest.qr) {
-      $('retour-qr').src = rest.qr;
-      $('retour-qr-box').hidden = false;
-    } else if (rest.etiquette) {
-      $('retour-etiquette').href = rest.etiquette;
-      $('retour-etiquette').hidden = false;
-    } else if (amFamilyAdmin()) {
-      montrerChoixRetour();
-    }
+    // Chacun n'est créé qu'au premier appui, au moment de déposer le colis. Un autre proche voit ceux qui existent.
+    montrerChoixRetour(rest);
     const infos = [];
     if (remb?.statut === 'au-retour') infos.push(`${euros(remb.montant)} remboursés dès réception de la tablette.`);
     if (preleve && rest.preleve) infos.push(`${euros(rest.preleve)} ont été prélevés pour le matériel non rendu : ils vous sont remboursés dès que la tablette nous parvient, ou si vous reprenez l'abonnement.`);
@@ -9420,7 +9446,7 @@ async function renderFinDeContrat(abo) {
     // Arrêt prévu : renvoyer la tablette sans attendre la date d'arrêt (Tanguy, 30/10). Elle marche jusqu'au dépôt.
     box.hidden = false;
     $('retour-text').textContent = 'Vous pouvez nous renvoyer la tablette dès maintenant';
-    montrerChoixRetour();
+    montrerChoixRetour(null);
   } else if (rest?.statut === 'reste-du') {
     // Colis reçu, prélèvement de ce qui manquait pas passé : plus rien à renvoyer, une somme à régler.
     box.hidden = false;
@@ -9441,43 +9467,61 @@ async function renderFinDeContrat(abo) {
 }
 
 // Mondial Relay, toujours (Tanguy, 31/10 : la main propre ne se propose jamais à la famille).
-// Sans adresse connue, le premier appui ouvre les champs d'adresse et le bouton devient « Créer le QR code ».
-const texteRenvoyer = () => ($('retour-adresse').hidden ? 'Je renvoie la tablette' : 'Créer le QR code');
-function montrerChoixRetour() {
-  $('retour-aide').hidden = false;
-  $('btn-renvoyer').hidden = false;
-  $('btn-renvoyer').textContent = texteRenvoyer();
+// QR code à montrer ou bon à imprimer (PDF), et les deux si la famille veut (Tanguy, 29/12 : le QR code seul « peut
+// perdre les gens »). Sans adresse connue, le premier appui ouvre les champs d'adresse.
+const BOUTONS_RETOUR = { qr: ['btn-renvoyer', 'Afficher le QR code'], bon: ['btn-retour-bon', 'Imprimer le bon de retour'] };
+// Ce qui est déjà créé. Serveur d'avant le 29/12 : pas de « bon », l'étiquette sans QR code en est un.
+const retourPret = (rest, forme) => (forme === 'qr' ? rest?.qr : rest?.bon || (!rest?.qr && rest?.etiquette)) || null;
+function montrerChoixRetour(rest) {
+  for (const [forme, [id]] of Object.entries(BOUTONS_RETOUR)) $(id).hidden = !amFamilyAdmin() && !retourPret(rest, forme);
+  $('retour-aide').hidden = $('btn-renvoyer').hidden && $('btn-retour-bon').hidden;
 }
 function ouvrirAdresse() {
   $('retour-adresse').hidden = false;
-  $('btn-renvoyer').textContent = texteRenvoyer();
   $('retour-rue').focus();
   // Les champs viennent au milieu de l'écran : ils restent visibles quand le clavier s'ouvre (l'abonnement est
   // plus haut dans « Mon profil » depuis le 21/11).
   $('retour-adresse').scrollIntoView({ block: 'center' });
 }
 
-$('btn-renvoyer').addEventListener('click', async () => {
-  const b = $('btn-renvoyer');
-  if (b.disabled) return;
+// Le PDF s'ouvre à part. Juste après sa création, le téléphone peut bloquer l'ouverture (le toucher est trop loin) :
+// une fenêtre le propose, et ce toucher-là l'ouvre.
+async function ouvrirBon(url) {
+  if (window.open(url, '_blank')) return;
+  if (await askConfirm('Votre bon de retour est prêt.\nImprimez-le et collez-le sur le carton. Il est aussi dans votre e-mail.', 'Ouvrir le PDF', 'Fermer')) window.open(url, '_blank');
+}
+const montrerRetour = (forme, url) => (forme === 'qr' ? fenetreQrRetour(url) : ouvrirBon(url));
+
+async function demanderRetour(forme) {
+  const boutons = Object.values(BOUTONS_RETOUR).map(([id]) => $(id));
+  if (boutons.some((x) => x.disabled)) return;
+  const pret = retourPret(finInfo?.restitution, forme);
+  if (pret) { montrerRetour(forme, pret); return; }
   if (finInfo && finInfo.adresse === false && $('retour-adresse').hidden) { ouvrirAdresse(); return; }
   const adresse = $('retour-adresse').hidden ? null
     : { rue: $('retour-rue').value, cp: $('retour-cp').value.trim(), ville: $('retour-ville').value };
-  b.disabled = true;
+  const b = $(BOUTONS_RETOUR[forme][0]);
+  for (const x of boutons) x.disabled = true;
   b.replaceChildren(Object.assign(document.createElement('span'), { className: 'spinner-inline' }), 'Un instant…');
+  let cree = null;
   await withAboError(async () => {
     try {
-      await renvoyerTablette(session.fid, adresse);
+      cree = await renvoyerTablette(session.fid, adresse, forme);
     } catch (err) {
       if (err?.details?.adresse) ouvrirAdresse();
       throw err;
     }
+    $('retour-adresse').hidden = true;
     finCle = null;
     await renderFinDeContrat(session.family.abonnement);
   });
-  b.disabled = false;
-  b.textContent = texteRenvoyer();
-});
+  for (const x of boutons) x.disabled = false;
+  b.textContent = BOUTONS_RETOUR[forme][1];
+  // Bon collé à la main par Papote : pas de QR code, c'est lui qui s'ouvre.
+  if (cree) montrerRetour(cree.qr ? 'qr' : 'bon', cree.qr || cree.etiquette);
+}
+$('btn-renvoyer').addEventListener('click', () => demanderRetour('qr'));
+$('btn-retour-bon').addEventListener('click', () => demanderRetour('bon'));
 
 function reprisePossible() {
   return session?.family?.abonnement?.statut === 'resilie' && amFamilyAdmin()
@@ -9503,13 +9547,13 @@ $('btn-retracter').addEventListener('click', async () => {
   const qui = session.family.nomAChoisir || !session.family.name ? 'Votre proche' : session.family.name;
   const fait = await questionAnnulation(`Annuler votre commande ? Votre abonnement s'arrête tout de suite.${montant}`, () => aboIci('Votre commande n\'est pas annulée', async () => {
     const res = await retracter(session.fid);
-    // Relu tout de suite : une lecture partie pendant l'annulation était jetée, et « Je renvoie la tablette » manquait
+    // Relu tout de suite : une lecture partie pendant l'annulation était jetée, et les boutons du retour manquaient
     // jusqu'à la réouverture de l'appli (24/12).
     finCle = null;
     await renderFinDeContrat(session.family.abonnement);
     if (res?.remboursement === 'fait') return ['Commande annulée', res.montant ? `${euros(res.montant)} vous sont remboursés.` : ''];
     mener = true;
-    return ['Commande annulée', 'Quand le colis est prêt, touchez « Je renvoie la tablette » : le retour est offert, et vous êtes remboursé dès sa réception.'];
+    return ['Commande annulée', 'Quand le colis est prêt, affichez le QR code ou imprimez le bon de retour : le retour est offert, et vous êtes remboursé dès sa réception.'];
   }), qui);
   if (fait === 'deces') { await resilierDeces(r); return; }
   // Le bouton du retour est dans « Mon profil » : on y mène, au lieu de laisser sur une page qui n'en dit rien (24/12).
@@ -9551,7 +9595,8 @@ function renderAbonnement() {
     const details = [];
     // Famille offerte (celle de Mamie, 6e passe du 10/12) : la commande garde sa formule, mais « 29,90 € par mois » sous
     // « Offert » faisait croire à un prélèvement.
-    if (statut === 'offert') details.push(surBox(abo) ? 'Tout compris, sur la box de la maison : rien à régler' : 'Tout compris, carte SIM incluse : rien à régler');
+    // Pareil avec un code promo qui rend tout gratuit : un vrai abonnement, mais ni prix ni prochain prélèvement.
+    if (statut === 'offert' || abo.gratuit) details.push(surBox(abo) ? 'Tout compris, sur la box de la maison : rien à régler' : 'Tout compris, carte SIM incluse : rien à régler');
     else if (abo.formule) details.push(`${libelleFormule(abo.formule)}, ${abo.tablette === 'achetee' ? 'tablette achetée' : 'tablette prêtée'}`);
     const futur = (t) => t && toDate(t) > new Date();
     // Une seule phrase par date (sans engagement : plus de date d'engagement).
@@ -9562,6 +9607,7 @@ function renderAbonnement() {
       else if (tabletteARendreDite(abo)) details.push(RENVOYER_TABLETTE);
     }
     // Chaque mois est payé une fois écoulé : le premier prélèvement tombe à la fin du premier mois.
+    else if (abo.gratuit) { /* aucun prélèvement à annoncer */ }
     else if (statut === 'actif' && enAttenteEnvoi(abo)) {
       // Avant l'envoi, l'essai Stripe court 90 jours par sécurité : la vraie date n'est connue qu'à la réception.
       details.push('Premier prélèvement 30 jours après le premier allumage de la tablette, pour le mois écoulé');
@@ -11787,7 +11833,12 @@ function applyFamily() {
     actuelle.name = name;
     renderFamilySwitch(session.fid);
   }
-  document.querySelectorAll('.grand-name').forEach((el) => { el.textContent = name; });
+  // data-avant : le petit mot d'avant est écrit avec le nom, pour l'élision (« d'Essai T-004 », « qu'Anne »).
+  const avant = { de: deOuD(name), que: queOuQu(name) };
+  document.querySelectorAll('.grand-name').forEach((el) => {
+    el.textContent = `${avant[el.dataset.avant] || ''}${name}`;
+    el.classList.toggle('sans-coupure', name.length <= 17); // un nom court reste entier : « d'Essai / T-004 » aussi (29/12)
+  });
   // En tête de phrase : « Mamie Emma vous appelle à ce numéro. » (« Votre proche » sans nom).
   document.querySelectorAll('.grand-name-maj').forEach((el) => { el.textContent = name[0].toUpperCase() + name.slice(1); });
   $('message-text').placeholder = `Écrire à ${name}…`;
@@ -11897,8 +11948,22 @@ $('nom-prepare').addEventListener('submit', async (e) => {
   }
 });
 
+// Examinateurs d'Apple et de Google Play : ils n'ont pas de tablette, l'appli joue celle de leur famille inventée. Ce seul
+// compte (functions/compte-demo.js) ; rien n'est chargé pour les vraies familles.
+const COMPTE_DEMO = 'demo-magasins-examinateur';
+let stopDemo = null;
+function tabletteDemo() {
+  if (session.uid !== COMPTE_DEMO || session.fid !== 'demo-magasins' || stopDemo) return;
+  const { fid } = session;
+  let arretee = false;
+  stopDemo = () => { arretee = true; };
+  import('./tablette-demo.js').then((m) => { if (!arretee) stopDemo = m.demarrerTabletteDemo(fid); })
+    .catch((err) => { stopDemo = null; console.warn('Tablette de démonstration pas chargée', err); });
+}
+
 let stopFamily = null;
 function watchFamily() {
+  tabletteDemo();
   stopFamily?.();
   stopFamily = ecouter(doc(db, 'families', session.fid), {}, (snap) => {
     if (!snap.exists()) return;
@@ -12526,6 +12591,7 @@ function texteErreurCodeTel(err) {
   // Numéro qu'OVH ne sait pas joindre (23/12) : ce n'est pas qu'il est incomplet.
   if (code === 'invalid-argument' && err.message === 'numero-refuse') return 'Ce numéro ne reçoit pas de SMS. Vérifiez qu\'il s\'agit bien de votre portable.';
   if (code === 'invalid-argument') return TEL_INVALIDE;
+  if (err.details?.raison === 'demo') return err.message;
   if (code === 'failed-precondition') return 'L\'abonnement Papote est arrêté.';
   if (code === 'unavailable' && err.details?.secondes) return `Un code vient de partir. Attendez ${err.details.secondes} s avant d'en demander un autre.`;
   if (code === 'internal') return 'Le SMS n\'a pas pu partir. Réessayez dans un instant.';
@@ -12610,7 +12676,7 @@ function renderTelEncart() {
   // est déjà parti.
   if (grace || codeTelADemander()) {
     $('tel-titre').textContent = 'Confirmez votre numéro';
-    $('tel-texte').textContent = `Pour les appels de ${nom}`;
+    $('tel-texte').textContent = `Pour les appels ${deOuD(nom)}${nom}`;
     return;
   }
   $('tel-titre').textContent = 'Tapez le code reçu par SMS';
@@ -12794,7 +12860,7 @@ async function fenetreMonNumero() {
   const nom = nomDuProche() || 'votre proche';
   const { corps, champ, err } = champFenetre('fen-tel', 'tel', 'tel', '06 12 34 56 78');
   const r = await fenetreChamp('Votre numéro de portable',
-    `Pour que ${nom} puisse vous appeler. Vous recevrez un code par SMS.`,
+    `Pour ${queOuQu(nom)}${nom} puisse vous appeler. Vous recevrez un code par SMS.`,
     corps, [
       { label: 'Recevoir le code par SMS', cls: 'primary', action: (b, api) => occupe(b, 'Envoi…', async () => {
         showError(err, '');
@@ -12869,7 +12935,7 @@ async function fenetreConfirmerNumero() {
   const tel = telPropre(session.member.telephone) || telAVerifier();
   const err = Object.assign(document.createElement('p'), { className: 'error', hidden: true });
   err.setAttribute('role', 'alert');
-  const r = await fenetreChamp('Confirmez votre numéro', `Pour que ${nom} puisse vous appeler.`, err, [
+  const r = await fenetreChamp('Confirmez votre numéro', `Pour ${queOuQu(nom)}${nom} puisse vous appeler.`, err, [
     { label: 'Recevoir le code', cls: 'primary', action: (b, api) => occupe(b, 'Envoi…', async () => {
       showError(err, '');
       const erreur = await demanderCodeTel(tel);
@@ -13825,6 +13891,8 @@ function stopSession() {
   appelsEntrants([]);
   stopFamily?.();
   stopFamily = null;
+  stopDemo?.();
+  stopDemo = null;
   stopInvitations?.();
   stopInvitations = null;
   stopPending?.();
@@ -14562,10 +14630,13 @@ async function enterApp() {
   try {
     await entrerDansLAppli();
     entreeRatee = 0;
+    finOuverture();
   } catch (err) {
     console.error('Entrée dans l\'appli', err);
     try { window.__papoteNoter?.(`entrée dans l'appli : ${err?.code || err?.name || ''} ${err?.message || err}`); } catch (e) { /* rien */ }
     entreeRatee++;
+    // La copie du téléphone n'a pas suffi (26/12) : le nouvel essai attend le serveur.
+    finOuverture();
     if (entreeRatee <= 1) {
       await new Promise((r) => setTimeout(r, 1000));
       return enterApp();
@@ -14577,6 +14648,16 @@ async function enterApp() {
   }
   return undefined;
 }
+// Ouverte sans internet (26/12) : ce qu'elle demande une seule fois au serveur à l'ouverture (relais des appels, sonnerie
+// de ce téléphone) est redemandé au retour du réseau, sans recharger la page.
+let ouverteSansReseau = false;
+addEventListener('online', () => {
+  if (!ouverteSansReseau || !session) return;
+  ouverteSansReseau = false;
+  warmUpCalls();
+  if (pushAllowed() || inNativeApp()) enablePush(fidsDuCompte(), session.uid);
+  chargerJetonNatif();
+});
 async function entrerDansLAppli() {
   stopSession();
   show('loading');
@@ -14699,7 +14780,7 @@ async function entrerDansLAppli() {
   etatNotifs = etatAutorisationNotifs();
   if (sonnerieOkPending) {
     sonnerieOkPending = false;
-    toast(`C'est bon : ce téléphone reçoit les appels de ${session.family.name}. Gardez le son allumé.`);
+    toast(`C'est bon : ce téléphone reçoit les appels ${deOuD(session.family.name)}${session.family.name}. Gardez le son allumé.`);
   }
   warmUpCalls();
   startAgenda(session, setNotifReminders, visageCarre, setNotifAnniversaires);
@@ -14711,7 +14792,8 @@ async function entrerDansLAppli() {
   // L'accueil s'affiche une fois complet (état de la tablette, cartes, bouton « Installer l'app ») :
   // rien ne s'ajoute ensuite au-dessus des tuiles. 1,5 s au plus, même sans réseau.
   const ouverte = session;
-  await Promise.race([Promise.all([membresServeur, install]), new Promise((ok) => setTimeout(ok, 1500))]);
+  ouverteSansReseau = ouvertureSurLaCopie() || horsReseau();
+  await Promise.race([Promise.all([membresServeur, install]), new Promise((ok) => setTimeout(ok, ouverteSansReseau ? 300 : 1500))]);
   if (session !== ouverte) return;
   // Arrivé par un lien (e-mail « Merci ! », mandat SEPA, « Rappeler », notification « Une photo ? ») : ce lien passe
   // d'abord. Le petit guide de bienvenue ne s'ouvre pas par-dessus (vrai iPhone, 03/12 : deux fenêtres l'une sur
@@ -15130,7 +15212,8 @@ document.querySelectorAll('.sheet-body').forEach((el) => {
     if (gardesFeuille.get(feuille.id)?.()) { poser(0, doux() ? 'transform .25s ease-out' : 'none'); toast('Pour fermer sans envoyer, touchez la croix.', 3000); return; }
     poser(bloc.offsetHeight + 20, doux() ? 'transform .22s ease-out' : 'none');
     // La croix, pas un raccourci : tout ce qu'elle fait (brouillon oublié, Retour du téléphone remis d'accord) se fait.
-    setTimeout(() => croix.click(), doux() ? 150 : 0);
+    // Photo ou vidéo : la croix demande « Ne pas envoyer… ? » (29/12) ; le glissement, lui, ferme en gardant tout.
+    setTimeout(() => { if (feuille.id === 'sheet-post') history.back(); else croix.click(); }, doux() ? 150 : 0);
     setTimeout(() => poser(0), 600); // la fenêtre est cachée depuis longtemps : prête pour la prochaine fois
   };
   el.addEventListener('touchend', () => lacher(false));

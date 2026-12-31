@@ -65,9 +65,15 @@ const releve = (plus = {}) => s.db.doc('interne/budget').set({
   dernierAvis: Date.now() - HEURE, palier: null, economie: null, relance: null, urgence: null, droit: { ok: true, le: Date.now() }, ...plus,
 });
 
+// Crédits SMS et Claude (functions/credits.js) notés et loin d'être finis : sans eux, la carte demande de noter le solde.
+const crediter = () => s.db.doc('interne/credits').set({
+  sms: { solde: 400, luLe: Date.now(), jours: {} }, claude: { note: 60, noteLe: Date.now(), totalAuNote: 0, finLe: null },
+}, { merge: true });
+
 test('admin : « État de Papote » dit « Tout va bien », puis met une sauvegarde ratée en premier, en rouge (un impayé, non)', async () => {
   await battre();
   await releve();
+  await crediter();
   const t = await ouvrirAdmin('ordinateur');
   const carte = t.page.locator('#etat-papote');
   await carte.waitFor({ state: 'visible' });

@@ -450,7 +450,7 @@
       <h1 class="brand">Papote</h1>
       <div class="card">
         <h2>Papote n'est pas encore activée</h2>
-        <p class="muted">Pour démarrer la tablette de <span class="sans-abo-nom"></span>, il faut un abonnement.</p>
+        <p class="muted">Pour démarrer la tablette <span class="sans-abo-nom"></span>, il faut un abonnement.</p>
         <p id="sans-abo-membre" class="muted" hidden>Un responsable de la famille va s'en occuper : tout démarrera tout seul.</p>
         <div class="sans-abo-admin sans-abo-choix">
           <button type="button" class="primary wide" id="sans-abo-deja">J'ai déjà un abonnement</button>
@@ -634,7 +634,7 @@
       </div>
       <button type="button" id="photo-nudge" class="card nudge photo-cta">
         <span class="avatar photo-cta-icon" aria-hidden="true"><svg><use href="#il-camera"/></svg></span>
-        <span><strong>Envoyer une photo</strong><br><span class="small">Elle s'affiche sur la tablette de <span class="grand-name"></span></span></span>
+        <span><strong>Envoyer une photo</strong><br><span class="small">Elle s'affiche sur la tablette <span class="grand-name" data-avant="de"></span></span></span>
       </button>
       <div class="tiles">
         <a class="tile t-phone" id="tile-phone" href="tel:" hidden>
@@ -1220,9 +1220,9 @@
           <button type="button" id="btn-garder" class="secondary wide" hidden>Garder mon abonnement</button>
           <div id="retour-box" class="abo-retour" hidden>
             <p id="retour-text" class="abo-retour-title"></p>
-            <p id="retour-aide" class="muted small" hidden>Colis prêt ? Ce bouton affiche un QR code de retour (le retour est offert), à montrer au point relais Mondial Relay.</p>
+            <p id="retour-aide" class="muted small" hidden><strong>Je renvoie la tablette</strong> : le retour est offert. Montrez le QR code au point relais Mondial Relay, ou collez le bon imprimé sur le carton.</p>
             <div id="retour-adresse" hidden>
-              <p class="muted small">Mondial Relay demande votre adresse pour le QR code de retour.</p>
+              <p class="muted small">Mondial Relay demande votre adresse pour le retour.</p>
               <label>Numéro et rue
                 <input id="retour-rue" autocomplete="street-address" maxlength="100" placeholder="3 place Bellecour">
               </label>
@@ -1233,12 +1233,8 @@
                 <input id="retour-ville" autocomplete="address-level2" autocapitalize="words" maxlength="60" placeholder="Lyon">
               </label>
             </div>
-            <button type="button" id="btn-renvoyer" class="primary wide" hidden>Je renvoie la tablette</button>
-            <div id="retour-qr-box" class="retour-qr" hidden>
-              <img id="retour-qr" alt="QR code de retour à montrer au point relais">
-              <p class="muted small">Au point relais Mondial Relay, montrez ce QR code avec le colis. Il est aussi dans votre e-mail.</p>
-            </div>
-            <a id="retour-etiquette" class="primary wide" target="_blank" rel="noopener" hidden>Imprimer le bon de retour</a>
+            <button type="button" id="btn-renvoyer" class="primary wide" hidden>Afficher le QR code</button>
+            <button type="button" id="btn-retour-bon" class="secondary wide" hidden>Imprimer le bon de retour</button>
             <p id="retour-info" class="muted small" hidden></p>
             <button type="button" id="btn-reprendre" class="secondary wide" hidden>Garder la tablette</button>
           </div>
@@ -1476,7 +1472,8 @@
         var garder = function () { try { note.le = Date.now(); sessionStorage.setItem('papote.ecran', JSON.stringify(note)); } catch (e) {} };
         addEventListener('pagehide', garder);
         var secours = setTimeout(function () { window.__papoteFinEcran(); }, 10000);
-        // Pas de réseau : la page d'avant reste, avec un mot. Un toucher mène à l'écran « Pas de connexion internet ».
+        // Pas de réseau : la page d'avant reste, avec un mot. Un toucher mène à l'appli ouverte sur ce que le téléphone a
+        // gardé, avec le bandeau ; si elle n'a pas pu démarrer, à l'écran « Pas de connexion internet ».
         window.__papoteEcranCoupe = function () {
           if (coupe) return;
           clearTimeout(secours);
@@ -1502,7 +1499,11 @@
           removeEventListener('pagehide', garder);
           window.__papoteEcranCoupe = null;
           window.__papoteCoupe = false;
-          if (coupe) coupe.remove();
+          if (coupe) {
+            coupe.remove();
+            var page = document.getElementById(note.vue);
+            if (page && !page.hidden && note.y) scrollTo(0, note.y);
+          }
           window.__papoteEcran = null;
           window.__papoteFinEcran = null;
           setTimeout(function () {
@@ -1619,8 +1620,8 @@
         <button type="submit" class="primary wide send-btn" id="btn-send">Envoyer</button>
       </div>
       <p id="post-status" class="muted small" hidden></p>
-      <!-- Fenêtre refermée, tout est gardé 24 h (Tanguy, 22/12) : ce lien efface photos, vidéo et légende. -->
-      <button type="button" class="link wide post-retirer" id="post-retirer" hidden>Tout retirer</button>
+      <!-- Fenêtre refermée, tout est gardé 24 h (Tanguy, 22/12) : ce lien et la croix, eux, oublient tout, après une question. -->
+      <button type="button" class="link wide post-retirer" id="post-retirer" hidden>Annuler</button>
       <div class="premier-seul premier-pied" id="premier-pied">
         <button type="button" class="primary" id="premier-envoyer">Envoyer une photo</button>
         <button type="button" class="link" id="premier-tard">Plus tard</button>
@@ -1853,11 +1854,11 @@
         bandeau.hidden = !oui;
         document.documentElement.style.setProperty('--bandeau', oui ? `${bandeau.offsetHeight}px` : '0px');
       }
-      // navigator.onLine se trompe parfois (Wi-Fi sans internet) : on demande un petit fichier.
-      async function connecte() {
+      // navigator.onLine se trompe parfois (Wi-Fi sans internet, VPN allumé) : on demande un petit fichier.
+      async function connecte(attente) {
         if (!navigator.onLine) return false;
         const stop = new AbortController();
-        const delai = setTimeout(() => stop.abort(), 6000);
+        const delai = setTimeout(() => stop.abort(), attente || 6000);
         try {
           const rep = await fetch(`manifest.webmanifest?verif=${Date.now()}`, { cache: 'no-store', signal: stop.signal });
           return rep.ok;
@@ -1872,8 +1873,87 @@
         try { sessionStorage.setItem('papote.reessais', auto === true ? essais() + 1 : 0); } catch (e) { /* rien */ }
         location.reload();
       }
+      // ---------- Vraie absence d'internet (26/12) ----------
+      // 4G et Wi-Fi coupés mais VPN allumé : le téléphone se dit « en ligne » et chaque demande reste sans réponse. Seule
+      // une réponse du serveur compte. Le bandeau est le seul endroit qui le dit ; le reste de l'appli le demande ici
+      // (js/firebase.js, horsReseau). Au retour d'internet, l'événement « online » que le téléphone n'enverra pas est
+      // envoyé ici : les envois en attente, les listes et les réglages repartent comme après une vraie coupure.
+      const RYTHME = 20000; // appli à l'écran et connectée : un fichier de 1 Ko demandé toutes les 20 s
+      let muette = false; // le téléphone se croit en ligne, mais rien ne répond
+      let signe = 0; // dernière fois que quelque chose est vraiment arrivé
+      let sondeEnCours = null;
+      let prochaine = 0;
+      const enLigne = () => navigator.onLine && !muette;
+      // Une page de l'appli est à l'écran (rechargée, elle rouvre directement sur Messages, Photos…, sans passer par l'accueil).
+      const PAGES = ['view-home', 'view-sans-abo', 'view-photos', 'view-videos', 'view-messages', 'view-agenda', 'view-settings',
+        'view-notifs', 'view-donnees', 'view-support', 'view-profile', 'view-abonnement', 'nav'].map((id) => document.getElementById(id));
+      const appliOuverte = () => PAGES.some((p) => !p.hidden);
+      const prevenir = () => dispatchEvent(new Event('papote-connexion'));
+      function vivant() {
+        signe = Date.now();
+        if (!muette) return;
+        muette = false;
+        montrerBandeau(false);
+        if (!ecran.hidden) { verifier(true); return; }
+        chatAide();
+        prevenir();
+        dispatchEvent(new Event('online'));
+      }
+      function couper() {
+        if (muette) return;
+        muette = true;
+        if (ecran.hidden && appliOuverte()) montrerBandeau(true);
+        prevenir();
+      }
+      // Le chat d'aide n'a pas pu se charger sans internet : demandé de nouveau au retour.
+      function chatAide() {
+        if (window.papoteChat) return;
+        const ancien = document.querySelector('script[src*="chat-support.js"]');
+        if (!ancien) return;
+        const neuf = document.createElement('script');
+        neuf.src = ancien.src;
+        neuf.dataset.bas = ancien.dataset.bas;
+        ancien.replaceWith(neuf);
+      }
+      const enAppel = () => { const a = document.getElementById('call'); return !!a && !a.hidden; };
+      function sonder(attente) {
+        if (sondeEnCours) return sondeEnCours;
+        const debut = Date.now();
+        sondeEnCours = (async () => {
+          let oui = await connecte(attente || 5000);
+          // Une seule demande perdue n'est pas une coupure (tunnel, 4G qui change d'antenne) : on redemande avant de le dire.
+          if (!oui && !muette && !attente && navigator.onLine) oui = await connecte(4000);
+          if (oui) vivant();
+          // Un envoi avance, ou un appel vidéo prend toute la place : ce n'est pas une coupure.
+          else if (navigator.onLine && signe < debut && !enAppel()) couper();
+          return oui;
+        })();
+        sondeEnCours.then(() => { sondeEnCours = null; planifier(); });
+        return sondeEnCours;
+      }
+      function planifier() {
+        clearTimeout(prochaine);
+        prochaine = setTimeout(() => { if (document.visibilityState === 'visible' && !enAppel()) sonder(); else planifier(); }, muette ? 4000 : RYTHME);
+      }
+      document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') sonder(); });
+      if (navigator.connection && navigator.connection.addEventListener) navigator.connection.addEventListener('change', () => sonder());
+      // À l'ouverture : répond « faux » dès 1,5 s sans signe du serveur, et l'appli s'ouvre sur ce que le téléphone a gardé
+      // (js/famille.js, enterApp). Un réseau lent n'est pas encore appelé une coupure : le bandeau attend 4 s.
+      // La page elle-même vient de la copie après 1,5 s sans réponse (sw.js) : 0,7 s de plus suffit.
+      let dejaAttendu = false;
+      try { const nav = performance.getEntriesByType('navigation')[0]; dejaAttendu = nav.responseStart - nav.fetchStart > 1400; } catch (e) { /* rien */ }
+      const premiere = Promise.race([sonder(4000), new Promise((ok) => setTimeout(() => ok(false), dejaAttendu ? 700 : 1500))]);
+      window.papoteConnexion = { enLigne, sonder: () => sonder(), vivant, premiere };
+      // L'appli s'est ouverte sur ce qu'elle a gardé : le bandeau suffit, l'écran « Pas de connexion » laisse la place.
+      const place = () => {
+        if (!appliOuverte() || enLigne()) return;
+        ecran.hidden = true;
+        clearInterval(minuterie);
+        montrerBandeau(true);
+      };
+      for (const p of PAGES) new MutationObserver(place).observe(p, { attributes: true, attributeFilter: ['hidden'] });
       function ouvrir() {
-        if (!ecran.hidden) return;
+        if (!ecran.hidden || appliOuverte()) return;
         montrerBandeau(false);
         ecran.hidden = false;
         window.__papoteEcranCoupe?.(); // page rechargée : elle reste affichée par-dessus, avec « Pas de connexion »
@@ -1882,11 +1962,16 @@
       }
       window.papoteHorsLigne = ouvrir;
       document.getElementById('hors-ligne-reessayer').addEventListener('click', verifier);
-      addEventListener('online', () => { if (!ecran.hidden) verifier(true); else montrerBandeau(false); });
+      addEventListener('online', () => { if (!ecran.hidden) verifier(true); else if (enLigne()) { montrerBandeau(false); if (window.__papoteCoupe) window.__papoteFinEcran(); } sonder(); });
       addEventListener('offline', () => { if (ecran.hidden) montrerBandeau(true); });
       // Enregistré ici et pas dans famille.js : même si les scripts n'arrivent pas, la copie de l'app se fait.
       if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
-      if (!navigator.onLine) ouvrir();
+      // Déjà entré dans sa famille sur ce téléphone : l'appli s'ouvre sur ce qu'elle a gardé (26/12), avec le bandeau.
+      // Sinon, ou si elle n'y arrive pas en 8 s : cet écran.
+      let famille = null;
+      try { famille = localStorage.getItem('papote.fid'); } catch (e) { /* rien */ }
+      // Page rechargée : elle reste affichée avec « Pas de connexion », l'appli s'ouvre dessous.
+      if (!navigator.onLine && (!famille || window.__papoteEcranCoupe)) ouvrir();
       // Toujours sur l'écran de chargement après 8 s : souvent un réseau qui ne répond pas.
       setTimeout(async () => {
         // __papoteOuverte : déjà ouverte une fois, le chargement est celui d'un changement de famille (31/12 : fait sans réseau à

@@ -461,7 +461,7 @@ test('Deux familles : changer de famille depuis l\'accueil ; déconnexion puis r
   // Le nom en haut de l'accueil devient un bouton pour changer de famille.
   await julie.page.locator('#family-switch', { hasText: 'Pour Papi Jean' }).waitFor();
   await julie.page.click('#family-switch');
-  await g.repondre(julie, 'Famille de Mamie Emma');
+  await g.repondre(julie, 'Mamie Emma');
   await julie.page.locator('#family-switch', { hasText: 'Pour Mamie Emma' }).waitFor();
   await g.ouvrirTuile(julie, 'messages');
   await julie.page.fill('#message-text', 'Pour Emma seulement');

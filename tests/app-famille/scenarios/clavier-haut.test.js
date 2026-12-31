@@ -54,6 +54,7 @@ for (const tel of TELEPHONES) {
     if (paire.width < feuille.width * 0.8) defauts.push(`Envoyer une vidéo : Refilmer et Galerie écrasés (${Math.round(paire.width)} px sur ${Math.round(feuille.width)})`);
     await ranger(julie);
     await p.click('#post-close');
+    await g.repondre(julie, 'Ne pas envoyer');
     await p.locator('#sheet-post').waitFor({ state: 'hidden' });
 
     await p.click('#view-videos .back');
@@ -67,6 +68,7 @@ for (const tel of TELEPHONES) {
     defauts.push(...await clavierHaut(julie, 'Envoyer une photo', '#post-text', '#sheet-post'));
     await ranger(julie);
     await p.click('#post-close');
+    await g.repondre(julie, 'Ne pas envoyer');
     await p.locator('#sheet-post').waitFor({ state: 'hidden' });
 
     await p.click('.nav-item[data-tab="home"]');
@@ -317,6 +319,7 @@ test('iPhone, clavier par-dessus la page : la feuille, son « Envoyer » et la z
   const ferme = await releve([]);
   if (ferme.ouvert || ferme.dessus) defauts.push('clavier refermé : l\'appli le croit encore ouvert');
   await p.click('#post-close');
+  await g.repondre(julie, 'Ne pas envoyer');
   await p.locator('#sheet-post').waitFor({ state: 'hidden' });
 
   await p.click('.nav-item[data-tab="home"]');

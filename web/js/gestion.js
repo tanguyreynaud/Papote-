@@ -239,7 +239,9 @@ const csvMontant = (c) => (c == null ? '' : (c / 100).toFixed(2).replace('.', ',
 
 function csv(nom, entetes, lignes, avecPeriode = true) {
   const cellule = (v) => {
-    const t = v == null ? '' : String(v);
+    let t = v == null ? '' : String(v);
+    // Un nom venu d'ailleurs ne devient jamais une formule dans Excel (comme csvTexte, functions/gestion.js).
+    if (/^[=+\-@\t\r]/.test(t) && !/^[+-]?[\d\s.,]+$/.test(t)) t = `'${t}`;
     return /[";\n\r]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t;
   };
   const texte = [entetes, ...lignes].map((l) => l.map(cellule).join(';')).join('\r\n');
@@ -1993,7 +1995,7 @@ function menuCommande(c, zoneRemplacement, etiquette, rares = []) {
     c.restitution && c.restitution.statut === 'attendue' && c.restitution.avant && !c.offerte
       ? { libelle: 'Laisser plus de temps (15 jours)', faire: () => lancer(() => plusDeTemps(c)) } : null,
     // A9 (Tanguy, 12/11) : un mois rendu au client (remplacement trop long d'une tablette vraiment en panne…).
-    !c.offerte && String(c.id).startsWith('sub_') && c.expedition === 'envoyee'
+    !c.offerte && String(c.id).startsWith('sub_') && c.expedition === 'envoyee' && mesDroits().espaces.includes('exploitation')
       ? { libelle: 'Rembourser un mois', faire: () => lancer(() => rembourserMois(c)) } : null,
     zoneRemplacement ? { libelle: 'Remplacer un élément du kit (cassé ou perdu)…', faire: () => {
       zoneRemplacement.hidden = false;
@@ -2674,7 +2676,7 @@ function carteAFaire({ rien = false, urgent = false, titre = null, texte = null,
 
 // La carte du nouveau payeur attendue (« Changer le payeur ») passe avant une carte « rien pour l'instant », sinon après.
 function cartesAFaire(c, carte) {
-  const autres = [c.carteAttendue ? carteDuPayeur(c) : null, ...(c.pannesProposees || []).map((p) => cartePanne(c, p))].filter(Boolean);
+  const autres = [c.carteAttendue ? carteDuPayeur(c) : null, ...(mesDroits().espaces.includes('exploitation') ? c.pannesProposees || [] : []).map((p) => cartePanne(c, p))].filter(Boolean);
   if (!autres.length) return [carte];
   return !carte || carte.classList.contains('a-faire-rien') ? autres : [carte, ...autres];
 }
@@ -2966,7 +2968,7 @@ function carteEchanges(c, { sansBoutons = false } = {}) {
       ? `Appel${r.resultat === 'joint' ? ' : joint' : r.resultat === 'sans-reponse' ? ' : pas de réponse' : ''}`
       : r.moyen === 'e-mail' ? `E-mail envoyé${r.sujet ? ` : ${r.sujet}` : ''}` : 'Relance', 'moi']);
     const courriels = (mails || []).map((m) => (m.sens === 'recu'
-      ? [m.le, sansCoupure(`« ${mailsOuverts.has(m.id) ? String(m.texte || m.sujet) : coupe(String(m.texte || m.sujet))} »`), 'elle', `e-mail de ${prenom}`, m]
+      ? [m.le, sansCoupure(`« ${mailsOuverts.has(m.id) ? String(m.texte || m.sujet) : coupe(String(m.texte || m.sujet))} »`), 'elle', m.indesirable ? `classé indésirable : vérifier que c'est bien ${prenom}` : `e-mail de ${prenom}`, m]
       : [m.le, `E-mail envoyé : ${m.sujet}`, 'moi', null, m]));
     const parcours = parcoursCommande(c).map(([le, texte, date]) => [Number.isFinite(le) ? le : date, texte, 'auto']);
     const mots = remarques.map((d) => [d.creeLe, sansCoupure(`« ${String(d.message || d.libelle || '').slice(0, 160)} »`), 'elle', d.auteur && d.auteur.prenom

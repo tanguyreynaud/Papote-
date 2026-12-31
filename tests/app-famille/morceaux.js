@@ -56,7 +56,7 @@ const MORCEAUX = [
     'resiliation-responsables.test.js', 'resiliation.test.js',
     'photos-multiples.test.js', 'renvoi.test.js', 'reseau-parcours.test.js', 'boite-noire-touchers.test.js',
     'installer-navigateurs.test.js',
-    'signaler.test.js', // 25/12 (applis à installer : signaler, masquer, effacer ses envois)
+    'signaler.test.js', 'demo-magasins.test.js', // 25/12 (applis à installer : signaler, masquer, effacer ses envois)
     'ecoute-reprise.test.js', 'rafraichir.test.js', // 29/12 (écoute rouverte après un refus, page rechargée)
   ],
   // 04/12 soir : 5e morceau (WebKit iPhone 15, morceau 3 coupé à 25 min tout vert, 84 essais verts, après les essais
@@ -108,11 +108,12 @@ const MORCEAUX = [
   [
     'sos.test.js',
     'visionneuse-bout.test.js',
-    'acces.test.js',
+    'acces.test.js', 'noms-entiers.test.js',
     'badge-stockage.test.js',
     'vie-client.test.js', 'offre-box.test.js',
     'notifs-historique.test.js',
     'suite-defilement.test.js',
+    'lancement-sans-reseau.test.js', // 26/12 (ouverte sans internet, VPN allumé, ~2 min)
     'premiere-visite.test.js',
     'arrivee-pause.test.js', // 30/12 (arrivée dans une famille en pause ; tablette sortie de la famille)
     'vieux-safari.test.js',
@@ -124,6 +125,7 @@ const MORCEAUX = [
     'admin-racheter.test.js', // 28/12 (« Racheter » sur chaque article du stock)
     'admin-commande-en-retard.test.js', // 29/12 (« Commande … toujours pas reçue »)
     'perdue-volee.test.js', 'admin-rentabilite.test.js', // 29/12 (tablette perdue ou volée, 200 €)
+    'code-promo-gratuit.test.js', // 30/12 (code promo tout gratuit dans l'appli)
     'admin-paiement-verifier.test.js', // 30/12 (paiement à vérifier avant l'envoi)
   ],
 ];

@@ -58,7 +58,7 @@ export function donnees(relire = false, { discret = false } = {}) {
     // Gardées pour cet onglet seulement (sessionStorage, oublié à la fermeture et à la déconnexion), au nom du compte :
     // au rechargement, la page se remplit tout de suite avec elles, puis se met à jour en silence (29/12).
     const uid = getAuth(getApp('admin')).currentUser?.uid;
-    cache.then((d) => { try { sessionStorage.setItem('papote-admin-donnees', JSON.stringify({ uid, d })); } catch (e) { /* trop gros ou privé */ } }).catch(() => {});
+    cache.then((d) => { if (getAuth(getApp('admin')).currentUser?.uid !== uid) return; try { sessionStorage.setItem('papote-admin-donnees', JSON.stringify({ uid, d })); } catch (e) { /* trop gros ou privé */ } }).catch(() => {});
   }
   return cache;
 }
