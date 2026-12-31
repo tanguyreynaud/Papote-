@@ -294,9 +294,17 @@ function materielParti(commande) {
 // tard) ; l'envoi le recale ensuite sur la réception + 30 jours (debutApresReception).
 const REPORT_AVANT_JOURS = 7;
 const REPORT_JOURS = 14;
+// Colis parti mais jamais noté reçu (perdu, pas retiré ; relecture du 31/12) : pareil, pendant les 60 jours où son suivi est lu
+// (gestion.js, colisLivres). Au-delà, plus de report : un suivi illisible ne donne pas des mois gratuits sans fin.
+const SUIVI_COLIS_JOURS = 60;
+function colisEncoreAttendu(commande, maintenant) {
+  const envoi = commande && commande.expedition === 'envoyee' ? enMillis(commande.envoyeeLe) : null;
+  return envoi != null && commande.remise !== 'main-propre' && receptionDe(commande) == null && maintenant - envoi < SUIVI_COLIS_JOURS * JOUR;
+}
 // → nouvelle date du premier prélèvement (ms), ou null s'il n'y a rien à repousser.
 function premierARepousser(commande, premierMs, maintenant) {
-  if (!commande || !AVANT_ENVOI.includes(commande.expedition) || commande.offerte) return null;
+  if (!commande || commande.offerte) return null;
+  if (!AVANT_ENVOI.includes(commande.expedition) && !colisEncoreAttendu(commande, maintenant)) return null;
   if (premierMs == null || premierMs - maintenant >= REPORT_AVANT_JOURS * JOUR) return null;
   return maintenant + REPORT_JOURS * JOUR;
 }
@@ -738,6 +746,7 @@ module.exports = {
   moisOffertHospitalisation,
   prelevementsHospitalisation,
   premierARepousser,
+  colisEncoreAttendu,
   retractationARefaire,
   retractationOccupee,
   ecartsStripe,

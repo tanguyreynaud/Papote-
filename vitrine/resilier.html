@@ -188,7 +188,7 @@ main a:not([class]) { font-weight: 700; }
         $('fait-texte').textContent = texteAnnulee(d);
       } else if (d.etat === 'termine') {
         $('fait-titre').textContent = 'Cet abonnement est déjà terminé.';
-        $('fait-texte').textContent = 'Rien ne sera plus prélevé.';
+        $('fait-texte').textContent = 'Aucun nouveau mois ne sera prélevé. Un paiement en retard ou une tablette pas encore rendue restent dus.';
       } else {
         if (d.etat === 'deja') $('fait-titre').textContent = 'La résiliation était déjà enregistrée.';
         $('fait-texte').textContent = 'L\'abonnement s\'arrête le ' + dateFr(d.le) + '. Un e-mail de confirmation a été envoyé à l\'adresse de la commande.';

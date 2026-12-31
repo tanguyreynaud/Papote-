@@ -20,7 +20,7 @@ const mailsA = (email) => s.boite.filter((m) => m.a === email);
 const casses = () => [...s.stripe.etat.paiements.values()].filter((p) => p.metadata && p.metadata.casse);
 const PHOTO = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(400, 7)]).toString('base64');
 
-async function finDeContratRendue(paul, manquants = []) {
+async function finDeContratRendue(paul, manquants = [], { carteExpiree = false } = {}) {
   const t = await a.tablettePreparee();
   const { abonnement: id } = await a.commanderEtPayer({ email: paul.email });
   await a.preparerEtEnvoyer(id, t);
@@ -36,6 +36,7 @@ async function finDeContratRendue(paul, manquants = []) {
   s.avancer((le - Date.now()) / s.JOUR + 0.1);
   s.stripe.arreterALaDate(id);
   await s.calme();
+  if (carteExpiree) s.stripe.carteExpiree(id);
   await s.appeler('tabletteRendue', { commande: id, manquants }, a.TANGUY);
   await s.calme();
   return { id, fid, t };
@@ -187,4 +188,36 @@ test('casse refusée : élément manquant, commande offerte, e-mail non parti', 
   await s.db.doc(`commandes/${id}`).update({ offerte: true, casse: s.FieldValue.delete() });
   await assert.rejects(annoncer(id), /offerte/);
   await s.calme();
+});
+
+test('colis reçu cassé et sans chargeur, 5 € refusés par la carte : la casse se facture quand même, jamais deux fois le même élément', async () => {
+  const paul = await s.compte('Paul', 'paul@exemple.fr');
+  const { id } = await finDeContratRendue(paul, ['chargeur'], { carteExpiree: true });
+  const r = (await commande(id)).restitution;
+  assert.deepStrictEqual([r.statut, Boolean(r.recueLe)], ['echec', true]);
+  await assert.rejects(annoncer(id, { cas: ['chargeur'] }), /Le chargeur est noté manquant/);
+  assert.strictEqual((await annoncer(id)).montant, 13000);
+  await s.calme();
+
+  // « Matériel reçu » retouché en cochant aussi la tablette : refusé, elle est déjà facturée cassée.
+  s.stripe.carteChangee(id);
+  await assert.rejects(s.appeler('tabletteRendue', { commande: id, manquants: ['chargeur', 'tablette'] }, a.TANGUY), /déjà facturée pour cet élément \(tablette\)/);
+  assert.strictEqual((await s.appeler('tabletteRendue', { commande: id, manquants: ['chargeur'] }, a.TANGUY)).ok, true);
+  await s.calme();
+  assert.strictEqual((await commande(id)).casse.statut, 'annoncee', 'la casse annoncée suit son cours');
+  s.avancer(15);
+  await s.tache('restitutions');
+  await s.calme();
+  assert.deepStrictEqual(casses().map((p) => p.amount), [13000]);
+  const materiel = [...s.stripe.etat.paiements.values()].filter((p) => /non rendu/.test(p.description || '')).map((p) => p.amount);
+  assert.deepStrictEqual(materiel, [500, 13000]);
+});
+
+test('code promo à 100 % pour toujours : l\'admin sait que la casse ne se facture pas', async () => {
+  const paul = await s.compte('Paul', 'paul@exemple.fr');
+  const { id } = await finDeContratRendue(paul);
+  const ligne = async () => (await s.appeler('gestionDonnees', {}, a.TANGUY)).commandes.find((c) => c.id === id);
+  assert.strictEqual((await ligne()).materielOffert, false);
+  await s.db.doc(`commandes/${id}`).update({ codePromo: { code: 'MAMIE2', pourcent: 100, duree: 'forever' } });
+  assert.strictEqual((await ligne()).materielOffert, true);
 });
