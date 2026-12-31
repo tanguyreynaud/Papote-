@@ -698,6 +698,9 @@ async function appliquer(fid, abonnementId) {
   const avant = (await ref.get()).get('abonnement');
   const autreId = avant && avant.stripeSubscriptionId && avant.stripeSubscriptionId !== abo.id ? avant.stripeSubscriptionId : null;
   const autreStatut = autreId ? ((await stripe().subscriptions.retrieve(autreId).catch(() => null)) || {}).status || null : null;
+  // Délai de grâce passé, mais tout le retard est déjà en prélèvement à la banque : la pause attend sa réponse (finDeGrace).
+  const attendBanque = ['past_due', 'unpaid'].includes(abo.status) && avant && avant.stripeSubscriptionId === abo.id
+    && regles.graceDepassee(avant, Date.now()) && await retardEnRoute(abo.id);
   const changement = await db.runTransaction(async (tx) => {
     const snap = await tx.get(ref);
     if (!snap.exists) return null;
@@ -709,7 +712,8 @@ async function appliquer(fid, abonnementId) {
     if (actuel && actuel.stripeSubscriptionId === autreId && regles.garderAbonnementActuel(actuel, abo.id, autreStatut)) {
       return { garde: autreId };
     }
-    const { statut, graceJusqua } = regles.statutDepuisStripe(abo.status, actuel, Date.now());
+    const { statut: calcule, graceJusqua } = regles.statutDepuisStripe(abo.status, actuel, Date.now());
+    const statut = calcule === 'suspendu' && attendBanque && actuel && actuel.statut === 'impaye' ? 'impaye' : calcule;
     // Date de suspension gardée (C2 : « suspendue depuis N jours » dans À faire), tant que ça dure.
     const suspenduLe = statut === 'suspendu'
       ? ((actuel && actuel.statut === 'suspendu' && actuel.suspenduLe) || Timestamp.fromMillis(Date.now())) : null;
@@ -1211,7 +1215,7 @@ exports.passerAuSepa = onCall({ secrets: [STRIPE_SECRET], maxInstances: 2 }, asy
     billing_address_collection: 'required',
     customer: abo.stripeCustomerId,
     locale: 'fr',
-    metadata: { sepa: '1', fid, abonnement: abo.stripeSubscriptionId },
+    metadata: { sepa: '1', fid, abonnement: abo.stripeSubscriptionId, code: (await db.doc(`commandes/${abo.stripeSubscriptionId}`).get()).get('code') || '' },
     success_url: `${APPLI_FAMILLE}?sepa=ok`,
     cancel_url: APPLI_FAMILLE,
   });
@@ -2902,6 +2906,12 @@ async function sepaEnregistre(session) {
     logger.error(`Mandat SEPA : l'abonnement ${meta.abonnement} n'est pas au client ${session.customer}, rien changé.`);
     return;
   }
+  // Payeur changé pendant que la page était ouverte (la commande a pris un nouveau numéro) : ce compte est celui de l'ancien.
+  if (meta.code && meta.code !== (await db.doc(`commandes/${abo.id}`).get()).get('code')) {
+    logger.warn(`Mandat SEPA : page d'avant le changement de payeur de la famille ${meta.fid}, rien changé.`);
+    await stripe().paymentMethods.detach(pm).catch((e) => logger.warn(`Famille ${meta.fid} : compte de l'ancien payeur pas retiré`, e.message));
+    return;
+  }
   await stripe().customers.update(session.customer, { invoice_settings: { default_payment_method: pm } });
   await stripe().subscriptions.update(abo.id, { default_payment_method: pm });
   const ref = db.doc(`families/${meta.fid}`);
@@ -2945,6 +2955,8 @@ async function paiementAPart(type, objet) {
     });
     if (echec) {
       await noterDetteALaFin(ref);
+      // Refus d'un nouvel essai (dette.js) : déjà dit, et il n'y a rien à faire.
+      if (snap.get('dernierMois.statut') === 'echec') return;
       await prevenirPapote(`Dernier mois non prélevé : ${snap.get('nom') || snap.get('email') || snap.id}`, snap, snap.get('motif') === 'deces' ? undefined
         : ['Rien à faire pour l\'instant : la somme est réclamée toute seule.', 'Deux nouveaux essais et deux e-mails avec le lien pour régler, puis un message ici si rien n\'est payé 30 jours après.']);
     }
