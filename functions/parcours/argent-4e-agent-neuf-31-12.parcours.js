@@ -5,7 +5,7 @@ const assert = require('node:assert');
 const s = require('./simulation');
 const a = require('./acteurs');
 const { brancher, commande } = require('./commun');
-const { abo, encaisse } = require('./impaye-commun');
+const { abo, encaisse, abonnee, famille } = require('./impaye-commun');
 
 brancher();
 
@@ -29,3 +29,22 @@ test('Arrêtée par Papote pendant que le colis roule, puis reçue plus tôt que
   await s.calme();
   assert.strictEqual(encaisse().filter((m) => m === 2990).length, 1);
 });
+
+for (const oui of [true, false]) {
+  test(`Service offert pendant qu'un mois est à la banque, qui ${oui ? 'accepte' : 'refuse'} : l'admin ne lit pas d'erreur, plus rien n'est dû`, async () => {
+    const f = await abonnee(oui ? 'Offerte' : 'Offertenon');
+    s.avancer(30);
+    const pi = s.stripe.moisEnRoute(f.id);
+    await s.calme();
+    await s.appeler('gestionFamilleOfferte', { fid: f.fid, offerte: true, arreter: true }, a.TANGUY);
+    await s.calme();
+    assert.strictEqual((await famille(f.fid)).abonnement.statut, 'offert');
+    assert.strictEqual(abo(f.id).status, 'canceled');
+    s.boite.length = 0;
+    s.stripe.banqueRepond(pi, oui);
+    await s.calme();
+    assert.strictEqual(s.stripe.etat.factures.get(s.stripe.etat.paiements.get(pi).invoice).status, oui ? 'paid' : 'void');
+    assert.strictEqual((await famille(f.fid)).abonnement.statut, 'offert');
+    assert.deepStrictEqual(s.boite.filter((m) => m.a === f.qui.email).map((m) => m.sujet), []);
+  });
+}

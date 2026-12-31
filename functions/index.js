@@ -3005,8 +3005,8 @@ async function moisRefuseApresLaFin(facture) {
   const id = abonnementDe(facture);
   if (!id || !(await db.doc(`commandes/${id}`).get()).exists) return;
   const c = (await db.doc(`commandes/${id}`).get()).data();
-  // Commande annulée pendant que ce mois était à la banque : il n'est plus dû, sa facture ne reste pas à payer.
-  if ((c.retractation || c.expedition === 'annulee') && facture.billing_reason === 'subscription_cycle') {
+  // Commande annulée (ou service offert) pendant que ce mois était à la banque : il n'est plus dû, sa facture ne reste pas à payer.
+  if ((c.retractation || c.expedition === 'annulee' || c.offerte) && facture.billing_reason === 'subscription_cycle') {
     if ((await stripe().invoices.retrieve(facture.id)).status === 'open') await stripe().invoices.voidInvoice(facture.id);
     return;
   }
