@@ -4149,3 +4149,20 @@ body.abo-pause #view-home > #abo-banner:not([hidden]) { flex: 1 0 auto; }
 @media (max-width: 345px) { #badges-liste > .join-card.af { padding-right: 98px; } #badges-liste > .join-card.af .small { padding-right: 8px; } }
 /* Pas de connexion : le bandeau prend sa place en haut, l'accueil se mettait à défiler dans le vide. */
 body:has(#hors-ligne-bandeau:not([hidden])) #view-home:not([hidden]):has(> .tiles.souple:not(.serre)) { min-height: calc(100dvh - 64px); }
+
+/* ---------- La famille, Mon profil, Abonnement, passe du 31/12 ---------- */
+/* Ce qui ne va pas dans un champ ne touche plus le champ. */
+:is(#form-my-tel, #form-my-name) input + .error { margin-top: 8px; }
+/* « avant le 7 novembre 2026 » reste ensemble, « e-mail » ne se coupe plus. */
+.abo-retour-title { text-wrap: balance; }
+.insecable { white-space: nowrap; }
+/* Écran très étroit ou affichage agrandi : « Modifier » passe sous un nom long, la flèche reste à côté du titre. */
+@media (max-width: 345px) {
+  #my-name-card > .setting-head { flex-wrap: wrap; }
+  #my-name-card > .setting-head > .rg-qui-tete { flex: 1 1 calc(100% - 100px); }
+  #my-name-card > .setting-head > .setting-modify { margin-left: auto; }
+  :root #view-abonnement .page-head { flex-wrap: nowrap; }
+  #numero-mamie { flex-wrap: wrap; }
+  #numero-mamie > .member-name { flex: 1 1 calc(100% - 60px); }
+  #numero-mamie > .numero-mamie-btn { margin-left: auto; }
+}

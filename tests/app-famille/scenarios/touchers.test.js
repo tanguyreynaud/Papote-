@@ -77,7 +77,7 @@ test('Touchers sans effet trouvés par l\'audit : membres, « Non lu », photos 
   // Sa propre ligne (son badge « Responsable ») : où changer ses informations.
   await g.panneau(julie, 'famille');
   await p.locator('#members li', { hasText: 'Julie' }).locator('.badge', { hasText: 'Responsable' }).click();
-  await g.toast(julie, 'C\'est vous. Votre prénom, votre photo, votre numéro et « Quitter cette famille » sont dans « Mon profil ».');
+  await g.toast(julie, 'C\'est vous. Votre prénom, votre photo et votre numéro sont dans « Mon profil ».');
   await g.retourAccueil(julie); // Réglages : plus de flèche, la barre du bas (23/11)
   await g.attendreVue(julie, 'view-home');
   await g.ouvrirProfil(julie);
