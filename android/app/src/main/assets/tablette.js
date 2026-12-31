@@ -3967,7 +3967,13 @@
           } else if (state === 'ended') {
             finish('Appel terminé', '');
           } else if (state === 'missed') {
-            finish(uid ? who + ' n’a pas pu répondre' : 'Personne n’a répondu', 'Un message lui dit que vous avez appelé.', true);
+            finish(uid ? who + ' n’a pas pu répondre' : 'Personne n’a répondu', '', true);
+            // « Un message lui dit… » seulement quand le serveur a bien reçu l'appel (Tanguy, 25/12). Sans confirmation
+            // (réseau coupé pendant la sonnerie), rien n'est promis à Mamie. Refusé par le proche : déjà reçu (pas de note).
+            var fini = outCall;
+            (info.note || Promise.resolve(true)).then(function (recu) {
+              if (recu && outCall === fini && /state-ended/.test(callScreen.className)) callScreen.appendChild(el2('p', 'call-sub', 'Un message lui dit que vous avez appelé.'));
+            });
           } else if (state === 'busy') {
             finish(uid ? who + ' est déjà en ligne' : 'Occupé', 'Réessayez dans un moment.', true);
           } else if (state === 'failed') {

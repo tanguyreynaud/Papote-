@@ -1835,6 +1835,7 @@ window.papoteCallFamily = ({ to = null, toName = null, sos = 0, onState = () => 
   const finish = (state, notify, info) => {
     if (done) return;
     done = true;
+    let note = null; // vrai quand le serveur a bien reçu la fin de l'appel : la famille le saura
     montrerMicroCoupe('', false);
     if (call) {
       clearTimeout(call.timer);
@@ -1854,14 +1855,14 @@ window.papoteCallFamily = ({ to = null, toName = null, sos = 0, onState = () => 
       }
       // L'appel est peut-être encore en cours d'écriture : on attend qu'il existe pour le clore.
       if (notify && call.ref) {
-        (call.ready || Promise.resolve()).then(() => updateDoc(call.ref, { state: notify, endedAt: serverTimestamp() })).catch(() => {});
+        note = (call.ready || Promise.resolve()).then(() => updateDoc(call.ref, { state: notify, endedAt: serverTimestamp() })).then(() => true, () => false);
       }
     }
     // Refusé (« busy ») : l'appel en cours est celui d'un autre, il garde sa place et le son en mode appel (31/12).
     if (active && active.finish === finish) active = null;
     if (android() && !active && !enReponse && !ringing) android().inCall(false);
     setTimeout(startPresence, 500);
-    emit(state, info);
+    emit(state, note ? { ...info, note } : info);
   };
 
   (async () => {
