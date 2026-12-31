@@ -1120,7 +1120,6 @@ function afficherAccueil() {
   const parCommande = new Map(donnees.stock.filter((t) => t.commande).map((t) => [t.commande, t]));
   const clientsSansSim = cmd.filter((c) => c.expedition !== 'annulee' && c.formule === 'sim' && parCommande.get(c.id)
     && ['envoyee', 'chez-client', 'en-retour'].includes(parCommande.get(c.id).etat) && !parCommande.get(c.id).sim).length;
-  const simsSansTablette = donnees.sims.filter((l) => l.statut === 'active' && !l.tablette).length;
   const accessoires = accessoiresAPrevoir().filter((a) => a.manque || a.bas);
   const bas = stockBas();
   const services = servicesAFaire();
@@ -1180,7 +1179,9 @@ function afficherAccueil() {
     // Cartes SIM qui manquent pour les envois avec carte SIM (semaine de 20 clients, 31/12 : 20 commandes, 0 carte).
     ...(() => {
       const besoin = cmd.filter((c) => etatCommande(c) === 'a-envoyer' && c.formule !== 'wifi' && !(donnees.stock.find((t) => t.commande === c.id) || {}).sim).length;
-      const libres = (donnees.sims || []).filter((l) => ['stock', 'active'].includes(l.statut) && !l.tablette).length;
+      // Comme le serveur : cartes libres (neuves ou déjà payées) et cartes déjà dans une tablette libre.
+      const libres = (donnees.sims || []).filter((l) => ['stock', 'active'].includes(l.statut) && !l.tablette).length
+        + donnees.stock.filter((t) => tabletteLibre(t) && (t.simId || t.sim)).length;
       const n = Math.max(0, besoin - libres);
       return n ? [[n, `Il manque ${n} ${n > 1 ? 'cartes SIM' : 'carte SIM'} en stock pour les envoyer`, '#stock/sim', 'ko']] : [];
     })(),
@@ -1253,7 +1254,6 @@ function afficherAccueil() {
     ...donnees.stock.filter((t) => t.etat === 'en-retour' && t.remplaceePour)
       .map((t) => [1, `${nomT(t)} remplacée, à récupérer chez le client`, versTablette(t), '']),
     [clientsSansSim, `${clientsSansSim} client${clientsSansSim > 1 ? 's' : ''} sans carte SIM notée sur sa tablette`, '#stock/sim', 'ko'],
-    [simsSansTablette, `${simsSansTablette} ligne${simsSansTablette > 1 ? 's SIM actives reliées' : ' SIM active reliée'} à aucune tablette`, '#stock/sim', 'ko'],
     // Réseau mobile faible chez un client et notifications d'une tablette en secours : plus de ligne (Tanguy, 08/12) ;
     // la page de la tablette les montre toujours, et la tablette continue de marcher (secours toutes les 5 min).
     [simsARegarder, `${simsARegarder} carte${simsARegarder > 1 ? 's' : ''} SIM à regarder (suspendue, promo, activation, carte bancaire)`, '#stock/sim', 'ko'],
@@ -3304,7 +3304,9 @@ function lignesSim() {
     const finie = c && ((c.restitution && ['rendue', 'facturee'].includes(c.restitution.statut))
       || ['resilie', 'canceled'].includes(c.abonnement));
     const depuis = Math.max(0, ...(t.historique || []).map((x) => x.le || 0));
-    const aResilier = (!ligne || ligne.statut === 'active') && (ETATS_SANS_CLIENT.includes(t.etat) || !!finie)
+    // Arrêt noté, tablette encore chez le client (retour attendu) : rien à dire tant qu'elle n'est pas revenue.
+    const attendue = c && c.restitution && c.restitution.statut === 'attendue' && !ETATS_SANS_CLIENT.includes(t.etat);
+    const aResilier = !attendue && (!ligne || ligne.statut === 'active') && (ETATS_SANS_CLIENT.includes(t.etat) || !!finie)
       && (!depuis || Date.now() - depuis > 30 * 864e5);
     return { t, c, aResilier };
   });
@@ -3389,7 +3391,7 @@ function afficherSim() {
     .map((l) => {
       const t = l.tablette && parTablette.get(l.tablette);
       const alertes = alertesSim(l);
-      if (t && aResilier.has(t.id) && l.statut === 'active') alertes.unshift('tablette plus chez un client : à résilier ou suspendre');
+      if (t && aResilier.has(t.id) && l.statut === 'active') alertes.unshift('tablette plus chez un client : à réutiliser, sinon à résilier');
       return { l, t, c: t && parCommande.get(t.commande), alertes };
     })
     .sort((a, b) => b.alertes.length - a.alertes.length || (ordre[a.l.statut] ?? 9) - (ordre[b.l.statut] ?? 9));
@@ -3423,7 +3425,7 @@ function afficherSim() {
     ...anciennes.map((t) => ({
       onclick: () => ouvrirTablette(t.id),
       cellules: [nomEtDetail(t.sim, t.simOperateur, `dans ${nomTab(t)}`), badge('Active', 'ok'), t.simOperateur || '', nomTab(t), euros(coutSim(t)),
-        aResilier.has(t.id) ? h('span', { class: 'texte-ko' }, 'à résilier ou suspendre') : h('span', { class: 'muted' }, 'fiche à compléter')],
+        aResilier.has(t.id) ? h('span', { class: 'texte-ko' }, 'à réutiliser, sinon à résilier') : h('span', { class: 'muted' }, 'fiche à compléter')],
     })),
   ], { vide: 'Aucune carte SIM ici.', aucun: aucuneSim ? ['Aucune carte SIM pour l\'instant.', 'Touchez « + Ajouter » pour noter la première.'] : null });
 }
@@ -5846,7 +5848,11 @@ function actionsTablette(t, c) {
         await appeler('gestionStock', { action: 'modifier', id: t.id, champs: { etat: 'envoyee', commande: c.id, ...(articles ? { articles } : {}) } });
       }, 'Tablette sortie du stock', 'Sortie du stock…');
     }];
-  } else if (t.etat === 'revenue') {
+  } else if (t.etat === 'en-retour' && !t.commande) {
+    // Tablette remplacée (casse) : elle revient sans commande. La noter reçue libère sa carte SIM pour la prochaine
+    // (Tanguy 31/12 : jamais gaspiller une carte).
+    principal = ['Elle est revenue', 'Elle a été remplacée chez le client. Notez-la reçue quand elle arrive.', changer('revenue', `${nom} est bien revenue chez vous ?\n\nElle passe « Revenue », à vérifier avant de repartir.`, {}, { oui: 'Elle est revenue' })];
+ } else if (t.etat === 'revenue') {
     // Jamais de retour au stock sans remise à zéro (audit du départ, 11/11) : le serveur la refuse sans cette confirmation.
     principal = ['Remise à zéro faite, remettre en stock', 'Remettez-la à zéro : les photos de l\'ancienne famille sont encore dessus. Puis :', changer('en-stock', `${nom} est remise à zéro ?\n\nSans remise à zéro, **les photos de l'ancienne famille restent dessus**.\nElle redevient libre dans le stock.`, { commande: null, remiseAZero: true }, { oui: 'Remettre en stock' })];
   } else if (t.etat === 'a-reparer') {
