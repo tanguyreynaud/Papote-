@@ -74,7 +74,9 @@ test('Ordre d\'appel SOS : monter, double appui, enregistré, relu après actual
   assert.strictEqual(await julie.page.locator('#sos-ordre-liste li:has(.sos-ordre-premier) .sos-ordre-prenom').innerText(), 'Julie');
 
   // Rien ne bouge sous le doigt : les boutons du bas restent à leur place quand le mot apparaît.
-  await julie.page.waitForTimeout(400); // la fenêtre a fini de s'ouvrir
+  // La fenêtre a fini de s'ouvrir : elle monte de 40 px (animation « rise »). On attend la fin de l'animation elle-même,
+  // pas une durée : sur une machine lente, iPhone 15 la mesurait encore 40 px plus bas après 400 ms (CI du 31/12).
+  await julie.page.locator('.dialog-reglage').evaluate((e) => Promise.all(e.getAnimations().map((a) => a.finished)));
   const avant = await hautDansLaPage(julie, `${FENETRE} button[type=submit]`);
 
   // Double appui sur ↑ de Paul : il monte d'une place seulement (le 2e appui ne fait pas monter Léa, arrivée dessous).
