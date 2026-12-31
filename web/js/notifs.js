@@ -191,7 +191,17 @@ function events(historique = false) {
   const soses = []; // { debut, fin, uid, nom } du plus récent au plus ancien
   const sosFiche = members.filter((m) => m.role === 'tablette').map((m) => m.sos)
     .filter((x) => x && Number.isSafeInteger(x.debut) && x.debut > 0).sort((a, b) => b.debut - a.debut)[0];
-  if (sosFiche) {
+  // SOS jamais parti (internet coupé), signalé par la tablette au retour d'internet (sosRetard, 31/12) : à l'heure où la
+  // famille l'a su, pour que la cloche le compte ; l'heure de l'appui est dans la phrase (absente si l'horloge était fausse).
+  const retards = members.filter((m) => m.role === 'tablette').map((m) => m.sosRetard).filter((r) => r && r.envoi > 0);
+  for (const r of retards) {
+    const appui = new Date(r.debut);
+    const jour = appui.toDateString() === new Date(r.envoi).toDateString() ? ''
+      : ` le ${appui.toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' }).replace(/^1 /, '1er ')}`;
+    add(new Date(r.envoi), 'sos', `${grand} a appuyé sur SOS${r.sur ? `${jour} à ${heureFr(appui).replace(/ /g, '\u00a0')}` : ''}, internet était coupé`,
+      false, true, PAGE.sos, false, { sos: r.sur ? r.debut : -r.envoi });
+  }
+  if (sosFiche && !retards.some((r) => r.debut === sosFiche.debut)) {
     const pris = session.family.sosPris;
     const s = { debut: sosFiche.debut, fin: sosFiche.fin || '', uid: sosFiche.uid || '', nom: sosFiche.nom || '' };
     if (!s.fin && pris && pris.debut === s.debut) Object.assign(s, { fin: 'pris', uid: pris.uid || '', nom: pris.nom || '' });

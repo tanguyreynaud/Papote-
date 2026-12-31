@@ -610,6 +610,21 @@ test('appels SOS : seule la tablette en crée ; un proche ne relance pas un SOS 
   await assertSucceeds(updateDoc(doc(proche('julie'), `families/${FID}/calls/s5`), { state: 'ringing' }));
 });
 
+test('SOS jamais parti (members/{uid}.sosRetard) : la tablette seule, sur sa fiche, forme fixe', async () => {
+  await famille();
+  const retard = (extra = {}) => ({ debut: Date.now() - 60e3, sur: true, envoi: Date.now(), ...extra });
+  const tab = doc(tablette('tab'), `families/${FID}/members/tab`);
+  await assertSucceeds(updateDoc(tab, { sosRetard: retard() }));
+  await assertSucceeds(updateDoc(tab, { sosRetard: retard({ sur: false }) }));
+  await assertFails(updateDoc(tab, { sosRetard: retard({ debut: 0 }) }));
+  await assertFails(updateDoc(tab, { sosRetard: retard({ envoi: 'x' }) }));
+  await assertFails(updateDoc(tab, { sosRetard: retard({ sur: 'oui' }) }));
+  await assertFails(updateDoc(tab, { sosRetard: retard({ nom: 'x' }) }));
+  await assertFails(updateDoc(tab, { sosRetard: retard(), role: 'famille' }));
+  await assertFails(updateDoc(doc(proche('julie'), `families/${FID}/members/tab`), { sosRetard: retard() }));
+  await assertFails(updateDoc(doc(proche('julie'), `families/${FID}/members/julie`), { sosRetard: retard() }));
+});
+
 test('SOS sur la fiche de la tablette (members/{uid}.sos) : la tablette seule, sur sa fiche, forme fixe ; sosPris jamais écrit par une appli', async () => {
   await famille();
   await env.withSecurityRulesDisabled(async (ctx) => {

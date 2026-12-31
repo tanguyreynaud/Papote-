@@ -7354,18 +7354,30 @@ async function offerCallBack(sos = null, mot = 'Rappeler') {
   // de rester sur « La tablette prévient la famille. » (31/12).
   if (sos && sosFen && (!sos.quand || sos.quand === sosFen.debut)) { sosFen.notif = true; sosMaj(); return; }
   if (!session || currentCall || callStarting || rappelOuvert || sosFen) return;
+  if (sosRetardFen) {
+    if (sos && sosJamaisParti(sos.quand)?.envoi === sosRetardFen.envoi) return; // la même, déjà à l'écran
+    sosRetardFen.fermer();
+  }
+  const ici = session;
   rappelOuvert = true;
   try {
     if (sos) {
       // App ouverte par la notification : la fiche de la tablette (son SOS en direct) arrive d'abord, 4 s au plus.
       await Promise.race([membresServeur, new Promise((r) => { setTimeout(r, 4000); })]);
-      if (!session || currentCall || callStarting || sosFen) return;
+      if (session !== ici || currentCall || callStarting || sosFen) return;
       // SOS suivi par la tablette (members/{uid}.sos) : la même fenêtre, avec « Je m'en occupe » s'il court encore,
       // ou comment il s'est terminé.
-      const suivi = sosDeLaTablette();
+      // Ce SOS-là n'est jamais parti (internet coupé) : sa fenêtre à lui, même si un autre SOS est récent.
+      const retard = sosJamaisParti(sos.quand);
+      const suivi = retard && sos.quand ? null : sosDeLaTablette();
       if (suivi) { await sosFenetre(suivi, { notif: true }); return; }
+      if (retard) { sosRetardFenetre(retard); return; }
       if (sos.fini) { await sosFenetre({ debut: sos.quand, ...sos.fini }, { notif: true }); return; }
-      if (!await fenetreSos(session.family.name, quandSos(sos.quand))) return;
+      const choix = await fenetreSos(session.family.name, quandSos(sos.quand));
+      if (session !== ici) return;
+      // Réseau lent : sa fiche a pu dire entre-temps, ou dira plus tard, que ce SOS n'était jamais parti. Pas deux fois.
+      sosRetardAvantFiche = { quand: sos.quand, repondu: !!choix };
+      if (choix !== true) return;
       await rappelerTablette();
       return;
     }
@@ -7434,6 +7446,82 @@ function sosDeLaTablette() {
   const age = heureServeur() - s.debut; // jamais l'heure du téléphone : en retard de 3 min, il cachait le SOS (25/12)
   return age < SOS_SUIVI_MS && age > -2 * 60_000 ? s : null;
 }
+// La notification parle-t-elle d'un SOS jamais parti (internet coupé) ? La tablette l'a écrit sur sa fiche : sosRetard =
+// { debut, sur, envoi }. quand vaut 0 si l'heure de la tablette n'était pas sûre (functions/sos-retard.js).
+// Négatif : -envoi, d'une ligne de la cloche sans heure sûre (notifs.js).
+function sosJamaisParti(quand) {
+  return tabletMembers.map((m) => m.sosRetard).find((r) => r && r.envoi > 0 && (quand < 0 ? r.envoi === -quand
+    : quand ? r.debut === quand : heureServeur() - r.envoi < SOS_RETARD_REVIENT_MS)) || null;
+}
+// Sa fenêtre revient à chaque ouverture de l'appli, 24 h au plus, tant que ce proche n'a pas touché « Rappeler »,
+// « Plus tard » ou la croix (Tanguy, 31/12 : la notification touchée, puis l'appli quittée, on ne la revoyait plus).
+// Le Retour du téléphone ou un toucher à côté ne répond pas : elle revient à l'ouverture suivante. Elle attend que
+// l'écran soit libre (jamais par-dessus un appel, une autre fenêtre ou un envoi commencé) et laisse sa place à un SOS
+// qui court ou à une notification touchée.
+const SOS_RETARD_REVIENT_MS = 24 * 3600_000;
+const SOS_RETARD_ATTENTE_MS = 2000;
+let sosRetardPret = null; // la session dont l'ouverture est finie : le lien touché passe d'abord (enterApp)
+let sosRetardMinuterie = 0;
+let sosRetardFen = null; // ouverte : { envoi, fermer }
+let sosRetardRemis = 0; // envoi de celle fermée sans réponse : pas avant la prochaine ouverture
+let sosRetardVu = 0; // envoi de la dernière répondue ici, si le téléphone refuse de le garder
+let sosRetardAvantFiche = null; // fenêtre montrée avant que la fiche arrive : { quand (0 sans heure sûre), repondu }
+const sosRetardCle = () => `papote.sosRetardVu.${session.fid}.${session.uid}`;
+function sosRetardRepondu(r) {
+  sosRetardVu = r.envoi;
+  try { localStorage.setItem(sosRetardCle(), String(r.envoi)); } catch (e) { /* navigation privée : sosRetardVu */ }
+}
+function sosRetardSansReponse() {
+  if (!session || sosRetardPret !== session || membresDuCache || session.member?.role === 'tablette' || enDeuil()) return null;
+  const r = tabletMembers.map((m) => m.sosRetard).filter((x) => x && x.envoi > 0).sort((a, b) => b.envoi - a.envoi)[0];
+  if (!r || r.envoi === sosRetardRemis || r.envoi === sosRetardVu) return null;
+  const age = heureServeur() - r.envoi;
+  if (age > SOS_RETARD_REVIENT_MS || age < -10 * 60_000) return null;
+  const vue = sosRetardAvantFiche;
+  if (vue && (vue.quand ? r.debut === vue.quand : !r.sur)) {
+    sosRetardAvantFiche = null;
+    if (vue.repondu) sosRetardRepondu(r); else sosRetardRemis = r.envoi;
+    return null;
+  }
+  // Arrivé dans la famille depuis, ou un autre SOS parti depuis : celui-ci n'est plus d'actualité.
+  const arrivee = toDate(allMembers.find((m) => m.id === session.uid)?.joinedAt);
+  if (arrivee && arrivee.getTime() > r.envoi) return null;
+  if (tabletMembers.some((m) => m.sos?.debut > (r.sur ? r.debut : r.envoi))) return null;
+  try { if (localStorage.getItem(sosRetardCle()) === String(r.envoi)) return null; } catch (e) { /* rien de gardé */ }
+  return r;
+}
+function sosRetardSuivre() {
+  clearTimeout(sosRetardMinuterie);
+  const r = sosRetardFen ? null : sosRetardSansReponse();
+  if (!r) return;
+  const libre = !currentCall && !callStarting && !rappelOuvert && !sosFen && !appelDuLien
+    && ['loading', 'call', 'incoming', 'viewer'].every((id) => $(id).hidden)
+    && !document.querySelector('.dialog-back:not(.closing), .guide-back, #configurer, .sheet:not([hidden]), .editing')
+    && !/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || '');
+  if (libre) sosRetardFenetre(r); else sosRetardMinuterie = setTimeout(sosRetardSuivre, SOS_RETARD_ATTENTE_MS);
+}
+async function sosRetardFenetre(r) {
+  const ici = session;
+  let api = null;
+  const reponse = fenetreSos(session.family.name, r.sur ? quandSos(r.debut) : '', true, (a) => { api = a; });
+  const fen = { envoi: r.envoi, fermer: () => { sosRetardFen = null; api?.fermer('place'); } };
+  sosRetardFen = fen;
+  const choix = await reponse;
+  if (sosRetardFen === fen) sosRetardFen = null;
+  if (session !== ici) return;
+  if (choix === true || choix === 'non') sosRetardRepondu(r);
+  else if (choix !== 'place') sosRetardRemis = r.envoi;
+  if (choix === true && !rappelOuvert) {
+    rappelOuvert = true;
+    try { await rappelerTablette(); } finally { rappelOuvert = false; }
+  }
+  sosSuivre();
+}
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState !== 'visible') return;
+  sosRetardRemis = 0;
+  sosRetardSuivre();
+});
 // Où en est ce SOS : { fin, uid, nom, message }. Un « Je m'en occupe » enregistré par le serveur (sosPris du même SOS)
 // compte tout de suite, sans attendre que la tablette l'ait lu ; la réponse du serveur à mon toucher aussi.
 function sosOuEnEst(s) {
@@ -7538,6 +7626,7 @@ async function sosFenetre(s, { notif = false } = {}) {
 // téléphone n'a pas encore montré ; un SOS fermé par « Plus tard » qui se termine ensuite est dit une fois.
 function sosSuivre() {
   if (!session || session.member?.role === 'tablette') return;
+  setTimeout(sosRetardSuivre, 0); // après la fenêtre d'un SOS qui court, jamais par-dessus
   if (sosFen) { sosMaj(); return; }
   const s = sosDeLaTablette();
   if (!s || currentCall || callStarting || rappelOuvert) return;
@@ -7551,7 +7640,7 @@ function sosSuivre() {
     sosVuNoter({ fid: session.fid, debut: s.debut, fin: true });
     return;
   }
-  if ((!fini && !dejaVu) || (fini && dejaVu && !vu.fin)) sosFenetre(s);
+  if ((!fini && !dejaVu) || (fini && dejaVu && !vu.fin)) { sosRetardFen?.fermer(); sosFenetre(s); }
 }
 // ?sos=1&quand=<ms> d'une adresse « Rappeler » : { quand } (0 si l'heure manque), ou null pour un appel manqué ordinaire.
 function sosDe(params) {
@@ -7570,8 +7659,11 @@ function quandSos(ms) {
 }
 // Écran d'appel de l'app Android (?appeler=video) : l'appel déjà confirmé dans Chrome part dès que la tablette
 // est connue (la tuile reste grisée tant que sa fiche n'est pas arrivée).
+let appelDuLien = false; // il attend la tablette : aucune fenêtre ne s'ouvre d'elle-même devant lui
 async function appelerDesQuePossible() {
+  appelDuLien = true;
   for (let i = 0; i < 60 && appelImpossible() && !sansInternet(); i++) await new Promise((r) => setTimeout(r, 250));
+  appelDuLien = false;
   if (sansInternet()) { appelSansReseau(appelerDesQuePossible); return; }
   if (appelImpossible()) {
     notice(`La tablette ${deOuD(session.family.name)}${session.family.name} ne peut pas recevoir d'appel pour le moment.`);
@@ -14253,7 +14345,10 @@ function stopSession() {
   nomAttendu = false;
   stopAgenda();
   stopNotifs();
+  clearTimeout(sosRetardMinuterie);
   session = null;
+  sosRetardAvantFiche = null;
+  sosRetardFen?.fermer();
   // Autre compte ou autre famille ensuite : ses invitations seront recalculées.
   badgesDus.clear();
   poserDemandes([]);
@@ -15150,6 +15245,7 @@ async function entrerDansLAppli() {
   renderOutbox();
   flushOutbox();
   annoncerDemande();
+  if (!parLien) { sosRetardPret = session; sosRetardSuivre(); } // avant le petit guide et les autres fenêtres d'ouverture
   if (!parLien && !rouvert && !document.querySelector('.dialog-back:not(.closing)')) {
     // Applis Papote : « Configurer votre téléphone » une fois, avant tout le reste (Tanguy, 23/12) ; le petit guide
     // vient ensuite, s'il a encore lieu d'être.
@@ -15195,6 +15291,7 @@ async function entrerDansLAppli() {
   else if (envoyerPending) { envoyerPending = false; if (!sansAbonnement()) openAdd('photo'); }
   else if (voirPending) { const nom = voirPending; const post = postPending; voirPending = null; postPending = null; voirDesQuePossible(nom, 12, post); }
   else if (avisPending) { avisPending = false; ouvrirAvis(); }
+  if (parLien) { sosRetardPret = session; sosRetardSuivre(); }
   if (!parLien) fenetreTelOuverture();
 }
 

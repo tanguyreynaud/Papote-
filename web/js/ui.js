@@ -354,7 +354,8 @@ export function dialog(message, buttons, extra = null) {
       demanderFermer();
     });
     // Croix, toucher à côté, Retour, Échap : la fenêtre peut se retenir (un réglage changé pas enregistré).
-    function demanderFermer() { if (!extra?.retenir?.()) close(false); }
+    // valeurCroix : la croix rend sa propre valeur, quand elle vaut une réponse et pas le Retour (fenetreSos).
+    function demanderFermer(valeur = false) { if (!extra?.retenir?.()) close(valeur); }
     if (extra?.title) box.append(h);
     // Croix en haut à droite : ferme sans rien choisir, comme un toucher à côté de la fenêtre. Sur TOUTES les fenêtres
     // (Tanguy, 03/12 : « jamais bloqué », une croix ou un Retour partout, même quand il y a déjà « Annuler »).
@@ -365,7 +366,7 @@ export function dialog(message, buttons, extra = null) {
       x.className = 'icon-btn dialog-croix';
       x.setAttribute('aria-label', 'Fermer');
       x.innerHTML = '<svg><use href="#i-close"/></svg>';
-      x.addEventListener('click', (e) => { if (!doublon(e)) demanderFermer(); });
+      x.addEventListener('click', (e) => { if (!doublon(e)) demanderFermer(extra?.valeurCroix); });
       box.append(x);
       // Croix ajoutée d'office : la marque est sur la croix, pas sur la fenêtre (les classes de la fenêtre servent de
       // repère à la revue mesurée : les changer faisait ressortir des textes déjà acceptés).
@@ -867,13 +868,16 @@ export function avantDePartir({ intro, perdu, suite }, faire) {
 
 /**
  * SOS resté sans réponse (notification « <Prénom> a appuyé sur SOS ») : le nom, l'heure, et « Rappeler <Prénom> » en
- * premier, « Plus tard » dessous, même taille. true si « Rappeler » est touché (Tanguy, 20/11 : « Oui avec une popup »).
+ * premier, « Plus tard » dessous, même taille (Tanguy, 20/11 : « Oui avec une popup »). Rend true pour « Rappeler », 'non'
+ * pour « Plus tard » ou la croix, false si la fenêtre part sans réponse (Retour, toucher à côté).
  */
-export function fenetreSos(nom, quand) {
-  return dialog(quand ? `${quand}. Personne n'a pu répondre.` : 'Personne n\'a pu répondre.', [
+// coupe : le SOS n'est jamais parti, internet était coupé sur la tablette (members/{uid}.sosRetard, 31/12).
+export function fenetreSos(nom, quand, coupe = false, api = null) {
+  const suite = coupe ? 'Internet était coupé, l\'appel n\'est pas parti.' : 'Personne n\'a pu répondre.';
+  return dialog(quand ? `${quand}. ${suite}` : suite, [
     { label: `Rappeler ${nom}`, value: true, cls: 'primary' },
-    { label: 'Plus tard', value: false, cls: 'secondary' },
-  ], { title: `${nom} a appuyé sur SOS`, stack: true, cls: 'dialog-sos' });
+    { label: 'Plus tard', value: 'non', cls: 'secondary' },
+  ], { title: `${nom} a appuyé sur SOS`, stack: true, cls: 'dialog-sos', valeurCroix: 'non', api });
 }
 
 /**
