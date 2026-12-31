@@ -223,3 +223,15 @@ test('comptes sans famille depuis plus de 3 mois effacés ; membre, responsable,
   assert.strictEqual(await existe(`codesTel/${parti.uid}`), false, 'dernier code SMS du compte effacé parti');
   assert.ok(await existe(`telVerifies/${julie.uid}`) && await existe(`codesTel/${julie.uid}`), 'numéro d\'un compte gardé gardé');
 });
+
+test('image de l\'écran de la tablette jamais effacée par l\'appli : partie au ménage suivant, un jour après', async () => {
+  const col = s.db.collection('families/famEcran/commands');
+  const il = (h) => new Date(Date.now() - h * 3600e3);
+  const vieille = await col.add({ type: 'ecran', state: 'done', image: 'x', createdAt: il(30) });
+  const neuve = await col.add({ type: 'ecran', state: 'done', image: 'x', createdAt: il(2) });
+  const autre = await col.add({ type: 'son', state: 'done', createdAt: il(30) });
+  await require('../menage')._test.menage(s.db, admin.auth());
+  assert.ok(!(await vieille.get()).exists);
+  assert.ok((await neuve.get()).exists);
+  assert.ok((await autre.get()).exists);
+});

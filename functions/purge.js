@@ -9,6 +9,8 @@
 //     - familles résiliées depuis plus de 3 mois (Tanguy, 3/11, fil Inspecter) : photos, vidéos, messages, membres…
 //       (gestion.effacerFamille), jamais une famille dont une commande vit encore chez Stripe. Une famille jamais
 //       abonnée n'est pas touchée.
+//     - historique de l'admin des familles qui n'existent plus ;
+//     - compteurs du chat par personne (supportQuota/{jour}/…) de plus de 7 jours.
 //   avisAvantEffacement  chaque jour à 10 h : l'e-mail « vos photos seront effacées le … », un mois avant (24/12 : il
 //     partait à 4 h du matin avec la purge).
 //
@@ -154,6 +156,36 @@ async function purgerFamilles(db, maintenant) {
   return n;
 }
 
+// Compteurs du chat et des déclarations par personne (adresse internet ou compte, en empreinte) : ils ne servent que le
+// jour même. Le total du jour reste (coût du chat).
+async function purgerCompteursChat(db, maintenant) {
+  const limite = new Date(maintenant - 7 * JOUR).toISOString().slice(0, 10);
+  const jours = (await db.collection('supportQuota').select().get()).docs.filter((d) => d.id < limite);
+  let n = 0;
+  for (const j of jours) {
+    for (const nom of ['visiteurs', 'declarations']) {
+      const { docs } = await j.ref.collection(nom).select().get();
+      n += await effacerParLots(db, docs.map((d) => d.ref));
+    }
+  }
+  return n;
+}
+
+// Historique de l'admin d'une famille qui n'existe plus (effacée avant le 31/12, ou installation annulée) : effacé aussi.
+// Qui l'a supprimée et quand reste dans suppressions/.
+async function purgerHistoriquesFamilles(db) {
+  const id = require('firebase-admin/firestore').FieldPath.documentId();
+  const { docs } = await db.collection('historiqueAdmin').where(id, '>=', 'famille_').where(id, '<', 'famille`').select().get();
+  let n = 0;
+  for (const d of docs) {
+    const fid = d.id.slice('famille_'.length);
+    if ((await db.doc(`families/${fid}`).get()).exists) continue;
+    await require('./historique-admin').oublierFamille(fid);
+    n++;
+  }
+  return n;
+}
+
 async function purger(db, maintenant = Date.now()) {
   const bilan = {};
   const etapes = {
@@ -163,6 +195,8 @@ async function purger(db, maintenant = Date.now()) {
     declarations: () => require('./declaration').purgerDeclarations(db, maintenant),
     contacts: () => purgerContactsChat(db, maintenant),
     familles: () => purgerFamilles(db, maintenant),
+    historiquesFamilles: () => purgerHistoriquesFamilles(db),
+    compteursChat: () => purgerCompteursChat(db, maintenant),
   };
   for (const [nom, etape] of Object.entries(etapes)) {
     try {
