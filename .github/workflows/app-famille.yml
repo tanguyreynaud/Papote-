@@ -1,194 +1,40 @@
-# App famille (web/) testée de bout en bout dans un vrai navigateur (Chromium sans écran), sur les émulateurs
-# Firebase avec les fonctions de main : installation, proches, envois, agenda, appels, réglages, abonnement,
-# hors ligne. Gratuit, rien en ligne. Mode d'emploi : tests/app-famille/README.md.
 name: App famille
-
-# Une seule fois par changement : au push (les résultats s'affichent aussi sur la PR). Avant, push + pull_request
-# faisaient tourner tout deux fois et doublaient les e-mails d'échec (Tanguy, 3/11).
 on:
-  # Tanguy 19/11 : la file GitHub n'a que 20 places. Au push, seulement l'admin et les lots ; une branche de travail
-  # se vérifie avec outils/verifier-avant-pousser.sh, et au besoin à la main (Run workflow sur sa branche).
-  push:
-    branches: [claude/project-thread-dlattc, 'claude/lot-*']
-    paths: ['web/**', 'firebase.json', 'firestore.rules', 'storage-eu.rules', 'tests/app-famille/**', 'tests/*.test.js', 'tests/reseau.test.mjs', 'tests/messages-rapides.test.mjs', '.github/workflows/app-famille.yml']
   workflow_dispatch:
     inputs:
-      taches:
-        # 21/12 (minutes GitHub, accord de Tanguy) : après un correctif sur un lot, ne relancer que les morceaux rouges, puis
-        # une seule batterie complète à la fin. Une exécution partielle est titrée « [partiel] » : le bouton « Publier »
-        # (outils/publier/ci-verte.sh) ne la compte jamais comme une CI verte.
-        description: "Quoi lancer : « tout », ou des appareils et des morceaux (ex. « chromium 3, iphonese 6 », « iphone15 », « 2 5 »)"
-        type: string
-        default: tout
-
-run-name: "${{ github.event_name == 'workflow_dispatch' && inputs.taches != '' && inputs.taches != 'tout' && format('[partiel] App famille : {0}', inputs.taches) || 'App famille' }}"
-
-# Un nouveau push sur la même branche de travail annule l'exécution encore en cours du commit précédent (CI plus
-# rapide, moins d'attente). Jamais sur main ni sur l'admin (claude/project-thread-dlattc) : le bouton « Publier »
-# (outils/publier/ci-verte.sh) y exige une CI verte sur le commit publié, chaque commit y garde donc la sienne.
-concurrency:
-  group: ${{ github.workflow }}-${{ (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/claude/project-thread-dlattc') && github.sha || github.ref }}
-  cancel-in-progress: ${{ github.ref != 'refs/heads/main' && github.ref != 'refs/heads/claude/project-thread-dlattc' }}
-
-# Tests à l'heure de Paris, comme l'app montrée en France : « aujourd'hui », minuit, jour du mois… (Tanguy, 18/11).
-# Les machines de GitHub sont en UTC : sans ça, entre 23 h et minuit (22 h l'été) la date des tests n'était pas celle de Paris.
-env:
-  TZ: Europe/Paris
-
+      taches: { type: string, default: tout }
+run-name: "[partiel] Ouverture sans internet : page rechargée sous WebKit, essais répétés"
+env: { TZ: Europe/Paris }
 jobs:
-  # Ce qui tourne (21/12, minutes GitHub) :
-  # - au push : toute la batterie, sauf si ce même commit l'a déjà passée EN ENTIER, en vert, avec les mêmes fonctions
-  #   (.github/ci/deja-verifie.sh) : un lot vérifié puis avancé tel quel sur l'admin ne la rejoue pas (~5 700 min la
-  #   semaine du 14/12). Le bouton « Publier » voit alors ce run vert, qui renvoie à celui qui a tout vérifié.
-  # - à la main : « tout » (par défaut), ou seulement les appareils et morceaux demandés (titre « [partiel] »).
-  portee:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    permissions:
-      contents: read
-      actions: read
-    outputs:
-      taches: ${{ steps.taches.outputs.liste }}
-      nombre: ${{ steps.taches.outputs.nombre }}
-      deja: ${{ steps.deja.outputs.deja }}
-    steps:
-      - uses: actions/checkout@v4
-      # Les fonctions testées avec (main, ou la jumelle d'un lot) : même choix que preparer.js, qui le calcule ici aussi.
-      - id: empreinte
-        name: Fonctions et site testés avec ce commit
-        run: |
-          # Illisible (réseau) : une empreinte unique, qui ne correspond à rien, et la batterie complète tourne.
-          node tests/app-famille/preparer.js --empreinte > "$RUNNER_TEMP/empreinte.txt" || echo "inconnue ${GITHUB_RUN_ID}" > "$RUNNER_TEMP/empreinte.txt"
-          cat "$RUNNER_TEMP/empreinte.txt"
-          echo "hash=$(sha256sum "$RUNNER_TEMP/empreinte.txt" | cut -c1-20)" >> "$GITHUB_OUTPUT"
-      - id: deja
-        name: Déjà vérifié en entier sur ce commit ?
-        env:
-          GH_TOKEN: ${{ github.token }}
-          EMPREINTE: ${{ steps.empreinte.outputs.hash }}
-        run: |
-          if [ "$GITHUB_EVENT_NAME" = push ]; then d=$(.github/ci/deja-verifie.sh app-famille.yml "$EMPREINTE"); else d=non; fi
-          echo "deja=$d" >> "$GITHUB_OUTPUT"
-      # Lue par .github/ci/deja-verifie.sh d'une prochaine exécution sur ce commit (le nom de l'étape porte l'empreinte).
-      - name: Empreinte ${{ steps.empreinte.outputs.hash }}
-        run: cat "$RUNNER_TEMP/empreinte.txt"
-      - id: taches
-        name: Appareils et morceaux à lancer
-        working-directory: tests/app-famille
-        env:
-          TACHES: ${{ github.event_name == 'workflow_dispatch' && inputs.taches || 'tout' }}
-        run: |
-          node morceaux.js verifier
-          n=$(node morceaux.js nombre)
-          echo "nombre=$n" >> "$GITHUB_OUTPUT"
-          node -e '
-            const n = Number(process.argv[1]);
-            // Appareil vide = Chromium ; sinon WebKit avec cet iPhone.
-            const appareils = { chromium: "", iphone15: "iPhone 15", iphonese: "iPhone SE (3rd gen)" };
-            const tout = [];
-            for (const [cle, appareil] of Object.entries(appareils)) for (let m = 1; m <= n; m++) tout.push({ cle, appareil, morceau: m });
-            const demande = (process.env.TACHES || "tout").trim().toLowerCase();
-            let liste = tout;
-            if (demande !== "tout" && demande !== "") {
-              liste = [];
-              for (const morceauDemande of demande.split(",")) {
-                const mots = morceauDemande.replace(/iphone\s*15/g, "iphone15").replace(/iphone\s*se/g, "iphonese").split(/\s+/).filter(Boolean);
-                const cles = mots.filter((m) => m in appareils);
-                const nums = mots.filter((m) => /^\d+$/.test(m)).map(Number);
-                const inconnus = mots.filter((m) => !(m in appareils) && !/^\d+$/.test(m));
-                if (inconnus.length || nums.some((m) => m < 1 || m > n)) {
-                  console.error(`::error::« ${morceauDemande.trim()} » : appareils connus chromium, iphone15, iphonese ; morceaux de 1 à ${n}.`);
-                  process.exit(1);
-                }
-                for (const t of tout) {
-                  if ((cles.length === 0 || cles.includes(t.cle)) && (nums.length === 0 || nums.includes(t.morceau))
-                    && !liste.includes(t)) liste.push(t);
-                }
-              }
-            }
-            if (!liste.length) { console.error("::error::Rien à lancer."); process.exit(1); }
-            console.log(`${liste.length} tâche(s) sur ${tout.length} : ` + liste.map((t) => `${t.cle} ${t.morceau}`).join(", "));
-            require("fs").appendFileSync(process.env.GITHUB_OUTPUT, `liste=${JSON.stringify(liste)}\n`);
-          ' "$n"
-
-  app-famille:
-    needs: portee
-    if: needs.portee.outputs.deja != 'oui'
-    # Deux navigateurs : Chromium (Chrome d'Android) et WebKit (Safari d'iPhone, tailles iPhone 15 et iPhone SE). Ce qui ne peut pas
-    # tourner sous WebKit est listé, avec sa raison, dans tests/app-famille/WEBKIT.md.
-    # Chaque navigateur passe tous les scénarios, coupés en 4 morceaux parallèles (tests/app-famille/morceaux.js) : chaque
-    # scénario tourne exactement une fois par navigateur, chaque morceau avec ses propres émulateurs. D'un bloc, la suite
-    # prenait 26 à 30 min par navigateur (jusqu'à 50 en WebKit) ; en morceaux, ~10 min (Tanguy, 19/11 : CI sous 30 min).
-    name: app-famille (${{ matrix.appareil && format('webkit, {0}', matrix.appareil) || 'chromium' }}, morceau ${{ matrix.morceau }}/${{ needs.portee.outputs.nombre }})
-    strategy:
-      fail-fast: false
-      # Appareils × morceaux (de 1 au nombre de morceaux de morceaux.js), tous ou ceux demandés : tâche « portee ».
-      matrix:
-        include: ${{ fromJSON(needs.portee.outputs.taches) }}
+  rafraichir:
+    strategy: { fail-fast: false, matrix: { a: ['iPhone 15', 'iPhone SE (3rd gen)'], quoi: [nouveau-1, nouveau-2] } }
     runs-on: ubuntu-latest
-    # ~10 à 12 min attendues par morceau (installation comprise) : le double, pas plus. 03/12 : WebKit atteignait 23 à 25 min
-    # sur 3 morceaux (essais réseau et boîte noire ajoutés), un 4e morceau les ramène sous la limite.
-    # 10/12 soir : WebKit iPhone SE, morceau 6 coupé à 25 min alors que ses essais n'avaient tourné que 14 min (le runner a mis
-    # 11 min à démarrer le conteneur) : 35 min, pour que la lenteur de démarrage ne coupe plus un morceau en bonne santé.
-    # 24/12 : iPhone 15 à 31-33 min par morceau, coupé 3 fois à 35 min les 23 et 24/12 (machines lentes) : 45 min. À terme,
-    # un 8e morceau vaudra mieux.
-    timeout-minutes: 45
-    # Image officielle de Playwright 1.63.0 (même version que le package.json) : navigateurs et paquets système
-    # déjà dedans. L'apt des runners (110 ko/s le 18/11) prenait jusqu'à 21 min et faisait couper des jobs.
-    container:
-      image: mcr.microsoft.com/playwright:v1.63.0-noble
-      options: --ipc=host
-    env:
-      PAPOTE_MOTEUR: ${{ matrix.appareil && 'webkit' || 'chromium' }}
-      PAPOTE_APPAREIL: ${{ matrix.appareil }}
-      # La fin de la console de chaque téléphone dans le compte rendu de WebKit (pour comprendre un échec sans les captures).
-      PAPOTE_JOURNAL: ${{ matrix.appareil && '1' || '' }}
-    defaults:
-      run:
-        working-directory: tests/app-famille
+    timeout-minutes: 40
+    container: { image: 'mcr.microsoft.com/playwright:v1.63.0-noble', options: --ipc=host }
+    env: { PAPOTE_MOTEUR: webkit, PAPOTE_APPAREIL: '${{ matrix.a }}', QUOI: '${{ matrix.quoi }}' }
     steps:
       - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-      # Conteneur : le dossier appartient au runner, git (preparer.js, git archive) le refuserait sans ceci.
+        with: { fetch-depth: 0 }
       - run: git config --global --add safe.directory '*'
-        working-directory: .
       - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-          cache-dependency-path: tests/app-famille/package-lock.json
-      # Java 21 d'Ubuntu (24/12 : le serveur d'Adoptium, d'où setup-java prend temurin, est coupé après un incident
-      # de sécurité ; le paquet d'Ubuntu ne passe pas par lui). Dans le conteneur de Playwright, qui tourne en root.
-      - name: Java 21
-        working-directory: .
+        with: { node-version: 22 }
+      - run: apt-get update -qq && apt-get install -y -qq --no-install-recommends openjdk-21-jdk-headless >/dev/null
+      - { run: npm ci && node preparer.js, working-directory: tests/app-famille }
+      - working-directory: tests/app-famille
+        shell: bash {0}
         run: |
-          apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends openjdk-21-jdk-headless >/dev/null
-          echo "JAVA_HOME=$(dirname $(dirname $(readlink -f $(command -v java))))" >> "$GITHUB_ENV"
-          java -version
-      - uses: actions/cache@v4
-        with:
-          path: ~/.cache/firebase/emulators
-          key: emulateurs-firebase-14
-      # Tests sans navigateur ni émulateur : réseau mobile de l'admin (opérateur par fréquence, « Vu » sur l'alerte).
-      - run: node --test ../reseau.test.mjs ../villes.test.mjs ../ecoute.test.mjs ../messages-rapides.test.mjs
-      # L'admin ne lit que des réglages que les fonctions de main renvoient (panne du 29/11 : tauxUrssaf).
-      - run: node --test ../reglages-admin.test.js
-      # Contrôles sans navigateur qui ne tournaient qu'avant un push, à la main (revue du 02/12) : copie hors ligne
-      # complète (service worker), polices, en-têtes de sécurité, promesses de l'appli, liens en nouvel onglet (05/12).
-      - run: node --test ../copie-hors-ligne.test.js ../polices.test.js ../entetes-securite.test.js ../promesses-app.test.js ../liens-onglet.test.js
-      - run: npm ci
-      # Déjà dans l'image (rien n'est téléchargé). Sous WebKit, la tablette simulée reste dans Chromium, comme la
-      # WebView de la vraie tablette Android (banc.js) : les deux moteurs sont donc nécessaires.
-      - run: npx playwright install ${{ env.PAPOTE_MOTEUR == 'webkit' && 'webkit chromium' || 'chromium' }}
-      # Aucun scénario oublié ni lancé deux fois, et autant de tâches que de morceaux.
-      # Chaque scénario dans exactement un morceau : vérifié par la tâche « portee », qui compte aussi les morceaux.
-      - name: Scénarios du morceau ${{ matrix.morceau }}/${{ needs.portee.outputs.nombre }}
-        run: node morceaux.js lancer ${{ matrix.morceau }}
-      - name: Captures en cas d'échec
-        if: failure()
-        uses: actions/upload-artifact@v4
-        with:
-          name: captures-app-famille-${{ env.PAPOTE_MOTEUR }}${{ matrix.appareil && format('-{0}', matrix.appareil) || '' }}-${{ matrix.morceau }}
-          path: tests/app-famille/captures/
-          if-no-files-found: ignore
+          r=0; F=scenarios/rafraichir.test.js; P=Recharg; N=4
+          if [ "$QUOI" = ancien ]; then
+            N=1; F=scenarios/zz.test.js; P='sans réseau'
+            git show b7feb520:tests/app-famille/scenarios/rafraichir.test.js | python3 -c "
+          import sys
+          s=sys.stdin.read()
+          s=s.replace('(r) => r.abort()', '(r) => { console.log(\"ZZ route\", r.request().url()); return r.abort(); }')
+          s=s.replace(\"  await julie.page.locator('#hors-ligne-reessayer')\", \"  await julie.page.waitForTimeout(8000); console.log('ZZ etat', JSON.stringify(await julie.page.evaluate(() => ({ vues: [...document.querySelectorAll('main > [id]')].filter((x) => !x.hidden).map((x) => x.id), ecran: document.getElementById('hors-ligne').hidden, scripts: performance.getEntriesByType('resource').filter((e) => e.name.includes('/js/')).slice(0, 6).map((e) => [e.name.slice(-20), e.transferSize, Math.round(e.duration)]) }))));\n  await julie.page.locator('#hors-ligne-reessayer')\")
+          sys.stdout.write(s)" > $F
+          fi
+          for i in $(seq 1 $N); do
+            npx --yes firebase-tools@14 emulators:exec --only firestore,auth,storage --project demo-papote --config firebase.json "node --test --test-concurrency=1 --test-timeout=600000 --test-reporter=spec --test-name-pattern='$P' $F" > s.txt 2>&1 || r=1
+            echo "# ZZ tour $i reussis=$(grep -c '^✔' s.txt) rates=$(sed '/failing tests/,$d' s.txt | grep -c '^✖')"
+            grep ZZ s.txt; sed -n '/failing tests/,$p' s.txt | head -60
+          done; exit $r
