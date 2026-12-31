@@ -124,7 +124,7 @@ const MORCEAUX = [
     'messages-surs.test.js',
     'admin-racheter.test.js', // 28/12 (« Racheter » sur chaque article du stock)
     'admin-commande-en-retard.test.js', // 29/12 (« Commande … toujours pas reçue »)
-    'perdue-volee.test.js', 'admin-rentabilite.test.js', // 29/12 (tablette perdue ou volée, 200 €)
+    'perdue-volee.test.js', 'admin-rentabilite.test.js', 'admin-taches.test.js', 'prevenir-familles.test.js', // 29/12 (tablette perdue ou volée, 200 €)
     'code-promo-gratuit.test.js', // 30/12 (code promo tout gratuit dans l'appli)
     'admin-paiement-verifier.test.js', // 30/12 (paiement à vérifier avant l'envoi)
     'admin-paiement-conteste.test.js', // 30/12 (paiement contesté à la banque)
