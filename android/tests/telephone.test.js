@@ -408,7 +408,7 @@ test('« Appel vers Julie… » sans aucun état d’Android : fermé au bout de
   } finally { await b.fermer(); }
 });
 
-test('la photo du proche a un cadre indigo fin, coins carrés, sans ombre ni animation ; vert en ligne', async () => {
+test('la photo du proche a les coins arrondis, sans cadre ni animation ; contour vert en ligne', async () => {
   const b = await tablette();
   try {
     const cadre = () => b.page.evaluate(() => {
@@ -419,15 +419,14 @@ test('la photo du proche a un cadre indigo fin, coins carrés, sans ombre ni ani
     await b.android('onFamily', { ...PROCHES, faces: { julie: PHOTO } });
     await b.android('onGsm', { etat: 'sonne', sortant: false, uid: 'julie', name: 'Julie' });
     let c = await cadre();
-    assert.ok(c.largeur >= 5 && c.largeur <= 10, `cadre fin : ${c.largeur}px`);
-    assert.strictEqual(c.couleur, 'rgb(79, 70, 229)');
-    assert.strictEqual(c.rayon, '0px', 'coins carrés');
+    // Coins arrondis choisis par Tanguy le 25/12 : ils remplacent le cadre indigo à coins carrés du 02/11.
+    assert.strictEqual(c.largeur, 0, 'plus de cadre indigo');
+    assert.ok(parseFloat(c.rayon) >= 15, `coins arrondis : ${c.rayon}`);
     assert.strictEqual(c.ombre, 'none');
     assert.strictEqual(c.animation, 'none');
     await b.android('onGsm', { etat: 'enLigne', sortant: false, uid: 'julie', name: 'Julie' });
     c = await cadre();
-    assert.strictEqual(c.couleur, 'rgb(22, 163, 74)', 'vert en ligne');
-    assert.strictEqual(c.ombre, 'none');
+    assert.match(c.ombre, /^rgb\(22, 163, 74\) 0px 0px 0px [5-9]/, 'contour vert en ligne');
     await sansErreur(b);
   } finally { await b.fermer(); }
 });
