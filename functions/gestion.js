@@ -2837,19 +2837,9 @@ function sansEssaisEffaces({ factures, mouvements, abonnements, test, commandes 
 }
 
 const stripeEnTest = () => !STRIPE_SECRET.value().startsWith('sk_live_');
-// Les mouvements qui comptent dans les livres du mois et le récap du lundi : la même règle que la page de l'admin (31/12 :
-// la clôture de l'année aurait annoncé les essais effacés comme chiffre d'affaires).
-async function mouvementsComptes(periode) {
-  const mouvements = await lireMouvements(periode);
-  if (!stripeEnTest()) return mouvements;
-  const [factures, commandes] = await Promise.all([
-    tout(stripe().invoices.list({ limit: 100 })),
-    db().collection('commandes').select().get(),
-  ]);
-  return sansEssaisEffaces({
-    factures: factures.map(versFacture), mouvements, abonnements: [], test: true, commandes: new Set(commandes.docs.map((d) => d.id)),
-  }).mouvements;
-}
+// Ce qui compte comme argent reçu, dans les livres du mois et le récap du lundi : rien tant que Stripe est en mode test
+// (Tanguy, 31/12 : Papote ne vend rien en 2026), même pour l'abonnement d'essai encore en cours.
+const argentReel = (mouvements) => (stripeEnTest() ? [] : mouvements);
 
 exports.gestionStripe = onCall({ secrets: [STRIPE_SECRET], timeoutSeconds: 120 }, async (request) => {
   verifierAdmin(request, 'gestionStripe');
@@ -5124,7 +5114,7 @@ const JOURS = (n) => n * JOUR;
 // Paiements reçus et remboursés depuis une date (centimes).
 async function argentDepuis(depuis) {
   const t = { encaisse: 0, rembourse: 0, paiements: 0 };
-  for (const { nature, montant } of await mouvementsComptes({ gte: Math.floor(depuis / 1000) })) {
+  for (const { nature, montant } of argentReel(await lireMouvements({ gte: Math.floor(depuis / 1000) }))) {
     if (nature === 'abonnement' || nature === 'tablette-non-rendue') {
       t.encaisse += montant;
       t.paiements += 1;
@@ -5477,11 +5467,12 @@ async function enregistrerCsv(chemin, contenu) {
 
 // Livres d'une période [debut, fin) : fichiers dans Storage (gestion/archives/{cle}/) et pièces jointes.
 async function livresDe(debut, fin, cle) {
-  const [mouvements, depensesSnap] = await Promise.all([
-    mouvementsComptes({ gte: Math.floor(debut / 1000), lt: Math.floor(fin / 1000) }),
+  const [tous, depensesSnap] = await Promise.all([
+    lireMouvements({ gte: Math.floor(debut / 1000), lt: Math.floor(fin / 1000) }),
     db().collection('depenses')
       .where('date', '>=', Timestamp.fromMillis(debut)).where('date', '<', Timestamp.fromMillis(fin)).get(),
   ]);
+  const mouvements = argentReel(tous);
   const recettes = livreDesRecettes(mouvements, await numerosFactures(mouvements, debut - JOURS(35)));
   // Factures du mois copiées (rattrapage), puis contrôle « une facture = un PDF = un paiement ».
   const { factures } = await copierVentes(debut, fin);
@@ -5491,7 +5482,7 @@ async function livresDe(debut, fin, cle) {
   ]);
   const controle = ventes.controleMois({
     factures: await facturesAGarder(factures, stripeEnTest()),
-    mouvements: [...mouvements, ...apres],
+    mouvements: [...tous, ...apres],
     pieces: pieces.docs.map((d) => ({ id: d.id, ...d.data() })),
   });
   const achats = registreDesAchats(depensesSnap.docs.map((d) => d.data()));
@@ -5575,7 +5566,7 @@ async function cloturer(maintenant, refaire) {
     }
   }
   if (!Object.keys(mois).length) return { ok: true, mois: [] };
-  if (stripeEnTest()) resume.unshift(['Stripe est encore en mode test', ['Les recettes ci-dessous sont des essais, pas de l\'argent reçu : ne pas les déclarer.']]);
+  if (stripeEnTest()) resume.unshift(['Stripe est encore en mode test', ['Aucune vente réelle : les paiements d\'essai ne sont pas comptés, les recettes sont à 0 €.']]);
   await ref.set({ mois, ...(Object.keys(annees).length ? { annees } : {}) }, { merge: true });
 
   const titres = resume.filter(([t]) => !/^(Année|Stripe)/.test(t)).map(([t]) => t);
