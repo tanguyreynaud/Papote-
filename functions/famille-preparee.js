@@ -77,10 +77,12 @@ function estLePayeur(famille, membre) {
   return String((membre && membre.email) || '').trim().toLowerCase() === payeur;
 }
 
-// Cette tablette remplace-t-elle celle que la commande avait déjà chez le client (panne, casse, perte) ? Pure.
+// Cette tablette remplace-t-elle celle que la commande avait déjà chez le client (panne, casse, perte) ? Pure. Vrai aussi
+// quand la première est tombée en panne avant d'entrer dans la famille (3e semaine jouée, 31/12) : sinon la remplaçante,
+// allumée chez Papote, comptait comme arrivée chez le client.
 function remplace(commande, stock) {
   const r = commande && commande.remplacement;
-  return !!(r && r.nouvelle && r.nouvelle === stock && commande.tabletteRelieeLe);
+  return !!(r && r.nouvelle && r.nouvelle === stock);
 }
 
 // Que faire du code qu'une tablette vient d'afficher (pure, testée).

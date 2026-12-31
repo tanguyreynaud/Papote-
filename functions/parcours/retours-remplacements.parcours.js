@@ -45,6 +45,8 @@ test('panne remplacée puis fin de contrat sans retour : 200 € prélevés', as
   const paul = await s.compte('Paul', 'paul@exemple.fr');
   const { id, fid } = await familleAbonnee(paul);
   await pannePuisRemplacee(id);
+  // Partie (« Colis déposé ») : restée chez Papote, elle ne serait pas prélevée (semaine-3e-agent.parcours.js).
+  await s.appeler('gestionStock', { action: 'renvoyee', commande: id }, a.TANGUY);
   const { le } = await s.appeler('resilierAbonnement', { fid }, paul);
   await s.calme();
   s.avancer((le - Date.now()) / s.JOUR + 0.1);
