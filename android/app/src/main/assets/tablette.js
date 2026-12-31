@@ -4769,15 +4769,18 @@
   //   sur : l'horloge était juste.
   var SOS_RETARD_CLE = 'papote.sosRetard';
   var SOS_RETARD_TOUR_MS = 5000;
+  var sosRetardTours = 0;
   function sosRetardLu() {
     try { var r = JSON.parse(localStorage.getItem(SOS_RETARD_CLE) || 'null'); return r && r.debut > 0 ? r : null; } catch (e) { return null; }
   }
   function sosRetardNoter(debut) {
     var deja = sosRetardLu();
     if (deja && deja.debut === debut) return; // le même SOS, repris après une relance
+    sosRetardTours = 0;
     try { localStorage.setItem(SOS_RETARD_CLE, JSON.stringify({ debut: debut, sur: heureSure() && debut <= Date.now() })); } catch (e) { }
   }
   function sosRetardOublier() {
+    sosRetardTours = 0;
     try { localStorage.removeItem(SOS_RETARD_CLE); } catch (e) { }
   }
   function sosRetardDire() {
@@ -4785,6 +4788,8 @@
     if (sosEtat || gsm || etatAppelsInternet() || sosRelance || Date.now() - sosARelancer < SOS_RELANCE_MS) return;
     var r = sosRetardLu();
     if (!r || !internetLa()) return;
+    // Horloge pas encore remise à l'heure : le signalement serait daté de travers, l'appli le croirait vieux. 10 min au plus.
+    if (!heureSure() && ++sosRetardTours * SOS_RETARD_TOUR_MS < 10 * 60000) return;
     var pris = false;
     try { pris = !!(android() && android().sosRetard) && android().sosRetard(JSON.stringify(r)) === true; } catch (e) { pris = false; }
     if (!pris) return;

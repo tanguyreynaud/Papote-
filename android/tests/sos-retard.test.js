@@ -221,3 +221,28 @@ test('Julie appelle en vidéo pendant les essais et n’est pas décrochée : le
     await sansErreur(b);
   } finally { await b.fermer(); }
 });
+
+test('Internet revenu mais horloge encore fausse : dit une fois l’heure remise, ou 10 min après au plus tard', async () => {
+  const b = await tablette();
+  try {
+    await appuyer(b);
+    await b.avancer(13 * MIN);
+    await b.etat({ ecartHeure: 3 * 24 * 60 * MIN });
+    await b.avancer(MIN + 1000);
+    await b.etat({ reseau: reseau(true, false) });
+    await b.avancer(3 * MIN);
+    assert.deepStrictEqual(await dits(b), []);
+    await b.etat({ ecartHeure: 0 });
+    await b.avancer(MIN + 6000);
+    assert.strictEqual((await dits(b)).length, 1);
+    await b.etat({ reseau: reseau(false, false) });
+    await appuyer(b);
+    await b.avancer(13 * MIN);
+    await b.etat({ ecartHeure: 3 * 24 * 60 * MIN });
+    await b.avancer(MIN + 1000);
+    await b.etat({ reseau: reseau(true, false) });
+    await b.avancer(12 * MIN);
+    assert.strictEqual((await dits(b)).length, 2);
+    await sansErreur(b);
+  } finally { await b.fermer(); }
+});
