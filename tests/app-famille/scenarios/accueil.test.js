@@ -96,11 +96,9 @@ test('Accueil : proche sans numéro : « Appeler » ouvre la fenêtre du numéro
   assert.match(await fenetre.locator('button', { hasText: 'Renvoyer' }).innerText(), /^Renvoyer \(\d+ s\)$/);
   assert.strictEqual(await fenetre.locator('button', { hasText: 'Plus tard' }).count(), 0);
   const code = await g.codeEnvoye('0611223344');
-  await julie.page.fill('#fen-code', '000000' === code ? '111111' : '000000');
-  await fenetre.locator('button', { hasText: 'Valider' }).click();
+  await julie.page.fill('#fen-code', '000000' === code ? '111111' : '000000'); // part tout seul au 6e chiffre
   await julie.page.locator('#fen-code + .error:not([hidden])').waitFor();
   await julie.page.fill('#fen-code', code);
-  await fenetre.locator('button', { hasText: 'Valider' }).click();
   await g.fait(julie, 'Numéro vérifié');
   await julie.page.waitForFunction(() => document.querySelector('#tile-phone').getAttribute('href') === 'tel:0698765432');
   assert.strictEqual((await fiche.ref.get()).get('telephone'), '06 11 22 33 44');

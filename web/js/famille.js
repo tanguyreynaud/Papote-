@@ -7264,7 +7264,7 @@ $('tile-call').addEventListener('click', async () => {
     }
     attendreTuile(false);
     if ($('call').hidden) ecranPreparation();
-    currentCall = await startCall(session.fid, { uid: session.uid, name: session.member.name }, {
+    const appel = await startCall(session.fid, { uid: session.uid, name: session.member.name }, {
       camera,
       signal: abort.signal,
       local: $('call-local'),
@@ -7303,6 +7303,9 @@ $('tile-call').addEventListener('click', async () => {
         }, 2000);
       },
     });
+    // Raccroché pendant que l'appel s'écrivait : il est déjà fini. Gardé ici, il bloquait tout jusqu'au rechargement
+    // (plus d'appel possible, et Mamie qui appelait ne s'affichait pas ; 31/12).
+    currentCall = abort.signal.aborted ? null : appel;
     majRetourner();
   } catch (err) {
     currentCall = null;

@@ -108,6 +108,24 @@ test('Rappels : ajout, erreurs, modification, pause, confirmation par la tablett
   await g.toast(julie, 'Rappel repris');
   await doliprane.locator('.pause-note').waitFor({ state: 'detached' });
 
+  // Prévu demain une seule fois, pause d'une semaine : prévenu qu'il ne sonnera jamais (Tanguy, 31/12) ; « Annuler » ne change rien.
+  const coiffeur = julie.page.locator('#reminders li', { hasText: 'Coiffeur' });
+  await menu(coiffeur, 'Mettre en pause');
+  await g.repondre(julie, '1 semaine', { suite: true });
+  await julie.page.locator('.dialog-back:not(.closing) .dialog', { hasText: /Ce rappel est prévu .*, pendant la pause\. Il ne sonnera jamais/ }).waitFor();
+  if (process.env.PAPOTE_CAPTURES) await julie.page.screenshot({ path: `${process.env.PAPOTE_CAPTURES}/pause-jamais.png` });
+  await julie.page.waitForTimeout(550);
+  await g.repondre(julie, 'Annuler');
+  assert.strictEqual(await coiffeur.locator('.pause-note').count(), 0, 'pas mis en pause');
+  await menu(coiffeur, 'Mettre en pause');
+  await g.repondre(julie, '1 semaine', { suite: true });
+  await julie.page.locator('.dialog-back:not(.closing) .dialog', { hasText: /Ce rappel est prévu/ }).waitFor();
+  await julie.page.waitForTimeout(550); // une fenêtre toute neuve ignore un toucher (ui.js, nouveauxDepuis)
+  await g.repondre(julie, 'Mettre en pause');
+  await coiffeur.locator('.pause-note').waitFor();
+  await menu(coiffeur, 'Reprendre');
+  await coiffeur.locator('.pause-note').waitFor({ state: 'detached' });
+
   // Sauter seulement la prochaine fois (ap13, 19/12) : le Kiné (mardi et vendredi 14 h 30) ne sonnera pas au prochain
   // mardi ou vendredi, puis sonne à nouveau. La tablette suit enPauseJusquau, rien d'autre.
   // À l'heure de Paris, comme la page.

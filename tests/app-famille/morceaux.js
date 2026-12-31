@@ -38,6 +38,8 @@ const MORCEAUX = [
     'visionneuse-total.test.js', // 18/12 (vrai total de la visionneuse)
     'mise-a-jour.test.js', // 19/12 (mise à jour toute seule au retour à l'écran, ~30 s)
     'bucket-oublie.test.js', // 19/12 (réglage gardé sans bucket : relu)
+    'appel-coupe.test.js', // 31/12 (appel coupé : « Rappeler » ; pas de réseau)
+    'messages-ecran.test.js', 'photos-envoi-clair.test.js', // 31/12 (une passe par écran)
     'appel-sombre.test.js', // 25/12 (écrans d'appel en mode sombre)
   ],
   [
@@ -51,6 +53,7 @@ const MORCEAUX = [
     'admin-materiel-retouche.test.js', // 24/12 (« Matériel reçu » retouché après une carte refusée)
   ],
   [
+    'videos-ecran.test.js', // 31/12 (une passe par écran)
     'sos-fin.test.js', 'messages-preuve.test.js', 'autorisations.test.js', 'boite-noire.test.js', 'premier-contact.test.js',
     'resiliation-responsables.test.js', 'resiliation.test.js',
     'photos-multiples.test.js', 'renvoi.test.js', 'reseau-parcours.test.js', 'boite-noire-touchers.test.js',
