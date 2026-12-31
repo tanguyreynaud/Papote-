@@ -274,7 +274,8 @@ const SCENES = [
   { groupe: 'Famille préparée à la commande', titre: 'Paiement SEPA pas encore confirmé par la banque', plein: true, donnees: () => enAttente({ etape: 'paiement' }) },
   { groupe: 'Famille préparée à la commande', titre: 'Tablette en route : « Suivre le colis »', plein: true, donnees: () => enAttente({ etape: 'en-route', suivi: 'https://www.mondialrelay.fr/suivi-de-colis/?numeroExpedition=12345678&codePostal=07160' }) },
   { groupe: 'Famille préparée à la commande', titre: 'Colis retiré, tablette pas encore branchée', plein: true, donnees: () => enAttente({ etape: 'arrivee' }) },
-  { groupe: 'Famille préparée à la commande', titre: '« Appel vidéo » touché avant l’arrivée de la tablette', note: 'Grisée avec sa raison ; la toucher la redit (avant : grisée sans un mot, sans effet).', donnees: () => enAttente({ etape: 'preparation' }), faire: toucher('#tile-call') },
+  // Plus de tuile « Appel vidéo » avant l'arrivée (Tanguy, 29/12 : l'accueil d'attente ne propose que photos et inviter).
+  { groupe: 'Famille préparée à la commande', titre: 'Réglages de la tablette avant son arrivée (grisés)', plein: true, donnees: () => enAttente({ etape: 'preparation' }), faire: toucher(page('settings')) },
   { groupe: 'Connexion', titre: 'En attente d’acceptation', plein: true, donnees: () => sansFamille({
     [`families/${FID}`]: { name: 'Mamie Jeanne', createdBy: 'u-thomas' },
     [`families/${FID}/members/${MOI.uid}`]: membre(MOI.uid, 'Julie', { email: MOI.email, status: 'pending' }),
