@@ -143,7 +143,7 @@ test('Bouton du 15 enlevé par la famille : le SOS marche pareil, la phrase remp
   try {
     await b.android('onPosts', lot([], { options: { sos: true, quinze: false } }));
     await sosSansReponse(b);
-    assert.match(await ecran(b), /La famille a reçu votre SOS/);
+    assert.match(await ecran(b), /Votre SOS est parti/);
     assert.match(await ecran(b), /Si c’est grave, appelez le 15/);
     assert.ok(!(await b.visible('.urgence-15')), 'pas de bouton');
     await b.avancer(1000);

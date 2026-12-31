@@ -409,7 +409,7 @@ for (const smsKo of [false, true]) {
         assert.match(await ecran(b), /Décrocher/);
         await raccrocheSeule(b);
         await b.avancer(9000);
-        const attendu = smsKo ? /Personne n’a encore répondu.*Appeler le 15/ : /La famille a reçu votre SOS.*Appeler le 15/;
+        const attendu = smsKo ? /Personne n’a encore répondu.*Appeler le 15/ : /Votre SOS est parti.*Appeler le 15/;
         assert.match(await ecran(b), attendu);
         await b.avancer(60000);
         assert.match(await ecran(b), attendu, 'elle reste');
