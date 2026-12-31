@@ -65,3 +65,15 @@ test('son anniversaire à elle (fiche de la famille, 21/12) : tous les proches, 
   assert.strictEqual(envois[0].data.titre, 'C\'est l\'anniversaire de Mamie Emma aujourd\'hui');
   assert.match(envois[0].data.texte, /^85 ans\./);
 });
+
+test('pauses illisibles : rien ne part (jamais à une famille en deuil), la tâche est dite ratée et relancée', async () => {
+  const db = base({ F1: { fiche: { abonnement: { statut: 'actif' } }, anniv: { a: { name: 'Paul', day: 16, month: 12 } }, membres: { julie: { role: 'famille' } } } });
+  const col = db.collection;
+  db.collection = (nom) => {
+    if (nom === 'commandes') throw new Error('base injoignable');
+    return col(nom);
+  };
+  let envois = 0;
+  await assert.rejects(async () => anniversaires({ db, maintenant: Date.parse('2026-12-16T08:00:00Z'), pousser: async () => { envois += 1; return 1; } }));
+  assert.strictEqual(envois, 0);
+});

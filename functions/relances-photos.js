@@ -232,7 +232,7 @@ function tabletteRegardee(tablettes, famille, maintenant) {
 }
 
 async function relancesPhotos({ db = base(), maintenant = Date.now(), pousser = envoyer, ecrire = sonnerie.ecrire, creneau = false, hasard = Math.random } = {}) {
-  const enPause = await alertes.famillesEnPause(db, maintenant).catch(() => new Set());
+  const enPause = await alertes.famillesEnPause(db, maintenant); // illisible : rien ne part, jamais envoyé à une famille en deuil
   const familles = await db.collection('families').get();
   let envoyees = 0;
   for (const fam of familles.docs) {

@@ -49,7 +49,7 @@ function message(nom, b, annee) {
 
 async function anniversaires({ db = base(), maintenant = Date.now(), pousser = envoyer } = {}) {
   const auj = jourMoisParis(maintenant);
-  const enPause = await alertes.famillesEnPause(db, maintenant).catch(() => new Set());
+  const enPause = await alertes.famillesEnPause(db, maintenant); // illisible : la tâche est relancée, jamais envoyée à une famille en deuil
   const familles = await db.collection('families').get();
   let envoyees = 0;
   for (const fam of familles.docs) {
