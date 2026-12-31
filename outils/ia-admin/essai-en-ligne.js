@@ -2,7 +2,7 @@
 // coller dans la console de la page admin (ordinateur, touche F12, onglet « Console »), connecté en admin. Il pose
 // les vraies questions de questions.js à la vraie fonction iaAdmin (qui a déjà sa clé côté serveur : aucune clé ici)
 // et affiche chaque réponse. Les réponses portent sur les VRAIES données du moment : on les relit à la main.
-// Coût : environ 1,5 centime par question (Claude Sonnet 5.5), soit ~0,35 € pour les 24 ; elles comptent dans les
+// Coût : environ 1,5 centime par question (Claude Sonnet 5.6), soit ~0,35 € pour les 24 ; elles comptent dans les
 // 40 questions par jour de l'assistant.
 //
 //   node outils/ia-admin/essai-en-ligne.js            → le programme à coller

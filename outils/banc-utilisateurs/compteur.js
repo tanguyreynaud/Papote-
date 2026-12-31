@@ -8,6 +8,7 @@ const path = require('path');
 const PRIX = {
   'claude-haiku-5-5': { entree: 0.10, sortie: 0.50, ecritureCache: 0.125, lectureCache: 0.01 },
   'claude-sonnet-5-5': { entree: 2.00, sortie: 10.00, ecritureCache: 2.50, lectureCache: 0.10 },
+  'claude-sonnet-5-6': { entree: 2.00, sortie: 10.00, ecritureCache: 2.50, lectureCache: 0.10 },
   'claude-opus-5-5': { entree: 4.00, sortie: 20.00, ecritureCache: 5.00, lectureCache: 0.20 },
 };
 

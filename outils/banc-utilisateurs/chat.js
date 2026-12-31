@@ -13,7 +13,7 @@ const RACINE = path.join(__dirname, '..', '..');
 const support = require(path.join(RACINE, 'functions', 'support.js'))._test;
 const Anthropic = require('@anthropic-ai/sdk');
 
-const CHAT = 'claude-sonnet-5-5'; // functions/support.js MODELE
+const CHAT = 'claude-sonnet-5-6'; // functions/support.js MODELE
 const JUGE = 'claude-opus-5-5';
 const PRIX = { [CHAT]: [2, 10, 2.5, 0.1], [JUGE]: [4, 20, 5, 0.2] };
 const DOSSIER = path.join(__dirname, 'resultats', process.env.CHAT_DOSSIER || 'chat-30-11');
