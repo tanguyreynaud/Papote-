@@ -304,12 +304,10 @@ const REPRISE_DETTE = 'Réglez d\'abord le paiement en retard : la facture à pa
 async function repriseRefusee(fid, abonnement) {
   if (!abonnement || !['resilie', 'aucun'].includes(abonnement.statut)) return '';
   try {
-    let arretPar = abonnement.arretPar || null;
-    if (!arretPar && abonnement.stripeSubscriptionId) {
-      const ancien = await stripe().subscriptions.retrieve(abonnement.stripeSubscriptionId);
-      arretPar = (ancien.metadata && ancien.metadata.arretPar) || null;
-    }
-    if (arretPar === 'papote') return 'Papote a arrêté cet abonnement : écrivez-nous pour le reprendre.';
+    // Arrêt décidé par Papote : à voir avec Papote. Arrêt automatique pour impayé : la famille peut reprendre dès que tout
+    // est payé (Tanguy, 31/12), les factures dues sont vérifiées plus bas. Un décès reste à voir avec Papote.
+    const m = abonnement.stripeSubscriptionId ? (await stripe().subscriptions.retrieve(abonnement.stripeSubscriptionId)).metadata || {} : {};
+    if ((abonnement.arretPar || m.arretPar) === 'papote' && (!m.arretAuto || m.motif === 'deces')) return 'Papote a arrêté cet abonnement : écrivez-nous pour le reprendre.';
     const commandes = await db.collection('commandes').where('fid', '==', fid).get();
     if (commandes.docs.some((d) => contestations.ouvertes(d.data()).length)) {
       return 'Un paiement de votre ancien abonnement a été contesté : écrivez-nous pour reprendre Papote.';
@@ -321,13 +319,16 @@ async function repriseRefusee(fid, abonnement) {
       if (!m.facture || !['echec', 'en-attente'].includes(m.statut)) continue;
       const f = await stripe().invoices.retrieve(m.facture);
       const pi = f.payment_intent && (typeof f.payment_intent === 'string' ? await stripe().paymentIntents.retrieve(f.payment_intent) : f.payment_intent);
-      if (f.status === 'open' && !(pi && pi.status === 'processing')) return REPRISE_DETTE;
+      if (['open', 'uncollectible'].includes(f.status) && !(pi && pi.status === 'processing')) return REPRISE_DETTE;
     }
     // Mois d'abonnement restés impayés (famille suspendue puis arrêtée) : factures de l'abonnement encore ouvertes.
     // Les factures à part (dernier mois en cours de prélèvement SEPA) sont jugées par dernierMois ci-dessus.
     if (abonnement.stripeCustomerId) {
-      const { data } = await stripe().invoices.list({ customer: abonnement.stripeCustomerId, status: 'open', limit: 20 });
-      if (data.some((f) => f.subscription && f.amount_due > 0)) return REPRISE_DETTE;
+      // « uncollectible » : notée perdue dans Stripe, mais toujours due.
+      for (const status of ['open', 'uncollectible']) {
+        const { data } = await stripe().invoices.list({ customer: abonnement.stripeCustomerId, status, limit: 20 });
+        if (data.some((f) => f.subscription && f.amount_due > 0)) return REPRISE_DETTE;
+      }
     }
   } catch (e) {
     logger.warn(`Famille ${fid} : reprise, Stripe illisible`, e.message);

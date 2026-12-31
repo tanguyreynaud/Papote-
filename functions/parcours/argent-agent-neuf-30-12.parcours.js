@@ -6,7 +6,7 @@ const assert = require('node:assert');
 const s = require('./simulation');
 const a = require('./acteurs');
 const { brancher, mailsA, commande } = require('./commun');
-const { abonnee, finir, famille, encaisse } = require('./impaye-commun');
+const { abonnee, finir, famille, encaisse, abo, arreteePourImpaye, ouvertes } = require('./impaye-commun');
 
 brancher();
 
@@ -169,4 +169,32 @@ test('Changement d\'avis, un paiement contesté parmi d\'autres : les autres son
   await s.calme();
   s.erreurs.length = 0;
   assert.deepStrictEqual(s.stripe.etat.remboursements.map((r) => [r.payment_intent, r.amount]), [[mois, 2990]]);
+});
+
+// Tanguy, 31/12 : « il peut reprendre Papote s'il paie le mois impayé + le dernier ».
+test('Arrêt automatique pour impayé : reprise possible seulement une fois TOUT payé, sans écrire à Papote', async () => {
+  const f = await arreteePourImpaye('Nadia');
+  await finir(f.id);
+  const reprendre = () => s.appeler('creerPaiement', { fid: f.fid, formule: 'sim', tablette: 'incluse', accord: true }, f.qui).then((r) => r, (e) => e.message);
+  const dues = ouvertes(f.id);
+  assert.strictEqual(dues.length, 2);
+  assert.match(await reprendre(), /paiement en retard/);
+  s.stripe.payerFacture(dues[0].id);
+  await s.calme();
+  assert.match(await reprendre(), /paiement en retard/, 'un seul des deux mois payé');
+  s.stripe.etat.factures.get(dues[1].id).status = 'uncollectible';
+  assert.match(await reprendre(), /paiement en retard/, 'notée perdue dans Stripe : toujours due');
+  s.stripe.etat.factures.get(dues[1].id).status = 'open';
+  s.stripe.payerFacture(dues[1].id);
+  await s.calme();
+  const r = await reprendre();
+  assert.strictEqual(typeof r, 'object', `reprise après tout payé : ${r}`);
+});
+
+test('Arrêt décidé par Papote à la main : la famille ne reprend toujours pas seule', async () => {
+  const f = await abonnee('Oscar');
+  await s.appeler('resilierAbonnement', { fid: f.fid, commande: f.id, par: 'papote' }, a.TANGUY);
+  assert.strictEqual(abo(f.id).metadata.arretPar, 'papote');
+  await finir(f.id);
+  await assert.rejects(s.appeler('creerPaiement', { fid: f.fid, formule: 'sim', tablette: 'incluse', accord: true }, f.qui), /écrivez-nous/);
 });
