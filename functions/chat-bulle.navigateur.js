@@ -1033,12 +1033,12 @@ for (const nom of NAVIGATEURS) {
       await p.locator('.ps-contacter').click();
       await p.locator('.ps-decl').waitFor();
       assert.strictEqual(await p.locator('.ps-saisie').isVisible(), false, 'un seul endroit où écrire');
-      assert.strictEqual(await p.getByText('juste en dessous').count(), 0, 'le bouton est parti, la phrase aussi');
+      assert.strictEqual(await p.getByText('juste en dessous').count(), 0, 'le bouton le dit déjà');
       await p.locator('.ps-d-choix button').first().click();
       await p.locator('.ps-d-fermer').click();
       await p.locator('.ps-contacter').waitFor();
       assert.ok(await p.locator('.ps-saisie').isVisible());
-      assert.strictEqual(await p.getByText('juste en dessous').count(), 1, 'le bouton est revenu, la phrase aussi');
+      assert.strictEqual(await p.getByText('L’équipe vous répond sous').count(), 1, 'le délai reste dit, le bouton dit le reste');
       await p.waitForTimeout(700);
       assert.ok(await p.evaluate(() => { const f = document.querySelector('.ps-fil').getBoundingClientRect(); return document.querySelector('.ps-contacter').getBoundingClientRect().bottom <= f.bottom + 1; }), 'le bouton revenu se voit en entier');
       await p.locator('.ps-contacter').click();
@@ -1090,6 +1090,25 @@ for (const nom of NAVIGATEURS) {
       assert.deepStrictEqual(await p.locator('.ps-p').allTextContents(), ['Voici comment faire\u00a0:', 'C’est tout.']);
       const x = await p.locator('.ps-l > div').evaluateAll((l) => l.map((d) => Math.round(d.getBoundingClientRect().left)));
       assert.strictEqual(x[0], x[1]);
+      await contexte.close();
+    });
+
+    // 3e passe (31/12) : la suite est sous le bord, une flèche le montre ; en bas ou sur un formulaire, elle s'en va.
+    test('réponse longue : flèche « Voir la suite », jusqu\'au bouton du bas', async () => {
+      const long = Array.from({ length: 14 }, (_, i) => 'Une phrase assez longue pour remplir une ligne ou deux, numéro ' + i + '.').join('\n');
+      const { p, contexte } = await ouvrir(navigateur, nom, { repondre: (req, route) => json(route, { reponse: long, contact: true }) });
+      const fleche = p.locator('.ps-plus button');
+      assert.strictEqual(await fleche.isVisible(), false, 'rien à voir plus bas');
+      await envoyerQuestion(p, 'Racontez');
+      await p.locator('.ps-contacter').waitFor();
+      await fleche.waitFor({ state: 'visible' });
+      for (let i = 0; i < 8 && await fleche.isVisible(); i++) { await fleche.click(); await p.waitForTimeout(900); }
+      assert.strictEqual(await fleche.isVisible(), false, 'tout est lu');
+      assert.ok(await p.evaluate(() => document.querySelector('.ps-contacter').getBoundingClientRect().bottom <= document.querySelector('.ps-fil').getBoundingClientRect().bottom + 1));
+      await p.locator('.ps-contacter').click();
+      await p.locator('.ps-rappel').waitFor();
+      await p.waitForTimeout(500);
+      assert.strictEqual(await fleche.isVisible(), false, 'pas sur le formulaire');
       await contexte.close();
     });
 

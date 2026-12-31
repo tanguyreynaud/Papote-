@@ -225,6 +225,9 @@
     '.ps-fait::after{background:#fff;-webkit-mask:url("data:image/svg+xml,%3Csvg xmlns=\'http://www.w3.org/2000/svg\' viewBox=\'0 0 24 24\' fill=\'none\' stroke=\'black\' stroke-width=\'3\' stroke-linecap=\'round\' stroke-linejoin=\'round\'%3E%3Cpath d=\'M6.5 12.5l4 4 7.5-8\'/%3E%3C/svg%3E") center/contain no-repeat;mask:url("data:image/svg+xml,%3Csvg xmlns=\'http://www.w3.org/2000/svg\' viewBox=\'0 0 24 24\' fill=\'none\' stroke=\'black\' stroke-width=\'3\' stroke-linecap=\'round\' stroke-linejoin=\'round\'%3E%3Cpath d=\'M6.5 12.5l4 4 7.5-8\'/%3E%3C/svg%3E") center/contain no-repeat}' +
     '@keyframes ps-pose{0%{scale:.4;opacity:0}70%{scale:1.12}100%{scale:1;opacity:1}}@media (prefers-reduced-motion:no-preference){.ps-fait::before,.ps-fait::after{animation:ps-pose .35s .1s ease-out both}}' +
     '.ps-note.ps-demande{font-size:.95rem;color:var(--ps-texte)}.ps-demande .ps-ia-dit{display:none}.ps-demande .ps-neuf::before{content:none}.ps-demande .ps-neuf button{padding:.3rem .7rem}' +
+    // La suite est plus bas (réponse longue, bouton sous le bord) : une flèche ronde à droite, là où les réponses ne vont pas.
+    '.ps-plus{position:relative;height:0;z-index:1}.ps-panneau .ps-plus button{position:absolute;right:.7rem;bottom:.7rem;width:44px;height:44px;margin:0;padding:0;border-radius:50%;border:1px solid var(--ps-ligne);background:var(--ps-carte);color:var(--ps-clair,var(--ps-indigo));box-shadow:0 3px 12px rgba(36,33,47,.18);display:flex;align-items:center;justify-content:center;cursor:pointer;transition:opacity .2s ease-out,visibility .2s,scale .1s}' +
+    '.ps-panneau .ps-plus button.ps-cache{opacity:0;visibility:hidden}@media (prefers-reduced-motion:reduce){.ps-panneau .ps-plus button{transition:none}}' +
     '.ps-panneau.ps-serre .ps-saisie{padding:.5rem}.ps-panneau.ps-serre .ps-fil{padding:.7rem 1rem}';
 
   // L'appli en sombre (Tanguy, 31/12) : la bulle suit, demande à l'équipe comprise (chat-declaration.js prend les mêmes
@@ -458,6 +461,12 @@
     ligneRemarque.appendChild(el('span', '', 'Une remarque ou une idée ?'));
     panneau.appendChild(tete);
     panneau.appendChild(fil);
+    var plus = el('div', 'ps-plus');
+    var plusBas = plus.appendChild(el('button', 'ps-cache'));
+    plusBas.type = 'button';
+    plusBas.innerHTML = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M6 13l6 6 6-6"/></svg>';
+    plusBas.setAttribute('aria-label', 'Voir la suite');
+    panneau.appendChild(plus);
     panneau.appendChild(ligneRemarque);
     panneau.appendChild(apercu);
     panneau.appendChild(saisie);
@@ -877,7 +886,7 @@
         var partie = !!(suivant && REPERE.test(suivant.content));
         if (partie && REMPLISSEZ.test(m.content)) return;
         if (m.role === 'assistant' && FAIT.test(m.content)) { ajouterFait(m.content); return; }
-        ajouter(m.role, m.contact && (m.contactOuvert || partie) ? sansRenvoi(m.content) : m.content, '', false, m.image);
+        ajouter(m.role, m.contact ? sansRenvoi(m.content) : m.content, '', false, m.image);
       });
       majNeuf(false);
       var dernier = historique[historique.length - 1];
@@ -924,16 +933,15 @@
       contenu(true);
       return true;
     }
-    // « Touchez « Contacter l'équipe » juste en dessous » n'a plus de sens une fois le bouton touché : la phrase
-    // s'efface à l'écran (l'historique la garde, le serveur la lit).
+    // « Touchez « Contacter l'équipe » juste en dessous » : le bouton le dit déjà. La phrase ne se montre pas, seul le
+    // délai reste (l'historique la garde entière, le serveur la lit).
     function sansRenvoi(t) {
-      var c = String(t).replace(/\s*[^.!?\n]*« ?Contacter l.équipe ?» juste en dessous[^.!?\n]*[.!?]/, '').trim();
-      return c || t;
+      var delai = false;
+      var c = String(t).replace(/\s*[^.!?\n]*« ?Contacter l.équipe ?» juste en dessous([^.!?\n]*)[.!?]/, function (tout, suite) { delai = /sous 48/.test(suite); return ''; }).trim();
+      if (!c) return t;
+      return delai && !/48/.test(c) ? c + ' L’équipe vous répond sous 48 h.' : c;
     }
     function ouvrirContact(m) {
-      var bulles = fil.querySelectorAll('.ps-ia');
-      var vieille = bulles[bulles.length - 1];
-      if (vieille && /juste en dessous/.test(vieille.textContent) && sansRenvoi(m.content) !== m.content) vieille.replaceWith(ajouter('assistant', sansRenvoi(m.content), 'ps-sur-place'));
       // motifForce (sujet choisi tout droit dans l'appli) ne joue qu'une fois : ensuite, la demande en cours, même
       // passée à un autre sujet par « Changer », est retrouvée telle quelle.
       var force = !!m.motifForce;
@@ -1033,7 +1041,18 @@
       if (boutonRemarque) boutonRemarque.style.display = carte ? 'none' : '';
       if (ligneRemarque.hidden !== cacher) ligneRemarque.hidden = cacher;
     }
-    if (window.MutationObserver) new MutationObserver(majLigneRemarque).observe(fil, { childList: true });
+    // Flèche « Voir la suite » : là tant qu'il reste plus d'une ligne sous le bord, jamais sur un formulaire.
+    function majPlus() {
+      var reste = fil.scrollHeight - fil.clientHeight - fil.scrollTop;
+      plusBas.classList.toggle('ps-cache', reste < 40 || panneau.classList.contains('ps-remplit'));
+    }
+    var plusPrevu = 0; // un glissement en cours ne fait pas clignoter la flèche : elle attend qu'il s'arrête
+    function voirPlus() { clearTimeout(plusPrevu); if (!plusBas.classList.contains('ps-cache')) majPlus(); plusPrevu = setTimeout(majPlus, 250); }
+    fil.addEventListener('scroll', voirPlus, { passive: true });
+    addEventListener('resize', voirPlus);
+    // Un écran de plus à chaque toucher, une ligne en commun : on lit la suite sans rien sauter.
+    plusBas.onclick = function () { allerA(fil.scrollTop + fil.clientHeight - 40); };
+    if (window.MutationObserver) new MutationObserver(function () { majLigneRemarque(); voirPlus(); }).observe(fil, { childList: true });
 
     // Appeler le proche : la tuile de l'accueil de l'appli, avec ses propres précautions (déjà en appel, numéro à donner) ;
     // tablette sans numéro (offre sur la box) : l'appel vidéo. null : aucune des deux n'est utilisable.
@@ -1525,7 +1544,7 @@
             if (!d.coupure) entree.indispo = true;
           }
           historique.push(entree);
-          var bulle = ajouter('assistant', entree.content, 'ps-sur-place', true);
+          var bulle = ajouter('assistant', entree.contact ? sansRenvoi(entree.content) : entree.content, 'ps-sur-place', true);
           sauver();
           majSaisie();
           grandir(bulle);

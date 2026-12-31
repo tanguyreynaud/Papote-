@@ -125,6 +125,7 @@
     // Choix les uns sous les autres, tous de la même largeur (boutons de même taille, faciles à toucher).
     '.ps-decl .ps-d-motifs button,.ps-decl .ps-d-choix button{min-height:44px;display:flex;align-items:center;justify-content:space-between;gap:.6rem;text-align:left;border:1px solid var(--ps-ligne);background:var(--ps-fond);color:var(--ps-texte);border-radius:12px;padding:.5rem .8rem;font-size:1rem;overflow-wrap:anywhere;transition:background-color .15s,border-color .15s,box-shadow .15s}' +
     '.ps-decl .ps-d-motifs button:active,.ps-decl .ps-d-choix button:active{background:var(--ps-doux)}' +
+    '.ps-decl .ps-d-trois,.ps-decl .ps-d-paires{display:grid;grid-template-columns:repeat(3,1fr)}.ps-decl .ps-d-paires{grid-template-columns:1fr 1fr}.ps-decl .ps-d-trois button{justify-content:center;text-align:center;padding:.5rem .2rem;font-size:.9rem;line-height:1.2;overflow-wrap:normal}.ps-decl .ps-d-trois button svg{display:none}' +
     // Réponse choisie : fond bleu très clair, liseré bleu et coche. Le texte ne change pas de graisse (rien ne bouge).
     '.ps-decl .ps-d-choix button svg{flex:none;color:var(--ps-indigo);opacity:0;transition:opacity .15s}' +
     '.ps-decl .ps-d-choix button[aria-pressed=true]{background:var(--ps-doux);border-color:var(--ps-indigo);box-shadow:inset 0 0 0 1px var(--ps-indigo);color:var(--ps-indigo-fonce)}' +
@@ -465,7 +466,9 @@
     m.q.forEach(function (q, iq) {
       var groupe = el('fieldset');
       groupe.appendChild(el('legend', '', q.titre));
-      var choix = el('div', 'ps-d-choix');
+      // Réponses courtes : côte à côte, de la même taille ; la demande tient presque sur un écran.
+      var plusLong = Math.max.apply(null, q.choix.map(function (c) { return c.length; }));
+      var choix = el('div', 'ps-d-choix' + (q.choix.length === 3 && plusLong <= 14 ? ' ps-d-trois' : q.choix.length === 4 && plusLong <= 14 ? ' ps-d-paires' : ''));
       var conseil = el('p', 'ps-d-conseil');
       conseil.hidden = true;
       var montrer = function () {
@@ -532,7 +535,7 @@
     lm.appendChild(titre(el('span'), m.messageObligatoire ? 'Dites-nous en quelques mots' : 'Un mot de plus ? (facultatif)'));
     f.groupeMessage = lm;
     f.champMessage = el('textarea');
-    f.champMessage.rows = 3;
+    f.champMessage.rows = 2;
     f.champMessage.maxLength = 1500;
     f.champMessage.value = f.message || '';
     f.champMessage.oninput = function () { f.message = f.champMessage.value; dire(f, ''); garder(f); };
