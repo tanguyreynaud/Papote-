@@ -4201,8 +4201,16 @@ body.abo-arrete #view-home .tiles :is(#tile-phone, #tile-call) :is(span, small) 
 /* Écran court : « Enregistrer » reste sous les yeux dans les volumes et les sonneries, comme dans les autres fenêtres.
    Pas quand quelque chose s'écrit juste au-dessus (« Enregistrer vos changements ? », enregistrement raté). */
 @media (max-height: 700px) and (min-height: 480px) {
-  .dialog-reglage :is(#form-volume, #form-sons):not(.quitter):not(:has(> .reglage-rate:not([hidden]))) .setting-actions { position: sticky; bottom: -18px; z-index: 1; margin-bottom: -18px; padding: 10px 0 18px; background: var(--surface); }
+  .dialog-reglage :is(#form-volume, #form-sons, #form-sos-ordre):not(.quitter):not(:has(> .reglage-rate:not([hidden]))) .setting-actions { position: sticky; bottom: -18px; z-index: 1; margin-bottom: -18px; padding: 10px 0 18px; background: var(--surface); }
 }
+/* Texte agrandi : « Faire sonner » reste dans son bouton, « Modifier » passe sous le nom au lieu de le couper. */
+:root .volume-essai { width: auto; min-width: 154px; }
+#family-name-card > .setting-head { flex-wrap: wrap; }
+#family-name-card > .setting-head > .rg-qui-tete { flex: 1 1 6.5em; }
+#family-name-card > .setting-head > .setting-modify { margin-left: auto; }
+/* « Réglages » ne se coupe plus en deux : « Besoin d'aide ? » passe dessous. Les deux onglets, pour ne pas bouger de l'un à l'autre. */
+:is(#view-settings, #view-profile) .page-head { flex-wrap: wrap; }
+:is(#view-settings, #view-profile) .page-head h1 { min-width: auto; overflow-wrap: normal; }
 
 /* ---------- Écrans d'appel et fenêtres SOS, passe du 31/12 ---------- */
 /* Appel sans image, micro coupé : « Votre micro est coupé » se posait sur « Raccrocher ». Il prend sa place dans la
