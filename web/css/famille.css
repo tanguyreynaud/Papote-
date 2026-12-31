@@ -4257,4 +4257,28 @@ body:has(.dialog-back:not(.closing):not(.sous-appel)) .call-forfait { visibility
   .reac-voile:has(> .msg) :is(.reac-barre .reac-emoji, .reac-plus) { width: calc((100vw - 46px) / 8); font-size: min(25px, 7vw); }
   .reac-voile:has(> .msg) .reac-grille { grid-template-columns: repeat(6, calc((100vw - 46px) / 6)); }
   .reac-voile:has(> .msg) .reac-grille .reac-emoji { width: auto; }
+
+/* ---------- Photos et « Envoyer une photo », passe du 31/12 ---------- */
+/* Capture d'écran, photo toute en hauteur : jamais plus haute que l'écran dans le fil (comme un envoi de plusieurs photos). */
+.shot > .shot-frame img { max-height: 75vh; object-fit: contain; background: var(--bg); }
+/* « Vu ✓ » sans corbeille à côté : pas collé au bord de la carte. */
+.shot-meta .read-badge:last-child { margin-right: 8px; }
+/* Petit écran : la corbeille reste en haut à droite, « Envoyé, pas vu » passe dessous, sous le prénom. */
+@media (max-width: 349px) {
+  :root .shot-meta { row-gap: 4px; }
+  :root .shot-meta .del { order: 1; }
+  :root .shot-meta .read-badge { order: 2; margin-left: 48px; margin-right: 60px; }
+}
+/* Photo pas encore partie : la ligne « 1 envoi en attente » suffit. */
+#photos-empty.photo-attend { display: none; }
+/* Envoi parti : ce qui ne répond plus ne se propose plus (croix des photos, Oui / Non, « Annuler »), sans que la fenêtre bouge. */
+.busy .preview button { display: none; }
+.busy .garder-choix { opacity: .5; pointer-events: none; }
+.busy .post-retirer { visibility: hidden; }
+#sheet-post .send-progress { margin: 0 0 -6px; }
+/* Appui long sur un écran étroit : les 7 émojis et « + » tiennent tous, le dernier sortait de l'écran. */
+@media (max-width: 349px) {
+  :is(.reac-barre > .reac-emoji, .reac-barre > .reac-plus) { width: calc((100vw - 48px) / 8); font-size: 22px; }
+  .reac-grille { grid-template-columns: repeat(6, minmax(0, 44px)); max-width: calc(100vw - 16px); }
+  .reac-grille .reac-emoji { width: 100%; }
 }
