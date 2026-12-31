@@ -150,6 +150,13 @@ h1 { margin: 0; font: 800 clamp(1.7rem, 6vw, 2.4rem)/1.1 "Bricolage Grotesque", 
 h2 { margin: 0; display: flex; align-items: center; gap: .6rem; font: 800 1.15rem/1.2 "Bricolage Grotesque", "Bricolage repli", "Bricolage repli A", "Segoe UI", system-ui, sans-serif; }
 p { margin: 0; }
 .sous, .muted { color: var(--muted); }
+.tete { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
+.tete > div { min-width: 0; }
+.tete-tab { flex: none; display: block; width: clamp(8rem, 28vw, 13rem); margin: .25rem .4rem .4rem 0; border: clamp(5px, 1vw, 7px) solid #1c1917; border-radius: 15px; overflow: hidden; transform: rotate(3deg); box-shadow: 0 10px 22px rgba(28, 25, 23, .25); background: #1c1917; }
+.tete-tab img { display: block; width: 100%; height: auto; border-radius: 8px; }
+/* Pas de tablette sur « Vérifier la 4G » ni quand il n'y en a plus, ni sur les tout petits écrans. */
+.verif-4g .tete-tab, .stock-complet .tete-tab { display: none; }
+@media (max-width: 340px) { .tete-tab { display: none; } }
 .etape { background: var(--surface); border: 1px solid var(--line); border-radius: 18px; padding: 1rem 1.1rem; display: grid; grid-template-columns: minmax(0, 1fr); gap: .75rem; scroll-margin-top: 1rem; }
 .etape .n { display: inline-grid; place-items: center; width: 1.75rem; height: 1.75rem; border-radius: 50%; background: var(--accent); color: #fff; font-size: .95rem; flex: none; }
 .etape .ok { margin-left: auto; color: var(--accent-strong); font-size: 1rem; font-weight: 700; }
@@ -170,12 +177,14 @@ p { margin: 0; }
 .cherche input, .cherche select { font: inherit; color: var(--text); min-height: 3.25rem; padding: .5rem .9rem; border: 2px solid var(--line); border-radius: 14px; background: var(--bg); min-width: 0; }
 /* width: 0 : sinon la largeur par défaut du champ (20 caractères) élargit la page sur téléphone et oblige à dézoomer. */
 .cherche #cp { flex: 1 1 0; width: 0; }
-.cherche #autour { font: 700 1rem inherit; min-height: 3.25rem; padding: 0 1rem; border: 2px solid var(--line); border-radius: 999px; background: var(--surface); color: var(--text); white-space: nowrap; cursor: pointer; }
+/* « font: 700 1rem inherit » n'est pas du CSS valable : le navigateur l'ignorait et écrivait en Arial (31/12). */
+.cherche #autour { display: inline-flex; align-items: center; justify-content: center; gap: .4rem; font: inherit; font-weight: 700; min-height: 3.25rem; padding: 0 .8rem; border: 2px solid var(--line); border-radius: 999px; background: var(--surface); color: var(--text); white-space: nowrap; cursor: pointer; }
 .cherche #autour:disabled { color: var(--muted); }
+.cherche #autour svg { flex: none; width: 1.2em; height: 1.2em; color: var(--accent); }
 .cherche [hidden] { display: none; }
-/* Très gros texte (300 px ou moins) : la case « Code postal » n'avait plus que la place de deux chiffres à côté
+/* Petit écran ou très gros texte (340 px ou moins) : la case « Code postal » n'avait plus que la place de deux chiffres à côté
    de « Autour de moi ». Elle passe au-dessus, sur toute la largeur. */
-@media (max-width: 300px) {
+@media (max-width: 340px) {
   .cherche { flex-wrap: wrap; }
   .cherche #cp, .cherche #autour { flex: 1 1 100%; width: auto; }
 }
@@ -211,6 +220,9 @@ select.liste-native { position: absolute; width: 1px !important; min-width: 0 !i
 /* 44 px de haut au moins : un lien d'une seule ligne de texte se rate au doigt (audit du 11/11). */
 .lien { min-height: 2.75rem; display: inline-flex; align-items: center; background: none; border: 0; padding: 0; font: inherit; color: var(--accent-strong); font-weight: 700; text-decoration: none; cursor: pointer; text-align: left; }
 .lien[hidden] { display: none; }
+/* « Voir plus » ne se voyait pas sous la liste (Tanguy, 31/12) : un vrai bouton, avec sa petite carte. */
+#voir-carte:not([hidden]) { justify-content: center; gap: .5rem; width: 100%; min-height: 3.25rem; padding: .6rem 1rem; border: 2px solid var(--accent); border-radius: 999px; text-align: center; line-height: 1.2; }
+#voir-carte svg { width: 1.4rem; height: 1.4rem; flex: none; }
 .petit { font-size: .92rem; color: var(--muted); }
 .points { display: grid; gap: .5rem; }
 .points[hidden] { display: none; }
@@ -372,7 +384,7 @@ body.verif-4g #verdict.oui:not([hidden]) ~ #continuer { display: inline-flex; }
 body.clavier-ouvert .barre { transform: translateY(110%); visibility: hidden; }
 /* Clavier ouvert : le champ tapé s'arrête au-dessus de la barre « Payer », qui reste au-dessus du clavier. */
 html { scroll-padding-bottom: 8.5rem; }
-.btn { margin-left: auto; display: inline-flex; align-items: center; justify-content: center; min-height: 3.25rem; padding: .75rem 1.4rem; border-radius: 999px; background: var(--accent); color: var(--accent-text); font: 700 1.05rem/1.2 inherit; text-decoration: none; border: 0; cursor: pointer; white-space: nowrap; flex: none; }
+.btn { margin-left: auto; display: inline-flex; align-items: center; justify-content: center; min-height: 3.25rem; padding: .75rem 1.4rem; border-radius: 999px; background: var(--accent); color: var(--accent-text); font: inherit; font-size: 1.05rem; font-weight: 700; line-height: 1.2; text-decoration: none; border: 0; cursor: pointer; white-space: nowrap; flex: none; }
 .btn:hover { background: var(--accent-strong); }
 /* Bouton pas encore prêt : gris, mais son texte se lit (blanc sur gris pâle avant). */
 .btn[aria-disabled="true"] { background: #e2dfea; color: #5d576a; }
@@ -381,14 +393,12 @@ html { scroll-padding-bottom: 8.5rem; }
 /* Pas de soulignement des liens (Tanguy, 2026-10-22) : ils restent repérables par leur couleur et le gras. */
 a { text-decoration: none; }
 main a:not([class]) { color: var(--accent-strong); font-weight: 700; }
-/* Bulle du chat : au-dessus de la barre de paiement. Sur téléphone, elle recouvrait « Autour de moi » et les
-   coches des étapes (relecture du 3/11) : elle prend place dans la barre, entre le prix et « Payer », en simple rond. */
+/* Bulle du chat : au-dessus de la barre de paiement. Au téléphone, elle était dans la barre, collée à « Payer », et gênait
+   (Tanguy, 31/12) : c'est maintenant un bouton « Une question ? » calme en bas de la page, après la dernière ligne. */
 body .ps-bouton { bottom: 6.5rem; }
 @media (max-width: 760px) {
-  body .ps-bouton span { display: none; }
-  body .ps-bouton { padding: .95rem; }
-  .barre-in .ps-bouton { display: flex !important; position: static; flex: none; width: 3rem; height: 3rem; padding: 0; justify-content: center; box-shadow: none; margin-left: auto; }
-  .barre-in .ps-bouton + .btn { margin-left: 0; }
+  main > .ps-bouton { display: flex !important; position: static; justify-self: center; justify-content: center; min-height: 2.75rem; padding: .6rem 1.2rem; font-size: 1rem; background: transparent; color: var(--accent-strong); border: 2px solid var(--line); box-shadow: none; }
+  main > .ps-bouton:hover { background: transparent; }
 }
 /* Animations douces (Tanguy, 24/11) : tout ce qui se touche s'enfonce un tout petit peu sous le doigt.
    Rien si le téléphone demande moins d'animations. */
@@ -430,9 +440,13 @@ body .ps-bouton { bottom: 6.5rem; }
   })();
 </script>
 <main>
-  <div>
+  <!-- La tablette à côté du titre (Tanguy, 31/12) : on voit ce qu'on commande. -->
+  <div class="tete">
+    <div>
     <h1 id="titre-page">Votre commande</h1>
-    <p class="sous" id="sous-page">Expédiée sous 3 à 5 jours ouvrés. Livraison offerte, satisfait ou remboursé pendant 30&nbsp;jours.</p>
+    <p class="sous" id="sous-page">Expédiée sous 3 à 5 jours ouvrés. Livraison offerte.</p>
+    </div>
+    <picture class="tete-tab"><source type="image/avif" srcset="tablette-famille.avif?v=1deeca15"><img src="tablette-famille.webp?v=e8de9076" alt="" width="640" height="400"></picture>
   </div>
   <p class="alerte calme" id="reprise" hidden>Votre commande vous attend.<small>Tout est déjà rempli, il ne reste que le paiement.</small></p>
   <p class="alerte calme" id="paye" role="status" hidden>Votre commande est bien payée.<small>Tout est dans l'e-mail de confirmation. Pour commander une autre tablette, remplissez de nouveau cette page.</small></p>
@@ -473,7 +487,6 @@ body .ps-bouton { bottom: 6.5rem; }
          le portent dès le paiement. Il se change ensuite dans l'appli. -->
     <label class="champ" id="proche-nom-champ">Comment l'appelez-vous ?
       <input id="proche-nom" autocomplete="off" maxlength="40" placeholder="Ex. : Mamie Emma">
-      <small>Le nom que toute la famille utilisera. Vous pourrez le changer.</small>
     </label>
     <a class="btn" id="continuer" href="commande.html">Commander la tablette</a>
   </section>
@@ -482,15 +495,13 @@ body .ps-bouton { bottom: 6.5rem; }
     <h2><span class="n">2</span>Où retirer le colis ?<span class="ok" id="ok2" hidden>✓</span></h2>
     <form class="cherche" id="cherche">
       <input id="cp" inputmode="numeric" autocomplete="postal-code" required maxlength="10" placeholder="Code postal" aria-label="Code postal">
-      <button type="button" id="autour">📍 Autour de moi</button>
+      <button type="button" id="autour"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg><span id="autour-texte">Autour de moi</span></button>
     </form>
     <div class="pays-ville" id="pays-ville" hidden>
       <input type="hidden" id="pays" value="fr">
       <label id="ville-champ" hidden>Ville<select id="ville"></select></label>
       <label id="ville-libre" hidden>Ville<input id="ville-texte" autocomplete="address-level2" maxlength="60"></label>
     </div>
-    <p class="petit sans-box">Points relais Mondial Relay près de chez votre proche, ou tapez un autre code postal.</p>
-    <p class="petit avec-box">Points relais Mondial Relay, près de chez vous ou de votre proche.</p>
     <p class="alerte" id="erreur-position" hidden>Votre position n'a pas été trouvée.<small>Tapez votre code postal.</small></p>
     <p class="muted" id="recherche" hidden>Recherche des points relais…</p>
     <div class="points" id="points" hidden></div>
@@ -499,7 +510,7 @@ body .ps-bouton { bottom: 6.5rem; }
       <b id="choisi-nom"></b>
       <span id="choisi-adresse"></span>
     </div>
-    <button class="lien" type="button" id="voir-carte" hidden>Voir plus de points relais, ou sur une carte</button>
+    <button class="lien" type="button" id="voir-carte" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M9 4 3 6.5v13.5l6-2.5 6 2.5 6-2.5V4l-6 2.5zM9 4v13.5M15 6.5V20"/></svg>Voir plus de points sur la carte</button>
     <p class="alerte" id="erreur-carte" hidden>Les points relais ne s'affichent pas pour l'instant.</p>
     <button class="reessayer" type="button" id="reessayer-relais" hidden>Réessayer</button>
   </section>
@@ -507,12 +518,11 @@ body .ps-bouton { bottom: 6.5rem; }
   <section class="etape" id="etape-qui">
     <h2><span class="n">3</span>Qui retire le colis ?<span class="ok" id="ok3" hidden>✓</span></h2>
     <label class="champ" id="qui">Prénom et nom
-      <input id="destinataire" autocomplete="name" maxlength="80" placeholder="Prénom et nom">
-      <small>Comme sur la pièce d'identité présentée au point relais.</small>
+      <input id="destinataire" autocomplete="name" maxlength="80" placeholder="Ex. : Marie Durand">
+      <small>Comme sur la pièce d'identité.</small>
     </label>
     <label class="champ" id="qui-mail">Votre e-mail
       <input id="email" type="email" autocomplete="email" inputmode="email" autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="120" placeholder="vous@exemple.fr">
-      <small>Pour la confirmation et le suivi du colis.</small>
     </label>
     <label class="accord" id="qui-accord">
       <input type="checkbox" id="accord">
@@ -1347,22 +1357,22 @@ body .ps-bouton { bottom: 6.5rem; }
 
   // « Autour de moi » : position du téléphone, puis points relais autour (code postal via la
   // Base Adresse Nationale, pour la carte de secours).
-  var autour = document.getElementById('autour');
+  var autour = document.getElementById('autour'), autourTexte = document.getElementById('autour-texte');
   autour.addEventListener('click', function () {
     var erreur = document.getElementById('erreur-position');
     erreur.hidden = true;
     // Une ligne en gras (ce qui s'est passé), puis quoi faire en texte noir (5/12).
     function direPosition(fait) { erreur.textContent = fait; var sm = document.createElement('small'); sm.textContent = 'Tapez votre code postal.'; erreur.append(sm); erreur.hidden = false; }
     if (!navigator.geolocation) { direPosition('Votre position n\'a pas été trouvée.'); return; }
-    var texte = autour.textContent;
-    autour.textContent = 'Recherche…';
+    var texte = autourTexte.textContent;
+    autourTexte.textContent = 'Recherche…';
     autour.disabled = true;
     // Deux pannes, deux phrases (03/12) : position non autorisée pour ce site (code 1), ou autorisée mais pas trouvée
     // (à l'intérieur, GPS éteint, délai). Avant, « Impossible de trouver votre position » dans les deux cas : la
     // personne recommençait sans fin alors que rien ne pouvait changer. Dans les deux cas le code postal suffit,
     // inutile d'envoyer qui que ce soit dans les réglages de son navigateur.
     function fin(ok, e) {
-      autour.textContent = texte;
+      autourTexte.textContent = texte;
       autour.disabled = false;
       if (ok) return;
       direPosition(e && e.code === 1 ? 'La position n\'est pas autorisée pour ce site.' : 'Votre position n\'a pas été trouvée.');
@@ -1495,8 +1505,8 @@ body .ps-bouton { bottom: 6.5rem; }
   // place de la commande. Avant, le message « trop de paiements » était aussitôt recouvert par le verdict de la 4G,
   // et les autres refus ne disaient rien : la page revenait remplie, en boucle (audit du 11/11).
   var MOTIFS = {
-    trop: ['Plusieurs paiements ont été ouverts sans aboutir depuis cette connexion.', 'Par sécurité, attendez une heure avant de réessayer. Une question ? Le chat, en bas de l\'écran, vous répond tout de suite.'],
-    erreur: ['Le paiement n\'a pas pu s\'ouvrir.', 'Votre commande est toujours remplie : touchez à nouveau le bouton du paiement, en bas, pour réessayer. Si cela continue, posez votre question dans le chat, en bas de l\'écran.'],
+    trop: ['Plusieurs paiements ont été ouverts sans aboutir depuis cette connexion.', 'Par sécurité, attendez une heure avant de réessayer. Une question ? Le chat, en bas de la page, vous répond tout de suite.'],
+    erreur: ['Le paiement n\'a pas pu s\'ouvrir.', 'Votre commande est toujours remplie : touchez à nouveau le bouton du paiement, en bas, pour réessayer. Si cela continue, posez votre question dans le chat, en bas de la page.'],
     '4g': ['Nous n\'avons pas pu vérifier la 4G chez votre proche.', 'Indiquez à nouveau sa ville, à l\'étape 1. Le reste de votre commande est gardé.'],
     relais: ['Le point relais n\'a pas été retenu.', 'Choisissez-le à nouveau, à l\'étape 2. Le reste de votre commande est gardé.']
   };
@@ -1533,19 +1543,19 @@ body .ps-bouton { bottom: 6.5rem; }
 <script src="filet.js"></script>
 <script src="chat-support.js" defer></script>
 <script>
-  // Téléphone : la bulle du chat rejoint la barre « Payer » (voir le style .barre-in .ps-bouton).
+  // Téléphone : la bulle du chat se range en bas de la page (voir le style main > .ps-bouton).
   (function () {
     function ranger() {
       var b = document.querySelector('body > .ps-bouton');
-      var barre = document.querySelector('.barre-in');
-      if (!b || !barre) return;
+      var page = document.querySelector('main');
+      if (!b || !page) return;
       var mq = window.matchMedia('(max-width: 760px)');
-      // « Être prévenu » (plus de tablette) : la barre « Payer » est retirée, la bulle reprend sa place habituelle.
-      function placer() { if (mq.matches && !document.documentElement.classList.contains('stock-complet')) barre.insertBefore(b, document.getElementById('payer')); else document.body.appendChild(b); }
+      // « Être prévenu » (plus de tablette) : la bulle reprend sa place habituelle.
+      function placer() { if (mq.matches && !document.documentElement.classList.contains('stock-complet')) page.appendChild(b); else document.body.appendChild(b); }
       placer();
       document.addEventListener('papote-complet', placer);
       mq.addEventListener ? mq.addEventListener('change', placer) : mq.addListener(placer);
-      // La barre grandit (message « il manque… », bulle du chat) : la marge de défilement suit sa hauteur,
+      // La barre grandit (message « il manque… ») : la marge de défilement suit sa hauteur,
       // sinon le champ touché, clavier ouvert, finit caché sous elle.
       // Clavier ouvert (champ touché ET écran rétréci d'un quart au moins) : classe clavier-ouvert, la barre s'efface.
       // Champ touché sans clavier (ordinateur, clavier Bluetooth) : la barre reste.
