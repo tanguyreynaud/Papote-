@@ -652,6 +652,26 @@ for (const nom of NAVIGATEURS) {
       await contexte.close();
     });
 
+    test('site : photo envoyée sans un mot, puis demande de rappel : la conversation part avec sa mention, jamais vide', async () => {
+      const { p, contexte, recues } = await ouvrir(navigateur, nom, { hote: 'mapapote.fr',
+        repondre: (x, route) => json(route, x.corps.inscription || x.corps.contact ? { ok: true } : { reponse: 'Je vois un écran fissuré.', contact: true }) });
+      const pixel = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
+      const choix = p.waitForEvent('filechooser');
+      await p.locator('.ps-joindre').click();
+      await (await choix).setFiles({ name: 'photo.png', mimeType: 'image/png', buffer: pixel });
+      await p.waitForFunction(() => !document.querySelector('.ps-saisie button[type=submit]').disabled);
+      await p.waitForTimeout(300);
+      await p.locator('.ps-saisie button[type=submit]').click();
+      await p.locator('.ps-contacter').click();
+      const champs = p.locator('.ps-rappel input:not([type=checkbox])');
+      for (const [i, v] of ['Odile', 'Martin', '06 12 34 56 78', 'odile@exemple.fr'].entries()) await champs.nth(i).fill(v);
+      await p.locator('.ps-rappel button[type=submit]').click();
+      await p.locator('.ps-fin').waitFor();
+      const demande = recues.find((r) => r.corps.contact);
+      assert.deepStrictEqual(demande.corps.messages, [{ role: 'user', content: '(image jointe)' }]);
+      await contexte.close();
+    });
+
     test('deux onglets du site : la conversation est la même dans les deux', async () => {
       const { p, contexte, recues } = await ouvrir(navigateur, nom, { hote: 'mapapote.fr' });
       const p2 = await contexte.newPage();

@@ -695,7 +695,8 @@
         go.disabled = true;
         go.classList.add('ps-envoi');
         go.textContent = 'Envoi…';
-        var conversation = historique.slice(-12);
+        // Comme pour l'assistant : une photo envoyée sans un mot porte « (image jointe) » ; vide, la demande était refusée (31/12).
+        var conversation = pourServeur();
         while (conversation.length && conversation[conversation.length - 1].role !== 'user') conversation.pop();
         poster({ inscription: { prenom: v.prenom, nom: v.nom, telephone: v.telephone, email: v.email, marketing: accord.checked } })
           .then(function () {
@@ -852,8 +853,8 @@
         else if (!historique[i].erreur) break;
       }
       var noires = /suicid|(?:veu[xt]|voudrais?t?|aimerais?t?|envie d[e’']|pr[ée]f[èe]re) ?(?:mourir(?! de rire)|en finir(?! avec (?!la vie))|ne plus vivre|plus vivre)|(?:me|se) tuer|mettre fin [àa] (?:mes|ses) jours/i.test(q);
-      var oui = noires || /^(?![\s\S]*(?:tablette|[ée]cran) (?:de|[àa]|chez) [^.,;]{0,25}tomb)[\s\S]*\b(?:maman|mamie|mamy|papa|papi|papy|m[èe]re|p[èe]re|grand-m[èe]re|grand-p[èe]re|tante|oncle|mari|femme|voisine?|je)\s+(?:est|suis|a fait|a eu|fait|s[’']est|me suis|ne|n[’']a|a)\s(?:(?!tablette|[ée]cran)[^.,;!?\n]){0,20}(?:tomb[ée]e?(?![a-zà-ÿ])|\bchute|malaise|bless[ée]|respire|(?:perdu|perd) connaissance|[ée]vanoui|\bAVC\b)/i.test(q)
-        || (/\btomb[ée]e?s?(?![a-zà-ÿ])|\bchute\b|malaise|inconscient|(?:perdu|sans|perd) connaissance|respire|\bsang\b|saigne|\bAVC\b|infarctus|[ée]touff|convuls|[ée]vanoui|bless[ée]|paralys|poitrine|bouche (?:tordue|de travers)|mal [àa] parler|aval[ée].{0,25}(?:m[ée]dicament|comprim|cachet|produit)|incendie|\bau feu\b|\ble feu\b|me frappe|urgence|au secours/i.test(q) && !/tablette|écran|ecran|batterie|charg|wi-?fi/i.test(q));
+      var oui = noires || /^(?![\s\S]*(?:tablette|[ée]cran) (?:de|[àa]|chez) [^.,;]{0,25}(?:tomb|bouge|se r[ée]veille))[\s\S]*\b(?:maman|mamie|mamy|papa|papi|papy|m[èe]re|p[èe]re|grand-m[èe]re|grand-p[èe]re|tante|oncle|mari|femme|voisine?|je)\s+(?:est|suis|a fait|a eu|fait|s[’']est|me suis|ne|n[’']a|a)\s(?:(?!tablette|[ée]cran)[^.,;!?\n]){0,20}(?:tomb[ée]e?(?![a-zà-ÿ])|\bchute|malaise|bless[ée]|respire|(?:perdu|perd) connaissance|[ée]vanoui|\bAVC\b|(?:crise|arr[êe]t) cardiaque|bouge (?:plus|pas)|se r[ée]veille (?:plus|pas))/i.test(q)
+        || (/\btomb[ée]e?s?(?![a-zà-ÿ])|\bchute\b|malaise|inconscient|(?:perdu|sans|perd) connaissance|respire|\bsang\b|saigne|\bAVC\b|infarctus|(?:crise|arr[êe]t) cardiaque|h[ée]morragie|[ée]touff|convuls|[ée]vanoui|bless[ée]|paralys|poitrine|bouche (?:tordue|de travers)|mal [àa] parler|aval[ée].{0,25}(?:m[ée]dicament|comprim|cachet|produit)|incendie|\bau feu\b|\ble feu\b|me frappe|agress(?:[ée]|er|ion)|cambriol|urgence|au secours/i.test(q) && !/tablette|écran|ecran|batterie|charg|wi-?fi/i.test(q));
       if (!oui) return '';
       return '\n\nSi quelqu\u2019un est en danger, appelez le 15 ou le 112 tout de suite.' + (noires ? ' Le 3114 est là aussi pour en parler, jour et nuit, gratuitement.' : '');
     }
@@ -1401,7 +1402,7 @@
             // Danger possible : ce qui se passe, puis le 15, sans inviter à attendre (Tanguy 29/12).
             var constat = d.coupure ? 'Je n\'arrive pas à vous répondre, la connexion semble coupée.' : 'Je suis indisponible pour le moment.';
             entree = { role: 'assistant', erreur: true, t: Date.now(), content: constat + (parleDeDanger() ? parleDeDanger()
-              : d.coupure ? ' Réessayez dans un instant.' : ' Réessayez dans quelques minutes, ou écrivez-nous : nous répondons vite.') };
+              : d.coupure ? ' Réessayez dans un instant.' : ' Réessayez dans quelques minutes, ou écrivez-nous : nous répondons sous 48 h.') };
             if (!d.coupure) entree.indispo = true;
           }
           historique.push(entree);
