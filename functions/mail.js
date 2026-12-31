@@ -1628,7 +1628,7 @@ function alerteSimHorsService({ nom, famille, ref, operateur, motif, hote, servi
 }
 
 // Carte SIM d'une tablette bloquée par un code (sim.bloquee, tablette 2bfc17b ; sim-hors-service.js) : Tanguy seul,
-// dès le premier rapport, puis un mot quand elle est débloquée. code : 'pin' | 'puk' | 'verrouillee'.
+// quand un 2e rapport le confirme, puis un mot quand elle est débloquée. code : 'pin' | 'puk' | 'verrouillee'.
 function alerteSimBloquee({ nom, famille, ref, code, depuis, duree, debloquee, commande }) {
   const quand = new Date(depuis).toLocaleString('fr-FR', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Paris' }).replace(':', ' h ').replace(/(^| )1 /, '$11er ');
   const tablette = `tablette ${ref ? `${ref} ` : ''}${deOuD(nom || 'Mamie')}${nom || 'Mamie'}`;
