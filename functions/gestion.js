@@ -4700,6 +4700,7 @@ const casses = require('./casse').brancher({
   preleverMateriel: (...a) => preleverMateriel(...a),
   paiementDejaPasse: (...a) => paiementDejaPasse(...a),
   refusNet: (e) => refusNet(e),
+  repriseParLaBanque: (e) => repriseParLaBanque(e),
   payeNonRendu: (id) => vitrine.payeNonRendu(id),
   finirRemboursement: (id, options) => vitrine.finirRemboursement(id, options),
 });
@@ -4765,6 +4766,9 @@ exports.gestionRenvoyerCode = onCall({ secrets: [MAIL_MOT_DE_PASSE] }, avecHisto
 // Stripe refuse de rembourser un paiement contesté : la banque du client lui a déjà rendu l'argent.
 const repriseParLaBanque = (e) => Boolean(e && (e.code === 'charge_disputed' || /charged back/i.test(e.message || '')));
 exports.repriseParLaBanque = repriseParLaBanque;
+// Stripe en panne ou débordé (pas un refus) : à refaire tout seul plus tard, la clé d'idempotence évite le double.
+// Stripe peut redonner la même panne 24 h à la même clé : dans ce cas, la reprise aboutit le lendemain.
+exports.stripeSansReponse = (e) => Boolean(e && (['StripeConnectionError', 'StripeAPIError', 'StripeRateLimitError'].includes(e.type) || e.statusCode >= 500 || e.statusCode === 429));
 const DEJA_RENDU_BANQUE = 'Rien à rendre : le client a contesté ce paiement, sa banque lui a déjà rendu l\'argent. Ne le remboursez pas à la main.';
 
 // Colis à préparer dont l'étiquette d'envoi a déjà servi au point relais ? Suivi illisible : non, l'annulation continue
@@ -4825,6 +4829,8 @@ async function arreterEtRembourser(id, motif = 'admin') {
     const charge = pi.latest_charge && typeof pi.latest_charge === 'object' ? pi.latest_charge : null;
     // Paiement SEPA pas encore abouti, ou déjà remboursé : rien à rembourser.
     if (pi.status !== 'succeeded' || !charge) continue;
+    // Rendu par un essai coupé avant d'être noté : compté, sinon l'e-mail dirait « rien ne vous a été prélevé ».
+    rembourse += charge.amount_refunded || 0;
     const reste = charge.amount - (charge.amount_refunded || 0);
     if (reste <= 0) continue;
     try {

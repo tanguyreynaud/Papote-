@@ -183,7 +183,7 @@ function lirePhotos(photos) {
 }
 
 // Le serveur, branché par gestion.js et index.js. dep : { db, stripe, stockage, envoyer(a, contenu), prevenirPapote(titre,
-// commandeId, detail), preleverMateriel, paiementDejaPasse, refusNet, mail, logger, FieldValue, HttpsError,
+// commandeId, detail), preleverMateriel, paiementDejaPasse, refusNet, repriseParLaBanque, mail, logger, FieldValue, HttpsError,
 // payeNonRendu(id) : payé et pas encore rendu, finirRemboursement(id, { prevenir }) : rend ce qui n'est plus retenu }.
 function brancher(dep) {
   const { db, mail, logger, FieldValue, HttpsError } = dep;
@@ -446,17 +446,20 @@ function brancher(dep) {
     const s = await ref(commande).get();
     const c = s.exists ? s.get('casse') : null;
     if (!c || c.statut !== 'prelevee' || (!c.paiement && aPayer(c))) throw erreur('failed-precondition', 'Aucune casse prélevée à rembourser sur cette commande.');
+    let conteste = false;
     if (c.paiement) try {
       await dep.stripe().refunds.create({ payment_intent: c.paiement, reason: 'requested_by_customer', metadata: { commande, casse: `casse-${commande}` } },
         { idempotencyKey: `casse-rembourse-${commande}-${c.paiement}` });
     } catch (e) {
+      // Contesté : la banque a déjà rendu la somme au client. Litige gagné ensuite : rendue à ce moment-là (rendreApresLitige).
+      conteste = dep.repriseParLaBanque(e);
       // Déjà remboursé (depuis Stripe, ou écriture perdue après un remboursement réussi) : c'est fait, on le note.
-      if (!(e && (e.code === 'charge_already_refunded' || /already.*refunded|déjà remboursé/i.test(e.message || '')))) {
+      if (!conteste && !(e && (e.code === 'charge_already_refunded' || /already.*refunded|déjà remboursé/i.test(e.message || '')))) {
         throw erreur('unavailable', c.enAttenteBanque ? 'La banque n\'a pas encore confirmé le prélèvement : remboursement possible dans quelques jours.'
           : `Remboursement non fait par Stripe (${e.message}) : réessayez, ou remboursez depuis Stripe.`);
       }
     }
-    await ref(commande).update({ 'casse.statut': 'remboursee', 'casse.rembourseeLe': Date.now(), 'casse.remboursePar': qui, ...aRendreAussi(s.data()) });
+    await ref(commande).update({ 'casse.statut': 'remboursee', 'casse.rembourseeLe': Date.now(), 'casse.remboursePar': qui, ...(conteste ? { 'casse.repriseParBanque': true } : {}), ...aRendreAussi(s.data()) });
     if (retenueDe(c)) await rendre(commande);
     if (s.get('email')) {
       await dep.envoyer(s.get('email'), mail.casseRemboursee({ nom: s.get('nom'), montant: c.montant, retenue: c.retenue || 0 }))

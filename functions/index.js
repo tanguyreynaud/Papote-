@@ -1907,7 +1907,7 @@ async function rembourser(abonnementId, retenue = 0) {
     try {
       const r = await stripe().refunds.create({
         payment_intent: pi.id, amount: reste, reason: 'requested_by_customer', metadata: { commande: abonnementId, motif: 'annulation' },
-      }, { idempotencyKey: `retractation-${f.id}-${reste}` });
+      }, { idempotencyKey: `retractation-${f.id}-${deja}-${reste}` }); // deja : deux parts égales le même jour partent toutes les deux
       total += r.amount;
     } catch (e) {
       // Un paiement contesté n'empêche pas de rendre les autres ; il est signalé une fois tout le reste rendu.
@@ -2066,6 +2066,12 @@ async function annulerSurDemande({ id, ref, fid, deces = false }) {
       .forEach((r) => logger.error(`Commande ${id} : e-mail d'annulation non parti`, r.reason));
     return { ok: true, remboursement: 'fait', montant: rembourse };
   } catch (e) {
+    // Stripe en panne un instant : repris tout seul dans l'heure (reprendreCeQuiEstEnPlan), rien à faire à la main.
+    if (gestion.stripeSansReponse(e)) {
+      await ref.update({ 'retractation.enCours': 0 }).catch(() => null);
+      logger.error(`Commande ${id} : annulée, remboursement repris plus tard`, e.message);
+      throw new HttpsError('unavailable', 'La commande est annulée. Le remboursement partira tout seul, sans rien faire de plus.');
+    }
     logger.error(`Commande ${id} : remboursement refusé`, e.message);
     await ref.update({ 'remboursement.statut': 'echec', 'remboursement.erreur': e.message, 'retractation.enCours': FieldValue.delete() });
     // Papote est prévenu (audit argent, 11/11, A2) : le client vient de lire « nous le faisons à la main ».
@@ -3182,6 +3188,21 @@ async function rendreApresLitige(ref, litige) {
     const montant = await rembourserMaterielRepris(ref);
     return montant === 0 ? null : { montant: montant || litige.amount, fait: montant != null };
   }
+  // Casse « remboursée » pendant le litige (casse.js) : la banque avait rendu la somme au client, elle vient de la reprendre.
+  const cassee = c.casse || {};
+  if (paiement && cassee.paiement === paiement) {
+    if (cassee.statut !== 'remboursee' || !cassee.repriseParBanque) return null;
+    let fait = true;
+    try {
+      await stripe().refunds.create({ payment_intent: paiement, reason: 'requested_by_customer', metadata: { commande: ref.id, casse: `casse-${ref.id}` } },
+        { idempotencyKey: `casse-litige-${ref.id}-${paiement}` });
+    } catch (e) {
+      logger.error(`Commande ${ref.id} : litige gagné sur la casse, remboursement refusé`, e.message);
+      fait = false;
+    }
+    await ref.update({ 'casse.repriseParBanque': FieldValue.delete() });
+    return { montant: litige.amount, fait };
+  }
   // Le reste d'une commande annulée se rend au retour de la tablette : rien ici tant qu'elle est attendue.
   if (!paiement || !(c.expedition === 'annulee' || (c.retractation && (c.restitution || {}).statut === 'rendue'))) return null;
   // Matériel revenu abîmé, casse pas encore annoncée : la somme à rendre attend, comme au retour (casse.js).
@@ -3202,15 +3223,18 @@ async function rendreApresLitige(ref, litige) {
 
 // Remboursement accepté par Stripe puis refusé plus tard par la banque du client (carte ou compte fermé) : Stripe garde
 // l'argent, il faut le rendre autrement. Celui d'une annulation de commande repasse « à faire » (« À faire » de l'admin).
+// Compte Stripe de Papote vide (virement de la semaine déjà parti) : Stripe abandonne aussi le remboursement.
 async function remboursementRefuse(remb) {
+  const vide = remb.failure_reason === 'insufficient_funds';
   const id = (remb.metadata || {}).commande;
   const snap = id && /^[A-Za-z0-9_]{5,80}$/.test(id) ? await db.doc(`commandes/${id}`).get() : null;
   const c = snap && snap.exists ? snap : null;
   if (c && remb.metadata.motif === 'annulation' && c.get('remboursement.statut') === 'fait') {
-    await c.ref.update({ 'remboursement.statut': 'echec', 'remboursement.erreur': 'refusé par la banque du client' });
+    await c.ref.update({ 'remboursement.statut': 'echec', 'remboursement.erreur': vide ? 'pas assez d\'argent sur le compte Stripe' : 'refusé par la banque du client' });
   }
-  await prevenirPapote(`Remboursement refusé par la banque (${mail.euros(remb.amount)}) : ${c ? c.get('nom') || c.get('email') || c.id : 'commande inconnue'}`,
-    c, ['Demander un autre compte au client, puis lui rendre la somme par virement.', 'La banque du client n\'a pas accepté le remboursement : l\'argent est revenu chez Stripe.']);
+  await prevenirPapote(`${vide ? 'Remboursement pas parti' : 'Remboursement refusé par la banque'} (${mail.euros(remb.amount)}) : ${c ? c.get('nom') || c.get('email') || c.id : 'commande inconnue'}`,
+    c, vide ? ['Alimenter le compte Stripe (Soldes, « Ajouter des fonds »), puis refaire ce remboursement depuis Stripe.', 'Le compte Stripe de Papote n\'avait pas assez d\'argent disponible. La banque du client n\'y est pour rien.']
+      : ['Demander un autre compte au client, puis lui rendre la somme par virement.', 'La banque du client n\'a pas accepté le remboursement : l\'argent est revenu chez Stripe.']);
 }
 
 async function prevenirPapote(titre, snap, detail) {
@@ -4104,7 +4128,15 @@ exports.tabletteRendue = onCall({ secrets: [STRIPE_SECRET, MAIL_MOT_DE_PASSE] },
   // « Matériel reçu » retouché après un refus de la banque : la somme gardée la première fois compte toujours.
   const remb = snap.get('remboursement') || {};
   const apresRefus = avant.statut === 'echec';
-  const aRendre = remb.statut === 'au-retour' ? remb.montant || 0 : apresRefus ? avant.retenue || 0 : 0;
+  let aRendre = remb.statut === 'au-retour' ? remb.montant || 0 : apresRefus ? avant.retenue || 0 : 0;
+  // Somme contestée, reprise par la banque : rien ne peut y être gardé, ce qui manque se prélève à part.
+  if (montant > garde && aRendre && remb.statut === 'au-retour' && snap.id.startsWith('sub_')) {
+    try {
+      aRendre = Math.min(aRendre, await payeNonRendu(snap.id));
+    } catch (e) {
+      throw new HttpsError('unavailable', `Impossible de vérifier chez Stripe la somme à rendre (${e.message}) : réessayez.`);
+    }
+  }
   const retenue = Math.min(montant - garde, aRendre);
   const reste = montant - garde - retenue;
   if (apresRefus) for (const cle of ['manquants', 'montant', 'vol', 'retenue', 'erreur', 'paiement']) restitution[cle] = FieldValue.delete();
@@ -4154,7 +4186,7 @@ exports.tabletteRendue = onCall({ secrets: [STRIPE_SECRET, MAIL_MOT_DE_PASSE] },
   const finRemboursement = retenue && restitution.statut === 'echec'
     ? { remboursement: { statut: 'fait', montant: 0, le: FieldValue.serverTimestamp() } }
     : aRendre && remb.statut !== 'au-retour' ? { remboursement: { statut: 'au-retour', montant: aRendre } } : {};
-  if ((request.data || {}).abimee === true && !perduEnRoute && restitution.statut === 'rendue' && aRendre > retenue
+  if ((request.data || {}).abimee === true && !perduEnRoute && !regles.materielOffert(snap.data()) && restitution.statut === 'rendue' && aRendre > retenue
     && liste.length < regles.materielPrete(snap.data()).length) restitution.abimeeLe = Date.now();
   await ref.set({ restitution, ...finPanne, ...finRemboursement }, { merge: true });
   // Carte SIM pas revenue (2e passe, 10/12) : la ligne reste payée et utilisable par qui a la carte. Elle passe
@@ -4707,6 +4739,7 @@ async function finirRetour(snap, { prevenir = true } = {}) {
       await ref.update({ remboursement: { statut: 'fait', montant: rembourse, le: FieldValue.serverTimestamp() } });
     } catch (e) {
       logger.error(`Commande ${id} : remboursement refusé`, e.message);
+      if (gestion.stripeSansReponse(e)) return; // panne de Stripe, pas un refus : repris dans l'heure (reprendreCeQuiEstEnPlan)
       const aRendre = retractation - retenue;
       if (retenue && aRendre <= 0 && !gestion.repriseParLaBanque(e)) return; // rien à rendre à la main : repris plus tard
       await ref.update({ 'remboursement.statut': 'echec', 'remboursement.erreur': e.message, 'remboursement.montant': aRendre });
@@ -4715,6 +4748,8 @@ async function finirRetour(snap, { prevenir = true } = {}) {
       return;
     }
   }
+  // Matériel prélevé avant le retour (200 €), rendu à l'instant par tabletteRendue : dit aussi.
+  if (r.rembourse && r.rembourse.statut === 'fait') rembourse += r.rembourse.montant || 0;
   // Commande offerte (famille supprimée, matériel repris par Papote) : pas d'e-mail au proche.
   if (!prevenir || !c.email || c.offerte || retenue > (r.retenue || 0)) return;
   try {
