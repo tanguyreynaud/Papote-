@@ -323,6 +323,9 @@ function simAResilier(tablette, commande, ligne, maintenant = Date.now()) {
     || !!(commande && ((commande.restitution && ['rendue', 'facturee'].includes(commande.restitution.statut))
       || ['resilie', 'canceled'].includes(commande.abonnement)));
   if (!sansClient) return false;
+  // Abonnement fini, tablette encore chez le client et attendue en retour : sa carte revient avec elle et resservira
+  // (semaine rejouée, 31/12 : « à résilier » s'affichait le jour même de l'arrêt).
+  if (!ETATS_SANS_CLIENT.includes(tablette.etat) && commande && commande.restitution && commande.restitution.statut === 'attendue') return false;
   // Depuis le dernier changement d'état de la tablette (son historique).
   const depuis = Math.max(0, ...(tablette.historique || []).map((x) => ms(x.le) || 0));
   return !depuis || maintenant - depuis > DELAI_SIM_SANS_CLIENT;
@@ -465,17 +468,16 @@ function accessoiresAPrevoir(accessoires, aEnvoyer) {
 }
 
 // Ce qui ne colle pas entre clients, tablettes et cartes SIM (même règle sur la page).
-function incoherences({ commandes, stock, sims }) {
+// Carte SIM active dans aucune tablette : dite par aFaire (à réutiliser d'abord, ou payée sans servir depuis 30 jours).
+function incoherences({ commandes, stock }) {
   const parCommande = new Map(stock.filter((t) => t.commande).map((t) => [t.commande, t]));
   const sansSim = commandes.filter((c) => {
     const t = parCommande.get(c.id);
     return c.formule === 'sim' && t && ETATS_PARTIS.includes(t.etat) && !t.sim;
   }).length;
-  const sansTablette = sims.filter((l) => l.statut === 'active' && !l.tablette).length;
   const pluriel = (n, un, plusieurs) => `${n} ${n > 1 ? plusieurs : un}`;
   return [
     sansSim ? `${pluriel(sansSim, 'client Tout compris', 'clients Tout compris')} sans carte SIM notée sur sa tablette` : null,
-    sansTablette ? `${pluriel(sansTablette, 'ligne SIM active reliée', 'lignes SIM actives reliées')} à aucune tablette` : null,
   ].filter(Boolean);
 }
 
@@ -1975,6 +1977,7 @@ exports.gestionStock = onCall({ secrets: [STRIPE_SECRET, MAIL_MOT_DE_PASSE, SEND
     }
     await ref.update(maj);
     await libererSim(snap, maj.etat, qui);
+    await reprendreSim(snap, maj.etat, qui);
     // « Plus que 2 tablettes » du site : combien il y en a à vendre après ce réassort (stock.js).
     if (maj.enVente === true) await require('./stock').noterMiseEnVente(db(), snap.data()).catch((e) => logger.warn('Repère du stock', e.message));
     // Changée de commande ou sortie du parcours pendant qu'elle était chez Papote : elle quitte aussi sa famille.
@@ -2307,12 +2310,23 @@ async function libererSim(fiche, etat, qui) {
   const sim = await db().doc(`sims/${simId}`).get();
   if (!sim.exists || sim.get('tablette') !== fiche.id) return;
   await enregistrerSim(simId, { tablette: null }, qui);
-  await sim.ref.update({ aSortirDe: { ref: fiche.get('ref') || fiche.get('numero') || null, le: Date.now() } });
+  await sim.ref.update({ aSortirDe: { fiche: fiche.id, ref: fiche.get('ref') || fiche.get('numero') || null, le: Date.now() } });
+}
+// Réparée et remise en stock : sa carte SIM, encore dedans et pas reprise ailleurs, est de nouveau la sienne. Sinon la
+// tablette semblait vide, et « Préparer l'envoi » lui donnait une carte neuve par-dessus (semaine rejouée, 31/12).
+async function reprendreSim(fiche, etat, qui) {
+  if (etat !== 'en-stock' || fiche.get('etat') !== 'a-reparer' || fiche.get('simId')) return;
+  const sim = (await db().collection('sims').where('aSortirDe.fiche', '==', fiche.id).get()).docs
+    .find((l) => !l.get('tablette') && ['stock', 'active'].includes(l.get('statut')));
+  if (sim) await enregistrerSim(sim.id, { tablette: fiche.id }, qui);
 }
 
 // Carte encore payée et dans aucune tablette : la première à mettre dans la prochaine.
 const simAReutiliser = (l) => l.statut === 'active' && !l.tablette;
-const nomSimAReutiliser = (l) => `${l.numero || `ICCID ${String(l.iccid || '').slice(-4)}`}${l.aSortirDe && l.aSortirDe.ref ? ` (à sortir de ${l.aSortirDe.ref})` : ''}`;
+const nomSimAReutiliser = (l) => {
+  const details = [l.operateur, l.aSortirDe && l.aSortirDe.ref ? `à sortir de ${l.aSortirDe.ref}` : null].filter(Boolean).join(', ');
+  return `${l.numero || `ICCID ${String(l.iccid || '').slice(-4)}`}${details ? ` (${details})` : ''}`;
+};
 
 // Facture ou recharge payée le jour « date » sur la ligne simId. Forfait mensuel : rien ne bouge (il repart tout seul
 // le même jour), la date est seulement retenue. Ancien pass : sa fin est repoussée. Renvoie le prochain renouvellement (ms).
@@ -5254,10 +5268,10 @@ function aFaire({ commandes, stock, depenses, automatique, maintenant, sims = []
     + stock.filter((t) => t.simId && ['en-stock', 'preparee'].includes(t.etat) && (t.commande ? idsAEnvoyer.has(t.commande) : !t.fid)).length;
   if (reglages) ajouter(Math.max(0, avecCarte - cartes), 'carte(s) SIM manquante(s) en stock pour les envoyer');
   // Cartes déjà payées et libres : à prendre avant une neuve (Tanguy, 31/12). Dites quand un envoi en a besoin, ou quand
-  // elles attendent depuis 30 jours.
+  // elles attendent depuis 30 jours (sortie d'une tablette mise de côté, sinon depuis le dernier changement de la carte).
   const aReutiliser = sims.filter(simAReutiliser);
   const parNom = (l) => l.map(nomSimAReutiliser).slice(0, 3).join(', ') + (l.length > 3 ? ` et ${l.length - 3} de plus` : '');
-  const dorment = aReutiliser.filter((l) => l.aSortirDe && maintenant - ms(l.aSortirDe.le) > DELAI_SIM_SANS_CLIENT);
+  const dorment = aReutiliser.filter((l) => maintenant - (ms(l.aSortirDe && l.aSortirDe.le) || ms(l.majLe) || ms(l.creeLe) || 0) > DELAI_SIM_SANS_CLIENT);
   if (avecCarte && aReutiliser.length) liste.push(`Carte SIM déjà payée à réutiliser d'abord : ${parNom(aReutiliser)}`);
   else if (dorment.length) liste.push(`Carte SIM payée sans servir depuis 30 jours : ${parNom(dorment)}, à réutiliser ou résilier`);
   // Stock bas (Tanguy, 21/12) : tablettes libres une fois les commandes à envoyer servies, sous le seuil réglé.
@@ -5302,7 +5316,7 @@ function aFaire({ commandes, stock, depenses, automatique, maintenant, sims = []
   const parId = new Map(commandes.map((c) => [c.id, c]));
   const lignes = new Map(sims.map((l) => [l.id, l]));
   ajouter(stock.filter((t) => simAResilier(t, parId.get(t.commande), lignes.get(t.simId), maintenant)).length,
-    'forfait(s) SIM payé(s) depuis 30 jours pour une tablette sans client : à résilier ou suspendre');
+    'forfait(s) SIM payé(s) depuis 30 jours pour une tablette sans client : à réutiliser, sinon à résilier');
   ajouter(depenses.filter((d) => ms(d.date) > maintenant - JOURS(90) && !(d.pieces || []).length && !d.justificatif).length,
     'dépense(s) des 3 derniers mois sans justificatif');
   const ligneTri = require('./factures-a-trier').ligneAFaire(documentsATrier);
@@ -5324,7 +5338,7 @@ function aFaire({ commandes, stock, depenses, automatique, maintenant, sims = []
   ajouter(stock.filter((t) => sansFacture(t, maintenant)).length,
     'tablette(s) reçue(s) sans facture depuis 7 jours : transférez la facture du vendeur à factures@mapapote.fr');
   ajouter(sims.filter((l) => alertesSim(l, maintenant).length).length, 'carte(s) SIM à regarder (suspendue, promo, activation, carte bancaire)');
-  liste.push(...incoherences({ commandes: actives, stock, sims }));
+  liste.push(...incoherences({ commandes: actives, stock }));
   for (const a of accessoiresAPrevoir(accessoires, actives.filter((c) => c.expedition === 'a-preparer' && !retour(c)))) {
     liste.push(a.manque ? `${a.nom} : il en manque ${a.manque} pour les envois` : `${a.nom} : plus que ${a.quantite || 0} en stock`);
   }

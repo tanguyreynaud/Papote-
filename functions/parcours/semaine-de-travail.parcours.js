@@ -110,6 +110,28 @@ test('casse : jamais d\'envoi sans carte SIM dans la nouvelle tablette ; neuve o
   assert.strictEqual((await fiche(suivante)).simId, carteCassee);
 });
 
+test('« À réparer » puis réparée : la tablette retrouve sa carte SIM restée dedans ; reprise ailleurs entre-temps, elle n\'en a plus', async () => {
+  await s.db.doc('gestion/reglages').set({ seuilTablettes: 0, seuilSim: 0 }, { merge: true });
+  const t = await a.tablettePreparee();
+  await a.simSurTablette(t);
+  const carte = (await fiche(t)).simId;
+  const etat = (e, plus = {}) => s.appeler('gestionStock', { action: 'modifier', id: t.fiche, champs: { etat: e, ...plus } }, a.TANGUY);
+  await etat('a-reparer');
+  assert.strictEqual((await fiche(t)).simId, null);
+  assert.doesNotMatch(await recap(), /SIM/, 'rien à faire : la carte attend, elle n\'est pas « reliée à aucune tablette »');
+  await etat('en-stock', { remiseAZero: true });
+  assert.strictEqual((await fiche(t)).simId, carte);
+  const l = await s.lire(`sims/${carte}`);
+  assert.deepStrictEqual([l.tablette, l.statut, l.aSortirDe], [t.fiche, 'active', undefined]);
+  // Prise pour une autre tablette pendant la réparation : elle y reste.
+  await etat('a-reparer');
+  const autre = await a.tablettePreparee();
+  await s.appeler('gestionSim', { action: 'modifier', id: carte, champs: { tablette: autre.fiche } }, a.TANGUY);
+  await etat('en-stock', { remiseAZero: true });
+  assert.strictEqual((await fiche(t)).simId, null);
+  assert.strictEqual((await fiche(autre)).simId, carte);
+});
+
 test('commandes hors délai : nommées, la plus ancienne d\'abord ; une fois parties, plus rien ; cartes SIM manquantes comptées', async () => {
   await s.db.doc('gestion/reglages').set({ seuilTablettes: 3, seuilSim: 3 }, { merge: true });
   const ids = [];

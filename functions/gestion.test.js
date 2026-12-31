@@ -100,6 +100,9 @@ test('forfait SIM à résilier', () => {
   assert.strictEqual(g.simAResilier({ sim: '0612', etat: 'envoyee' }, { abonnement: 'actif' }), false);
   assert.strictEqual(g.simAResilier({ sim: '0612', etat: 'envoyee' }, { abonnement: 'resilie' }), true);
   assert.strictEqual(g.simAResilier({ sim: '0612', etat: 'en-retour' }, { restitution: { statut: 'rendue' } }), true);
+  // Attendue en retour : sa carte revient avec elle, rien à résilier. Pas rendue et facturée : là, oui.
+  assert.strictEqual(g.simAResilier({ sim: '0612', etat: 'chez-client' }, { abonnement: 'resilie', restitution: { statut: 'attendue' } }), false);
+  assert.strictEqual(g.simAResilier({ sim: '0612', etat: 'chez-client' }, { abonnement: 'resilie', restitution: { statut: 'facturee' } }), true);
   // Carte pas encore activée : elle ne coûte rien, pas d'alerte.
   assert.strictEqual(g.simAResilier({ simId: 's', etat: 'en-stock', historique: ilYA(90) }, null, { statut: 'stock' }, now), false);
   // Ligne active : alerte seulement après 30 jours sans client.
@@ -126,7 +129,7 @@ test('liste à faire du récapitulatif', () => {
     '1 tablette manquante en stock pour les envoyer',
     '1 tablette reçue mais pas jumelée après 20 jours',
     '1 tablette revenue à vérifier',
-    '1 forfait SIM payé depuis 30 jours pour une tablette sans client : à résilier ou suspendre',
+    '1 forfait SIM payé depuis 30 jours pour une tablette sans client : à réutiliser, sinon à résilier',
     '1 dépense des 3 derniers mois sans justificatif',
   ]);
 });
@@ -361,9 +364,9 @@ test('clients, tablettes et SIM qui ne collent pas', () => {
   const r = g.incoherences({
     commandes: [{ id: 'c1', formule: 'sim' }, { id: 'c2', formule: 'sim' }, { id: 'c3', formule: 'wifi' }],
     stock: [{ commande: 'c1', etat: 'chez-client', sim: null }, { commande: 'c2', etat: 'envoyee', sim: '06' }, { commande: 'c3', etat: 'envoyee' }],
-    sims: [{ statut: 'active', tablette: null }, { statut: 'active', tablette: 't' }, { statut: 'stock', tablette: null }],
   });
-  assert.deepStrictEqual(r, ['1 client Tout compris sans carte SIM notée sur sa tablette', '1 ligne SIM active reliée à aucune tablette']);
+  // La carte active dans aucune tablette n'est plus dite ici : aFaire la nomme (services.test.js).
+  assert.deepStrictEqual(r, ['1 client Tout compris sans carte SIM notée sur sa tablette']);
 });
 
 // ---------- Étiquettes Sendcloud ----------
