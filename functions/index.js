@@ -4340,6 +4340,8 @@ async function debutApresReception(event, avant, apres) {
   if (fin <= Date.now() + 60 * 60 * 1000) return;
   try {
     const abo = await stripe().subscriptions.retrieve(event.params.id);
+    // Arrêt déjà demandé : sa date ne bouge pas. Un premier prélèvement avancé avant elle s'ajouterait au dernier mois.
+    if (abo.cancel_at) return;
     // Un mois déjà prélevé : rien à recaler. Sinon, « trial » jusqu'à la date voulue (Stripe y recale aussi le
     // début des mois, billing_cycle_anchor).
     const premier = regles.premierPrelevementDe(abo, Date.now());
