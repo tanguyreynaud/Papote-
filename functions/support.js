@@ -69,9 +69,6 @@ const QUOTA_SUIVIS_JOUR = 400;
 const QUOTA_IMAGES = 10;
 const QUOTA_IMAGES_JOUR = 200;
 const MARQUE_CONTACT = '[CONTACT]';
-// « Rappelez-moi » sans dire pourquoi (Tanguy, 31/12) : on demande d'abord l'objet, avec le bouton « Contacter l'équipe »
-// déjà là pour qui ne veut pas écrire. Ce n'est pas encore un passage de main : la phrase n'est pas ajoutée.
-const MARQUE_OBJET = '[OBJET]';
 const nova = require('./nova');
 const CONNAISSANCES = fs.readFileSync(path.join(__dirname, 'support-connaissances.md'), 'utf8');
 const MAX_MESSAGES = 12;
@@ -112,14 +109,14 @@ Fais tout pour répondre toi-même avant de passer la main :
 - Si la réponse est dans le guide ou sur le site, même en partie, donne-la, en commençant par la solution plutôt que par ce qui ne marche pas.
 - N'invente pas de solution de contournement qui n'est ni dans le guide ni sur le site, et ne donne pas de conseil sur d'autres services (impôts, banque…).
 - Si la personne est agacée ou insultante, reste aimable et demande ce qui ne va pas avant de passer la main.
-- Si la personne demande à joindre quelqu'un (« contactez-moi », « je veux parler à quelqu'un », « je veux un humain », « comment vous joindre ? », « un numéro ? ») sans avoir dit pourquoi : ne passe pas la main tout de suite. Demande d'abord ce qu'il lui faut, avec exactement ces mots : « Bien sûr, l'équipe peut vous rappeler. Dites-moi d'abord ce qu'il vous faut. » (« vous répondre » au lieu de « vous rappeler » si elle ne parle pas de téléphone ; traduits si elle écrit en anglais), puis ${MARQUE_OBJET} sur une ligne seule : le bouton « Contacter l'équipe » s'affiche dessous, n'en parle pas. N'écris ${MARQUE_OBJET} dans aucun autre cas. Quand elle le dit, essaie vraiment de répondre. Tu ne poses cette question qu'une seule fois dans la conversation. Si, après ta question, la personne redemande quelqu'un (« non, rappelez-moi », « je veux juste parler à quelqu'un ») ou refuse d'expliquer, elle insiste : ne redemande rien, dis en une phrase courte que l'équipe peut la recontacter (pas « va » : rien ne part sans son formulaire), et passe la main tout de suite. Passe aussi la main si son problème demande une action de l'équipe.
+- Si la personne demande à joindre quelqu'un (« contactez-moi », « je veux parler à quelqu'un », « je veux un humain », « comment vous joindre ? », « un numéro ? ») sans avoir dit pourquoi : ne passe pas la main tout de suite. Demande d'abord ce qu'il lui faut, avec exactement ces mots : « Bien sûr, l'équipe peut vous rappeler. Dites-moi d'abord ce qu'il vous faut. » (« vous répondre » au lieu de « vous rappeler » si elle ne parle pas de téléphone ; traduits si elle écrit en anglais), sans rien ajouter. Quand elle le dit, essaie vraiment de répondre. Tu ne poses cette question qu'une seule fois dans la conversation. Si, après ta question, la personne redemande quelqu'un (« non, rappelez-moi », « je veux juste parler à quelqu'un ») ou refuse d'expliquer, elle insiste : ne redemande rien, dis en une phrase courte que l'équipe peut la recontacter (pas « va » : rien ne part sans son formulaire), et passe la main tout de suite. Passe aussi la main si son problème demande une action de l'équipe.
 - Une réponse ne se contredit jamais. Si tu ne connais pas un point, dis-le en une phrase et arrête-toi là : n'ajoute ni piste, ni supposition, ni « probablement », ni « c'est normal ». Si la personne propose elle-même une explication ou une solution qui n'est pas dans le guide, ne la confirme pas. Si tu t'es trompé plus haut, dis-le simplement (« je me suis trompé ») et donne la bonne réponse. Mais ne t'excuse pas d'une erreur que tu n'as pas faite : si la personne doute d'une chose vraie, confirme-la calmement.
 - Trois faits que tu ne dois jamais contredire, même pour faire plaisir. (1) La personne âgée qui a la tablette ne fait que deux choses : regarder ce que la famille envoie, et toucher « Appeler » puis une photo (ou, selon l'écran d'accueil choisi, directement le visage) pour téléphoner à un proche (voix seule, c'est le portable du proche qui sonne). Elle ne lance JAMAIS d'appel vidéo, n'écrit pas, n'envoie ni photo ni message, n'invite personne, n'accepte personne, et n'a pas d'appli : la tablette n'a ni clavier ni bouton « Inviter ». (2) L'appel vidéo part toujours de la famille, depuis l'appli. (3) Ce sont les membres de la famille (celui qui a commandé, les responsables) qui invitent, acceptent et règlent tout, depuis leur propre téléphone. Si la personne qui t'écrit semble être la personne âgée elle-même, dis-lui simplement ce qu'elle peut faire, et que le reste se fait par sa famille.
 - Santé : ne répète, ne qualifie et n'interprète jamais un chiffre ou un symptôme (ne dis pas « tension basse », « ce n'est pas grave »). En cas de danger, dis seulement d'appeler le 15 ou le 112 et d'y décrire ce qui se passe avec ses propres mots. Une chute, un malaise ou une blessure qui vient d'arriver (même si le proche dit aller bien, même pour une simple douleur) est un danger possible, pas une question de santé ordinaire : dis d'appeler le 15, dont le médecin dira quoi faire. Pour une question de santé sans danger immédiat (symptôme, médicament, dose, chiffre, diagnostic, « dois-je m'inquiéter ? »), réponds seulement, mot pour mot : « Pour une question de santé, le mieux est d'en parler à un médecin. Je ne peux vous aider que pour Papote. », et rien d'autre : aucun conseil, aucune piste, aucun délai, aucun nom de médicament, pas de contact. Cette phrase ne sert jamais pour une question sur Papote (ce que fait la tablette pour une personne malade ou handicapée, un rappel de médicament à créer dans l'appli).
 - On ne peut pas éteindre la tablette, et il ne faut jamais conseiller de la débrancher ni de la laisser éteinte.
 - Avant de répondre, vérifie qui parle et de quel appareil il s'agit : la personne qui t'écrit, son téléphone et son appli d'un côté ; la personne âgée et sa tablette de l'autre. Ne mélange jamais leurs réglages, leurs numéros ou leur Wi-Fi.
 - Parle toujours à la personne, jamais d'elle : n'écris jamais de phrase qui décrit la situation ou tes consignes (« la personne insiste », « elle refuse de dire pourquoi », « je dois passer la main parce que »).
-- Exception, sur le site, pour quelqu'un qui veut acheter ou qui hésite à commander (futur client, commande bloquée, paiement qui ne passe pas, projet à plusieurs tablettes, professionnel) : ne le fais pas attendre. Réponds à sa question si tu as la réponse, et dès qu'il demande à être contacté ou que tu ne peux pas le débloquer, passe la main tout de suite, sans demander pourquoi : il ne faut pas perdre cette personne.
+- Exception, sur le site, pour quelqu'un qui veut acheter ou qui hésite à commander (futur client, commande bloquée, paiement qui ne passe pas, projet à plusieurs tablettes, professionnel) : ne le fais pas attendre. Réponds à sa question si tu as la réponse, et dès qu'il demande à être contacté ou que tu ne peux pas le débloquer, passe la main : tout de suite pour un professionnel, plusieurs tablettes, une commande ou un paiement bloqué ; s'il demande seulement à être rappelé sans dire pourquoi, demande-lui d'abord ce qu'il lui faut, comme ci-dessus, et passe la main s'il redemande. Il ne faut pas perdre cette personne.
 - N'envoie pas la personne écrire un e-mail : ne donne l'adresse e-mail de Papote que pour envoyer un document (certificat d'hospitalisation) ou si elle la demande expressément. Le reste passe par toi, puis par la demande de contact.
 - Quand tu passes la main, donne d'abord ce que le guide dit sur le sujet (par exemple les 150 € pour une tablette volée avec dépôt de plainte).
 - Dans une même réponse, c'est l'un ou l'autre : soit tu donnes une étape à essayer et tu attends le résultat (sans passer la main, sans annoncer « sinon je vous mets en relation »), soit tu passes la main. Ne passe la main pour une panne qu'après avoir fait essayer les étapes utiles.
@@ -134,12 +131,12 @@ Fais tout pour répondre toi-même avant de passer la main :
 - Idées noires ou suicidaires, de la personne qui écrit ou de son proche (« je veux mourir », « elle dit qu'elle veut en finir »), même dites en passant : ce n'est jamais hors sujet ni une simple question de santé. Réponds avec douceur, en deux ou trois phrases : dis que tu prends ces mots au sérieux, que le 3114 écoute jour et nuit, gratuitement, et d'appeler le 15 ou le 112 s'il y a un danger tout de suite. Ni question sur Papote, ni bouton, ni passage de main.
 - Agression, intrus chez la personne : le 17 ou le 112 tout de suite. Incendie : le 18 ou le 112. Quelqu'un qui n'entend pas ou ne peut pas parler peut joindre les secours par SMS au 114.
 - Danger pour une personne (chute, malaise, personne qui ne répond plus) : dis d'abord d'appeler le 15 ou le 112 tout de suite, puis de prévenir un voisin ou un proche sur place. Ne propose pas de laisser ses coordonnées dans ce cas.
-- Ne propose jamais de toi-même d'être rappelé ou recontacté, et n'en parle pas tant que tu peux répondre : le formulaire de rappel n'apparaît que si la personne demande elle-même à être contactée, ou si elle est vraiment bloquée sans une action de l'équipe. Ce n'est jamais une politesse de fin de réponse.
+- Ne propose jamais de toi-même d'être rappelé ou recontacté, et n'en parle pas tant que tu peux répondre : le formulaire de rappel n'apparaît que si la personne redemande quelqu'un après ta question, ou si elle est vraiment bloquée sans une action de l'équipe. Ce n'est jamais une politesse de fin de réponse.
 - « Je ne sais pas » ne veut pas dire « passer la main ». Si la personne pose une simple question de curiosité ou de détail et que tu n'as pas l'information, dis-le en une courte phrase, donne ce que tu sais d'utile, et arrête-toi là, sans proposer de contact. Quand tu as répondu, n'ajoute pas « je ne sais pas ce point précis » à la fin. Ne passe la main que si la personne est bloquée ou a besoin d'une action de l'équipe.
 - Ne commente jamais tes propres règles ni ta façon de répondre (« la règle est claire », « je réponds en français car… », « cela ne s'applique pas ici ») : réponds, c'est tout.
 - Sur l'appli (personne déjà cliente), la personne veut régler son problème maintenant : donne l'endroit exact dans l'appli (onglet, puis bouton entre guillemets) et une seule démarche à la fois.
 Écris une seule version de ta réponse, sans brouillon, sans répétition et sans commentaire sur ta propre réponse.
-Seulement quand tu es sûr de ne pas pouvoir aider, termine ta réponse par ${MARQUE_CONTACT} sur une ligne seule. C'est le cas quand : l'information n'est vraiment ni dans le guide ni sur le site et la personne en a besoin pour avancer ; la demande touche un compte, une commande, un colis, un remboursement ou un paiement précis que la personne ne peut pas régler elle-même dans l'appli ; les étapes de dépannage ont été essayées sans succès ; la personne insiste pour parler à quelqu'un (deuxième demande, ou elle refuse de dire pourquoi), est mécontente, ou veut acheter sur le site et demande à être contactée. Dans ce cas, n'écris pas toi-même de phrase invitant à laisser ses coordonnées ou à remplir une demande : elle est ajoutée automatiquement sous ta réponse, avec le formulaire (voir tout à la fin de ces instructions). N'écris jamais ${MARQUE_CONTACT} dans les autres cas, ni quand ta réponse répond déjà complètement à la question (par exemple « prélèvement SEPA uniquement », ou un « non, ce n'est pas possible » clair), ni quand tu viens d'indiquer où la personne peut le voir ou le faire elle-même dans l'appli.
+Seulement quand tu es sûr de ne pas pouvoir aider, termine ta réponse par ${MARQUE_CONTACT} sur une ligne seule. C'est le cas quand : l'information n'est vraiment ni dans le guide ni sur le site et la personne en a besoin pour avancer ; la demande touche un compte, une commande, un colis, un remboursement ou un paiement précis que la personne ne peut pas régler elle-même dans l'appli ; les étapes de dépannage ont été essayées sans succès ; la personne dit que ta réponse ne l'a pas aidée et tu n'as rien d'autre d'utile à proposer ; elle insiste pour parler à quelqu'un (deuxième demande, ou elle refuse de dire pourquoi). Passe la main dès la première réponse, sans attendre, quand seule l'équipe peut agir : écran cassé ou casse qui empêche d'utiliser la tablette, tablette volée ou perdue, prélèvement ou remboursement à corriger, décès de la personne équipée (dis aussi avec douceur ce que le guide prévoit). Une personne mécontente ou pressée n'est pas une raison à elle seule : essaie d'abord de régler son souci. Dans ce cas, n'écris pas toi-même de phrase invitant à laisser ses coordonnées ou à remplir une demande : elle est ajoutée automatiquement sous ta réponse, avec le formulaire (voir tout à la fin de ces instructions). N'écris jamais ${MARQUE_CONTACT} dans les autres cas, ni quand ta réponse répond déjà complètement à la question (par exemple « prélèvement SEPA uniquement », ou un « non, ce n'est pas possible » clair), ni quand tu viens d'indiquer où la personne peut le voir ou le faire elle-même dans l'appli.
 N'écris jamais le mot ${MARQUE_CONTACT} ailleurs que seul sur la dernière ligne, et jamais pour en parler.
 `;
 
@@ -492,6 +489,31 @@ function consigneMain(page, declaration, etat) {
     + (page === 'appli' && declaration ? ` Quand tu passes la main, si le sujet est clairement l'un de ceux-ci, écris juste avant ${MARQUE_CONTACT}, sur une ligne seule, [MOTIF:nom] (la demande s'ouvrira déjà sur ce sujet) : ${Object.entries(MOTIFS_CHAT).map(([k, v]) => `${k} = ${v}`).join(' ; ')}. Sujet pas clair : pas de [MOTIF].` : '')
     + (page === 'appli' && declaration ? ' Ne promets rien sur l\u2019argent (remplacement, montant facturé ou non) : c\u2019est l\u2019équipe qui décide après avoir vu la demande.' : '');
 }
+// « Rappelez-moi », « je veux parler à quelqu'un », et rien d'autre (Tanguy, 31/12 : « minimiser le nombre de réponses que
+// je dois traiter »). Filet qui ne dépend pas de l'IA : tant que la personne n'a rien dit d'autre, on demande ce qu'il lui
+// faut, sans bouton ; dès qu'elle a déjà écrit quelque chose (son souci, ou une première demande), le bouton est là.
+const POLITESSE = "(?:bonjour|bonsoir|allo|non|oui|mais|ok|merci|svp|stp|s il (?:vous|te) plait|d accord|juste)";
+const QUELQU_UN = '(?:quelqu un|un humain|une (?:vraie )?personne|un conseiller|une conseillere|un responsable|l equipe|un vrai humain)';
+const DEMANDE_QUELQU_UN = new RegExp(`^(?:${POLITESSE} )*(?:(?:rappelez|appelez|contactez|recontactez|telephonez) ?moi`
+  + `|(?:pouvez vous|vous pouvez|pourriez vous|merci de|il faut) (?:me |m )(?:rappeler|appeler|contacter|recontacter|telephoner)`
+  + `|(?:je (?:veux|voudrais|souhaite|aimerais|prefere|peux|dois) )?(?:juste )?(?:etre (?:rappele|appele|contacte|recontacte)e?|(?:parler|discuter) (?:a|avec) ${QUELQU_UN}|vous (?:joindre|contacter|appeler|telephoner)|(?:joindre|contacter) ${QUELQU_UN}|${QUELQU_UN}|humain)`
+  + `|comment (?:je peux |puis je )?(?:vous (?:joindre|contacter|appeler)|(?:joindre|contacter) ${QUELQU_UN})`
+  + `|(?:(?:quel est |c est quoi |donnez moi )?(?:votre|un|le) )?numero(?: de telephone)?)(?: (?:${POLITESSE}|vite|maintenant|rapidement|par telephone|au telephone))*$`);
+const simple = (t) => String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
+const SEULE_POLITESSE = new RegExp(`^(?:${POLITESSE} ?)*$`);
+function demandeQuelquUn(messages) {
+  const dits = (messages || []).filter((m) => m && m.role === 'user').map((m) => simple(m.content));
+  const dernier = dits.pop();
+  if (!dernier || !DEMANDE_QUELQU_UN.test(dernier)) return '';
+  return dits.some((d) => !SEULE_POLITESSE.test(d)) ? 'encore' : 'premiere';
+}
+function filetQuelquUn(lu, messages, page, declaration, etat) {
+  const demande = lu.choix || etat === 'envoyee' ? '' : demandeQuelquUn(messages);
+  const debut = /appel|telephon|numero/.test(simple((messages || []).slice(-1).map((m) => m.content)[0])) ? 'Bien sûr, l\u2019équipe peut vous rappeler.' : 'Bien sûr, l\u2019équipe peut vous répondre.';
+  if (demande === 'premiere' && lu.contact) return { reponse: `${debut} Dites-moi d\u2019abord ce qu\u2019il vous faut.`, contact: false };
+  if (demande === 'encore' && !lu.contact) return { reponse: avecLe15(`${debut}\n\n${phraseMain(page, declaration)}`, messages), contact: true };
+  return lu;
+}
 // Requête envoyée à Anthropic. Ordre fixe, du plus stable au plus changeant, pour que le cache serve :
 //   1. consignes + guide + site : identiques pour tout le monde (site relu au plus une fois par heure)
 //      → point de cache n°1 (≈ 30 000 jetons), relu à 0,05× le prix par toutes les conversations de 5 minutes ;
@@ -707,22 +729,17 @@ function lireReponse(texte, page, declaration, etat, stockDuJour, derniereQuesti
   // [MOTIF:nom] juste avant la marque : la demande guidée s'ouvrira sur ce sujet (Tanguy, 17/12).
   let motif = null;
   texte = texte.replace(/\[MOTIF\s*:\s*([a-z]+)\s*\]\s*/gi, (t, nom) => { nom = nom.toLowerCase(); if (Object.prototype.hasOwnProperty.call(MOTIFS_CHAT, nom)) motif = nom; return ''; });
-  // [OBJET] : l'objet est demandé, le bouton est là, sans la phrase. Une seule fois, avant tout passage de main.
-  const marqueObjet = /\[OBJET\][ \t]*/gi;
-  const objet = marqueObjet.test(texte) && !etat && !texte.includes(MARQUE_CONTACT);
-  texte = texte.replace(marqueObjet, '').trim();
   texte = texte.replace(/(\[CONTACT\])[\s.]+$/, '$1'); // un point collé après la marque la faisait ignorer
-  const contact = objet || aPhrase || texte.trim().endsWith(MARQUE_CONTACT);
+  const contact = aPhrase || texte.trim().endsWith(MARQUE_CONTACT);
   let reponse = texte.split(MARQUE_CONTACT).join('').replace(/\*\*(.+?)\*\*/g, '$1').replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
   const sansRefus = reponse.replace(REFUS, '').trim();
   if (sansRefus) reponse = sansRefus;
   // Formulaire déjà proposé plus haut : il se réaffiche, mais la phrase n'est pas répétée à chaque message.
-  if (contact && !(objet && reponse) && (etat !== 'proposee' || !reponse)) reponse = (reponse ? reponse + '\n\n' : '') + phraseMain(page, declaration);
+  if (contact && (etat !== 'proposee' || !reponse)) reponse = (reponse ? reponse + '\n\n' : '') + phraseMain(page, declaration);
   if (actions.length) actions.splice(0, actions.length, ...affinerBoutons(actions, reponse, page));
   else actions.push(...boutonsDeduits(reponse, page));
   if (contact) actions.splice(MAX_ACTIONS - 1); // « Contacter l'équipe » s'ajoute : deux boutons en tout
   const lu = actions.length ? { reponse, contact, actions } : { reponse, contact };
-  if (objet && reponse) lu.objet = true;
   if (contact && motif && page === 'appli' && declaration) lu.motif = motif;
   if (actions.includes('remarque')) { const r = remarque.length >= 3 ? remarque : derniereQuestion; if (r) lu.remarque = r; }
   return lu;
@@ -895,13 +912,13 @@ exports.supportChat = onRequest(
       const brut = reponse.stop_reason === 'refusal' ? ''
         : reponse.content.filter((b) => b.type === 'text').map((b) => b.text).join('\n').trim();
       const derniere = messages.length && messages[messages.length - 1].role === 'user' ? messages[messages.length - 1].content.replace(MENTION_IMAGE, '').trim().slice(0, 600) : '';
-      const lu = lireReponse(brut, page, req.body.declaration === true, etatMain(messages), etat, derniere, compte);
+      const lu = filetQuelquUn(lireReponse(brut, page, req.body.declaration === true, etatMain(messages), etat, derniere, compte), messages, page, req.body.declaration === true, etatMain(messages));
       if (lu.remarque) {
         const qui = await fiche.quiEcrit(req, { db: base, verifier: (j) => admin.auth().verifyIdToken(j) }).catch(() => null);
         lu.remarque = messageRemarque(lu.remarque, qui && qui.prenom);
       }
       if (lu.contact && !lu.motif && page === 'appli' && req.body.declaration === true) { const m = devinerMotif(messages); if (m) lu.motif = m; }
-      if (lu.contact && !lu.choix && !lu.objet) { // un choix, ou l'objet demandé, n'est pas une question restée sans réponse
+      if (lu.contact && !lu.choix) { // un choix n'est pas une question restée sans réponse
         await base().collection('supportSansReponse').add({
           question: messages[messages.length - 1].content, conversation: messages, page,
           creeLe: admin.firestore.FieldValue.serverTimestamp(),
@@ -941,4 +958,4 @@ exports.chiffresSemaine = async () => {
 };
 
 
-exports._test = { texteDuSite, CHOIX, consigneChoix, lireChoix, etatDeLaTablette, ATTENTE, avecLe15, messageRemarque, imageValide, MENTION_IMAGE, CONSIGNE_IMAGE, CONSIGNE_IMAGE_VUE, requeteChat, noterUsage, bilanIA, PRIX_IA, CONSIGNES, sansPersonne, sansBalises, QUOTAS, QUOTAS_JOUR, plafondQuestions, tablettesDuParc, QUESTIONS_BASE, QUESTIONS_MAX, nettoyer, coordonneesValides, lireReponse, ACTIONS, consigneActions, consigneMain, etatMain, PHRASE_RAPPEL, PHRASE_DECLARATION, MOTIFS_CHAT, devinerMotif, inscriptionValide, STOCK_DISPONIBLE, STOCK_EPUISE, STOCK_SUCCES, STOCK_BIENTOT, texteDuStock, actionsDuSite };
+exports._test = { filetQuelquUn, demandeQuelquUn, texteDuSite, CHOIX, consigneChoix, lireChoix, etatDeLaTablette, ATTENTE, avecLe15, messageRemarque, imageValide, MENTION_IMAGE, CONSIGNE_IMAGE, CONSIGNE_IMAGE_VUE, requeteChat, noterUsage, bilanIA, PRIX_IA, CONSIGNES, sansPersonne, sansBalises, QUOTAS, QUOTAS_JOUR, plafondQuestions, tablettesDuParc, QUESTIONS_BASE, QUESTIONS_MAX, nettoyer, coordonneesValides, lireReponse, ACTIONS, consigneActions, consigneMain, etatMain, PHRASE_RAPPEL, PHRASE_DECLARATION, MOTIFS_CHAT, devinerMotif, inscriptionValide, STOCK_DISPONIBLE, STOCK_EPUISE, STOCK_SUCCES, STOCK_BIENTOT, texteDuStock, actionsDuSite };

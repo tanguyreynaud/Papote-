@@ -253,7 +253,9 @@ test('contact : le chat demande pourquoi avant de passer la main, sauf pour un f
   assert.ok(CONSIGNES.includes('ne passe pas la main tout de suite. Demande d\'abord'));
   assert.ok(CONSIGNES.includes('elle insiste : ne redemande rien'));
   assert.ok(CONSIGNES.includes('quelqu\'un qui veut acheter'));
-  assert.ok(CONSIGNES.includes('passe la main tout de suite, sans demander pourquoi'));
+  // Tanguy, 31/12 : un futur acheteur dit d'abord ce qu'il lui faut ; professionnel ou paiement bloqué, tout de suite.
+  assert.ok(CONSIGNES.includes('tout de suite pour un professionnel, plusieurs tablettes, une commande ou un paiement bloqué'));
+  assert.ok(CONSIGNES.includes('Passe la main dès la première réponse, sans attendre, quand seule l\'équipe peut agir : écran cassé'));
   assert.ok(!CONSIGNES.includes('ne discute pas et ne repose pas de question'));
 });
 
@@ -614,16 +616,27 @@ test('suivi de commande : « peut-etre » tapé après le vrai code ne prend pas
   assert.strictEqual(u('odile@exemple.fr, je me suis peut-etre trompée'), null);
 });
 
-test('« rappelez-moi » : l\'objet est demandé d\'abord, bouton présent, sans la phrase ni passage de main (Tanguy, 31/12)', () => {
-  const dit = 'Bien sûr, l\u2019équipe peut vous rappeler. Dites-moi d\u2019abord ce qu\u2019il vous faut.';
-  for (const page of ['site', 'appli']) {
-    const lu = lireReponse(dit + '\n[OBJET]', page, true, '');
-    assert.strictEqual(lu.reponse, dit);
-    assert.deepStrictEqual([lu.contact, lu.objet], [true, true]);
+test('« rappelez-moi » : l\'objet d\'abord, sans bouton ; le bouton dès la deuxième demande (Tanguy, 31/12)', () => {
+  const { filetQuelquUn, demandeQuelquUn } = require('./support')._test;
+  const u = (...t) => t.flatMap((c, i) => [...(i ? [{ role: 'assistant', content: 'Oui ?' }] : []), { role: 'user', content: c }]);
+  for (const q of ['Rappelez-moi', 'rappelez moi svp', 'Je veux parler à quelqu’un', 'Bonjour, je voudrais être rappelée', 'je veux un humain', 'Comment vous joindre ?', 'Un numéro ?', 'Pouvez-vous me rappeler ?', 'contactez-moi']) {
+    assert.strictEqual(demandeQuelquUn(u(q)), 'premiere', q);
+    assert.strictEqual(demandeQuelquUn(u('Bonjour', q)), 'premiere', q);
+    assert.strictEqual(demandeQuelquUn(u('La tablette est noire', q)), 'encore', q);
   }
-  assert.strictEqual(etatMain([{ role: 'user', content: 'Rappelez-moi' }, { role: 'assistant', content: dit }]), '', 'la main pourra encore être passée');
-  // Déjà envoyée : la marque est retirée, aucun bouton. Avec [CONTACT] : passage de main normal.
-  const apres = lireReponse('Votre demande est partie.\n[OBJET]', 'site', false, 'envoyee');
-  assert.deepStrictEqual([apres.reponse, apres.contact], ['Votre demande est partie.', false]);
-  assert.ok(lireReponse('Entendu.\n[OBJET]\n[CONTACT]', 'site', false, '').reponse.endsWith(PHRASE_RAPPEL));
+  assert.strictEqual(demandeQuelquUn(u('Rappelez-moi', 'Non, rappelez-moi')), 'encore');
+  for (const q of ['Rappelez-moi, mon écran est cassé', 'Mon écran est cassé', 'Comment appeler Mamie ?', 'Je veux appeler', 'Je veux appeler quelqu’un', 'Je suis tombée, appelez-moi le 15', 'Bonjour', 'Quel est le numéro de la tablette ?', 'Oui']) {
+    assert.strictEqual(demandeQuelquUn(u(q)), '', q);
+  }
+  // L'IA donne le bouton trop vite : retiré. Elle l'oublie à la deuxième demande : il est là.
+  const vite = filetQuelquUn({ reponse: 'Oui.', contact: true }, u('Rappelez-moi'), 'site', false, '');
+  assert.deepStrictEqual(vite, { reponse: 'Bien sûr, l\u2019équipe peut vous rappeler. Dites-moi d\u2019abord ce qu\u2019il vous faut.', contact: false });
+  const encore = filetQuelquUn({ reponse: 'De quoi s\'agit-il ?', contact: false }, u('Rappelez-moi', 'je veux parler à quelqu\'un'), 'site', false, '');
+  assert.strictEqual(encore.contact, true);
+  assert.ok(encore.reponse.endsWith(PHRASE_RAPPEL));
+  // Le reste passe tel quel : écran cassé (bouton tout de suite), demande déjà envoyée.
+  const casse = { reponse: 'Un écran cassé…', contact: true };
+  assert.strictEqual(filetQuelquUn(casse, u('Mon écran est cassé'), 'appli', true, ''), casse);
+  const parti = { reponse: 'Votre demande est partie.', contact: false };
+  assert.strictEqual(filetQuelquUn(parti, u('Mon écran est cassé', 'Rappelez-moi'), 'appli', true, 'envoyee'), parti);
 });
