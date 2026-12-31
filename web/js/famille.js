@@ -2169,7 +2169,8 @@ function preparerVoisines(post) {
 }
 
 // Pose une photo ou une vidéo dans la visionneuse déjà ouverte (à l'ouverture, puis à chaque glissement).
-async function viewerMontrer(post) {
+// depuis : reprise d'une vidéo dont le chargement s'était arrêté en route (secondes).
+async function viewerMontrer(post, depuis = 0) {
   viewerEchec = null;
   viewerPost = post;
   const v = $('viewer-video');
@@ -2207,7 +2208,8 @@ async function viewerMontrer(post) {
       v.src = src;
       // L'image de la vidéo remplace la vignette dès qu'elle est là (pas de trou noir entre les deux).
       v.addEventListener('loadeddata', () => { if (viewerPost === post) $('viewer-img').hidden = true; }, { once: true });
-      v.play().catch(() => {});
+      if (depuis) v.addEventListener('loadedmetadata', () => { if (viewerPost === post) v.currentTime = depuis; }, { once: true });
+      if ($('call').hidden && $('incoming').hidden) v.play().catch(() => {}); // un appel sonne pendant qu'elle se charge : muette
     } catch (err) {
       console.error(err);
       if (viewerPost === post) videoRatee();
@@ -2237,16 +2239,16 @@ async function viewerMontrer(post) {
   }
 }
 // Sous la photo ou la vidéo : sa légende, ce qui a raté, et « Réessayer ».
-let viewerEchec = null; // { post, mot } : la légende peut être réécrite entre-temps (total relu, liste qui change)
-function rateViewer(post, mot) {
-  viewerEchec = { post, mot };
+let viewerEchec = null; // { post, mot, lente } : la légende peut être réécrite entre-temps (total relu, liste qui change)
+function rateViewer(post, mot, lente = false) {
+  viewerEchec = { post, mot, lente };
   direEchecViewer();
 }
 function direEchecViewer() {
   if (!viewerEchec || $('viewer').hidden || !viewerMeme(viewerPost, viewerEchec.post)) return;
   const { post, mot } = viewerEchec;
   const ligne = Object.assign(document.createElement('span'), { className: 'viewer-rate', textContent: mot });
-  $('viewer-caption').replaceChildren(post.text || '', ligne, boutonReessayer(() => viewerMontrer(viewerPost)));
+  $('viewer-caption').replaceChildren(post.text || '', ligne, boutonReessayer(() => viewerMontrer(viewerPost, viewerPost.type === 'video' ? $('viewer-video').currentTime : 0)));
   $('viewer-caption').hidden = false;
 }
 
@@ -2254,8 +2256,10 @@ function closeViewer() {
   $('viewer').hidden = true;
   $('viewer').classList.remove('viewer-portrait');
   couleurBarres();
+  quitterPleinEcranVideo(); // retirée par un autre proche pendant le plein écran : il restait un écran noir
   $('viewer-video').pause();
   $('viewer-video').removeAttribute('src');
+  $('viewer-video').load(); // vraiment lâchée : le bouton d'un casque ne la relance pas, elle ne se télécharge plus
   $('viewer-video').hidden = true;
   // La barre de lecture part avec la vidéo (sans :has(), un vieux Chrome la laissait sur chaque photo, 10/12).
   document.querySelector('.viewer-boite').hidden = true;
@@ -2436,7 +2440,19 @@ $('viewer-close').addEventListener('click', () => history.back());
   };
   for (const ev of ['play', 'pause', 'ended', 'emptied', 'timeupdate', 'loadedmetadata', 'durationchange', 'seeked']) v.addEventListener(ev, maj);
   // Réseau lent : la vidéo doit partir mais n'est pas encore là, une roue le dit (31/12 ; avant, une image figée).
-  const roue = () => v.parentElement.classList.toggle('attend', !v.hidden && !v.paused && !v.ended && v.readyState < 3);
+  // Au bout de 12 s, on le dit, avec « Réessayer » : réseau coupé en pleine lecture, la roue tournait sans fin (31/12).
+  let lente = 0;
+  const roue = () => {
+    const attend = v.parentElement.classList.toggle('attend', !v.hidden && !v.paused && !v.ended && v.readyState < 3);
+    if (attend) {
+      const post = viewerPost;
+      lente ||= setTimeout(() => { rateViewer(post, 'La vidéo n\'arrive pas. Vérifiez votre connexion.', true); }, 12_000);
+      return;
+    }
+    clearTimeout(lente);
+    lente = 0;
+    if (viewerEchec?.lente && !v.paused) { viewerEchec = null; viewerHabiller(viewerPost); } // elle est repartie
+  };
   for (const ev of ['play', 'waiting', 'seeking', 'playing', 'canplay', 'timeupdate', 'pause', 'ended', 'emptied', 'error']) v.addEventListener(ev, roue);
   // Double toucher, en grand aussi : « J'adore » (Tanguy, 27/12). Le toucher simple sur la vidéo la met en pause ou la relance.
   $('viewer').addEventListener('click', (e) => {
@@ -2457,12 +2473,28 @@ $('viewer-close').addEventListener('click', () => history.back());
   maj();
 }
 
-// Un appel sonne ou commence : la vidéo regardée (en grand, ou l'aperçu avant l'envoi) se tait (31/12).
-for (const id of ['incoming', 'call']) {
-  new MutationObserver(() => {
-    if (!$(id).hidden) for (const v of [$('viewer-video'), $('video-preview')]) if (!v.paused) v.pause();
-  }).observe($(id), { attributes: true, attributeFilter: ['hidden'] });
+// Un appel ou un SOS arrive : la vidéo regardée (en grand, ou l'aperçu avant l'envoi) se tait (31/12) et quitte le plein
+// écran. Rien ne se montre par-dessus un plein écran : ni « Mamie vous appelle », ni la fenêtre du SOS (3e passe, 31/12).
+function videosEnPause() {
+  for (const v of [$('viewer-video'), $('video-preview')]) if (!v.paused) v.pause();
 }
+function quitterPleinEcranVideo() {
+  // Celui d'un appel (toute la page) n'est pas touché.
+  if (document.fullscreenElement && document.fullscreenElement !== document.documentElement) document.exitFullscreen().catch(() => {});
+  // iPhone : le plein écran de la vidéo est celui du téléphone.
+  for (const v of [$('viewer-video'), $('video-preview')]) if (v.webkitDisplayingFullscreen) v.webkitExitFullscreen?.();
+}
+function videosSeTaisent() {
+  videosEnPause();
+  quitterPleinEcranVideo();
+}
+for (const id of ['incoming', 'call']) {
+  new MutationObserver(() => { if (!$(id).hidden) videosSeTaisent(); }).observe($(id), { attributes: true, attributeFilter: ['hidden'] });
+}
+// Appli Android quittée pendant qu'un envoi continue : la page n'y est pas mise en pause (Ouverture.java), le son restait.
+document.addEventListener('visibilitychange', () => { if (document.hidden && dansAppliAndroid()) videosEnPause(); });
+// L'appli Android n'ouvre pas de plein écran : pas de bouton qui ne ferait rien. La vidéo prend déjà presque tout l'écran.
+if (dansAppliAndroid() && !document.fullscreenEnabled) for (const id of ['viewer-plein', 'video-plein']) $(id).hidden = true;
 
 $('viewer-delete').addEventListener('click', async () => {
   const post = viewerPost;
@@ -2478,7 +2510,7 @@ $('viewer-delete').addEventListener('click', async () => {
   try { fait = await confirmDelete(post, what); } finally { suppressionEnGrand = null; }
   if ($('viewer').hidden || viewerPost !== post) return;
   if (fait) { history.back(); return; }
-  if (lisait && $('call').hidden && $('incoming').hidden) v.play().catch(() => {});
+  if (lisait && $('call').hidden && $('incoming').hidden && !sosFen && !sosRetardFen) v.play().catch(() => {});
   visionneuseSuivre(post.type === 'video' ? dernieresVideos : dernieresPhotos); // retirée par un autre proche entre-temps ?
 });
 
@@ -4046,6 +4078,7 @@ async function renoncerEnvoi() {
   if (b?.fini && !$('form-post').classList.contains('busy')) { history.back(); return; }
   const libre = () => b && commence === b && !b.fini && feuilleNo === feuille && !$('form-post').classList.contains('busy');
   if (!libre()) return;
+  videosEnPause(); // pas de son derrière la question
   if (!await askConfirm(questionNePasEnvoyer(b), 'Ne pas envoyer', 'Continuer') || !libre()) return;
   notePhoto('pas envoyée');
   oublierCommence(b); // marqué fini : la fermeture qui suit ne garde rien
@@ -4082,6 +4115,7 @@ function retirerTout() {
 
 function oublierApercuVideo() {
   const v = $('video-preview');
+  quitterPleinEcranVideo();
   v.pause();
   if (v.src.startsWith('blob:')) URL.revokeObjectURL(v.src);
   v.removeAttribute('src');
@@ -4125,6 +4159,7 @@ document.querySelectorAll('[data-plein-fermer]').forEach((b) => b.addEventListen
 $('video-refilmer').addEventListener('click', () => filmer());
 $('video-autre').addEventListener('click', () => {
   if (videoImpossible()) { notice(VIDEO_IMPOSSIBLE); return; }
+  videosEnPause();
   unlockVideo();
   ouvrirSelecteur('in-video-gallery');
 });
@@ -4142,6 +4177,7 @@ const VIDEO_IMPOSSIBLE = 'Ce téléphone est trop ancien pour envoyer des vidéo
 function filmer() {
   if (currentCall || callStarting) { notice('Un appel est en cours. Raccrochez, puis réessayez.'); return; }
   if (videoImpossible()) { notice(VIDEO_IMPOSSIBLE); return; }
+  videosEnPause();
   ouvrirAppareilVerifie(CIBLE_FILM);
 }
 
@@ -4595,6 +4631,7 @@ $('form-post').addEventListener('submit', async (e) => {
   const author = { authorUid: session.uid, authorName: session.member.name, ...(garderChoisi() ? {} : { garder: false }) };
   setStatus('');
   if (kind === 'video' ? !pendingVideo : !pendingPhotos.length) return;
+  videosEnPause(); // l'aperçu ne continue pas à parler pendant l'envoi
   // Parti : l'envoi commencé n'est plus à garder (la fenêtre refermée ne le remet pas de côté). Il est effacé du
   // téléphone une fois l'envoi noté dans papote-envois, plus bas.
   const commenceEnvoye = commence;
@@ -5061,6 +5098,13 @@ async function flushOutbox() {
       const parti = { kind: item.kind, photos: item.photos?.length || 0 }; // avant l'envoi, qui vide item.photos
       item.silencieux = true; // envoi de fond : pas d'avancement sur le bouton Envoyer
       const envoi = sendItem(item);
+      // Appli Android : le volet du téléphone disait « en attente » et n'apprenait jamais que c'était parti ; et l'appli
+      // quittée arrêtait ce nouvel essai (31/12). Un envoi déjà refusé n'y revient pas à chaque essai.
+      if ((parti.photos || item.kind !== 'message') && !item.refuse) {
+        const suivi = [item.kind === 'video' ? 'video' : 'photos', parti.photos || 1, item.pour || session.family?.name || 'la tablette'];
+        envoiCommence(...suivi);
+        envoi.then(() => envoiFini(true, ...suivi), () => envoiFini(false, ...suivi));
+      }
       if (verrous && item.pid) verrous.request(`papote-envoi-${item.pid}`, () => envoi.then(() => {}, () => {}));
       try {
         await envoi;
@@ -7398,6 +7442,7 @@ async function offerCallBack(sos = null, mot = 'Rappeler') {
       if (suivi) { await sosFenetre(suivi, { notif: true }); return; }
       if (retard) { sosRetardFenetre(retard); return; }
       if (sos.fini) { await sosFenetre({ debut: sos.quand, ...sos.fini }, { notif: true }); return; }
+      videosSeTaisent();
       const choix = await fenetreSos(session.family.name, quandSos(sos.quand));
       if (session !== ici) return;
       // Réseau lent : sa fiche a pu dire entre-temps, ou dira plus tard, que ce SOS n'était jamais parti. Pas deux fois.
@@ -7528,6 +7573,7 @@ function sosRetardSuivre() {
 async function sosRetardFenetre(r) {
   const ici = session;
   let api = null;
+  videosSeTaisent();
   const reponse = fenetreSos(session.family.name, r.sur ? quandSos(r.debut) : '', true, (a) => { api = a; });
   const fen = { envoi: r.envoi, fermer: () => { sosRetardFen = null; api?.fermer('place'); } };
   sosRetardFen = fen;
@@ -7640,6 +7686,7 @@ function sosMaj() {
 // Ouvre la fenêtre du SOS ; « Rappeler » lance l'appel une fois la fenêtre fermée.
 async function sosFenetre(s, { notif = false } = {}) {
   if (sosFen) return;
+  videosSeTaisent();
   const c = sosContenu(s, notif);
   sosFen = { debut: s.debut, s, notif, cle: c.cle, ...fenetreSosSuivie(c) };
   sosVuNoter({ fid: session.fid, debut: s.debut, fin: c.cle.startsWith('fin|') });
