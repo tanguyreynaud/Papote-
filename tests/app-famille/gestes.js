@@ -385,6 +385,7 @@ async function remplirMoi(t, { prenom, genre = 'femme', tel = telDe(prenom), jou
   // (functions/code-telephone.js) serait vite atteint sur une seule journée d'essais. Chaque inscription repart à zéro.
   const avant = tel && code ? await effacerPlafondsSms() : null;
   if (tel) { await t.page.fill('#moi-tel', tel); await moiSuite(t); } else {
+    if (sansPhoto) await t.page.waitForTimeout(550); // même place que « Plus tard » : un double toucher ne compte pas (31/12)
     await t.page.click('#moi-sans');
     await t.page.locator('.dialog-back:not(.closing) .dialog button', { hasText: /^Continuer/ }).first().click();
   }

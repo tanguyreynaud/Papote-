@@ -55,7 +55,7 @@ import { pushSupported, pushAllowed, pushRefused, enablePush, closeCallNotificat
 import { prepareVideo, unlockVideo, apercuVideo } from './video.js';
 import { startAgenda, stopAgenda, bloquerAgendaSi, limiteDuJour, agendaCommence, pageAgendaCommence, ongletAgenda, majAnniversaireSoi, rouvrirAgendaCommence, oublierAgendaCommence } from './agenda.js';
 import {
-  isRealAccount, myEmail, signInGoogle, finishRedirect, sendEmailLink, isEmailLink, completeEmailLink, completeBillet, prouverBoite, pendingEmail, adresseDuLien, lienPourAppli, codePossible, codeAttendu, completeCode, oublierCode, logOut,
+  isRealAccount, myEmail, signInGoogle, finishRedirect, sendEmailLink, isEmailLink, completeEmailLink, completeBillet, prouverBoite, pendingEmail, adresseDuLien, lienPourAppli, codePossible, codeAttendu, completeCode, oublierCode, attendreCode, logOut,
   myMemberships, familyBrief, tagLegacyMember, myInvitations, acceptInvitation,
   inviteByEmail, cancelInvitation, invitationExpiree, acceptMember, changeFamilyCode,
 } from './compte.js';
@@ -618,7 +618,7 @@ tenirLaMain({
 let dernierCodeRefuse = null;
 const CODE_INCONNU = 'Ce n’est pas le bon code. Vérifiez-le, ou demandez à la personne de vous inviter.';
 // 2e refus du même code : ton calme, et quoi vérifier (tests du 21/11 : « Toujours refusé » en rouge était vécu comme un échec).
-const CODE_ENCORE_INCONNU = 'Ce code n’est toujours pas reconnu. Comparez-le lettre par lettre avec celui reçu (le tiret s’ajoute tout seul), ou demandez à la personne qui vous l’a envoyé de vous inviter avec votre adresse e-mail.';
+const CODE_ENCORE_INCONNU = 'Ce code n’est toujours pas reconnu. Comparez-le lettre par lettre, ou demandez à la personne de vous inviter par e-mail.';
 $('form-join').addEventListener('submit', async (e) => {
   e.preventDefault();
   const button = e.target.querySelector('button[type=submit]');
@@ -1595,6 +1595,26 @@ window.addEventListener('popstate', (e) => {
 });
 
 const VUES_PARCOURS = ['view-bienvenue', 'view-login', 'view-code', 'view-link-email', 'view-moi', 'view-moi-tel', 'view-invited', 'view-pending', 'view-join'];
+
+// Double toucher sur un écran de parcours : le 2e tombait sur le bouton arrivé à la même place sur l'écran suivant
+// (« Plus tard » ouvrait « Supprimer votre compte ? », « Commencer » ouvrait « Installer Papote »). Même endroit,
+// moins d'une demi-seconde, écran changé entre-temps : ce toucher-là ne compte pas.
+const ecranParcours = () => `${VUES_PARCOURS.find((v) => !$(v).hidden) || ''} ${pageMoi} ${$('configurer')?.dataset.etape || ''}`;
+let toucherParcours = null;
+document.addEventListener('click', (e) => {
+  if (!e.isTrusted || !e.detail) return; // touche Entrée, .click() : pas un doigt
+  const t = performance.now();
+  const d = toucherParcours;
+  if (d && t - d.t < 500 && Math.hypot(e.clientX - d.x, e.clientY - d.y) < 30 && d.ecran !== ecranParcours()) {
+    d.t = t;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    return;
+  }
+  // La flèche, elle, se touche deux fois exprès pour reculer de deux pages.
+  toucherParcours = e.target.closest?.('.pas') && !e.target.closest('.pas-retour') ? { t, x: e.clientX, y: e.clientY, ecran: ecranParcours() } : null;
+}, true);
+document.addEventListener('input', () => { toucherParcours = null; }, true); // quelque chose rempli entre-temps
 
 // « Retour » sur un écran de parcours : son propre bouton Retour s'il en a un, sinon « Voulez-vous quitter ? »
 // (app Android). false : rien de prévu, l'historique suit son cours.
@@ -13248,10 +13268,11 @@ $('form-moi-tel').addEventListener('submit', async (e) => {
     if (!code) return 'Tapez le code reçu par SMS';
     if (code.length !== 6) return manqueChiffres(6 - code.length);
     essaye = true;
+    const tel = moiTel;
     try {
       const r = (await fonctionCodeTel('verifierCodeTelephone', { fid: session?.fid || fidFicheMoi || null, code })).data || {};
       if (!r.ok) { mort = !(r.restants > 0); return mort ? 'Ce code n\'est plus valable' : 'Ce n\'est pas le bon code'; }
-      noterTelVerifieIci(moiTel);
+      noterTelVerifieIci(tel);
       return '';
     } catch (err) {
       const c = String(err?.code || '').replace('functions/', '');
@@ -13969,6 +13990,7 @@ function allerPageMoi(p) {
   moiComplet();
   if ($('view-moi').hidden) show('view-moi');
   else { document.activeElement?.blur?.(); dessinerPas('view-moi'); entrer($('form-moi')); window.scrollTo(0, 0); }
+  serrerDateMoi();
   garderBrouillonMoi();
 }
 $('moi-retour').addEventListener('click', () => allerPageMoi(ORDRE_MOI[Math.max(0, ORDRE_MOI.indexOf(pageMoi) - 1)]));
@@ -14097,7 +14119,14 @@ function moiComplet() {
   $('moi-sans').textContent = pageMoi === 'tel' ? 'Je n\'en ai pas' : photo ? 'Changer ma photo' : 'Plus tard';
   $('moi-visage').setAttribute('aria-label', photo ? 'Changer ma photo' : 'Ajouter ma photo');
 }
+// Texte agrandi : « Jour » et « Année » se lisaient « J… » et « An… ». L'année passe alors dessous.
+function serrerDateMoi() {
+  const d = document.querySelector('#form-moi .moi-date');
+  d.classList.remove('serre');
+  d.classList.toggle('serre', [...d.querySelectorAll('.liste-papote-texte')].some((e) => e.scrollWidth > e.clientWidth + 1));
+}
 function moiChange() {
+  if (pageMoi === 'anniv') requestAnimationFrame(serrerDateMoi);
   erreurMoi('');
   moiComplet();
   suivreMoi($('view-moi'), { prenom: $('moi-prenom').value.trim(), age: ageMoi() });
@@ -14511,11 +14540,16 @@ function majAttenteLien() {
   const reste = resteAvantRenvoi(email);
   for (const b of [$('email-renvoyer'), $('btn-email')]) {
     if (!b.dataset.texte) b.dataset.texte = b.textContent;
-    if (reste) {
+    // Revenu en arrière depuis la page du code, même adresse : le code reçu marche encore, on peut le taper.
+    if (reste && codeLaisse === email.toLowerCase()) {
+      b.disabled = false;
+      b.classList.remove('attente-renvoi');
+      b.textContent = 'Taper le code reçu';
+    } else if (reste) {
       b.disabled = true;
       b.classList.add('attente-renvoi');
       b.textContent = `Renvoyer dans ${Math.ceil(reste / 1000)} s`;
-    } else if (b.classList.contains('attente-renvoi')) {
+    } else if (b.classList.contains('attente-renvoi') || b.textContent === 'Taper le code reçu') {
       b.disabled = false;
       b.classList.remove('attente-renvoi');
       b.textContent = b.dataset.texte;
@@ -14525,11 +14559,16 @@ function majAttenteLien() {
   clearTimeout(minuteurLien);
   if (reste) minuteurLien = setTimeout(majAttenteLien, Math.min(1000, reste % 1000 || 1000));
 }
+let codeLaisse = ''; // adresse dont la page du code a été quittée par la flèche
 $('login-email').addEventListener('input', majAttenteLien);
 
 async function demanderLien(email) {
   showLoginError('');
-  if (resteAvantRenvoi(email)) { majAttenteLien(); return false; }
+  if (resteAvantRenvoi(email)) {
+    if (codeLaisse === email.toLowerCase()) { attendreCode(email); showCode(email); return true; }
+    majAttenteLien();
+    return false;
+  }
   try {
     await sendEmailLink(email);
     noterLienEnvoye(email);
@@ -14603,6 +14642,8 @@ let adresseDuCode = '';
 function erreurCodeMail(texte) { erreurDouce($('code-error'), $('login-code').closest('.code-cases'), texte); peindreCases($('login-code')); }
 function showCode(email) {
   adresseDuCode = email;
+  codeLaisse = '';
+  majAttenteCode();
   const adresse = document.createElement('strong');
   adresse.textContent = email;
   $('code-envoye').replaceChildren('Il est parti à ', adresse, ' Pensez aux courriers indésirables.');
@@ -14611,6 +14652,17 @@ function showCode(email) {
   $('btn-code').classList.add('incomplet');
   show('view-code');
   $('login-code').focus();
+}
+// Un nouveau code par minute au plus, comme le lien et le SMS (Tanguy, 17/12) : chaque envoi annule le code d'avant, et
+// le serveur n'en laisse partir que quelques-uns par heure.
+let minuteurCode = null;
+function majAttenteCode() {
+  const b = $('code-renvoyer');
+  const reste = resteAvantRenvoi(adresseDuCode);
+  b.disabled = !!reste;
+  b.textContent = reste ? `Renvoyer (${Math.ceil(reste / 1000)} s)` : 'Renvoyer un code';
+  clearTimeout(minuteurCode);
+  if (reste) minuteurCode = setTimeout(majAttenteCode, Math.min(1000, reste % 1000 || 1000));
 }
 // Un chiffre par case ; le 6e chiffre valide tout seul.
 // Collé avec des mots autour (« Votre code : 123 456 », 5e passe clavier, 10/12) : les 6 chiffres du code sont pris,
@@ -14647,7 +14699,8 @@ $('form-code').addEventListener('submit', async (e) => {
     const mot = String(err?.message || '').replace(/\s*\[\d+\]\s*$/, '');
     const clair = ['permission-denied', 'not-found', 'resource-exhausted', 'invalid-argument'].includes(refus) && /^[^[\]{}<>]{5,160}$/.test(mot);
     erreurCodeMail(clair ? mot.replace(/^(Ce n'est pas le bon code)\. .*$/, '$1') : "La connexion n'a pas pu se faire. Vérifiez la connexion internet, puis réessayez.");
-    $('login-code').value = '';
+    // Pas de réseau : le code reste, « Valider » le renvoie. Refusé : les cases se vident et le bouton redevient gris.
+    if (clair) { $('login-code').value = ''; $('btn-code').classList.add('incomplet'); }
     peindreCases($('login-code'));
     $('login-code').focus();
   } finally {
@@ -14658,8 +14711,11 @@ $('code-renvoyer').addEventListener('click', async () => {
   erreurCodeMail('');
   try {
     await sendEmailLink(adresseDuCode);
+    noterLienEnvoye(adresseDuCode);
+    setTimeout(majAttenteCode, 0);
     if (!codeAttendu()) { showLogin(false); return; } // secours : un lien est parti à la place, il se colle
     $('login-code').value = '';
+    $('btn-code').classList.add('incomplet');
     peindreCases($('login-code'));
     toast('Nouveau code envoyé');
   } catch (err) {
@@ -14669,6 +14725,8 @@ $('code-renvoyer').addEventListener('click', async () => {
 });
 $('code-retour').addEventListener('click', () => {
   oublierCode();
+  $('login-email').value = adresseDuCode;
+  codeLaisse = adresseDuCode.toLowerCase();
   showLogin(false);
 });
 // « Confirmez votre adresse » (lien de connexion ouvert sans adresse) : Retour ramène à la connexion, le lien oublié.
@@ -14840,7 +14898,7 @@ document.querySelectorAll('[data-action=other-family]').forEach((btn) => btn.add
   const vue = VIEWS.find((v) => v !== 'loading' && !$(v).hidden);
   rejoindreDepuis = session && vue && !VUES_PARCOURS.includes(vue)
     ? { session, vue, barre: document.body.classList.contains('depuis-barre'), defil: window.scrollY } : null;
-  showJoin(myFamilies.length > 0);
+  showJoin(myFamilies.length > 0, { attente: vue === 'view-pending' });
 }));
 
 // « Retour » et « Plus tard » : le lien d'invitation est oublié (sinon il serait reproposé aussitôt).
@@ -14848,6 +14906,8 @@ document.querySelectorAll('[data-action=other-family]').forEach((btn) => btn.add
 // vient, à la même place, sans rien recharger. Avant (Tanguy, 09/12 : « il actualise l'app et renvoie sur accueil »),
 // Retour relançait tout le démarrage de l'appli : écran de chargement, relecture des familles, puis l'accueil.
 function revenirDeRejoindre() {
+  // Venu de « Il n'y a plus qu'à patienter » : la demande court toujours, on y revient.
+  if (attenteLaissee) { attenteLaissee = false; if (stopPending) { show('view-pending'); return undefined; } return enterApp(); }
   if (invitationLaissee) { invitationLaissee = false; skipInvites = false; return enterApp(); }
   forgetInviteCode();
   const d = rejoindreDepuis;
@@ -14916,8 +14976,8 @@ function showLogin(legacy) {
   lienParti(false);
   // iPhone, app installée, rouverte après être allée chercher le lien dans l'e-mail : on peut le coller.
   const attendu = isIos() && launchedFromHomeScreen() ? pendingEmail() : '';
-  // Appli rouverte après être allée lire le code dans l'e-mail : la page du code, directement.
-  if (attendu && codeAttendu()) { showCode(attendu); return; }
+  // Appli rouverte après être allée lire le code dans l'e-mail : la page du code, directement (Android aussi).
+  if (codeAttendu() && (attendu || codePossible())) { showCode(pendingEmail()); return; }
   $('form-paste-link').hidden = !attendu;
   // Appli installée sur iPhone : on y reçoit un code, pas un lien.
   // Sur une seule ligne, même sur un petit téléphone (Tanguy, 18/12 : deux lignes « font un peu tache »).
@@ -14960,8 +15020,10 @@ const JOIN_AIDE = 'Entrez le code famille reçu. Pas de code ? Demandez à un pr
 // lienInconnu : lien ou QR code d'invitation dont le code ne correspond à aucune famille (code montré, avec le mot).
 let joinSansFamille = false; // « Rejoindre » ouvert pour quelqu'un qui n'a encore aucune famille
 let invitationLaissee = false;
-function showJoin(canGoBack, { lienInconnu = false, laissee = false } = {}) {
+let attenteLaissee = false; // « Ce n'est pas la bonne famille ? » touché pendant l'attente
+function showJoin(canGoBack, { lienInconnu = false, laissee = false, attente = false } = {}) {
   invitationLaissee = laissee;
+  attenteLaissee = attente;
   joinSansFamille = !canGoBack;
   erreurDouce($('join-error'), $('join-code'), '');
   let code = inviteCode();
@@ -14977,7 +15039,7 @@ function showJoin(canGoBack, { lienInconnu = false, laissee = false } = {}) {
   $('join-later').hidden = !proposition;
   // Venu de sa famille : « Retour » en haut à droite (sauf quand « Plus tard » est là), pas de déconnexion ici.
   // « Plus tard » sur une invitation, sans autre famille : la flèche y ramène (avant, seul le code était proposé).
-  $('btn-join-back').hidden = invitationLaissee ? false : !canGoBack || proposition;
+  $('btn-join-back').hidden = invitationLaissee || attenteLaissee ? false : !canGoBack || proposition;
   $('join-logout').hidden = canGoBack;
   $('join-supprimer').hidden = canGoBack;
   // Lien d'invitation d'un proche : le code est déjà là, il n'y a qu'à toucher « Rejoindre ».
@@ -15162,7 +15224,9 @@ async function entrerDansLAppli() {
     }
     if (invitations.length && !skipInvites && !urgent) { showInvitations(invitations); return; }
     if (!active.length) {
-      const pending = memberships.find((m) => m.status === 'pending');
+      // Deux demandes (mauvaise famille d'abord) : la dernière faite, c'est sa réponse qu'on attend.
+      const quand = (m) => m.member?.joinedAt?.toMillis?.() ?? Infinity;
+      const pending = memberships.filter((m) => m.status === 'pending').sort((a, b) => quand(b) - quand(a))[0];
       if (pending) showPending(pending.fid);
       else showJoin(false, { laissee: invitations.length > 0 });
       return;
@@ -15537,6 +15601,8 @@ start().finally(() => {
   // Onglet laissé derrière pendant qu'on lisait l'e-mail : au retour dessus, on regarde aussi (un onglet caché est
   // parfois prévenu en retard par le téléphone).
   document.addEventListener('visibilitychange', () => { if (!document.hidden) entrerSiConnecteAilleurs(auth.currentUser); });
+  // Déjà connecté, renvoyé ici faute de réseau (enterApp) : l'appli s'ouvre dès que la connexion revient.
+  addEventListener('online', () => entrerSiConnecteAilleurs(auth.currentUser));
 });
 
 // ---------- Barres de défilement visibles ----------
