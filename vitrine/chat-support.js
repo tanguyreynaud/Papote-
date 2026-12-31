@@ -1551,7 +1551,7 @@
           suites(entree);
           montrer(bulle);
           // Téléphone : le clavier ne remonte pas tout seul sur la réponse (il s'est rangé à l'envoi de la question).
-          if (!entree.contact && !TACTILE) zone.focus();
+          if ((!entree.contact || d.objet) && !TACTILE) zone.focus();
           // Les boutons proposés sous la réponse arrivent en fondu quand elle a fini de s'écrire, pas avant elle.
           for (var suite = bulle.nextElementSibling; suite; suite = suite.nextElementSibling) {
             suite.classList.add('ps-suite');

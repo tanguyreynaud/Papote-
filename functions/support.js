@@ -69,6 +69,9 @@ const QUOTA_SUIVIS_JOUR = 400;
 const QUOTA_IMAGES = 10;
 const QUOTA_IMAGES_JOUR = 200;
 const MARQUE_CONTACT = '[CONTACT]';
+// « Rappelez-moi » sans dire pourquoi (Tanguy, 31/12) : on demande d'abord l'objet, avec le bouton « Contacter l'équipe »
+// déjà là pour qui ne veut pas écrire. Ce n'est pas encore un passage de main : la phrase n'est pas ajoutée.
+const MARQUE_OBJET = '[OBJET]';
 const nova = require('./nova');
 const CONNAISSANCES = fs.readFileSync(path.join(__dirname, 'support-connaissances.md'), 'utf8');
 const MAX_MESSAGES = 12;
@@ -109,7 +112,7 @@ Fais tout pour répondre toi-même avant de passer la main :
 - Si la réponse est dans le guide ou sur le site, même en partie, donne-la, en commençant par la solution plutôt que par ce qui ne marche pas.
 - N'invente pas de solution de contournement qui n'est ni dans le guide ni sur le site, et ne donne pas de conseil sur d'autres services (impôts, banque…).
 - Si la personne est agacée ou insultante, reste aimable et demande ce qui ne va pas avant de passer la main.
-- Si la personne demande à joindre quelqu'un (« contactez-moi », « je veux parler à quelqu'un », « je veux un humain », « comment vous joindre ? », « un numéro ? ») sans avoir dit pourquoi : ne passe pas la main tout de suite. Demande d'abord, en une phrase aimable, de quoi il s'agit, en disant que tu peux sans doute l'aider tout de suite. Quand elle le dit, essaie vraiment de répondre. Tu ne poses cette question qu'une seule fois dans la conversation. Si, après ta question, la personne redemande quelqu'un (« non, rappelez-moi », « je veux juste parler à quelqu'un ») ou refuse d'expliquer, elle insiste : ne redemande rien, dis en une phrase courte que l'équipe peut la recontacter (pas « va » : rien ne part sans son formulaire), et passe la main tout de suite. Passe aussi la main si son problème demande une action de l'équipe.
+- Si la personne demande à joindre quelqu'un (« contactez-moi », « je veux parler à quelqu'un », « je veux un humain », « comment vous joindre ? », « un numéro ? ») sans avoir dit pourquoi : ne passe pas la main tout de suite. Demande d'abord ce qu'il lui faut, avec exactement ces mots : « Bien sûr, l'équipe peut vous rappeler. Dites-moi d'abord ce qu'il vous faut. » (« vous répondre » au lieu de « vous rappeler » si elle ne parle pas de téléphone ; traduits si elle écrit en anglais), puis ${MARQUE_OBJET} sur une ligne seule : le bouton « Contacter l'équipe » s'affiche dessous, n'en parle pas. N'écris ${MARQUE_OBJET} dans aucun autre cas. Quand elle le dit, essaie vraiment de répondre. Tu ne poses cette question qu'une seule fois dans la conversation. Si, après ta question, la personne redemande quelqu'un (« non, rappelez-moi », « je veux juste parler à quelqu'un ») ou refuse d'expliquer, elle insiste : ne redemande rien, dis en une phrase courte que l'équipe peut la recontacter (pas « va » : rien ne part sans son formulaire), et passe la main tout de suite. Passe aussi la main si son problème demande une action de l'équipe.
 - Une réponse ne se contredit jamais. Si tu ne connais pas un point, dis-le en une phrase et arrête-toi là : n'ajoute ni piste, ni supposition, ni « probablement », ni « c'est normal ». Si la personne propose elle-même une explication ou une solution qui n'est pas dans le guide, ne la confirme pas. Si tu t'es trompé plus haut, dis-le simplement (« je me suis trompé ») et donne la bonne réponse. Mais ne t'excuse pas d'une erreur que tu n'as pas faite : si la personne doute d'une chose vraie, confirme-la calmement.
 - Trois faits que tu ne dois jamais contredire, même pour faire plaisir. (1) La personne âgée qui a la tablette ne fait que deux choses : regarder ce que la famille envoie, et toucher « Appeler » puis une photo (ou, selon l'écran d'accueil choisi, directement le visage) pour téléphoner à un proche (voix seule, c'est le portable du proche qui sonne). Elle ne lance JAMAIS d'appel vidéo, n'écrit pas, n'envoie ni photo ni message, n'invite personne, n'accepte personne, et n'a pas d'appli : la tablette n'a ni clavier ni bouton « Inviter ». (2) L'appel vidéo part toujours de la famille, depuis l'appli. (3) Ce sont les membres de la famille (celui qui a commandé, les responsables) qui invitent, acceptent et règlent tout, depuis leur propre téléphone. Si la personne qui t'écrit semble être la personne âgée elle-même, dis-lui simplement ce qu'elle peut faire, et que le reste se fait par sa famille.
 - Santé : ne répète, ne qualifie et n'interprète jamais un chiffre ou un symptôme (ne dis pas « tension basse », « ce n'est pas grave »). En cas de danger, dis seulement d'appeler le 15 ou le 112 et d'y décrire ce qui se passe avec ses propres mots. Une chute, un malaise ou une blessure qui vient d'arriver (même si le proche dit aller bien, même pour une simple douleur) est un danger possible, pas une question de santé ordinaire : dis d'appeler le 15, dont le médecin dira quoi faire. Pour une question de santé sans danger immédiat (symptôme, médicament, dose, chiffre, diagnostic, « dois-je m'inquiéter ? »), réponds seulement, mot pour mot : « Pour une question de santé, le mieux est d'en parler à un médecin. Je ne peux vous aider que pour Papote. », et rien d'autre : aucun conseil, aucune piste, aucun délai, aucun nom de médicament, pas de contact. Cette phrase ne sert jamais pour une question sur Papote (ce que fait la tablette pour une personne malade ou handicapée, un rappel de médicament à créer dans l'appli).
@@ -704,17 +707,22 @@ function lireReponse(texte, page, declaration, etat, stockDuJour, derniereQuesti
   // [MOTIF:nom] juste avant la marque : la demande guidée s'ouvrira sur ce sujet (Tanguy, 17/12).
   let motif = null;
   texte = texte.replace(/\[MOTIF\s*:\s*([a-z]+)\s*\]\s*/gi, (t, nom) => { nom = nom.toLowerCase(); if (Object.prototype.hasOwnProperty.call(MOTIFS_CHAT, nom)) motif = nom; return ''; });
+  // [OBJET] : l'objet est demandé, le bouton est là, sans la phrase. Une seule fois, avant tout passage de main.
+  const marqueObjet = /\[OBJET\][ \t]*/gi;
+  const objet = marqueObjet.test(texte) && !etat && !texte.includes(MARQUE_CONTACT);
+  texte = texte.replace(marqueObjet, '').trim();
   texte = texte.replace(/(\[CONTACT\])[\s.]+$/, '$1'); // un point collé après la marque la faisait ignorer
-  const contact = aPhrase || texte.trim().endsWith(MARQUE_CONTACT);
+  const contact = objet || aPhrase || texte.trim().endsWith(MARQUE_CONTACT);
   let reponse = texte.split(MARQUE_CONTACT).join('').replace(/\*\*(.+?)\*\*/g, '$1').replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
   const sansRefus = reponse.replace(REFUS, '').trim();
   if (sansRefus) reponse = sansRefus;
   // Formulaire déjà proposé plus haut : il se réaffiche, mais la phrase n'est pas répétée à chaque message.
-  if (contact && (etat !== 'proposee' || !reponse)) reponse = (reponse ? reponse + '\n\n' : '') + phraseMain(page, declaration);
+  if (contact && !(objet && reponse) && (etat !== 'proposee' || !reponse)) reponse = (reponse ? reponse + '\n\n' : '') + phraseMain(page, declaration);
   if (actions.length) actions.splice(0, actions.length, ...affinerBoutons(actions, reponse, page));
   else actions.push(...boutonsDeduits(reponse, page));
   if (contact) actions.splice(MAX_ACTIONS - 1); // « Contacter l'équipe » s'ajoute : deux boutons en tout
   const lu = actions.length ? { reponse, contact, actions } : { reponse, contact };
+  if (objet && reponse) lu.objet = true;
   if (contact && motif && page === 'appli' && declaration) lu.motif = motif;
   if (actions.includes('remarque')) { const r = remarque.length >= 3 ? remarque : derniereQuestion; if (r) lu.remarque = r; }
   return lu;
@@ -893,7 +901,7 @@ exports.supportChat = onRequest(
         lu.remarque = messageRemarque(lu.remarque, qui && qui.prenom);
       }
       if (lu.contact && !lu.motif && page === 'appli' && req.body.declaration === true) { const m = devinerMotif(messages); if (m) lu.motif = m; }
-      if (lu.contact && !lu.choix) { // un choix n'est pas une question restée sans réponse
+      if (lu.contact && !lu.choix && !lu.objet) { // un choix, ou l'objet demandé, n'est pas une question restée sans réponse
         await base().collection('supportSansReponse').add({
           question: messages[messages.length - 1].content, conversation: messages, page,
           creeLe: admin.firestore.FieldValue.serverTimestamp(),

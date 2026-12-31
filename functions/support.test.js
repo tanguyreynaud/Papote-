@@ -613,3 +613,17 @@ test('suivi de commande : « peut-etre » tapé après le vrai code ne prend pas
   assert.deepStrictEqual(u('peut-etre abcd-efgh, odile@exemple.fr'), { code: 'ABCDEFGH', email: 'odile@exemple.fr' });
   assert.strictEqual(u('odile@exemple.fr, je me suis peut-etre trompée'), null);
 });
+
+test('« rappelez-moi » : l\'objet est demandé d\'abord, bouton présent, sans la phrase ni passage de main (Tanguy, 31/12)', () => {
+  const dit = 'Bien sûr, l\u2019équipe peut vous rappeler. Dites-moi d\u2019abord ce qu\u2019il vous faut.';
+  for (const page of ['site', 'appli']) {
+    const lu = lireReponse(dit + '\n[OBJET]', page, true, '');
+    assert.strictEqual(lu.reponse, dit);
+    assert.deepStrictEqual([lu.contact, lu.objet], [true, true]);
+  }
+  assert.strictEqual(etatMain([{ role: 'user', content: 'Rappelez-moi' }, { role: 'assistant', content: dit }]), '', 'la main pourra encore être passée');
+  // Déjà envoyée : la marque est retirée, aucun bouton. Avec [CONTACT] : passage de main normal.
+  const apres = lireReponse('Votre demande est partie.\n[OBJET]', 'site', false, 'envoyee');
+  assert.deepStrictEqual([apres.reponse, apres.contact], ['Votre demande est partie.', false]);
+  assert.ok(lireReponse('Entendu.\n[OBJET]\n[CONTACT]', 'site', false, '').reponse.endsWith(PHRASE_RAPPEL));
+});
