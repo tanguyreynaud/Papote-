@@ -4878,6 +4878,10 @@ exports.gestionAnnulerCommande = onCall({ secrets: [STRIPE_SECRET, MAIL_MOT_DE_P
         throw new HttpsError('failed-precondition', installee ? 'Cette tablette est reliée à une famille : arrêtez plutôt l\'abonnement.'
           : 'Seule une commande envoyée (colis revenu sans avoir été retiré) peut être annulée ainsi.');
       }
+      // Déjà passé par « Matériel reçu » : tout est réglé, ce qui manquait au colis resterait sinon offert.
+      if ((c.restitution || {}).statut === 'rendue' || (c.restitution || {}).recueLe) {
+        throw new HttpsError('failed-precondition', 'Le matériel est déjà noté reçu sur cette commande : il n\'y a plus rien à faire.');
+      }
     } else if (!['a-preparer', 'paiement-en-attente'].includes(c.expedition)) {
       throw new HttpsError('failed-precondition', c.expedition === 'annulee' ? 'Cette commande est déjà annulée.'
         : 'La tablette est déjà partie : arrêtez plutôt l\'abonnement, le client renverra la tablette.');
@@ -4906,10 +4910,20 @@ exports.gestionAnnulerCommande = onCall({ secrets: [STRIPE_SECRET, MAIL_MOT_DE_P
     }
   }
   const qui = request.auth.token.email || request.auth.uid;
+  // Client ou Papote avait déjà arrêté pendant que le colis roulait : le retour attendu (et ses 200 €) finit avec le colis
+  // revenu. Relu ici : la tâche du matin a pu passer pendant l'appel à Stripe.
+  const maintenant = (await ref.get()).data();
+  const r = maintenant.restitution || {};
+  const retourFini = ['attendue', 'facturee', 'echec'].includes(r.statut) && !r.recueLe
+    ? { 'restitution.statut': 'annulee', 'restitution.motif': 'colis-revenu', 'restitution.majLe': FieldValue.serverTimestamp(),
+      // Matériel déjà prélevé : rendu par la tâche du matin (index.js, rembourserMaterielRepris).
+      ...(r.statut === 'facturee' && r.paiement ? { 'restitution.rembourse': { statut: 'a-faire', paiement: r.paiement, motif: 'colis-revenu' } } : {}) } : {};
+  const attendu = maintenant.remboursement && maintenant.remboursement.statut === 'au-retour';
   await ref.update({
     annulationEnCours: FieldValue.delete(),
     expedition: 'annulee', annulation: colisRevenu ? 'colis-revenu' : 'admin', annuleeLe: FieldValue.serverTimestamp(), annuleePar: qui,
-    ...(rembourse ? { remboursement: { statut: 'fait', montant: rembourse, le: FieldValue.serverTimestamp() } } : {}),
+    ...retourFini,
+    ...(rembourse || attendu ? { remboursement: { statut: 'fait', montant: rembourse, le: FieldValue.serverTimestamp() } } : {}),
   });
   if (!colisRevenu) await annulerEtiquetteAller(ref, 'commande annulée');
   // Tablette mise de côté pour cette commande : de nouveau libre. Colis revenu : elle est « revenue », à vérifier.

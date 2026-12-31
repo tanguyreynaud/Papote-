@@ -10,6 +10,11 @@ const { abonnee, finir } = require('./impaye-commun');
 
 brancher();
 
+// Clé de test : les livres et le récap disent 0 € (gestion.js, argentReel). Ici on vérifie les sommes d'une vraie vente.
+const cleSimulation = process.env.STRIPE_SECRET;
+test.beforeEach(() => { process.env.STRIPE_SECRET = 'sk_live_simulation'; });
+test.after(() => { process.env.STRIPE_SECRET = cleSimulation; });
+
 const PAPOTE = 'contact@mapapote.fr';
 const encaisse = () => [...s.stripe.etat.paiements.values()].filter((p) => p.status === 'succeeded');
 const somme = (l) => l.reduce((t, x) => t + x, 0);
