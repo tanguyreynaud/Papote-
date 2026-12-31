@@ -427,7 +427,7 @@ async function rembourserMaterielRepris(ref) {
     const { status } = await stripe().paymentIntents.retrieve(a.paiement);
     if (status === 'processing') return null;
     if (['requires_payment_method', 'canceled'].includes(status)) {
-      await ref.update({ 'restitution.rembourse': { ...a, statut: 'sans-objet', le: Timestamp.now() } });
+      await ref.update({ 'restitution.rembourse': FieldValue.delete(), ...(r.paiement === a.paiement ? { 'restitution.paiement': FieldValue.delete() } : {}) });
       return 0;
     }
     const remb = await stripe().refunds.create({
@@ -2983,7 +2983,7 @@ async function paiementAPart(type, objet) {
       const r = c.get('restitution');
       // Tablette revenue ou abonnement repris entre-temps : cette somme était à rendre, elle n'est plus due.
       if (r && r.rembourse && r.rembourse.paiement === objet.id) {
-        if (r.rembourse.statut === 'a-faire') tx.update(ref, { 'restitution.rembourse.statut': 'sans-objet' });
+        if (r.rembourse.statut === 'a-faire') tx.update(ref, { 'restitution.rembourse': FieldValue.delete(), ...(r.paiement === objet.id ? { 'restitution.paiement': FieldValue.delete() } : {}) });
         return null;
       }
       // Encore « attendue » : refus immédiat, noté et annoncé par celui qui vient de prélever (restitutions, tabletteRendue).
@@ -3921,12 +3921,12 @@ exports.tabletteRendue = onCall({ secrets: [STRIPE_SECRET, MAIL_MOT_DE_PASSE] },
       } else {
       const r = await stripe().refunds.create({ payment_intent: avant.paiement, reason: 'requested_by_customer', metadata: { commande: snap.id } },
         { idempotencyKey: `restitution-rendue-${snap.id}` });
-      restitution.rembourse = { montant: r.amount, le: FieldValue.serverTimestamp(), paiement: avant.paiement };
+      restitution.rembourse = { statut: 'fait', montant: r.amount, le: FieldValue.serverTimestamp(), paiement: avant.paiement };
       }
     } catch (e) {
       // Déjà rendu à la main dans Stripe, ou repris par la banque (contesté) : plus rien à rendre, le retour s'enregistre.
       const deja = e.code === 'charge_already_refunded' || /already been refunded/i.test(e.message || '');
-      if (deja || gestion.repriseParLaBanque(e)) restitution.rembourse = { montant: 0, le: FieldValue.serverTimestamp(), paiement: avant.paiement, ...(deja ? { deja: true } : { conteste: true }) };
+      if (deja || gestion.repriseParLaBanque(e)) restitution.rembourse = { statut: 'fait', montant: 0, le: FieldValue.serverTimestamp(), paiement: avant.paiement, ...(deja ? { deja: true } : { conteste: true }) };
       else throw new HttpsError('unavailable', `Remboursement du matériel prélevé refusé par Stripe (${e.message}) : réessayez, ou remboursez depuis Stripe.`);
     }
   }

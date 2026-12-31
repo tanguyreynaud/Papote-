@@ -47,6 +47,16 @@ test('Tablette revenue pendant que les 200 € sont à la banque : le retour s\'
   assert.strictEqual((await commande(f.id)).restitution.rembourse.statut, 'fait');
 });
 
+test('Tablette revenue une fois les 200 € arrivés : rendus tout de suite, et l\'admin le lit comme fait', async () => {
+  const f = await materielEnRoute('Fait');
+  s.stripe.banqueRepond(f.pi, true);
+  await s.calme();
+  await s.appeler('tabletteRendue', { commande: f.id, manquants: [] }, a.TANGUY);
+  await s.calme();
+  assert.strictEqual(rendu(f.pi), 20000);
+  assert.strictEqual((await commande(f.id)).restitution.rembourse.statut, 'fait');
+});
+
 test('Tablette revenue pendant que les 200 € sont à la banque, puis la banque refuse : rien n\'est dû, rien n\'est réclamé', async () => {
   const f = await materielEnRoute('Refus');
   await s.appeler('tabletteRendue', { commande: f.id, manquants: [] }, a.TANGUY);
@@ -73,7 +83,7 @@ test('Papote repris pendant que les 200 € sont à la banque, puis la banque re
   await s.calme();
   s.avancer(1);
   await s.tache('restitutions');
-  assert.notStrictEqual((await commande(f.id)).restitution.rembourse.statut, 'a-faire');
+  assert.strictEqual((await commande(f.id)).restitution.rembourse, undefined);
 });
 
 // Colis jamais retiré, un mois parti en SEPA, puis le colis revient : commande annulée.
