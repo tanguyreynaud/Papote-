@@ -652,23 +652,34 @@ for (const nom of NAVIGATEURS) {
       await contexte.close();
     });
 
-    test('site : photo envoyée sans un mot, puis demande de rappel : la conversation part avec sa mention, jamais vide', async () => {
-      const { p, contexte, recues } = await ouvrir(navigateur, nom, { hote: 'mapapote.fr',
-        repondre: (x, route) => json(route, x.corps.inscription || x.corps.contact ? { ok: true } : { reponse: 'Je vois un écran fissuré.', contact: true }) });
-      const pixel = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
-      const choix = p.waitForEvent('filechooser');
-      await p.locator('.ps-joindre').click();
-      await (await choix).setFiles({ name: 'photo.png', mimeType: 'image/png', buffer: pixel });
-      await p.waitForFunction(() => !document.querySelector('.ps-saisie button[type=submit]').disabled);
-      await p.waitForTimeout(300);
+    test('photo sans un mot : elle ne part pas, elle reste, la bulle demande quelques mots ; avec des mots elle part', async () => {
+      const { p, contexte, recues } = await ouvrir(navigateur, nom, { hote: 'mapapote.fr' });
+      await joindre(p);
       await p.locator('.ps-saisie button[type=submit]').click();
+      await p.getByText('Il manque quelques mots.').waitFor();
+      assert.strictEqual(recues.length, 0);
+      assert.strictEqual(await p.locator('.ps-apercu .ps-vignette').count(), 1);
+      await p.locator('.ps-saisie textarea').fill('L’écran est fissuré');
+      assert.strictEqual(await p.getByText('Il manque quelques mots.').count(), 0);
+      await p.locator('.ps-saisie textarea').press('Enter');
+      await p.getByText('Réponse 1').waitFor();
+      assert.deepStrictEqual(recues[0].corps.messages, [{ role: 'user', content: '(image jointe) L’écran est fissuré' }]);
+      assert.strictEqual(recues[0].corps.image.type, 'image/jpeg');
+      await contexte.close();
+    });
+
+    test('photo sans un mot restée d\'avant (conversation gardée) : la demande de rappel part, jamais vide', async () => {
+      const { p, contexte, recues } = await ouvrir(navigateur, nom, { hote: 'mapapote.fr', repondre: (x, route) => json(route, { ok: true }) });
+      await p.evaluate(() => localStorage.setItem('papote-support', JSON.stringify({ le: Date.now(), f: null, m: [
+        { role: 'user', content: '', image: 'data:image/jpeg;base64,QUJD', t: Date.now() }, { role: 'assistant', content: 'Je vois un écran fissuré.', contact: true, t: Date.now() }] })));
+      await p.reload();
+      await bulle(p);
       await p.locator('.ps-contacter').click();
       const champs = p.locator('.ps-rappel input:not([type=checkbox])');
       for (const [i, v] of ['Odile', 'Martin', '06 12 34 56 78', 'odile@exemple.fr'].entries()) await champs.nth(i).fill(v);
       await p.locator('.ps-rappel button[type=submit]').click();
       await p.locator('.ps-fin').waitFor();
-      const demande = recues.find((r) => r.corps.contact);
-      assert.deepStrictEqual(demande.corps.messages, [{ role: 'user', content: '(image jointe)' }]);
+      assert.deepStrictEqual(recues.find((r) => r.corps.contact).corps.messages, [{ role: 'user', content: '(image jointe)' }]);
       await contexte.close();
     });
 
