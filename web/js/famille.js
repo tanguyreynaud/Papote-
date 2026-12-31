@@ -1767,12 +1767,15 @@ function galleryItem(post, what, onOpen) {
   const frame = document.createElement('button');
   frame.type = 'button';
   frame.className = 'shot-frame';
-  frame.setAttribute('aria-label', post.type === 'video' && post.duration ? `Voir ${what}, ${post.duration} s` : `Voir ${what}`);
+  frame.setAttribute('aria-label', post.type === 'video' && post.duration ? `Voir ${what}, ${Math.max(1, Math.round(post.duration))} s` : `Voir ${what}`);
   const img = document.createElement('img');
-  img.src = post.thumb || post.image || '';
   img.alt = '';
   img.loading = 'lazy';
-  imageDouce(img, post.id);
+  // Vidéo partie sans image (appli Android, format que la page ne lit pas) : un fond uni, pas le dessin d'image cassée.
+  if (post.type !== 'video' || post.thumb) {
+    img.src = post.thumb || post.image || '';
+    imageDouce(img, post.id);
+  }
   frame.append(img);
   if (post.type === 'video') {
     const play = document.createElement('span');
@@ -1782,7 +1785,7 @@ function galleryItem(post, what, onOpen) {
     if (post.duration) {
       const d = document.createElement('span');
       d.className = 'shot-duration';
-      d.textContent = `${post.duration} s`;
+      d.textContent = `${Math.max(1, Math.round(post.duration))} s`; // envoyées par l'appli Android avant le 31/12 : « 12.3456 s »
       frame.append(d);
     }
   }
@@ -1943,6 +1946,7 @@ async function poserReaction(post, emoji) {
 
 // Photo ou vidéo ouverte en grand, supprimée entre-temps par un autre proche (audit du 19/11) : la visionneuse se
 // ferme, au lieu de montrer un envoi qui n'existe plus et dont « Enregistrer » ou « Supprimer » échoueraient.
+let suppressionEnGrand = null; // l'envoi en grand dont la question « Supprimer ? » est ouverte
 function visionneuseSuivre(posts) {
   const post = viewerPost;
   if ($('viewer').hidden || !post || post.portrait) return;
@@ -1958,7 +1962,7 @@ function visionneuseSuivre(posts) {
   }
   if (posts.length && posts[0].type !== post.type) return;
   getDoc(doc(db, 'families', session.fid, 'posts', post.id)).then((d) => {
-    if (d.exists() || $('viewer').hidden || viewerPost !== post) return;
+    if (d.exists() || $('viewer').hidden || viewerPost !== post || suppressionEnGrand === post) return;
     history.back();
     toast(post.type === 'video' ? 'Cette vidéo a été retirée.' : 'Cette photo a été retirée.');
   }).catch(() => {});
@@ -2453,11 +2457,29 @@ $('viewer-close').addEventListener('click', () => history.back());
   maj();
 }
 
+// Un appel sonne ou commence : la vidéo regardée (en grand, ou l'aperçu avant l'envoi) se tait (31/12).
+for (const id of ['incoming', 'call']) {
+  new MutationObserver(() => {
+    if (!$(id).hidden) for (const v of [$('viewer-video'), $('video-preview')]) if (!v.paused) v.pause();
+  }).observe($(id), { attributes: true, attributeFilter: ['hidden'] });
+}
+
 $('viewer-delete').addEventListener('click', async () => {
   const post = viewerPost;
   const what = post.type === 'video' ? 'cette vidéo' : 'cette photo';
   // L'image reste derrière jusqu'à la réponse, puis se referme.
-  if (await confirmDelete(post, what) && !$('viewer').hidden && viewerPost === post) history.back();
+  // Tant que la fenêtre est là, visionneuseSuivre ne ferme rien : sa marche arrière fermait la fenêtre à la place de la
+  // vidéo, qui restait ouverte alors qu'elle n'existait plus (31/12). La vidéo se tait pendant la question.
+  const v = $('viewer-video');
+  const lisait = post.type === 'video' && !v.paused;
+  if (lisait) v.pause();
+  suppressionEnGrand = post;
+  let fait = false;
+  try { fait = await confirmDelete(post, what); } finally { suppressionEnGrand = null; }
+  if ($('viewer').hidden || viewerPost !== post) return;
+  if (fait) { history.back(); return; }
+  if (lisait && $('call').hidden && $('incoming').hidden) v.play().catch(() => {});
+  visionneuseSuivre(post.type === 'video' ? dernieresVideos : dernieresPhotos); // retirée par un autre proche entre-temps ?
 });
 
 // Enregistrer sur le téléphone : feuille de partage sur iPhone (« Enregistrer l'image »),
@@ -4437,12 +4459,12 @@ async function addVideoFile(file) {
   const montrer = (image) => {
     clearTimeout(lente);
     if (!vivant()) return;
-    b.prep = { part: 0, image };
+    b.prep = { part: b.prep?.part || 0, image }; // déjà avancée sans l'image : l'anneau ne revient pas à 0
     if (!ici()) return;
     feuille.classList.remove('video-attend');
     $('pickers').hidden = true;
     $('video-hint').hidden = true;
-    preparationVideo(0, image);
+    preparationVideo(b.prep.part, image);
   };
   try {
     // Appli Android : le téléphone prépare la vidéo lui-même, même Papote quittée (23/12). Sinon, la page (video.js).
@@ -4460,7 +4482,10 @@ async function addVideoFile(file) {
       const blob = await natif.catch(() => null);
       if (!vivant()) return;
       if (blob) {
-        b.video = { blob, mime: 'video/mp4', thumb: apercu?.thumb || '', duration: apercu?.duration || 0 };
+        // L'original illisible pour la page (format récent) : l'image et la durée viennent de la vidéo prête, elle lisible.
+        const vue = apercu || await apercuVideo(blob, MAX_VIDEO_SECONDS).catch(() => null);
+        if (!vivant()) return;
+        b.video = { blob, mime: 'video/mp4', thumb: vue?.thumb || '', duration: vue ? Math.max(1, Math.round(vue.duration)) : 0 };
         b.le = Date.now();
         if (ici()) {
           pendingVideo = b.video;
@@ -4506,7 +4531,7 @@ async function addVideoFile(file) {
     } else if (vivant()) {
       if (aDuContenu(b)) ecrireCommence(b, true);
       else oublierCommence(b);
-      if (b.video && session) toast('Votre vidéo est prête. Touchez « Envoyer une vidéo » pour l\'envoyer.', 5000);
+      if (b.video && session) toast(page === 'videos' ? 'Votre vidéo est prête. Touchez « Envoyer une vidéo » pour l\'envoyer.' : 'Votre vidéo est prête. Elle attend dans « Vidéos ».', 5000);
     }
   }
 }
