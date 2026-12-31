@@ -183,6 +183,7 @@ test('Page rechargée en plein parcours (iPhone qui recharge l\'onglet au retour
   assert.strictEqual((await postsDe(fid, 'Rechargée')).length, 0, 'rien n\'est parti tout seul');
   // Rien de figé : la croix referme la feuille, sans voile resté ouvert, l'accueil se touche.
   await p.click('#post-close');
+  await g.repondre(paul, 'Ne pas envoyer');
   await p.locator('#sheet-post').waitFor({ state: 'hidden' });
   await p.locator('.tile[data-page="messages"], .nav-item[data-page="photos"]').first().click({ trial: true, timeout: 5000 });
   assert.strictEqual((await postsDe(fid, 'Rechargée')).length, 0, 'rien n\'est parti tout seul');

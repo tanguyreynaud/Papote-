@@ -1,6 +1,6 @@
 // Vidéo préparée par le téléphone dans l'appli Android (VideoPrete.java ; ici une fausse appli) : la fenêtre refermée
 // pendant la préparation ne la perd pas (relecture du 30/12 : « Gardé pour plus tard » s'affichait et la vidéo était
-// annulée), « Tout retirer » l'arrête, et une vidéo prête survit à la fermeture de l'appli.
+// annulée), « Annuler » l'arrête, et une vidéo prête survit à la fermeture de l'appli.
 
 const test = require('node:test');
 const assert = require('node:assert');
@@ -55,13 +55,15 @@ test('appli Android : fenêtre refermée pendant la préparation, la vidéo est 
   const envoi = await g.attendreBase(async () => (await g.liste(`families/${fid}/posts`)).find((x) => x.type === 'video'), 'vidéo');
   assert.ok(envoi);
 
-  // « Tout retirer » pendant la préparation : le téléphone s'arrête, rien ne revient.
+  // « Annuler » pendant la préparation : le téléphone s'arrête, rien ne revient.
   await p.locator('#sheet-post').waitFor({ state: 'hidden' });
   await p.locator('.envol').waitFor({ state: 'detached', timeout: 10_000 }).catch(() => {});
   await p.click('.fab[data-add="video"]');
   await p.setInputFiles('#in-video-gallery', fichier);
   await p.locator('#video-prep').waitFor({ state: 'visible' });
   await p.click('#post-retirer');
+  await g.repondre(julie, 'Ne pas envoyer');
+  await p.locator('#sheet-post').waitFor({ state: 'hidden' });
   await p.evaluate(() => window.__natif({ part: 0.5 }));
   assert.strictEqual(await p.evaluate(() => window.__annulees), 1, 'retirée : arrêtée');
 });

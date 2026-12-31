@@ -107,7 +107,7 @@ scénarios) ; utiliser plutôt
 | `notification-appel` | Passe du 03/12 : la notification « Mamie vous appelle » touchée ouvre `/?appel=<id>` : appli fermée, elle répond toute seule et Mamie entend ; touchée trop tard ou après un autre proche, c'est dit en 1 s (avant : 15 s de « Connexion… ») |
 | `appel-deux-familles` | Relecture du 30/12 : l'appel passe avant l'invitation d'une autre famille (appli fermée, page d'invitation ouverte, écran d'appel Android) ; appel d'une famille acceptée pendant que l'appli est ouverte ; code retapé pendant que la demande attend |
 | `fichiers-appli-android` | Relecture du 30/12, appli Android : photo et numéro de la tablette vraiment rangés dans le téléphone (pont `enregistrer`, `contact`), jamais « Enregistré » pour rien, le service worker laisse passer `/__natif/` (partage de la Galerie, vidéo prête) |
-| `video-appli-android` | Relecture du 30/12, appli Android : fenêtre refermée pendant la préparation de la vidéo, elle est gardée ; « Tout retirer » l'arrête |
+| `video-appli-android` | Relecture du 30/12, appli Android : fenêtre refermée pendant la préparation de la vidéo, elle est gardée ; « Annuler » l'arrête |
 | `debordement` | Textes longs (nom de la tablette, prénoms, e-mails, réseaux Wi-Fi, communes de la météo) : à la ligne, jamais coupés net ni hors de l'écran ; « Installer Papote » : un encart en haut de l'accueil (03/12), de la largeur des tuiles, au-dessus de « Envoyer une photo », qui ne cache rien, à chaque pas du défilement, debout et couché (320 × 568 à 412 × 915), zoom et grands caractères à 130 %, avec et sans carte en haut, message du bas affiché (V9) |
 
 Chaque test échoue aussi s'il y a une erreur dans la console, une fenêtre grise du navigateur
