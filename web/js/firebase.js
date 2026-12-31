@@ -7,7 +7,7 @@ import {
 } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-auth.js';
 import {
   initializeFirestore, getFirestore, persistentLocalCache, persistentMultipleTabManager, terminate, clearIndexedDbPersistence, disableNetwork, enableNetwork,
-  doc, getDoc, getDocFromServer, setDoc, updateDoc, deleteDoc, collection, query, orderBy, limit,
+  doc, getDoc, getDocFromCache, getDocFromServer, setDoc, updateDoc, deleteDoc, collection, query, orderBy, limit,
   onSnapshot, addDoc, serverTimestamp, writeBatch, increment, deleteField, runTransaction,
 } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-firestore.js';
 import { ecouteDurable } from './ecoute.js';
@@ -229,6 +229,17 @@ export {
   doc, getDoc, collection, setDoc, addDoc, updateDoc, deleteDoc, onSnapshot, serverTimestamp, writeBatch,
   increment, deleteField,
 };
+
+/** Un changement (rappel, anniversaire, réglage) attend-il encore le réseau dans une de ces familles ? Chacun touche aussi
+ *  la fiche de la famille (rev) : c'est elle qu'on regarde, dans la copie du téléphone. Marche aussi appli rouverte. */
+export async function changementEnAttente(fids) {
+  const enAttente = () => Promise.all(fids.map((fid) => getDocFromCache(doc(db, 'families', fid))
+    .then((snap) => snap.metadata.hasPendingWrites, () => false))).then((l) => l.some(Boolean));
+  if (!await enAttente()) return false;
+  if (navigator.onLine === false) return true;
+  await new Promise((r) => setTimeout(r, 1000)); // du réseau : juste en train de partir ?
+  return enAttente();
+}
 
 // ---------- Écrire tout de suite, ou pas du tout (relecture du 24/12) ----------
 // Une écriture ordinaire faite sans réseau ne répond jamais : elle reste gardée par l'appli, même fermée, et part à la

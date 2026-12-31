@@ -1474,7 +1474,8 @@
         var garder = function () { try { note.le = Date.now(); sessionStorage.setItem('papote.ecran', JSON.stringify(note)); } catch (e) {} };
         addEventListener('pagehide', garder);
         var secours = setTimeout(function () { window.__papoteFinEcran(); }, 10000);
-        // Pas de réseau : la page d'avant reste, avec un mot. Un toucher mène à l'écran « Pas de connexion internet ».
+        // Pas de réseau : la page d'avant reste, avec un mot. Un toucher mène à l'appli ouverte sur ce que le téléphone a
+        // gardé, avec le bandeau ; si elle n'a pas pu démarrer, à l'écran « Pas de connexion internet ».
         window.__papoteEcranCoupe = function () {
           if (coupe) return;
           clearTimeout(secours);
@@ -1500,7 +1501,11 @@
           removeEventListener('pagehide', garder);
           window.__papoteEcranCoupe = null;
           window.__papoteCoupe = false;
-          if (coupe) coupe.remove();
+          if (coupe) {
+            coupe.remove();
+            var page = document.getElementById(note.vue);
+            if (page && !page.hidden && note.y) scrollTo(0, note.y);
+          }
           window.__papoteEcran = null;
           window.__papoteFinEcran = null;
           setTimeout(function () {
@@ -1881,8 +1886,10 @@
       let sondeEnCours = null;
       let prochaine = 0;
       const enLigne = () => navigator.onLine && !muette;
-      const appliOuverte = () => ['view-home', 'view-sans-abo'].some((id) => !document.getElementById(id).hidden)
-        || !document.getElementById('nav').hidden;
+      // Une page de l'appli est à l'écran (rechargée, elle rouvre directement sur Messages, Photos…, sans passer par l'accueil).
+      const PAGES = ['view-home', 'view-sans-abo', 'view-photos', 'view-videos', 'view-messages', 'view-agenda', 'view-settings',
+        'view-notifs', 'view-donnees', 'view-support', 'view-profile', 'view-abonnement', 'nav'].map((id) => document.getElementById(id));
+      const appliOuverte = () => PAGES.some((p) => !p.hidden);
       const prevenir = () => dispatchEvent(new Event('papote-connexion'));
       function vivant() {
         signe = Date.now();
@@ -1946,8 +1953,7 @@
         clearInterval(minuterie);
         montrerBandeau(true);
       };
-      new MutationObserver(place).observe(document.getElementById('nav'), { attributes: true, attributeFilter: ['hidden'] });
-      for (const id of ['view-home', 'view-sans-abo']) new MutationObserver(place).observe(document.getElementById(id), { attributes: true, attributeFilter: ['hidden'] });
+      for (const p of PAGES) new MutationObserver(place).observe(p, { attributes: true, attributeFilter: ['hidden'] });
       function ouvrir() {
         if (!ecran.hidden || appliOuverte()) return;
         montrerBandeau(false);
@@ -1958,7 +1964,7 @@
       }
       window.papoteHorsLigne = ouvrir;
       document.getElementById('hors-ligne-reessayer').addEventListener('click', verifier);
-      addEventListener('online', () => { if (!ecran.hidden) verifier(true); else if (enLigne()) montrerBandeau(false); sonder(); });
+      addEventListener('online', () => { if (!ecran.hidden) verifier(true); else if (enLigne()) { montrerBandeau(false); if (window.__papoteCoupe) window.__papoteFinEcran(); } sonder(); });
       addEventListener('offline', () => { if (ecran.hidden) montrerBandeau(true); });
       // Enregistré ici et pas dans famille.js : même si les scripts n'arrivent pas, la copie de l'app se fait.
       if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
@@ -1966,10 +1972,13 @@
       // Sinon, ou si elle n'y arrive pas en 8 s : cet écran.
       let famille = null;
       try { famille = localStorage.getItem('papote.fid'); } catch (e) { /* rien */ }
-      if (!navigator.onLine && !famille) ouvrir();
+      // Page rechargée : elle reste affichée avec « Pas de connexion », l'appli s'ouvre dessous.
+      if (!navigator.onLine && (!famille || window.__papoteEcranCoupe)) ouvrir();
       // Toujours sur l'écran de chargement après 8 s : souvent un réseau qui ne répond pas.
       setTimeout(async () => {
-        if (document.getElementById('loading').hidden) { try { sessionStorage.removeItem('papote.reessais'); } catch (e) { /* rien */ } return; }
+        // __papoteOuverte : déjà ouverte une fois, le chargement est celui d'un changement de famille (31/12 : fait sans réseau à
+        // cet instant, « Pas de connexion internet » restait par-dessus la famille ouverte, jusqu'au retour du réseau).
+        if (document.getElementById('loading').hidden || window.__papoteOuverte) { try { sessionStorage.removeItem('papote.reessais'); } catch (e) { /* rien */ } return; }
         if (window.__papoteTropAncien) return; // « trop ancien » est déjà dit : pas d'écran « pas de connexion » par-dessus
         if (!(await connecte())) ouvrir();
       }, 8000);

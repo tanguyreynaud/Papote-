@@ -1022,4 +1022,6 @@ export function startAgenda(current, onChange, preparer = null, onAnniversaires 
 export function stopAgenda() {
   stops.forEach((stop) => stop());
   stops = [];
+  reminders = []; // jamais ceux de la famille d'avant, le temps que les suivants arrivent
+  birthdays = [];
 }
