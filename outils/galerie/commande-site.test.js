@@ -1390,3 +1390,12 @@ test('Petit téléphone : le prix des deux offres reste dans son cadre ; le num�
   assert.match(await page.locator('#points .point').first().innerText(), /12 Rue Carnot, 69001 Lyon/);
   await ctx.close();
 });
+
+// Tanguy, 31/12 : aucun petit texte d'explication dans le formulaire. Deux avaient été retirés le matin, d'autres oubliés.
+test('Petits textes : aucun dans le formulaire, sauf celui de la pièce d\'identité', () => {
+  const html = require('node:fs').readFileSync(require('node:path').join(__dirname, '../../vitrine/commande.html'), 'utf8');
+  const form = html.slice(html.indexOf('id="etape-proche"'), html.indexOf('class="promesse"'));
+  const petits = [...form.matchAll(/<small(?![^>]*hidden)[^>]*>([^<]+)<\/small>/g)].map((m) => m[1]).filter((t) => t !== 'par mois');
+  assert.deepEqual(petits, ['Tapez votre code postal.', 'Comme sur la pièce d\'identité.'], 'le premier est dans une erreur cachée');
+  assert.match(html, /dire\(true, 'La 4G passe bien chez votre proche\.'\);/);
+});
