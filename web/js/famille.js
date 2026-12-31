@@ -42,6 +42,7 @@ import { chercherVilles, sorteDeRecherche, detailVille } from './villes.js';
 import { garderEcran, ecranGarde, rendreEcran } from './rafraichir.js';
 habillerLesListes();
 import { silenceTolereMs } from './silence.js';
+import { suivreAnnonce, majAnnonce, arreterAnnonce } from './annonce.js'; // message de Papote à toutes les familles (30/12)
 import { messagesRapides } from './messages-rapides.js';
 import { listeParMorceaux, guetterBout, garderPlace } from './suite.js';
 import {
@@ -11969,6 +11970,7 @@ function watchFamily() {
     // Le document tel qu'il est : un champ effacé par le serveur disparaît aussi ici (nomAChoisir effacé quand le
     // nom de la famille préparée est donné ; gardé par une fusion, « Comment appelez-vous la personne ? » restait).
     session.family = snap.data();
+    suivreAnnonce(() => session?.family, () => session?.uid);
     applyFamily();
     majAnniversaireSoi(); // onglet Anniversaires : sa date, son nom, la carte pour les responsables
   }, (err) => {
@@ -13052,6 +13054,7 @@ function texteFin(eteinte) {
 }
 
 function renderActivity() {
+  majAnnonce();
   renderTabletChip();
   renderCallTile(); // « Tablette hors ligne » suit la pastille, minute par minute
   renderTuileTelephone();
@@ -13872,6 +13875,7 @@ function nouvelleFamille() {
   return true;
 }
 function stopSession() {
+  arreterAnnonce();
   stopPage?.();
   stopPage = null;
   stopMembers?.();

@@ -29,6 +29,7 @@ import {
   query, orderBy, limit, where, collectionGroup,
 } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-firestore.js';
 import { montrerListeAttente } from './liste-attente.js';
+import { montrerPrevenir } from './prevenir.js';
 import { creerPageColis, problemesOuverts, problemeEnClair, commandesEnRetard, titreRetard, detailRetard } from './colis.js';
 import { creerInstallationPc, surPc } from './installer-pc.js';
 import { lieux, listeQuantites } from './quantites.js';
@@ -438,7 +439,8 @@ const PARENTS = { tablette: 'stock', commande: 'commandes', client: 'commandes',
 // Six rubriques (organisation du 20/11) : certaines rassemblent plusieurs pages, reliées par une barre d'onglets-liens
 // en haut (<nav data-sous>). [libellé, adresse, page, onglet] ; l'onglet allumé est celui de l'adresse en cours.
 const SOUS_MENUS = {
-  clients: [['Clients', '#commandes', 'commandes'], ['Familles', '#clients/familles', 'clients', 'familles'], ['Demandes', '#clients/declarations', 'clients', 'declarations'], ['Remarques', '#clients/remarques', 'clients', 'remarques']],
+  clients: [['Clients', '#commandes', 'commandes'], ['Familles', '#clients/familles', 'clients', 'familles'], ['Demandes', '#clients/declarations', 'clients', 'declarations'], ['Remarques', '#clients/remarques', 'clients', 'remarques'],
+    ['Prévenir', '#clients/prevenir', 'clients', 'prevenir']],
   site: [['Statistiques', '#statistiques', 'statistiques'], ['Contacts', '#clients/liste', 'clients', 'liste'], ['Liste d\'attente', '#clients/attente', 'clients', 'attente'], ['E-mail', '#clients/email', 'clients', 'email']],
   reglages: [['Automatique', '#outils/automatique', 'outils', 'automatique'], ['Personnes', '#outils/personnes', 'outils', 'personnes'], ['Expédition', '#outils/expedition', 'outils', 'expedition'],
     // Maintenance et Validation (jamais au quotidien, 25/12) : hors des onglets, toujours ouvrables par leur adresse.
@@ -452,6 +454,7 @@ document.querySelectorAll('nav[data-sous]').forEach((nav) => {
     a.href = href;
     a.textContent = texte;
     a.dataset.page = page;
+    if (onglet === 'prevenir') a.dataset.responsable = ''; // écrit à toutes les familles : responsables de l'admin (droits.js)
     if (onglet) a.dataset.versOnglet = onglet; // pas data-onglet : ce lien n'est pas un onglet de choisirOnglet
     return a;
   }));
@@ -597,6 +600,7 @@ function afficherPage() {
   // Clients et Envois partagent la page : ses pastilles changent avec l'adresse.
   if (page === 'commandes' && donnees) afficherCommandes();
   if (page === 'clients' && ongletVu === 'attente' && connecte) montrerListeAttente();
+  if (page === 'clients' && ongletVu === 'prevenir' && connecte) montrerPrevenir();
   if ((page === 'clients' || page === 'client') && connecte && (!clients || Date.now() - clientsLus > 60_000)) chargerClients();
   afficherFiche();
 }
@@ -687,7 +691,9 @@ onAuthStateChanged(getAuth(getApp('admin')), async (user) => {
   reveiller();
   // Lus dès la connexion, pour que la page Clients s'ouvre sans attendre.
   chargerClients();
-  if (pageCourante() === 'clients' && document.querySelector('[data-panneau="clients"] .onglets button.actif')?.dataset.onglet === 'attente') montrerListeAttente();
+  const ongletClients = pageCourante() === 'clients' && document.querySelector('[data-panneau="clients"] .onglets button.actif')?.dataset.onglet;
+  if (ongletClients === 'attente') montrerListeAttente();
+  if (ongletClients === 'prevenir') montrerPrevenir();
   chargerDonnees();
   chargerMois();
   changerPeriode();
@@ -4550,6 +4556,7 @@ function blocEtat(zone, etat) {
     h('div', { class: 'carte-tete' }, h('h2', {}, 'État de Papote'), h('span', { class: 'muted small' }, heure ? `vérifié à ${heure}` : '')),
     aVoir.length ? null : h('p', { class: 'etat-resume' }, h('span', { class: 'etat-point ok', 'aria-hidden': 'true' }), 'Tout va bien.'),
     montrees.length ? h('ul', { class: 'etat-lignes' }, ...montrees.map(ligne)) : null,
+    aVoir.some((l) => l.etat === 'panne') && mesDroits().responsable ? h('a', { class: 'etat-prevenir', href: '#clients/prevenir' }, 'Prévenir les familles ›') : null,
     lignes.length > aVoir.length ? h('button', { type: 'button', class: 'link small', onclick: () => { etatDeplie = !etatDeplie; blocEtat(zone, etat); } },
       etatDeplie ? 'Masquer ce qui va bien' : `Voir le détail (${lignes.length - aVoir.length} sans souci)`) : null,
   ].filter(Boolean));
