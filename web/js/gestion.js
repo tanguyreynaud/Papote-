@@ -4132,7 +4132,8 @@ const jourLong = (t) => new Date(t).toLocaleDateString('fr-FR', { day: 'numeric'
 const joursAvant = (t) => Math.ceil((t - Date.now()) / 864e5);
 
 function servicesAFaire() {
-  return (donnees.services || []).filter((x) => x.echeance && !x.auto && joursAvant(x.echeance) <= SERVICE_PREVENIR_JOURS).map((x) => {
+  const credits = (donnees.services || []).filter(creditAFaire).map((x) => ({ id: x.id, passe: !!x.credit.bas, texte: creditAFaire(x) }));
+  return credits.concat((donnees.services || []).filter((x) => x.echeance && !x.auto && joursAvant(x.echeance) <= SERVICE_PREVENIR_JOURS).map((x) => {
     const j = joursAvant(x.echeance);
     const nom = `${x.nom}${x.fournisseur ? ` (${x.fournisseur})` : ''}`;
     return {
@@ -4141,63 +4142,109 @@ function servicesAFaire() {
         : j === 0 ? `${nom} : à renouveler aujourd'hui`
           : `${nom} : à renouveler avant le ${jourLong(x.echeance)} (dans ${j} jour${j > 1 ? 's' : ''})`,
     };
-  });
-}
-
-// Échéance en une courte valeur : « Automatique », la date (en rouge si elle approche), ou « à noter ».
-function echeanceService(x) {
-  if (x.auto) return h('span', { class: 'muted' }, x.echeance ? `automatique, le ${jour(x.echeance)}` : 'automatique');
-  if (!x.echeance) return h('span', { class: 'muted' }, 'à noter');
-  const j = joursAvant(x.echeance);
-  return j <= SERVICE_PREVENIR_JOURS
-    ? h('span', { class: 'texte-ko' }, j < 0 ? `passée le ${jour(x.echeance)}` : `${jour(x.echeance)} (dans ${pluriel(Math.max(j, 0), 'jour')})`)
-    : jour(x.echeance);
+  }));
 }
 
 // Dépenses d'un service, la plus récente d'abord. Le lien est fait par le serveur (services.js, serviceDe).
 const nomService = (id) => ((donnees.services || []).find((x) => x.id === id) || {}).nom || null;
 const depensesService = (x) => donnees.depenses.filter((d) => d.serviceLie === x.id).sort((a, b) => (b.date || 0) - (a.date || 0));
 
-// Dernière dépense en une courte valeur ; sans dépense attendue : pourquoi (gratuit, compris, retenu).
-function depenseService(x) {
+// ---------- Crédits payés d'avance (29/12) : SMS d'OVH (vrai solde) et crédit Claude (estimation), functions/credits.js ----------
+const dollarsRonds = (n) => `${Math.floor(n).toLocaleString('fr-FR')} $`;
+const jourAnnee = (t) => new Date(t).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' }).replace(/^1 /, '1er ');
+const aCredit = (x) => !!x.credit;
+const soldeCredit = (x) => (x.credit.solde == null ? '?' : x.id === 'anthropic' ? dollarsRonds(x.credit.solde) : x.credit.solde.toLocaleString('fr-FR'));
+const creditARecharger = (x) => x.credit.bas || x.credit.finProche;
+
+// Ligne « À faire » d'un crédit : mêmes textes que le récap (functions/credits.js, ligneAFaire).
+function creditAFaire(x) {
+  const c = x.credit;
+  if (!c) return null;
+  if (x.id === 'ovh-sms') return c.bas ? `SMS : ${c.solde} restants, à recharger chez OVH` : null;
+  if (c.aNoter) return 'Crédit Claude : solde à noter une fois';
+  if (c.fini) return 'Crédit Claude : terminé, à recharger';
+  if (c.bas) return `Crédit Claude : environ ${dollarsRonds(c.solde)}, à recharger`;
+  return c.finProche ? `Crédit Claude : s'arrête le ${jourAnnee(c.finLe)}, à recharger avant` : null;
+}
+
+// Un achat de crédit Claude arrivé après la dernière note : le solde noté n'est plus le bon. Les abonnements Claude du même
+// vendeur (Pro, Max) ne sont pas du crédit.
+const achatNonNote = (x) => (x.id === 'anthropic' && x.credit && x.credit.noteLe
+  ? depensesService(x).find((d) => (d.date || 0) > x.credit.noteLe && /cr[ée]dit|api/i.test(d.libelle || '')) || null : null);
+
+function carteCredit(x) {
+  const c = x.credit;
+  const sms = x.id === 'ovh-sms';
+  const rouge = c.solde != null && creditARecharger(x);
+  const sous = c.aNoter ? 'solde à noter' : c.solde == null ? 'solde pas lu chez OVH'
+    : c.fini ? 'terminé' : !c.bas && c.finProche ? `jusqu'au ${jourLong(c.finLe)}` : sms ? c.duree || 'restants' : `estimé${c.duree ? `, ${c.duree}` : ''}`;
+  return h('a', { class: `cr-carte${rouge ? ' rouge' : ''}`, href: `#service/${x.id}` },
+    h('span', { class: 'cr-nom' }, sms ? 'SMS' : 'Crédit Claude'), h('b', {}, soldeCredit(x)), h('span', {}, sous));
+}
+
+function noterSolde(x) {
+  const c = x.credit;
+  modifierDansFenetre('Crédit Claude', [
+    { nom: 'solde', libelle: 'Solde affiché par Anthropic', mode: 'decimal', suffixe: '$' },
+    { nom: 'fin', libelle: 'Valable jusqu\'au (facultatif)', type: 'date', valeur: c.finLe && !c.fini ? dateChamp(c.finLe) : '' },
+  ], async (v) => {
+    const solde = Number(v.solde.replace(/[\s$]/g, '').replace(',', '.'));
+    if (!v.solde.trim() || !Number.isFinite(solde) || solde < 0) { prevenir('Écrivez le solde, par exemple 42,50.'); return false; }
+    const finLe = v.fin ? dateSaisie(v.fin) : null;
+    if (finLe && finLe <= Date.now()) { prevenir('Cette date est déjà passée.'); return false; }
+    return sauverService({ action: 'noterSolde', id: x.id, solde, finLe }, 'Solde noté');
+  });
+}
+
+// Le haut de la page d'un crédit : combien, jusqu'à quand, et le bouton pour recharger.
+function hautCredit(x) {
+  const c = x.credit;
+  const sms = x.id === 'ovh-sms';
+  const achat = achatNonNote(x);
+  const ligne = (nom, valeur, rouge) => (valeur ? h('div', { class: 'cr-ligne' }, h('span', {}, nom), h('b', rouge ? { class: 'rouge' } : {}, valeur)) : null);
+  const recharger = h('a', { class: sms ? 'cr-bouton plein' : 'cr-bouton', href: x.lien, target: '_blank', rel: 'noopener' }, sms ? 'Acheter des SMS ↗' : 'Ouvrir Anthropic ↗');
+  return h('div', { class: 'services-en-gros' },
+    h('div', { class: `cr-carte${c.solde != null && creditARecharger(x) ? ' rouge' : ''}` }, h('b', {}, soldeCredit(x)),
+      h('span', {}, c.solde == null ? (sms ? 'solde pas lu chez OVH' : 'solde à noter une fois') : sms ? 'SMS restants' : `estimé, solde noté le ${jourLong(c.noteLe)}`)),
+    h('div', { class: 'cr-bloc' },
+      achat ? ligne('Achat récent', `Notez le nouveau solde (${jourLong(achat.date)})`, true) : null,
+      c.illisible ? ligne('Lecture chez OVH', `Impossible : ${c.cause}`, true) : null,
+      c.solde == null || c.fini ? null : ligne('À ce rythme', c.duree ? c.duree.replace(/^./, (l) => l.toUpperCase()) : 'Presque rien n\'est utilisé'),
+      sms && c.solde != null ? ligne('Recharge automatique', c.autoRatee ? 'Pas passée' : c.auto ? `Oui, sous ${c.seuil} SMS` : 'Éteinte', c.autoRatee) : null,
+      c.finLe ? ligne(c.fini ? 'Terminé le' : 'Valable jusqu\'au', jourAnnee(c.finLe), c.finProche) : null,
+      c.seuil != null && !c.auto ? ligne('Vous êtes prévenu à', sms ? `${c.seuil} SMS` : dollarsRonds(c.seuil)) : null),
+    h('div', { class: 'cr-boutons no-print' }, sms ? null : h('button', { type: 'button', class: 'primary', onclick: () => noterSolde(x) }, 'Noter le solde'), recharger));
+}
+
+// À droite du nom : ce qui demande un geste, en rouge ; sinon la dernière dépense ou « gratuit ».
+function etatService(x) {
+  const j = !x.auto && x.echeance ? joursAvant(x.echeance) : null;
+  if (j != null && j <= SERVICE_PREVENIR_JOURS) return h('span', { class: 'cr-etat rouge' }, j < 0 ? 'échéance passée' : j === 0 ? 'à renouveler aujourd\'hui' : `à renouveler dans ${pluriel(j, 'jour')}`);
+  if (x.etatDepense === 'manque') return h('span', { class: 'cr-etat rouge' }, 'pas de dépense');
   const [d] = depensesService(x);
-  if (d) {
-    return h('div', {}, euros(d.montant), h('small', x.etatDepense === 'manque' ? { class: 'texte-ko' } : {},
-      `${x.etatDepense === 'manque' ? 'rien depuis le' : 'le'} ${jour(d.date)}`));
-  }
-  if (x.etatDepense === 'manque') return h('span', { class: 'texte-ko' }, 'pas de dépense');
-  return h('span', { class: 'muted' }, x.etatDepense === 'avenir' ? 'à venir'
-    : { gratuit: 'gratuit', inclus: x.id === 'ovh-mail' ? 'avec le domaine' : 'comprise ailleurs', retenu: x.fournisseur ? `retenue par ${x.fournisseur}` : 'retenue' }[x.paiement] || '—');
+  return h('span', { class: 'cr-etat' }, d ? euros(d.montant) : { gratuit: 'gratuit', inclus: 'compris', retenu: 'retenu' }[x.paiement] || (x.echeance ? jour(x.echeance) : ''));
 }
 
 // Service sans rien à faire (25/12) : se renouvelle seul, gratuit ou compris ailleurs, et sa dépense n'est pas attendue.
 const serviceCalme = (x) => (x.auto || ['gratuit', 'inclus'].includes(x.paiement)) && x.etatDepense !== 'manque';
+let tousLesServices = false;
 
+// « Plus gros, moins de choses » (Tanguy, 29/12) : les deux crédits en grand, puis ce qui demande un geste, puis le reste replié.
 function afficherServices() {
-  // Ceux qui demandent un geste d'abord ; les autres repliés sous une ligne (11 lignes dont 7 sans rien à faire).
   const tous = donnees.services || [];
-  const calmes = tous.filter(serviceCalme);
-  const liste = [...tous.filter((x) => !serviceCalme(x)), ...calmes];
-  const table = $('t-services');
-  let voir = table.parentElement.nextElementSibling;
-  if (!voir || !voir.classList.contains('voir-calmes')) {
-    voir = h('button', { type: 'button', class: 'secondary voir-calmes', onclick: () => { table.classList.add('tout'); voir.hidden = true; } });
-    table.parentElement.after(voir);
-  }
-  voir.textContent = `Voir ${calmes.length > 1 ? `les ${calmes.length} services` : 'le service'} sans rien à faire`;
-  voir.hidden = !calmes.length || table.classList.contains('tout') || calmes.length === tous.length;
-  if (calmes.length === tous.length) table.classList.add('tout');
-  remplirTable(table, [
-    { titre: 'Service' }, { titre: 'Dépense' }, { titre: 'Échéance', classe: 'pc' }, { titre: 'Prix', classe: 'pc' },
-  ], liste.map((x) => ({
-    classe: serviceCalme(x) ? 'service-calme' : null,
-    onclick: () => { location.hash = `#service/${encodeURIComponent(x.id)}`; },
-    cellules: [h('div', {}, h('strong', {}, x.nom), x.fournisseur ? h('small', {}, x.fournisseur) : null,
-      x.lien ? h('a', { href: x.lien, target: '_blank', rel: 'noopener', class: 'service-ouvrir', onclick: (e) => e.stopPropagation() }, 'Ouvrir ↗') : null,
-      // Au téléphone la colonne Échéance est cachée : une date qui approche reste écrite sous le nom.
-      !x.auto && x.echeance && joursAvant(x.echeance) <= SERVICE_PREVENIR_JOURS ? h('small', { class: 'texte-ko tel' }, joursAvant(x.echeance) < 0 ? `échéance passée le ${jour(x.echeance)}` : `à renouveler avant le ${jour(x.echeance)}`) : null),
-    depenseService(x), echeanceService(x), x.prix || h('span', { class: 'muted' }, '—')],
-  })), { aucun: ['Aucun service pour l\'instant.', 'Touchez « + Ajouter » pour noter le premier.'] });
+  const credits = tous.filter(aCredit);
+  const autres = tous.filter((x) => !aCredit(x));
+  const calmes = autres.filter(serviceCalme);
+  const enVue = autres.filter((x) => !serviceCalme(x));
+  const deplie = tousLesServices || !enVue.length || calmes.length < 2;
+  const ligne = (x) => h('a', { class: 'cr-ligne', href: `#service/${encodeURIComponent(x.id)}` },
+    h('b', {}, x.nom), etatService(x), h('span', { class: 'cr-fleche', 'aria-hidden': 'true' }, '›'));
+  $('l-services').replaceChildren(...[
+    credits.length ? h('div', { class: 'cr-cartes' }, credits.map(carteCredit)) : null,
+    autres.length ? h('div', { class: 'cr-bloc' }, enVue.map(ligne), deplie ? calmes.map(ligne)
+      : h('button', { type: 'button', class: 'cr-ligne cr-plus', onclick: () => { tousLesServices = true; afficherServices(); } },
+        `Voir les ${calmes.length} autres`, h('span', { class: 'cr-fleche', 'aria-hidden': 'true' }, '›'))) : null,
+  ].filter(Boolean));
 }
 $('btn-service').addEventListener('click', () => { location.hash = '#service/nouveau'; });
 
@@ -4270,12 +4317,7 @@ function remplirPageService(id) {
   const paiements = donnees.paiementsService || {};
   const siennes = depensesService(x);
   const DEPENSES_MONTREES = 12;
-  zone.replaceChildren(
-    h('div', { class: 'tete-fiche seul-menu' }, h('h2', {}, x.nom),
-      !x.auto && j != null && j <= SERVICE_PREVENIR_JOURS ? badge(j < 0 ? 'échéance passée' : `dans ${pluriel(Math.max(j, 0), 'jour')}`, 'ko') : null,
-      h('span', { class: 'espace' }), h('div', { class: 'tete-actions no-print' }, menu)),
-    x.fournisseur || x.sert ? h('p', { class: 'sous-fiche muted' }, [x.fournisseur, x.sert].filter(Boolean).join(' · ')) : null,
-    h('div', { class: 'deux-colonnes egales' },
+  const fiches = h('div', { class: 'deux-colonnes egales' },
       h('div', {}, h('div', { class: 'card' }, h('h2', {}, 'Échéance'),
         h('dl', { class: 'fiche kv' },
           ...modif('Prochaine échéance', x.echeance ? jour(x.echeance) : null, 'echeance', {
@@ -4308,8 +4350,17 @@ function remplirPageService(id) {
             type: 'url', aide: 'https://…', convertir: (v) => { if (v.trim() && !/^https:\/\//.test(v.trim())) throw new Error('Une adresse qui commence par https://'); return v.trim(); },
           }),
           ...texteLibre('Note', 'note', { long: true }),
-        )))),
-  );
+        ))));
+  const toutOuvert = !!zone.querySelector('.cr-tout[open]') && zone.dataset.montre === id;
+  zone.dataset.montre = id;
+  zone.replaceChildren(...[
+    h('div', { class: 'tete-fiche seul-menu' }, h('h2', {}, x.nom),
+      !x.auto && j != null && j <= SERVICE_PREVENIR_JOURS ? badge(j < 0 ? 'échéance passée' : `dans ${pluriel(Math.max(j, 0), 'jour')}`, 'ko') : null,
+      h('span', { class: 'espace' }), h('div', { class: 'tete-actions no-print' }, menu)),
+    !x.credit && (x.fournisseur || x.sert) ? h('p', { class: 'sous-fiche muted' }, [x.fournisseur, x.sert].filter(Boolean).join(' · ')) : null,
+    x.credit ? hautCredit(x) : null,
+    x.credit ? h('details', { class: 'cr-tout no-print', open: toutOuvert }, h('summary', {}, 'Tout voir et modifier'), fiches) : fiches,
+  ].filter(Boolean));
 }
 
 async function sauverAccessoire(donneesAppel, fait = 'Enregistré', attente) {
