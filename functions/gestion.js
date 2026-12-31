@@ -516,7 +516,7 @@ const debutTablette = (t) => (t && (t.acheteeLe || t.creeLe)) || null;
 // Le stock suit les commandes : ce que la nuit corrige quand une étape n'a pas été notée sur la tablette.
 // Renvoie les champs à changer ({ etat, commande }) ou null.
 const ETATS_PARTIS = ['envoyee', 'chez-client', 'en-retour'];
-function stockAJour(tablette, commande) {
+function stockAJour(tablette, commande, id = null) {
   if (!commande) return null;
   const retour = commande.restitution && commande.restitution.statut;
   if (ETATS_PARTIS.includes(tablette.etat)) {
@@ -524,6 +524,10 @@ function stockAJour(tablette, commande) {
     if (retour === 'rendue') return { etat: 'revenue' };
     // Famille préparée : la commande a sa famille dès le paiement, la tablette n'est chez le client qu'une fois
     // entrée dans la famille (tabletteRelieeLe, famille-preparee.js). Avant : la commande reliée.
+    // Tablette de remplacement : la commande est déjà « dans la famille » depuis la première ; celle-ci ne l'est qu'une
+    // fois allumée chez le client (remplacement.arriveeLe, chez-papote.js).
+    const r = commande.remplacement;
+    if (id && r && r.nouvelle === id && !r.arriveeLe) return null;
     if (tablette.etat === 'envoyee' && require('./famille-preparee').regles.tabletteDansLaFamille(commande)) return { etat: 'chez-client' };
   }
   // Commande annulée avant le départ : la tablette mise de côté redevient libre.
@@ -1030,6 +1034,7 @@ exports.gestionDonnees = onCall(async (request) => {
   // Dépense de chaque service payant, reliée par le vendeur (services.js, relier).
   const relies = require('./services').relier(services, depenses.docs.map((d) => ({ id: d.id, ...d.data() })));
   const parFid = new Map(familles.docs.map((f) => [f.id, f.data()]));
+  const fiches = new Map(stock.docs.map((d) => [d.id, d.data()]));
   // Compte de la tablette -> sa fiche de stock (T-…), pour compter les alertes sur la page de la tablette.
   const ficheParCompte = new Map(stock.docs.filter((d) => d.get('tabletUid')).map((d) => [d.get('tabletUid'), d.id]));
   const ficheParFamille = new Map();
@@ -1086,7 +1091,11 @@ exports.gestionDonnees = onCall(async (request) => {
         casse: require('./casse').resume(c.casse, Date.now(), c),
         // Tablette en panne en attente de retour (A9), mois remboursés (A9), hospitalisations passées (A8).
         remplacement: c.remplacement ? { statut: c.remplacement.statut || null, raison: c.remplacement.raison || null, le: c.remplacement.le || null, kit: c.remplacement.kit || null, annuleLe: c.remplacement.annuleLe || null, annulePar: c.remplacement.annulePar || null,
-          nouvelle: c.remplacement.nouvelle || null, recueLe: c.remplacement.recueLe || null, renvoyeeLe: c.remplacement.renvoyeeLe || null, arriveeLe: c.remplacement.arriveeLe || null } : null,
+          nouvelle: c.remplacement.nouvelle || null, recueLe: c.remplacement.recueLe || null, renvoyeeLe: c.remplacement.renvoyeeLe || null, arriveeLe: c.remplacement.arriveeLe || null,
+          // Encore chez Papote, à déposer au relais : la même règle que le récap (statuts.js).
+          aPartir: statuts.remplacementAPartir(c, fiches.get(c.remplacement.nouvelle)) } : null,
+        // Promise « sous 3 à 5 jours ouvrés », pas partie : à envoyer d'abord.
+        enRetard: envoiEnRetard(c, Date.now()),
         moisRembourses: c.moisRembourses || null,
         // Panne finie : jours sans tablette et montant proposés à Tanguy (panne-prorata.js), un texte par panne.
         pannesProposees: panneProrata.lignesAFaire(c, mail.euros).map((texte, i) => ({ ...c.pannesProposees[i], texte })),
@@ -1709,7 +1718,10 @@ async function remplacer(d, qui) {
     if (perdue && kit.get('simId')) await enregistrerSim(kit.get('simId'), { statut: 'suspendue', tablette: null }, qui);
     else if (kit.get('simId') && !neuve.get('simId')) await enregistrerSim(kit.get('simId'), { tablette: neuve.id }, qui);
     // La nouvelle tablette est notée sur la commande : son étiquette d'envoi est à part (etiquetteRemplacement).
-    await db().doc(`commandes/${commande}`).set({ remplacement: { kit: kit.id, nouvelle: neuve.id, raison, envoiLe: Date.now() } }, { merge: true });
+    await db().doc(`commandes/${commande}`).set({ remplacement: { kit: kit.id, nouvelle: neuve.id, raison, envoiLe: Date.now(),
+      // Gratuit (commande offerte) : pas de prélèvement noté juste avant. Les dates d'un remplacement d'avant ne comptent plus.
+      ...(montant > 0 ? {} : { statut: 'fait', montant: 0, le: Date.now(), par: qui }),
+      renvoyeeLe: FieldValue.delete(), arriveeLe: FieldValue.delete(), mailDepart: FieldValue.delete() } }, { merge: true });
     return { ok: true, montant, retour: !perdue };
   }
 
@@ -3936,7 +3948,7 @@ async function synchroniserStock(bilan) {
   ]);
   const parId = new Map(commandes.docs.map((d) => [d.id, d.data()]));
   for (const t of stock.docs) {
-    const maj = stockAJour(t.data(), parId.get(t.get('commande')));
+    const maj = stockAJour(t.data(), parId.get(t.get('commande')), t.id);
     if (!maj) continue;
     try {
       // Revenue chez Papote (« Matériel reçu » noté, fiche pas suivie) : elle sort aussi de sa famille, comme à la main.
@@ -5061,6 +5073,13 @@ function stockBasTexte(quoi, n) {
   return n ? `Stock bas : il reste ${n} carte${n > 1 ? 's' : ''} SIM en stock, à commander` : 'Stock bas : plus aucune carte SIM en stock, à commander';
 }
 
+// Commande payée pas partie après le délai promis (même délai que l'e-mail « part un peu plus tard », index.js retardDu).
+function envoiEnRetard(c, maintenant) {
+  if (c.expedition !== 'a-preparer' || (c.restitution && c.restitution.statut)) return false;
+  const depuis = ms(c.paiementConfirmeLe) || ms(c.creeLe);
+  return !!depuis && maintenant - depuis > JOURS(regles.ATTENTE_ENVOI);
+}
+
 function aFaire({ commandes, stock, depenses, automatique, maintenant, sims = [], accessoires = [], familles = [], courriels = [], sauvegarde = null, pannesSim = null, declarations = [], reglages = null, services = [], documentsATrier = 0 }) {
   const liste = [];
   // texte : « tablette(s) reçue(s) » → singulier ou pluriel selon n.
@@ -5115,14 +5134,31 @@ function aFaire({ commandes, stock, depenses, automatique, maintenant, sims = []
   // Une tablette jumelée à une famille sans commande (tablette de test) n'est pas à vendre : elle ne compte pas.
   const dispo = stock.filter((t) => ['en-stock', 'preparee'].includes(t.etat) && (t.commande ? idsAEnvoyer.has(t.commande) : !t.fid)).length;
   ajouter(aEnvoyer, 'tablette(s) à envoyer');
+  // Les plus anciennes d'abord (semaine jouée du 31/12 : 8 commandes hors délai ne se distinguaient pas des autres).
+  const enRetard = actives.filter((c) => envoiEnRetard(c, maintenant)).sort((a, b) => ms(a.creeLe) - ms(b.creeLe));
+  if (enRetard.length) {
+    const noms = enRetard.slice(0, 3).map((c) => c.nom || c.email || c.id).join(', ');
+    liste.push(`Délai promis dépassé (3 à 5 jours ouvrés), à envoyer d'abord : ${noms}${enRetard.length > 3 ? ` et ${enRetard.length - 3} autre${enRetard.length > 4 ? 's' : ''}` : ''}`);
+  }
+  // Tablette réparée ou de remplacement encore chez Papote : un client sans tablette l'attend.
+  const parFiche = new Map(stock.map((t) => [t.id, t]));
+  for (const c of actives.filter((x) => statuts.remplacementAPartir(x, parFiche.get(x.remplacement && x.remplacement.nouvelle)))) {
+    const t = parFiche.get(c.remplacement.nouvelle);
+    liste.push(`Tablette ${t && t.ref ? `${t.ref} ` : ''}à renvoyer à ${c.nom || c.email || c.id} (${c.remplacement.statut === 'reparation' ? 'réparée' : 'remplacement'}), puis « Colis déposé » sur sa commande`);
+  }
   ajouter(Math.max(0, aEnvoyer - dispo), 'tablette(s) manquante(s) en stock pour les envoyer');
+  // Pareil pour les cartes SIM : celles déjà dans une tablette libre comptent, les tablettes sur la box n'en veulent pas.
+  const avecCarte = actives.filter((c) => idsAEnvoyer.has(c.id) && c.formule !== 'wifi').length;
+  const cartes = sims.filter((l) => ['stock', 'active'].includes(l.statut) && !l.tablette).length
+    + stock.filter((t) => t.simId && ['en-stock', 'preparee'].includes(t.etat) && (t.commande ? idsAEnvoyer.has(t.commande) : !t.fid)).length;
+  if (reglages) ajouter(Math.max(0, avecCarte - cartes), 'carte(s) SIM manquante(s) en stock pour les envoyer');
   // Stock bas (Tanguy, 21/12) : tablettes libres une fois les commandes à envoyer servies, sous le seuil réglé.
   // Sans réglages donnés (anciens appels, essais), pas de seuil : pas de ligne.
   if (reglages) {
     const libres = dispo - aEnvoyer;
     if (reglages.seuilTablettes > 0 && libres >= 0 && libres <= reglages.seuilTablettes) liste.push(stockBasTexte('tablette', libres));
     const simsLibres = sims.filter((l) => l.statut === 'stock' && !l.tablette).length;
-    if (reglages.seuilSim > 0 && simsLibres <= reglages.seuilSim) liste.push(stockBasTexte('sim', simsLibres));
+    if (reglages.seuilSim > 0 && simsLibres <= reglages.seuilSim && avecCarte <= cartes) liste.push(stockBasTexte('sim', simsLibres));
   }
   // Jamais retiré du relais, d'après le suivi : le colis est perdu ou revient. Sinon il est arrivé, la tablette pas installée.
   const vingtJours = actives.filter((c) => horsFamille(c) && ms(c.envoyeeLe) && maintenant - ms(c.envoyeeLe) > JOURS(20));
@@ -5179,7 +5215,7 @@ function aFaire({ commandes, stock, depenses, automatique, maintenant, sims = []
   ajouter(depenses.filter((d) => d.aVerifier).length, 'facture(s) reçue(s) par e-mail à vérifier');
   ajouter(stock.filter((t) => sansFacture(t, maintenant)).length,
     'tablette(s) reçue(s) sans facture depuis 7 jours : transférez la facture du vendeur à factures@mapapote.fr');
-  ajouter(sims.filter((l) => alertesSim(l, maintenant).length).length, 'carte(s) SIM à regarder (promo, activation, carte bancaire)');
+  ajouter(sims.filter((l) => alertesSim(l, maintenant).length).length, 'carte(s) SIM à regarder (suspendue, promo, activation, carte bancaire)');
   liste.push(...incoherences({ commandes: actives, stock, sims }));
   for (const a of accessoiresAPrevoir(accessoires, actives.filter((c) => c.expedition === 'a-preparer' && !retour(c)))) {
     liste.push(a.manque ? `${a.nom} : il en manque ${a.manque} pour les envois` : `${a.nom} : plus que ${a.quantite || 0} en stock`);
