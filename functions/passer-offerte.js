@@ -53,8 +53,9 @@ async function arreter(stripe, id, logger) {
       throw e;
     }
   }
-  const { data } = await stripe.invoices.list({ subscription: id, status: 'open', limit: 100 });
-  for (const f of data) await stripe.invoices.voidInvoice(f.id);
+  // Un mois déjà parti à la banque (SEPA) ne s'annule pas chez Stripe : accepté, il paie le mois passé ; refusé, il est
+  // annulé à ce moment-là (index.js, moisRefuseApresLaFin).
+  for (const f of (await require('./regler').trier(stripe, id)).aPayer) if ((f.metadata || {}).dernierMois !== '1') await stripe.invoices.voidInvoice(f.id);
 }
 
 // La famille et sa commande passent « offertes », d'un coup. Rejouable.

@@ -213,6 +213,9 @@ function creerFauxStripe(horloge) {
       voidInvoice: async (x) => {
         const f = lire('factures', 'invoice', x);
         if (f.status !== 'open') throw new Error(`You can only void open invoices (${f.status})`);
+        // Comme Stripe (vu avec le vrai, 31/12) : pas d'annulation tant que son prélèvement est à la banque.
+        const enCours = f.payment_intent && etat.paiements.get(f.payment_intent);
+        if (enCours && enCours.status === 'processing') throw new Error('This invoice can\'t be modified while a payment on it is still pending. Wait for the payment to clear, then try again.');
         f.status = 'void';
         // Comme Stripe : la facture annulée ne compte plus, l'abonnement « past_due » sans autre impayé redevient « active ».
         const a = f.subscription && etat.abonnements.get(f.subscription);
