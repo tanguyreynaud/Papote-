@@ -2184,3 +2184,5 @@ html .admin-body .fg-ligne.fg-ko b { color: #b91c1c; }
 /* Regard neuf 31/12 : l'action à faire est la plus grosse. Boutons des cartes « À faire » à 52 px, comme « Modifier ». */
 html .admin-body .carte-a-faire .a-faire-actions > :is(button, a),
 html .admin-body .carte-a-faire .a-faire-actions > .bouton-message > button { min-height: 52px !important; font-size: 17px; font-weight: 700; }
+/* Tous les boutons d'une carte « À faire » à la même hauteur (E-mail, Stripe, Copier l'adresse comprises). */
+html .admin-body .carte-a-faire :is(button:not(.link), a.primary, a.secondary) { min-height: 52px !important; }

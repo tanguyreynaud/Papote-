@@ -9073,8 +9073,7 @@ $('btn-resilier').addEventListener('click', async () => {
   const quand = dateArret(session.family.abonnement);
   // Retard réglé après l'annonce de l'arrêt : jusqu'à la date qui était prévue, plus aucun mois (functions, regleAvant).
   const regleAvant = session.family.abonnement?.regleAvant;
-  // Code promo « tout gratuit » (abonnement.gratuit, functions) : aucun dernier mois non plus.
-  const ensuite = session.family.abonnement?.gratuit || (regleAvant && toDate(regleAvant) > new Date()) ? 'Plus rien ne sera prélevé.' : "Ce dernier mois est prélevé à l'arrêt, puis plus rien.";
+  const ensuite = regleAvant && toDate(regleAvant) > new Date() ? 'Plus rien ne sera prélevé.' : "Ce dernier mois est prélevé à l'arrêt, puis plus rien.";
   // Une seule étape avant la résiliation (la loi veut une résiliation en ligne simple).
   const suite = [`Papote s'arrêtera ${quand ? `le ${quand}, ` : ''}à la fin du mois en cours. ${ensuite}`];
   if (session.family.abonnement?.tablette !== 'achetee') suite.push('La tablette sera à nous renvoyer. Le retour est offert.');
@@ -9446,8 +9445,7 @@ function renderAbonnement() {
     const details = [];
     // Famille offerte (celle de Mamie, 6e passe du 10/12) : la commande garde sa formule, mais « 29,90 € par mois » sous
     // « Offert » faisait croire à un prélèvement.
-    // Pareil avec un code promo qui rend tout gratuit : un vrai abonnement, mais ni prix ni prochain prélèvement.
-    if (statut === 'offert' || abo.gratuit) details.push(surBox(abo) ? 'Tout compris, sur la box de la maison : rien à régler' : 'Tout compris, carte SIM incluse : rien à régler');
+    if (statut === 'offert') details.push(surBox(abo) ? 'Tout compris, sur la box de la maison : rien à régler' : 'Tout compris, carte SIM incluse : rien à régler');
     else if (abo.formule) details.push(`${libelleFormule(abo.formule)}, ${abo.tablette === 'achetee' ? 'tablette achetée' : 'tablette prêtée'}`);
     const futur = (t) => t && toDate(t) > new Date();
     // Une seule phrase par date (sans engagement : plus de date d'engagement).
@@ -9458,7 +9456,6 @@ function renderAbonnement() {
       else if (tabletteARendreDite(abo)) details.push(RENVOYER_TABLETTE);
     }
     // Chaque mois est payé une fois écoulé : le premier prélèvement tombe à la fin du premier mois.
-    else if (abo.gratuit) { /* aucun prélèvement à annoncer */ }
     else if (statut === 'actif' && enAttenteEnvoi(abo)) {
       // Avant l'envoi, l'essai Stripe court 90 jours par sécurité : la vraie date n'est connue qu'à la réception.
       details.push('Premier prélèvement 30 jours après le premier allumage de la tablette, pour le mois écoulé');
