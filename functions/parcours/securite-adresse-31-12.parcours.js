@@ -25,3 +25,12 @@ test('la personne des colis ne change pas l\'adresse d\'un client pour entrer da
   await s.appeler('adminPersonnes', { action: 'modifier', prenom: 'Max', email: colis.email, espaces: ['exploitation'] }, a.TANGUY);
   assert.ok((await appel('gestionCommande', { commande: id, action: 'corrigerEmail', email: 'rose.vraie@exemple.fr' }, auth(['exploitation']))).ok, 'avec le droit Clients : permis');
 });
+
+test('responsable retiré de l\'admin : son ancien badge n\'écrit plus à toutes les familles', async () => {
+  const lea = await s.compte('Lea', 'lea.annonce@exemple.fr');
+  const auth = { uid: lea.uid, token: { email: lea.email, email_verified: true, admin: true, espaces: ['exploitation', 'stock', 'compta'], responsable: true } };
+  await s.appeler('adminPersonnes', { action: 'ajouter', prenom: 'Léa', email: lea.email, responsable: true }, a.TANGUY);
+  await s.appeler('adminPersonnes', { action: 'retirer', email: lea.email }, a.TANGUY);
+  await assert.rejects(appel('gestionAnnonce', { action: 'envoyer', id: 'annonce-1234', titre: 'Panne', texte: 'Tout est arrêté.' }, auth), /ne comprend pas/);
+  assert.strictEqual((await s.db.doc('config/annonce').get()).exists, false);
+});

@@ -3475,6 +3475,7 @@ const annonces = require('./annonces').brancher({
 //   retirer { id }                         plus de bandeau, et les e-mails pas partis ne partent plus
 exports.gestionAnnonce = onCall({ secrets: [MAIL_MOT_DE_PASSE], timeoutSeconds: 540 }, async (request) => {
   verifierAdmin(request, 'gestionAnnonce');
+  await verifierFiche(request, 'gestionAnnonce');
   const d = request.data || {};
   const { action = 'lire' } = d;
   if (!['lire', 'essai', 'envoyer', 'courriels', 'retirer'].includes(action)) throw new HttpsError('invalid-argument', 'Action inconnue.');
