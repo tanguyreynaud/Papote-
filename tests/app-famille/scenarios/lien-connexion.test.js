@@ -421,7 +421,7 @@ test('serveur lent : la roue tourne sur « Recevoir le lien », puis « Regardez
   assert.strictEqual(await p.locator('#btn-email').evaluate((b) => getComputedStyle(b).opacity), '1', 'le bouton ne pâlit pas');
   await p.locator('#email-sent').waitFor({ state: 'visible' });
   assert.ok(await p.locator('#login-choix').isHidden(), 'le formulaire laisse la place');
-  assert.match(await p.locator('#view-login').innerText(), /Regardez\s*vos\s*e.mails\s+Le lien de connexion est parti à\s+zoe@exemple\.fr\.\s+Rien reçu \? Regardez dans les courriers indésirables\./);
+  assert.match(await p.locator('#view-login').innerText(), /Regardez\s*vos\s*e.mails\s+Le lien de connexion est parti à\s+zoe@exemple\.fr\s+Rien reçu \? Regardez dans les courriers indésirables\./);
   // « Renvoyer le lien » : d'abord 60 s d'attente, dites sur le bouton (Tanguy, 17/12), même après un rechargement.
   assert.match(await p.locator('#email-renvoyer').innerText(), /^Renvoyer dans (60|59) s$/);
   assert.ok(await p.locator('#email-renvoyer').isDisabled());
