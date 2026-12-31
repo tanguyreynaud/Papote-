@@ -787,7 +787,7 @@ const SCENES = [
     await p.waitForTimeout(400);
   } },
   { groupe: 'Stock', titre: 'Carte SIM Sosh : internet coupé quand le Go est épuisé', page: '#sim/S9', tailles: ['pc', 'tel'], plein: true, note: 'Forfait mensuel qui repart tout seul (08/12) ; identifiant client = adresse qui a reçu le mail.', donnees: () => donnees() },
-  { groupe: 'Stock', titre: 'Ancien pass Lyca rechargé à la main : à recharger demain, carte bancaire qui expire', page: '#sim/S4', tailles: ['pc'], plein: true, donnees: () => donnees() },
+  { groupe: 'Stock', titre: 'Carte SIM Lyca : renouvellement automatique, carte bancaire qui expire', page: '#sim/S4', tailles: ['pc', 'tel'], plein: true, donnees: () => donnees() },
   { groupe: 'Stock', titre: 'Carte SIM : promo qui finit dans 12 jours, renouvellement automatique', page: '#sim/S3', tailles: ['pc'], plein: true, donnees: () => donnees() },
   { groupe: 'Stock', titre: 'Carte SIM suspendue', page: '#sim/S5', tailles: ['pc'], plein: true, donnees: () => donnees() },
   { groupe: 'Stock', titre: 'Carte SIM en stock, à activer', page: '#sim/S6', tailles: ['pc'], plein: true, donnees: () => donnees() },
