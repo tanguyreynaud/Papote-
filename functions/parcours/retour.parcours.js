@@ -231,7 +231,7 @@ test('main propre notée par Papote, puis la famille passe quand même par Mondi
   assert.ok((await commande(id)).restitution.mainPropreLe);
   // L'appli de la famille ne parle jamais de main propre : seulement Mondial Relay.
   const fin = await s.appeler('finDeContrat', { fid }, paul);
-  assert.deepStrictEqual(Object.keys(fin.restitution).sort(), ['avant', 'etiquette', 'qr', 'statut']);
+  assert.deepStrictEqual(Object.keys(fin.restitution).sort(), ['avant', 'bon', 'etiquette', 'qr', 'statut']);
   assert.strictEqual(fin.mainPropre, undefined);
   assert.strictEqual(fin.adresse, true);
   // Paul n'a pas attendu Tanguy : il crée le QR code et dépose le colis.
@@ -259,7 +259,7 @@ test('tâche des restitutions relancée le même jour : un seul rappel, 200 € 
   const { id } = await finDeContrat(paul);
   s.boite.length = 0;
   const RAPPEL = 'Pensez à nous rendre la tablette Papote';
-  const AVIS = 'Tablette non rendue : 200 € prélevés';
+  const AVIS = 'Tablette non rendue : prélèvement de 200 €';
 
   // 7 jours avant la limite : le rappel part une fois, même si la tâche repart (nouvel essai du serveur).
   s.avancer(24);
@@ -334,7 +334,7 @@ test('tâche des restitutions lancée deux fois en même temps à la limite : la
   assert.strictEqual(c.restitution.statut, 'facturee');
   assert.deepStrictEqual(preleveMateriel().map((p) => p.amount), [20000], 'même clé d\'idempotence chez Stripe : un seul prélèvement');
   assert.strictEqual(c.restitution.paiement, preleveMateriel()[0].id);
-  assert.deepStrictEqual(mailsA(paul.email).filter((m) => /non rendue/.test(m)), ['Tablette non rendue : 200 € prélevés'], 'un seul avis au client');
+  assert.deepStrictEqual(mailsA(paul.email).filter((m) => /non rendue/.test(m)), ['Tablette non rendue : prélèvement de 200 €'], 'un seul avis au client');
 });
 
 test('étiquette annoncée puis Sendcloud en panne : annulée au nouvel essai ou dans la nuit, une seule reste', async () => {
@@ -393,7 +393,7 @@ test('commande signée avant le passage à 200 € : jamais rendue, 150 € pré
   await s.tache('restitutions');
   await s.calme();
   assert.deepStrictEqual(preleveMateriel().map((p) => p.amount), [15000]);
-  assert.deepStrictEqual(mailsA(paul.email), ['Tablette non rendue : 150 € prélevés']);
+  assert.deepStrictEqual(mailsA(paul.email), ['Tablette non rendue : prélèvement de 150 €']);
 });
 
 test('fin de contrat, tablette volée, plainte reçue : « Matériel reçu » prélève 150 €, et plus rien à la date limite', async () => {
@@ -407,4 +407,62 @@ test('fin de contrat, tablette volée, plainte reçue : « Matériel reçu » pr
   await s.tache('restitutions');
   await s.calme();
   assert.deepStrictEqual(preleveMateriel().map((p) => p.amount), [15000]);
+});
+
+// Colis reçu sans le chargeur, carte refusée pour les 5 € : la tablette n'est plus chez le proche, la somme reste due
+// (relecture du 24/12). « Reprendre Papote » était refusé pour toujours (« déjà en route ») après un retour par Mondial
+// Relay, et accepté sans tablette ni mise en service, la dette effacée, après une remise en main propre.
+for (const parColis of [true, false]) {
+  test(`retour ${parColis ? 'par Mondial Relay' : 'en main propre'} sans le chargeur, 5 € refusés : pas de reprise avant de payer, puis une vraie nouvelle commande`, async () => {
+    const paul = await s.compte('Paul', 'paul@exemple.fr');
+    const { id, fid, t } = await finDeContrat(paul);
+    if (parColis) {
+      await s.appeler('renvoyerTablette', { fid }, paul);
+      await s.calme();
+      [...s.sendcloud.colis.values()][0].statut = 11; // « Livré » chez Papote
+    } else {
+      await s.appeler('gestionCommande', { commande: id, action: 'retourEnMain', main: true }, a.TANGUY);
+    }
+    s.stripe.carteExpiree(id);
+    const r = await s.appeler('tabletteRendue', { commande: id, manquants: ['chargeur'] }, a.TANGUY);
+    // L'admin note la fiche dans le même geste (web/js/gestion.js, « Enregistrer le retour »).
+    await s.appeler('gestionStock', { action: 'modifier', id: t.fiche, champs: { etat: 'revenue' } }, a.TANGUY);
+    await s.calme();
+    assert.deepStrictEqual([r.ok, r.montant], [false, 500]);
+    const du = (await commande(id)).restitution;
+    assert.strictEqual(du.statut, 'echec');
+    assert.ok(du.recueLe);
+
+    const sessions = s.stripe.etat.sessions.size;
+    await assert.rejects(s.appeler('creerPaiement', { fid, formule: 'sim', tablette: 'incluse' }, paul), /Un paiement de votre ancien abonnement reste à régler/);
+    assert.strictEqual(s.stripe.etat.sessions.size, sessions, 'aucune page de paiement créée');
+    // Un vieil écran ne peut pas non plus demander un nouveau QR code : il n'y a plus rien à renvoyer.
+    await assert.rejects(s.appeler('renvoyerTablette', { fid }, paul), /pas de tablette à nous renvoyer/);
+    assert.strictEqual(s.sendcloud.colis.size, parColis ? 1 : 0);
+    assert.deepStrictEqual((await commande(id)).restitution, du, 'la somme due est toujours notée');
+
+    // Carte changée, « Matériel reçu » retouché : 5 € prélevés, la famille peut recommander, avec une tablette à envoyer.
+    s.stripe.carteChangee(id);
+    assert.strictEqual((await s.appeler('tabletteRendue', { commande: id, manquants: ['chargeur'] }, a.TANGUY)).ok, true);
+    await s.calme();
+    assert.deepStrictEqual(preleveMateriel().map((p) => p.amount), [500]);
+    await a.tablettePreparee();
+    const { url } = await s.appeler('creerPaiement', { fid, formule: 'sim', tablette: 'incluse' }, paul);
+    const { params } = s.stripe.etat.sessions.get(url.split('/').pop());
+    assert.deepStrictEqual([params.metadata.reprise, params.metadata.dejaInstallee], [undefined, undefined], 'nouvelle commande, tablette à envoyer');
+    assert.strictEqual(params.line_items.length, 2, 'abonnement et mise en service');
+  });
+}
+
+test('page de reprise déjà ouverte quand le colis arrive incomplet : payée ensuite, elle n\'efface pas la somme due', async () => {
+  const paul = await s.compte('Paul', 'paul@exemple.fr');
+  const { id, fid } = await finDeContrat(paul);
+  const { url } = await s.appeler('creerPaiement', { fid, formule: 'sim', tablette: 'incluse' }, paul);
+  s.stripe.carteExpiree(id);
+  await s.appeler('tabletteRendue', { commande: id, manquants: ['chargeur'] }, a.TANGUY);
+  await s.calme();
+  s.stripe.payerSession(url.split('/').pop(), { email: paul.email });
+  await s.calme();
+  const r = (await commande(id)).restitution;
+  assert.deepStrictEqual([r.statut, r.montant], ['echec', 500]);
 });

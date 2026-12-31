@@ -80,6 +80,7 @@ main a:not([class]) { font-weight: 700; }
    « Retour ». Le nom reste sur une ligne, l'écart et le bouton se resserrent. */
 .haut > a:first-child { white-space: nowrap; }
 @media (max-width: 300px) { .haut { gap: .5rem; } .haut > a:first-child { font-size: 1.2rem; } .haut .retour { padding-left: .8rem; padding-right: .8rem; } }
+:is(input, textarea)::placeholder { color: #67616f; opacity: 1; }
 </style>
 </head>
 <body>
@@ -188,7 +189,7 @@ main a:not([class]) { font-weight: 700; }
         $('fait-texte').textContent = texteAnnulee(d);
       } else if (d.etat === 'termine') {
         $('fait-titre').textContent = 'Cet abonnement est déjà terminé.';
-        $('fait-texte').textContent = 'Rien ne sera plus prélevé.';
+        $('fait-texte').textContent = 'Aucun nouveau mois ne sera prélevé. Un paiement en retard ou une tablette pas encore rendue restent dus.';
       } else {
         if (d.etat === 'deja') $('fait-titre').textContent = 'La résiliation était déjà enregistrée.';
         $('fait-texte').textContent = 'L\'abonnement s\'arrête le ' + dateFr(d.le) + '. Un e-mail de confirmation a été envoyé à l\'adresse de la commande.';

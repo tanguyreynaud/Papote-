@@ -257,3 +257,19 @@ test('annulée pendant que le colis roule, colis jamais retiré : ni rappel ni 2
   assert.strictEqual(c.restitution.statut, 'rendue');
   assert.strictEqual(c.remboursement.statut, 'fait');
 });
+
+// Tanguy, 29/12 : une tablette allumée AVANT d'être reliée attendait d'écrire son code suivant (un quart d'heure).
+test('remplaçante déjà allumée quand on la choisit : elle entre tout de suite, avec le statut « chez Papote »', async () => {
+  const paul = await s.compte('Paul', 'paul@exemple.fr');
+  const { id, fid } = await familleAbonnee(paul);
+  const n = await remplacante();
+  await a.afficherCode(n);
+  assert.strictEqual((await s.lire(`pairings/${n.code}`)).status, 'waiting');
+  await s.appeler('gestionStock', { action: 'remplacer', commande: id, element: 'tablette', nouveau: n.fiche, raison: 'casse', motif: 'x' }, a.TANGUY);
+  await s.calme();
+  const p = await s.lire(`pairings/${n.code}`);
+  assert.strictEqual(p.status, 'confirmed');
+  assert.strictEqual(p.fid, fid);
+  assert.strictEqual(p.chezPapote, true);
+  assert.strictEqual((await s.lire(`families/${fid}`)).chezPapote[n.code].stock, n.fiche);
+});

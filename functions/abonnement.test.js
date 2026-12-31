@@ -374,6 +374,12 @@ test('audit argent 11/11, A4 : premier prélèvement repoussé seulement pour un
   assert.strictEqual(a.premierARepousser(c, null, T0), null, 'un mois déjà prélevé : rien à repousser');
   for (const expedition of ['envoyee', 'annulee']) assert.strictEqual(a.premierARepousser({ expedition }, T0 + JOUR, T0), null, expedition);
   assert.strictEqual(a.premierARepousser({ ...c, offerte: true }, T0 + JOUR, T0), null);
+  // Colis parti, jamais noté reçu (31/12) : pareil pendant les 60 jours où son suivi est lu, puis plus de report.
+  const parti = { expedition: 'envoyee', envoyeeLe: T0 - 30 * JOUR };
+  assert.strictEqual(a.premierARepousser(parti, T0 + JOUR, T0), T0 + 14 * JOUR);
+  assert.strictEqual(a.premierARepousser({ ...parti, envoyeeLe: T0 - 60 * JOUR }, T0 + JOUR, T0), null, 'suivi plus lu');
+  assert.strictEqual(a.premierARepousser({ ...parti, preparation: { recuLe: T0 - 25 * JOUR } }, T0 + JOUR, T0), null, 'reçu');
+  assert.strictEqual(a.premierARepousser({ ...parti, remise: 'main-propre' }, T0 + JOUR, T0), null, 'remis en main propre');
 });
 
 test('audit argent 11/11, A1 : annulation restée en plan, rejouable, verrou de 2 minutes', () => {

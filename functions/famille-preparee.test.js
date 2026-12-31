@@ -81,7 +81,7 @@ test('tablette connectée sans famille : Papote prévenu sauf si elle entre, ou 
   const inconnue = alerteSansFamille({ decision: { etat: 'inconnue' }, p });
   assert.strictEqual(inconnue.cle, 'R9XN_inconnue');
   assert.strictEqual(inconnue.titre, 'Tablette connectée mais sans famille : n° de série R9XN');
-  assert.match(inconnue.detail.join(' '), /aucune tablette du stock n'a le n° de série R9XN.*laisser allumée/);
+  assert.match(inconnue.detail.join(' '), /aucune tablette du stock n'a le n° de série R9XN.*Recommencer/);
   assert.match(alerteSansFamille({ decision: { etat: 'inconnue' }, p, serieConnue: true }).detail.join(' '), /pas prouvé/);
   const sansCommande = alerteSansFamille({ decision: { etat: 'sans-commande' }, p, fiche: { ref: 'T-007', etat: 'envoyee', commande: null } });
   assert.match(sansCommande.titre, /T-007$/);
@@ -194,6 +194,47 @@ test('remise en main propre : tablette éteinte, perdue ou n° de série non pro
   assert.strictEqual(await essai(docs({}, undefined, 90)), 'waiting', 'code d\'il y a 1 h 30 : tablette éteinte depuis');
   assert.strictEqual(await essai(docs({ etat: 'perdue' })), 'waiting');
   assert.strictEqual(await essai(docs({}, {})), 'waiting', 'n° de série écrit par un autre compte : jamais cru');
+});
+
+// Tanguy, 29/12 (T-004) : code écrit à 14 h 05, famille créée à 14 h 07, rien avant 14 h 21.
+test('reliée après avoir écrit son code : elle entre tout de suite ; endormie, elle est réveillée', async () => {
+  const { brancher } = require('./famille-preparee');
+  const maintenant = Date.now();
+  const logger = { info() {}, warn() {}, error() {} };
+  const docs = (commande = {}, ilYaMin = 2) => ({
+    'stock/k4': { ref: 'T-004', etat: 'en-stock', commande: 'offerte-1', serieAndroid: 'R4' },
+    'commandes/offerte-1': { fid: 'F4', expedition: 'envoyee', ...commande },
+    'families/F4': { name: 'Essai', installation: { preparee: true }, chezPapote: {} },
+    'clesTablettes/h4': { serie: 'R4', tabletUid: 'tab4' },
+    'pairings/CODE': { status: 'waiting', serie: 'R4', tabletUid: 'tab4', push: 'jeton', createdAt: { toMillis: () => maintenant - ilYaMin * 60_000 } },
+  });
+  const essai = async (d, stock = 'k4') => {
+    const db = fausseBase(d);
+    const reveils = [];
+    await brancher({ db, logger, reveiller: async (code) => { reveils.push(code); } }).tabletteARelier('offerte-1', { stock, maintenant });
+    return { statut: db.base.get('pairings/CODE').status, reveils };
+  };
+  assert.deepStrictEqual(await essai(docs()), { statut: 'confirmed', reveils: [] });
+  assert.deepStrictEqual(await essai(docs(), null), { statut: 'confirmed', reveils: [] }, 'par la commande');
+  assert.deepStrictEqual(await essai(docs({}, 300)), { statut: 'waiting', reveils: ['CODE'] }, 'écran éteint depuis 5 h : réveillée, elle écrira un code neuf');
+  assert.deepStrictEqual(await essai(docs({ expedition: 'a-preparer' })), { statut: 'waiting', reveils: [] }, 'colis pas encore parti : elle reste hors famille');
+  assert.deepStrictEqual(await essai(docs({ fid: null })), { statut: 'waiting', reveils: [] });
+  assert.deepStrictEqual(await essai(docs({ tabletteRelieeLe: 1 })), { statut: 'waiting', reveils: [] },
+    'remplaçante pas encore notée sur la commande : jamais sans « chez Papote »');
+});
+
+test('fiche du stock ou commande modifiée : seulement quand le lien change', () => {
+  const { ficheRelie, commandeRelie } = regles;
+  assert.ok(ficheRelie({ commande: null }, { commande: 'c1' }));
+  assert.ok(ficheRelie({ commande: 'c1' }, { commande: 'c1', serieAndroid: 'R4' }), 'n° de série noté après');
+  assert.ok(!ficheRelie({ commande: 'c1' }, { commande: 'c1', etat: 'envoyee' }));
+  assert.ok(!ficheRelie({ commande: 'c1' }, { commande: null }));
+  assert.ok(!ficheRelie({}, { commande: 'c1', etat: 'perdue' }));
+  const partie = { fid: 'F1', expedition: 'envoyee' };
+  assert.ok(commandeRelie({ expedition: 'envoyee' }, partie));
+  assert.ok(commandeRelie(partie, { ...partie, remplacement: { nouvelle: 'k2' } }));
+  assert.ok(!commandeRelie({ ...partie, expedition: 'a-preparer' }, partie), 'colis déposé : la tablette voyage, elle n\'entre pas dans le carton');
+  assert.ok(!commandeRelie(partie, { ...partie, note: 'x' }));
 });
 
 test('« Elle trouvera sa famille » : vérifié avant le carton, comme si le colis était parti (Tanguy 07/12)', () => {

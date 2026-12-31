@@ -56,8 +56,12 @@ test('nouveaux e-mails : liste d\'attente, pause, matériel non rendu, demande a
   assert.doesNotMatch(p.text, /Rien ne sera prélevé/);
   assert.match(mail.moisRembourse({ nom: 'Julie', famille: 'Mamie Jeanne', montant: 2990 }).text, /remboursons 29,90 €/);
   assert.match(mail.reprisePrelevements({ nom: 'Julie' }).subject, /Hospitalisation terminée/);
+  const auto = mail.reprisePrelevements({ nom: 'Julie', auto: true, prochain: { le: Date.UTC(2027, 0, 12), offert: false }, montant: 2990 });
+  assert.match(auto.text, /Toujours à l'hôpital \? Répondez à cet e-mail/);
+  assert.match(auto.text, /12 janvier 2027/);
+  assert.doesNotMatch(auto.text, /tout va bien/);
   const n = mail.materielNonRendu({ nom: 'Julie', montant: 15000, avant: Date.UTC(2026, 10, 25) });
-  assert.match(n.text, /150 € ont été prélevés/);
+  assert.match(n.text, /Le prélèvement de 150 € est lancé sur votre compte/);
   assert.match(mail.demandeAcceptee({ prenom: 'Anne', famille: 'Mamie Jeanne' }).subject, /Bienvenue dans la famille de Mamie Jeanne/);
   const i = mail.installationFinie({ prenom: 'Julie', famille: 'Mamie Jeanne' });
   assert.match(i.text, /1\. Envoyer une photo/);
@@ -66,7 +70,7 @@ test('nouveaux e-mails : liste d\'attente, pause, matériel non rendu, demande a
 
 test('tablette reçue : éléments manquants prélevés, ou prélèvement refusé', () => {
   const ok = mail.tabletteRecue({ nom: 'Julie', rembourse: 0, manquants: ['chargeur', 'câble'], montant: 1000 });
-  assert.match(ok.text, /Il manquait dans le colis : chargeur, câble\. Comme prévu, 10 € ont été prélevés/);
+  assert.match(ok.text, /Il manquait dans le colis : chargeur, câble\. Comme prévu, le prélèvement de 10 € est lancé sur votre compte/);
   // Carte SIM : 10 € si elle n'est pas rendue, et elle reste dans la tablette (Tanguy, 09/12).
   const retourSim = mail.retourTablette({ nom: 'Julie', avant: Date.UTC(2026, 10, 25), retractation: null, montant: 15000 });
   assert.match(retourSim.text, /carte SIM 10 €/);
@@ -74,7 +78,7 @@ test('tablette reçue : éléments manquants prélevés, ou prélèvement refus�
   assert.match(mail.materielNonRendu({ nom: 'Julie', montant: 15000, avant: Date.UTC(2026, 10, 25) }).text, /tablette, carte SIM, chargeur, câble/);
   assert.doesNotMatch(ok.text, /^Vous n'avez plus rien à faire/m);
   const ko = mail.tabletteRecue({ nom: 'Julie', rembourse: 0, manquants: ['chargeur'], montant: 1000, echec: true });
-  assert.match(ko.text, /n'a pas abouti : nous vous écrivons très vite à ce sujet/);
+  assert.match(ko.text, /n'a pas abouti\. Merci de répondre à cet e-mail/);
   assert.doesNotMatch(mail.tabletteRecue({ nom: 'Julie', rembourse: 0 }).text, /manquait/);
 });
 
@@ -490,8 +494,8 @@ test('deuil : on ne promet plus « aucune nouvelle » alors que le retour et l\'
 test('deuil : un élément manquant prélevé, sans « Comme prévu »', () => {
   const d = mail.tabletteRecue({ nom: 'Julie', manquants: ['chargeur'], montant: 1000, deces: true }).text;
   assert.doesNotMatch(d, /Comme prévu/);
-  assert.match(d, /Le prélèvement de 10 € prévu pour cela a été fait\./);
-  assert.match(mail.tabletteRecue({ nom: 'Julie', manquants: ['chargeur'], montant: 1000 }).text, /Comme prévu, 10 € ont été prélevés/);
+  assert.match(d, /Le prélèvement de 10 € prévu pour cela est lancé\./);
+  assert.match(mail.tabletteRecue({ nom: 'Julie', manquants: ['chargeur'], montant: 1000 }).text, /Comme prévu, le prélèvement de 10 € est lancé sur votre compte/);
 });
 
 test('payeur remplacé : les mots de l\'appli, et l\'assistant plutôt qu\'« écrivez-nous »', () => {
@@ -648,7 +652,7 @@ test('« Tablette reçue » après un changement d\'avis : l\'élément manquant
   assert.match(m, /rembourser 50\s€/);
   assert.doesNotMatch(m, /prélevés sur votre compte/);
   const reste = mail.tabletteRecue({ nom: 'Julie', rembourse: 0, manquants: ['tablette'], montant: 13000, retenue: 6000 }).text;
-  assert.match(reste, /60\s€ sont retirés de votre remboursement\. Le reste \(70\s€\) a été prélevé/);
+  assert.match(reste, /60\s€ sont retirés de votre remboursement\. Le prélèvement du reste \(70\s€\) est lancé/);
 });
 
 test('Premier prélèvement refusé, tablette déjà chez le proche : pas de « ne pas envoyer », l\'abonnement se reprend dans l\'appli', () => {
@@ -656,6 +660,23 @@ test('Premier prélèvement refusé, tablette déjà chez le proche : pas de « 
   assert.match(client, /l'abonnement est arrêté et rien ne vous a été prélevé/);
   assert.match(client, /reprenez l'abonnement dans l'appli/);
   assert.doesNotMatch(mail.sepaRefuse({ nom: 'Julie', email: 'j@exemple.fr', papote: true, installee: true }).text, /Ne pas envoyer la tablette/);
+});
+
+test('retour de la tablette après un changement de payeur : jamais « votre compte » quand c\'est celui d\'un autre', () => {
+  const avant = Date.UTC(2027, 0, 20);
+  const compte = { change: true, chez: 'Paul <b>' };
+  const annulee = mail.retourTablette({ nom: 'Léa', avant, retractation: 6000, montant: 15000, compte });
+  assert.match(annulee.text, /nous remboursons 60 € sur le moyen de paiement qui a servi\./);
+  assert.match(mail.retourTablette({ nom: 'Léa', avant, retractation: null, montant: 15000, compte }).text, /150 € seront prélevés sur le moyen de paiement enregistré\./);
+  assert.match(mail.tabletteRecue({ nom: 'Léa', rembourse: 6000, manquants: [], montant: 0, compte }).text, /Nous venons de rembourser 60 € : la somme revient sur le moyen de paiement qui a servi sous 5 à 10 jours/);
+  const preleve = mail.materielNonRendu({ nom: 'Léa', avant, montant: 15000, compte });
+  assert.match(preleve.text, /Le prélèvement de 150 € est lancé chez Paul/);
+  assert.match(preleve.html, /chez Paul &lt;b&gt;/);
+  // Carte ajoutée depuis : ce qui est dû est bien pris chez elle, ce qui est rendu revient à celui qui avait payé.
+  const apres = { change: true, chez: null };
+  assert.match(mail.materielNonRendu({ nom: 'Léa', avant, montant: 15000, compte: apres }).text, /sur votre compte/);
+  assert.match(mail.retourTablette({ nom: 'Léa', avant, retractation: 6000, montant: 15000, compte: apres }).text, /moyen de paiement qui a servi/);
+  assert.match(mail.retourTablette({ nom: 'Léa', avant, retractation: 6000, montant: 15000 }).text, /nous vous remboursons 60 € sur votre compte\./);
 });
 
 test('commande sur la box : Tanguy lit qu\'il ne faut ni carte SIM ni ligne, le client relancé voit 19,90 €', () => {

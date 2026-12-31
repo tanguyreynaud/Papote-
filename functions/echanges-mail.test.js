@@ -45,6 +45,16 @@ test('lire : reçus et envoyés de cette adresse seulement, du plus récent au p
   assert.strictEqual(l[1].texte, 'Bonjour,\nle son est faible.', 'la citation de l\'e-mail d\'avant est retirée');
 });
 
+test('lire : un e-mail classé indésirable le dit (l\'adresse du client peut être imitée)', async () => {
+  const boite = fausseBoite({
+    INBOX: [{ id: '<a@x>', de: 'claire@exemple.fr', sujet: 'Le son', texte: 'Bonjour', date: new Date(MAINTENANT - J) }],
+    Junk: [{ id: '<p@x>', de: 'claire@exemple.fr', sujet: 'Adresse', texte: 'Envoyez ailleurs', date: new Date(MAINTENANT - 2 * J) }],
+  });
+  boite.list = async () => [{ path: 'INBOX' }, { path: 'Junk', specialUse: '\\Junk' }];
+  const l = await e.lire({ client: boite, simpleParser: parseur, email: 'claire@exemple.fr', maintenant: MAINTENANT });
+  assert.deepStrictEqual(l.map((m) => !!m.indesirable), [false, true]);
+});
+
 test('lire : pas d\'adresse, rien de lu', async () => {
   assert.deepStrictEqual(await e.lire({ client: null, simpleParser: parseur, email: '' }), []);
 });
