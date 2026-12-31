@@ -408,7 +408,6 @@ final class Sync {
         photosGardees.clear();
         prefs.edit().remove("photosGardees").apply();
         prefs.edit().remove("ecrituresEnAttente").apply(); // écritures pour l'ancienne famille
-        prefs.edit().remove("sosRetard").apply();
         prefs.edit().remove("pushJetonEcrit").apply(); // le jeton push sera réécrit dans la nouvelle famille
         prefs.edit().remove("sortieCumul").remove("sortieDernier").remove("sortieDoutes").remove("sortieDepuis").apply();
         lastRemindersJson = null;
@@ -2422,7 +2421,7 @@ final class Sync {
      * était juste), envoi (ms) }, lu par le serveur (functions/sos-retard.js). Champ à part de « sos » : renvoyé plus
      * tard, il n'écrase jamais un SOS en cours. Écrit sur la tablette AVANT de répondre à la page, qui l'oublie alors :
      * Papote arrêté juste après, ou réseau qui retombe, le signalement repart au tour suivant (flushPending), 7 jours au
-     * plus. Faux tant que la tablette n'a pas de famille : la page redemandera.
+     * plus (sans limite si l'horloge n'était pas juste : son âge ne veut rien dire). Faux tant que la tablette n'a pas de famille : la page redemandera.
      */
     boolean signalerSosRetard(long debut, boolean sur) {
         String fid = prefs.getString("fid", null);
@@ -2448,7 +2447,8 @@ final class Sync {
             JSONObject o = new JSONObject(garde);
             String fid = o.optString("fid");
             long envoi = o.optLong("envoi");
-            if (fid.equals(prefs.getString("fid", null)) && System.currentTimeMillis() - envoi < SOS_RETARD_GARDE_MS) {
+            boolean recent = !o.optBoolean("sur") || System.currentTimeMillis() - envoi < SOS_RETARD_GARDE_MS;
+            if (fid.equals(prefs.getString("fid", null)) && recent) {
                 firebase.commit(new JSONArray().put(memberWrite(fid, new JSONObject().put("sosRetard",
                         sosRetardValeur(o.optLong("debut"), o.optBoolean("sur"), envoi)), new JSONArray().put("sosRetard"), null)));
             }

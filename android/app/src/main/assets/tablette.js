@@ -4431,8 +4431,9 @@
     var tenter = function () {
       // L'écran « … a appelé » se ferme d'abord. Un autre appel sonne : on attend sa fin (décroché, il abandonne
       // la relance). Un SOS déjà reparti : on laisse.
-      if (sosRelance !== moi || sosEtat) return;
-      if (gsm || etatAppelsInternet() || inCall()) { if (++essais < 90) setTimeout(tenter, 1000); return; }
+      if (sosRelance !== moi) return;
+      if (sosEtat) { sosRelance = null; return; }
+      if (gsm || etatAppelsInternet() || inCall()) { if (++essais < 90) setTimeout(tenter, 1000); else sosRelance = null; return; }
       sosRelance = null;
       noterAppel('SOS relancé : l’appel qui l’avait annulé n’a pas été décroché');
       showSosCountdown();
@@ -4768,7 +4769,6 @@
   //   sur : l'horloge était juste.
   var SOS_RETARD_CLE = 'papote.sosRetard';
   var SOS_RETARD_TOUR_MS = 5000;
-  var SOS_RETARD_RELANCE_MS = 2 * 60000;
   function sosRetardLu() {
     try { var r = JSON.parse(localStorage.getItem(SOS_RETARD_CLE) || 'null'); return r && r.debut > 0 ? r : null; } catch (e) { return null; }
   }
@@ -4782,7 +4782,7 @@
   }
   function sosRetardDire() {
     // Le SOS peut encore partir, ou repartir si l'appel qui sonne n'est pas décroché ; ou elle est en appel.
-    if (sosEtat || gsm || etatAppelsInternet() || Date.now() - sosARelancer < SOS_RETARD_RELANCE_MS) return;
+    if (sosEtat || gsm || etatAppelsInternet() || sosRelance || Date.now() - sosARelancer < SOS_RELANCE_MS) return;
     var r = sosRetardLu();
     if (!r || !internetLa()) return;
     var pris = false;

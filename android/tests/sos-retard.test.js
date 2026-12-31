@@ -171,6 +171,7 @@ test('Julie appelle en vidéo au retour d’internet : rien n’est dit tant que
     await b.page.evaluate(() => { window.__appel = ''; });
     await b.avancer(6000);
     assert.strictEqual((await dits(b)).length, 1);
+    await sansErreur(b);
   } finally { await b.fermer(); }
 });
 
@@ -200,5 +201,23 @@ test('Décompte annulé, ou SOS parti normalement : rien n’est noté', async (
     await b.avancer(MIN);
     assert.strictEqual(await note(b), null);
     assert.deepStrictEqual(await dits(b), []);
+  } finally { await b.fermer(); }
+});
+
+test('Julie appelle en vidéo pendant les essais et n’est pas décrochée : le SOS repart et sonne, sans annonce en plus', async () => {
+  const b = await tablette();
+  try {
+    await appuyer(b);
+    await b.avancer(MIN);
+    await b.etat({ reseau: reseau(true, false) });
+    await b.avancer(4000);
+    await b.page.evaluate(() => { window.__a = 'sonne'; window.papoteAppelsEtat = () => window.__a; window.Papote.sosPlaceVisio('Julie'); });
+    await b.avancer(20000);
+    await b.page.evaluate(() => { window.__a = ''; window.__genre = 'sonne'; window.Papote.essaiAppel('julie', 'Julie'); });
+    await b.avancer(20000);
+    assert.match(await b.texte('.call-out'), /Ça sonne/);
+    assert.deepStrictEqual(await dits(b), []);
+    assert.strictEqual(await note(b), null);
+    await sansErreur(b);
   } finally { await b.fermer(); }
 });
