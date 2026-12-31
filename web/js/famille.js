@@ -8130,6 +8130,7 @@ function renderMembers(all) {
               ? `Retirer le rôle de responsable à ${m.name} ? Cette personne ne pourra plus accepter de membres, changer les réglages ni gérer l'abonnement.`
               : `Rendre ${m.name} responsable ? Cette personne pourra accepter des membres, changer les réglages de la tablette et gérer l'abonnement.`;
             questionFaire(msg, async () => {
+              if (!isAdmin) await encoreDansLaFamille(m);
               await setFamilyAdmin(m.id, !isAdmin);
               return [isAdmin ? `${m.name} n'est plus responsable` : `${m.name} est responsable`];
             }, isAdmin ? 'Retirer le rôle' : 'Rendre responsable');
@@ -8277,14 +8278,24 @@ async function setFamilyAdmin(uid, on) {
     'Rien n\'a changé');
 }
 
+// Retiré par un autre responsable (ou parti) pendant que la fenêtre était ouverte : « Lea est responsable » s'affichait, et
+// son rôle restait noté pour le jour où cette personne reviendrait (31/12).
+async function encoreDansLaFamille(m) {
+  const la = await enregistrerIci(async () => (await getDocFromServer(doc(db, 'families', session.fid, 'members', m.id))).exists(), 'Rien n\'a changé');
+  if (!la) throw new Rate(`${m.name} n'est plus dans la famille`, '', { reessayer: false });
+}
+
 async function removeMember(m) {
   await questionFaire(`Retirer ${m.name} de la famille ? Son téléphone ne recevra plus rien.\nPour revenir, il faudra l'inviter de nouveau.`, () => retirerProche(m));
 }
 async function retirerProche(m) {
   // Jamais gardé pour plus tard (24/12) : ce proche aurait été retiré à la réouverture de l'appli, sans prévenir.
-  await enregistrerIci(() => ecrireMaintenant((tx) => tx.delete(doc(db, 'families', session.fid, 'members', m.id))), `${m.name} est toujours dans la famille`);
-  // Déjà retiré : un rôle qui reste noté sur la famille ne donne plus rien, ce n'est pas un échec.
-  if ((session.family.admins || []).includes(m.id)) await setFamilyAdmin(m.id, false).catch((err) => console.warn('Rôle non retiré', err));
+  // Son rôle de responsable part avec sa fiche, d'un seul coup : resté noté (réseau coupé entre les deux), il revenait tout
+  // seul le jour où cette personne était réinvitée (31/12).
+  await enregistrerIci(() => ecrireMaintenant((tx) => {
+    tx.delete(doc(db, 'families', session.fid, 'members', m.id));
+    if ((session.family.admins || []).includes(m.id)) tx.update(doc(db, 'families', session.fid), { admins: arrayRemove(m.id) });
+  }), `${m.name} est toujours dans la famille`);
   return [`${m.name} ne fait plus partie de la famille`];
 }
 
@@ -8954,10 +8965,12 @@ async function withAboError(fn) {
     await fn();
   } catch (err) {
     console.error(err);
-    zone.textContent = err.code === 'functions/not-found'
+    zone.textContent = horsReseau() ? 'Pas de réseau. Vérifiez la connexion de ce téléphone, puis réessayez.'
+      : err.code === 'functions/not-found'
       ? `Aucun paiement trouvé pour ${myEmail()}. Utilisez la même adresse que sur le site.`
       : messageServeur(err) || "L'opération n'a pas pu aboutir. Réessayez dans un instant.";
     zone.hidden = false;
+    zone.scrollIntoView({ block: 'nearest' }); // sous les factures, hors de l'écran : le bouton semblait ne rien faire (31/12)
   }
 }
 
@@ -8986,7 +8999,7 @@ const maCarteAttendue = () => carteAttendue()?.uid === session?.uid && !!session
 const textePortail = (id) => (maCarteAttendue() ? 'Ajouter ma carte' : id !== 'btn-portail-page' && regleAttendu ? 'Paiement en cours…' : TEXTES_PORTAIL[id]);
 function direPasLePayeur() {
   const nom = nomDuPayeur();
-  notice(`${nom ? `${nom} paie l'abonnement.\nSeule cette personne` : 'Seule la personne qui paie l\'abonnement'} peut ouvrir la page de paiement, où sont sa carte et son adresse.\nPour payer vous-même, touchez « Payer à la place », plus bas sur la page « Abonnement et paiement ».`);
+  notice(`${nom ? `${nom} paie l'abonnement.\nSeule cette personne` : 'Seule la personne qui paie l\'abonnement'} peut ouvrir la page de paiement, où sont sa carte et son adresse.${$('payeur-carte').hidden ? '' : '\nPour payer vous-même, touchez « Payer à la place », plus bas sur la page « Abonnement et paiement ».'}`);
 }
 // Grisé avec une explication (règle du 09/12) : un autre responsable voit le bouton, le toucher dit pourquoi.
 function majBoutonsPortail() {
@@ -9183,6 +9196,12 @@ async function renderFactures() {
   });
   renderAttestations(liste);
 }
+// Le réseau revient pendant qu'on regarde la page : les factures aussi, sans avoir à toucher « Réessayer » (31/12).
+window.addEventListener('online', () => {
+  if (!session || $('view-abonnement').hidden || $('factures-reessayer').hidden) return;
+  $('abo-page-error').hidden = true;
+  $('factures-reessayer').click();
+});
 $('factures-reessayer')?.addEventListener('click', () => { if (finRatee) relireFin(); renderFactures(); });
 // Attestations fiscales (NOVA, functions/attestations.js) : en tête des factures, au payeur seulement. Rien tant que
 // Papote n'a pas de numéro : la liste du serveur est vide. Une erreur ne cache pas les factures.
@@ -9736,7 +9755,7 @@ const sansAnnee = (date) => date.replace(/ \d{4}$/, '');
 function direTablette(abo) {
   if (!abo?.resiliationLe || abo.tablette === 'achetee') return;
   direLignesAbo(lignesAbo.filter((t) => t !== RENVOYER_TABLETTE).concat(tabletteARendreDite(abo) ? RENVOYER_TABLETTE : []));
-  $('abo-page-resume').hidden = !lignesAbo.length;
+  $('abo-page-resume').hidden = !lignesAbo.length && abo.statut !== 'resilie';
 }
 
 // Demandé au serveur une fois par état d'abonnement (pas à chaque mise à jour de la famille).
@@ -9941,6 +9960,7 @@ function renderAbonnement() {
   $('abo-card').hidden = false;
   $('abo-titre').hidden = false;
   $('abo-readonly').hidden = admin || !abo;
+  $('btn-portail-page').closest('.card').hidden = !admin; // rôle retiré pendant qu'on regarde la page
   if (!abo) {
     $('abo-page-resume').hidden = true;
     $('abo-status').textContent = 'Formule d\u2019origine, sans abonnement payant';
@@ -9986,7 +10006,9 @@ function renderAbonnement() {
     $('abo-page-etat').textContent = $('abo-status').textContent;
     // Même couleur aussi (Tanguy, 05/12) : « Actif » en vert ; en retard, en pause, résilié en rouge.
     $('abo-page-etat').className = `abo-page-etat ${$('abo-status').className}`;
-    $('abo-page-resume').hidden = !details.length;
+    $('abo-page-resume').hidden = !details.length && statut !== 'resilie'; // « Résilié » se lit aussi sur cette page
+    // En retard et déjà en train de s'arrêter : la date d'arrêt reste sous « Paiement refusé » (31/12).
+    for (const id of ['abo-card', 'abo-page-resume']) $(id).classList.toggle('arret-prevu', !!arretPrevu);
     direPause(abo);
     const enCours = ['actif', 'impaye'].includes(statut);
     // En pause avec son abonnement Stripe : un seul geste, régler le paiement (plus de choix de formule).
