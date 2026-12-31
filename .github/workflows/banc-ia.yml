@@ -1,0 +1,44 @@
+# Banc IA (31/12) : mêmes questions et mêmes factures inventées à Sonnet 5.5 et 5.6 (outils/banc-ia/comparer.js), 2 $ au plus.
+# Se lance seulement quand outils/banc-ia/lancer.json change sur cette branche (geste de Gestion 2).
+# Clé : secret BANC_ANTHROPIC, jamais affichée. À effacer quand l'essai est fini. Ne pas fusionner dans main.
+name: Banc IA
+on:
+  push:
+    branches: [claude/project-thread-qixn1p]
+    paths: ['outils/banc-ia/lancer.json']
+permissions:
+  contents: write
+concurrency:
+  group: banc-ia
+  cancel-in-progress: false
+jobs:
+  banc:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Code 5.5 (avant) et 5.6 (cette branche)
+        run: |
+          git worktree add --detach "$RUNNER_TEMP/avant" bd1a72f
+          (cd functions && npm ci --no-audit --no-fund)
+          ln -s "$PWD/functions/node_modules" "$RUNNER_TEMP/avant/functions/node_modules"
+      - name: Banc
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.BANC_ANTHROPIC }}
+        run: |
+          mkdir -p outils/banc-ia/resultats
+          BANC_AVANT="$RUNNER_TEMP/avant" node outils/banc-ia/comparer.js 2>&1 | tee outils/banc-ia/resultats/journal.txt
+          exit ${PIPESTATUS[0]}
+      - name: Ranger les résultats
+        if: always()
+        run: |
+          git config user.name "banc-ia"
+          git config user.email "banc-ia@users.noreply.github.com"
+          git add outils/banc-ia/resultats
+          git commit -qm "Banc IA : résultats [skip ci]" || exit 0
+          for i in 1 2 3; do git pull -q --rebase origin claude/project-thread-qixn1p && git push origin HEAD:claude/project-thread-qixn1p && break; sleep 5; done

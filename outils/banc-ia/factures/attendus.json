@@ -1,0 +1,91 @@
+{
+ "1-blackview.pdf": {
+  "facture": true,
+  "confirmation": false,
+  "fournisseur": "Blackview",
+  "numero": "INV-2026-118843",
+  "date": "2026-12-02",
+  "montant": 319.98,
+  "tva": 53.33,
+  "categorie": "tablettes",
+  "tablettes": {
+   "quantite": 2,
+   "numeros": [
+    "BV60P2611A00412",
+    "BV60P2611A00417"
+   ]
+  }
+ },
+ "2-sosh-mensuel.pdf": {
+  "facture": true,
+  "confirmation": false,
+  "fournisseur": "Sosh",
+  "numero": "0012345678-1225",
+  "date": "2026-12-05",
+  "montant": 10.99,
+  "tva": 1.83,
+  "categorie": "sim",
+  "ligne": "0781223344",
+  "cartesSim": null
+ },
+ "3-kits-sim.pdf": {
+  "facture": true,
+  "categorie": "sim",
+  "montant": 3.0,
+  "cartesSim": {
+   "quantite": 3,
+   "goParMois": 20,
+   "renouvellementAuto": true,
+   "periodeForfait": "mois",
+   "finForfait": "reduit",
+   "identifiantClient": "AT-559201"
+  }
+ },
+ "4-amazon-confirmation.pdf": {
+  "facture": true,
+  "confirmation": true,
+  "numero": "402-8812231-5512345",
+  "montant": 31.48,
+  "categorie": "materiel"
+ },
+ "5-ovh.pdf": {
+  "facture": true,
+  "fournisseur": "OVH",
+  "numero": "FR51234567",
+  "montant": 9.59,
+  "tva": 1.6,
+  "categorie": "hebergement"
+ },
+ "6-newsletter.pdf": {
+  "facture": false
+ },
+ "7-anthropic-usd.pdf": {
+  "facture": true,
+  "montant": 42.17,
+  "devise": "USD",
+  "categorie": "logiciels"
+ },
+ "8-sncf.pdf": {
+  "facture": true,
+  "montant": 38.4,
+  "tva": 3.49,
+  "categorie": "deplacements"
+ },
+ "9-lyca-recharge.txt": {
+  "facture": true,
+  "confirmation": false,
+  "montant": 4.99,
+  "categorie": "sim",
+  "ligne": "0751001122"
+ },
+ "10-avis-expedition.txt": {
+  "facture": false
+ },
+ "11-ticket.jpg": {
+  "facture": true,
+  "montant": 25.6,
+  "tva": 4.27,
+  "categorie": "emballage",
+  "date": "2026-12-21"
+ }
+}
