@@ -2023,6 +2023,7 @@ function menuCommande(c, zoneRemplacement, etiquette, rares = []) {
     // Dès l'arrivée de la tablette (le premier mois suit la même règle), et encore après un arrêt : le certificat arrive tard.
     !c.offerte && String(c.id).startsWith('sub_') && c.expedition === 'envoyee' && c.fid
       ? { libelle: enPause ? 'Changer les dates d\'hospitalisation…' : 'Noter une hospitalisation…', faire: () => lancer(() => pauseHospitalisation(c)) } : null,
+    c.expedition !== 'annulee' ? { libelle: 'Corriger l\'adresse e-mail', faire: () => lancer(() => corrigerEmail(c)) } : null,
     enPause ? { libelle: 'Reprendre les prélèvements', faire: () => lancer(() => reprendrePrelevements(c)) } : null,
     // A7 (Tanguy, 12/11) : la tablette n'est pas encore revenue, le client a besoin de quelques jours de plus.
     c.restitution && c.restitution.statut === 'attendue' && c.restitution.avant && !c.offerte
@@ -2096,7 +2097,12 @@ function blocMailErreur(c) {
   const raison = texte.includes(' : ') ? texte.slice(texte.lastIndexOf(' : ') + 3) : '';
   const phrases = panne
     ? [`${sujet}${c.mailErreurLe ? `, le ${jour(c.mailErreurLe)}` : ''} : panne de notre service d'envoi, pas un souci d'adresse.`, 'Le bandeau s\'en va seul au prochain e-mail envoyé.']
-    : [`${sujet} non reçu${quand}${raison ? ` : ${raison}` : ''}.`, 'Vérifier l\'adresse avec le client.'];
+    : [`${sujet} non reçu${quand}${raison ? ` : ${raison}` : ''}.`, c.telephone ? 'Demandez-lui sa bonne adresse.' : 'Vérifier l\'adresse avec le client.'];
+  // Le joindre tout de suite, numéro en clair (Tanguy, 31/12) : l'e-mail ne marche pas, il reste le téléphone. « SMS » seulement
+  // pour un portable français.
+  const tel = panne || !c.telephone ? '' : String(c.telephone).replace(/[^\d+]/g, '');
+  const portable = /^(?:0|\+33|0033)[67]\d{8}$/.test(tel);
+  const sms = `Bonjour, ici Papote. Nos e-mails n'arrivent pas à l'adresse ${c.email || 'donnée à la commande'}. Quelle est la bonne ? Merci !`;
   const regler = async (e) => {
     const b = e.currentTarget;
     if (b.disabled) return;
@@ -2118,7 +2124,11 @@ function blocMailErreur(c) {
   return h('div', { class: 'alerte-doublon alerte-mail', role: 'alert' },
     h('strong', {}, 'Un e-mail à ce client n\'est pas arrivé'),
     ...phrases.map((t) => h('p', {}, t)),
-    h('div', { class: 'actions-alerte' }, h('button', { type: 'button', class: 'secondary small-btn no-print', onclick: regler }, 'Réglé')));
+    h('div', { class: 'actions-alerte' },
+      tel ? h('a', { class: 'primary small-btn no-print', href: `tel:${tel}` }, `Appeler le ${telLisible(c.telephone)}`) : null,
+      portable ? h('a', { class: 'secondary small-btn no-print', href: `sms:${tel}?body=${encodeURIComponent(sms)}` }, 'SMS') : null,
+      panne || c.expedition === 'annulee' ? null : h('button', { type: 'button', class: 'secondary small-btn no-print', onclick: () => lancerActionCommande(() => corrigerEmail(c)) }, 'Corriger l\'adresse'),
+      h('button', { type: 'button', class: 'secondary small-btn no-print', onclick: regler }, 'Réglé')));
 }
 
 async function retourEnMain(c, main) {
@@ -2251,6 +2261,15 @@ async function plusDeTemps(c) {
   if (!await demander(`Laisser 15 jours de plus à ${c.nom || c.email || 'ce client'} ?\n\nLa date limite du retour passe du ${jour(c.restitution.avant)} au **${jour(c.restitution.avant + 15 * 864e5)}**. Rien n'est prélevé avant.`, { oui: 'Laisser 15 jours de plus' })) throw 'non';
   const r = await patienter('Nouvelle date limite…', () => appeler('gestionCommande', { commande: c.id, action: 'plusDeTemps', avant: c.restitution.avant }));
   return `Nouvelle date limite du retour : ${jour(r.avant)}.`;
+}
+
+// Faute de frappe dans l'adresse donnée à la commande (31/12) : corrigée partout d'un coup, la confirmation repart (serveur,
+// adresse-client.js). Avant, le bandeau disait de vérifier l'adresse, sans rien pour la changer.
+async function corrigerEmail(c) {
+  const email = await saisir(`Corriger l'adresse de ${c.nom || 'ce client'} ?\n\nLa confirmation de commande repart à la bonne adresse, avec le bouton pour entrer dans l'appli.`, c.email || '', { oui: 'Corriger l\'adresse' });
+  if (email === null) throw 'non';
+  const r = await patienter('Correction de l\'adresse…', () => appeler('gestionCommande', { commande: c.id, action: 'corrigerEmail', email }));
+  return `Adresse corrigée : ${r.email}. La confirmation de commande repart à cette adresse.${r.stripe === 'echec' ? '\n\nMais Stripe n\'a pas pris la nouvelle adresse : corrigez-la sur la fiche du client dans Stripe.' : ''}`;
 }
 
 // A9 : le dernier mois payé est remboursé, au prix payé (29,90 €, 19,90 € sur une box) (une seule fois par mois payé, même en double appui).

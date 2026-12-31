@@ -1231,7 +1231,11 @@ body:has([data-panneau].attend:not([hidden])) #periode { visibility: hidden; }
 .admin-body .grille label.depot .choix-fichier { display: flex; align-items: center; gap: 4px 8px; flex-wrap: wrap; margin-top: 8px; }
 .admin-body .grille label.depot .choix-fichier .choix-fichier-nom { display: inline; margin: 0; font-size: 13px; min-width: 0; overflow-wrap: anywhere; }
 /* Bandeau « e-mail pas arrivé » : « Réglé » sous le texte, à gauche (09/12). */
-.admin-body .alerte-mail .actions-alerte { margin-top: 8px; display: flex; }
+.admin-body .alerte-mail .actions-alerte { margin-top: 8px; display: flex; flex-wrap: wrap; gap: 8px; }
+/* « Appeler le 06… » et « SMS » sont des liens : mêmes boutons que « Corriger l'adresse » et « Réglé » (31/12). */
+.admin-body .alerte-mail .actions-alerte a { display: inline-flex; align-items: center; justify-content: center; border-radius: 10px; text-decoration: none; white-space: nowrap; }
+.admin-body .alerte-mail .actions-alerte a.primary { color: #fff; }
+.admin-body .alerte-mail .actions-alerte a.secondary { color: var(--text); }
 /* Erreurs signalées par les applis (19/12) : une carte par erreur, qui, quand, quoi, sur quel téléphone. */
 .admin-body .dialog-liste { max-width: 560px; }
 .admin-body .dialog-liste .incidents-filtres { display: flex; gap: 8px; flex-wrap: wrap; margin: 0 0 12px; }
