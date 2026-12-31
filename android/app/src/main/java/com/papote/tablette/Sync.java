@@ -2416,6 +2416,34 @@ final class Sync {
         });
     }
 
+    /**
+     * SOS jamais parti, dit à la famille au retour d'internet : members/{uid}.sosRetard = { debut (ms), sur (l'horloge
+     * était juste), envoi (ms) }, lu par le serveur (functions/sos-retard.js). Champ à part de « sos » : renvoyé plus
+     * tard, il n'écrase jamais un SOS en cours. Pas passé : gardé et refait au tour suivant (commitOrKeep), même après
+     * un redémarrage. Faux tant que la tablette n'a pas de famille : la page redemandera.
+     */
+    boolean signalerSosRetard(long debut, boolean sur) {
+        if (prefs.getString("fid", null) == null || debut <= 0) return false;
+        long envoi = System.currentTimeMillis();
+        return handler.post(() -> {
+            String fid = prefs.getString("fid", null);
+            if (fid == null) return;
+            try {
+                commitOrKeep(memberWrite(fid, new JSONObject().put("sosRetard", sosRetardValeur(debut, sur, envoi)),
+                        new JSONArray().put("sosRetard"), null));
+            } catch (JSONException e) {
+                Log.w(TAG, "SOS en retard non signalé à la famille", e);
+            }
+        });
+    }
+
+    static JSONObject sosRetardValeur(long debut, boolean sur, long envoi) throws JSONException {
+        return new JSONObject().put("mapValue", new JSONObject().put("fields", new JSONObject()
+                .put("debut", new JSONObject().put("integerValue", String.valueOf(debut)))
+                .put("sur", new JSONObject().put("booleanValue", sur))
+                .put("envoi", new JSONObject().put("integerValue", String.valueOf(envoi)))));
+    }
+
     /** Visage vu par la caméra : members/{uid}.lastSeen, pour l'alerte « pas vue ce matin ». */
     void seen() {
         handler.post(() -> heartbeat(prefs.getString("fid", null), "lastSeen"));

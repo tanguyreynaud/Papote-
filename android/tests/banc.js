@@ -73,7 +73,7 @@ function imitation(etat) {
     // Heure d'un serveur (Horloge.java) : etat.ecartHeure en ms (serveur − tablette) ; absent = aucun serveur n'a répondu.
     ecartHeure: () => (window.__etat.ecartHeure === undefined ? '' : String(window.__etat.ecartHeure)),
     simBudget: () => JSON.stringify(window.__etat.forfait || { plafondMo: 1000, consoMo: 0, niveau: 0, sim: false, cycleDebut: '2026-10-01' }),
-    logError: note('logError'), logAppel: note('logAppel'), sosSignaler: note('sosSignaler'), wifiDone: note('wifiDone'),
+    logError: note('logError'), logAppel: note('logAppel'), sosSignaler: note('sosSignaler'), sosRetard: (...args) => { window.__appels.push({ nom: 'sosRetard', args }); return !window.__etat.sosRetardKo; }, wifiDone: note('wifiDone'),
     chercherFamille: note('chercherFamille'), eteindreEcran: note('eteindreEcran'),
     welcomeBack: note('welcomeBack'), welcomeSeen: note('welcomeSeen'),
     // « Bonjour » à l'entrée dans la famille (etat.bonjour) ; bonjourDit l'oublie, comme Android.

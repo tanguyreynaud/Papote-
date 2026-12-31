@@ -4638,6 +4638,7 @@
             if (discret && gsm) { abandonner(); return; } // elle est au téléphone (le 15, un proche) : plus tard
             if (!parti) {
               parti = true;
+              sosRetardOublier(); // la famille le sait maintenant
               sosNoter({ phase: 'internet', sonne: true });
               if (discret) {
                 // Le réseau est revenu : le SOS part, l'écran d'attente laisse la place à « Ça sonne… ».
@@ -4750,11 +4751,44 @@
     }
     var deja = sosEtat.sonne || sosEtat.telFait; // les téléphones ont sonné avant la coupure
     sosNoter({ phase: 'attente-reseau' });
+    if (!deja) sosRetardNoter(sosEtat.debut);
     noterAppel('SOS : pas parti, ni internet ni téléphone ; la tablette réessaie');
     sosEcranUrgence(deja ? 'Personne n’a encore répondu' : 'SOS pas encore parti', 'Pas de réseau. La tablette réessaie.', true,
       { titre: deja ? '' : 'Votre SOS n’est pas parti', panne: sosBoxPanne() });
     sosAttendreReseau();
   }
+
+  // ---------- SOS jamais parti : la famille l'apprend au retour d'internet (Tanguy, 31/12) ----------
+  // Au bout de 10 minutes sans réseau la tablette arrête d'essayer, et la famille ne savait jamais que Mamie avait appuyé.
+  // L'appui est noté dès que l'écran dit « pas parti » (il survit à une tablette éteinte), et oublié si le SOS part
+  // finalement. Sinon, une fois le SOS fini et internet revenu, Android l'écrit sur la fiche de la tablette
+  // (members/{uid}.sosRetard, gardé et réessayé s'il ne passe pas) et le serveur prévient la famille
+  // (functions/sos-retard.js : « Mamie a appuyé sur SOS à 14 h 10, internet était coupé »).
+  //   papote.sosRetard { debut, sur } : heure du premier appui resté sans suite ; sur : l'horloge était juste.
+  var SOS_RETARD_CLE = 'papote.sosRetard';
+  var SOS_RETARD_TOUR_MS = 5000;
+  function sosRetardLu() {
+    try { var r = JSON.parse(localStorage.getItem(SOS_RETARD_CLE) || 'null'); return r && r.debut > 0 ? r : null; } catch (e) { return null; }
+  }
+  function sosRetardNoter(debut) {
+    if (sosRetardLu()) return; // appuis répétés pendant la même coupure : la première heure reste
+    try { localStorage.setItem(SOS_RETARD_CLE, JSON.stringify({ debut: debut, sur: heureSure() })); } catch (e) { }
+  }
+  function sosRetardOublier() {
+    try { localStorage.removeItem(SOS_RETARD_CLE); } catch (e) { }
+  }
+  function sosRetardDire() {
+    if (sosEtat || gsm) return; // le SOS peut encore partir, ou elle est au téléphone
+    var r = sosRetardLu();
+    if (!r || !internetLa()) return;
+    var pris = false;
+    try { pris = !!(android() && android().sosRetard) && android().sosRetard(JSON.stringify(r)) === true; } catch (e) { pris = false; }
+    if (!pris) return;
+    sosRetardOublier();
+    noterAppel('SOS : internet est revenu, la famille va savoir que le SOS n’était pas parti');
+  }
+  setInterval(sosRetardDire, SOS_RETARD_TOUR_MS);
+
   function sosAttendreReseau() {
     // Essai parti pendant la coupure, box déjà revenue : c'est un retour, un essai neuf part tout de suite.
     var dernier = Date.now(), internet = sosEssai ? sosEssai.internet : internetLa();
@@ -4864,6 +4898,7 @@
     sosNoter({ phase: 'tel', liste: appeles, tous: liste, index: -1, sms: sosSmsParti, attendreGsm: false, enLigneDepuis: 0, tour: 1 });
     sosSuiviDemarrer(appeles); // le message de fin va à ceux qui ont reçu le SMS : les mêmes 5
     if (liste.length > appeles.length) noterAppel('SOS : SMS et appels aux ' + appeles.length + ' premiers proches sur ' + liste.length);
+    sosRetardOublier(); // la famille le sait maintenant : SMS et appels
     renderSos('starting', 'SOS : on prévient la famille…', null, null);
     sosChaine(appeles, 0)(false);
   }
@@ -4968,7 +5003,12 @@
     if (sosEtat || gsm) return false; // déjà en route dans cette page
     var e = sosLu();
     if (!e) return false;
-    if (!sosValable(e)) { sosFini(); return false; }
+    if (!sosValable(e)) {
+      // Tablette éteinte avant que l'écran ait pu dire « pas parti » : personne ne l'a su.
+      if (e.phase === 'internet' && !e.sonne && !e.telFait && e.debut <= Date.now()) sosRetardNoter(e.debut);
+      sosFini();
+      return false;
+    }
     var appel = null;
     try { appel = JSON.parse((android() && android().phoneState) ? (android().phoneState() || '{}') : '{}'); } catch (x) { appel = null; }
     var enCours = appel && appel.etat && appel.etat !== 'fin';

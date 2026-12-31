@@ -871,6 +871,16 @@ public class MainActivity extends Activity implements Sync.Listener {
             } catch (JSONException ignored) { }
         }
 
+        /** SOS jamais parti (ni internet ni téléphone), dit à la famille au retour d'internet. Vrai si Android s'en charge. */
+        @JavascriptInterface
+        public boolean sosRetard(String json) {
+            try {
+                JSONObject o = new JSONObject(json);
+                return sync != null && sync.signalerSosRetard(o.optLong("debut", 0), o.optBoolean("sur", false));
+            } catch (JSONException e) {
+                return false;
+            }
+        }
 
         @JavascriptInterface
         public void wifiDone() {
