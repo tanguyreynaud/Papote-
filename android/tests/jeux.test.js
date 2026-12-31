@@ -792,7 +792,8 @@ test('Rami : chaque geste d\'Anatole est dit et montré ; repiocher ne secoue pa
     await b.toucher('[data-carte="904"]');
     await b.toucher('.jx-jeter');
     const vus = [];
-    for (let i = 0; i < 60 && !(await b.visible('.jx-aide-moi')); i++) {
+    // 20 s au plus : le tour d'Anatole dure 3 s, et 2 s de plus par combinaison posée (les cartes sont au hasard).
+    for (let i = 0; i < 200 && !(await b.visible('.jx-aide-moi')); i++) {
       await b.avancer(100);
       const t = await b.page.evaluate(() => [...document.querySelectorAll('.jx-etape.lui')].map((e) => e.textContent)[0]);
       if (t && vus[vus.length - 1] !== t) vus.push(t);
