@@ -141,8 +141,6 @@ function ouvrirBase(database) {
 let db = ouvrirBase(base.database);
 export { db };
 
-/** De quoi ouvrir la même base avec un autre compte (tablette de démonstration, tablette-demo.js). */
-export const reglagesBase = () => ({ config: firebaseConfig, database: base.database });
 /** Le serveur ne répond pas : l'ouverture lit la copie gardée, sans attendre les 10 s de Firestore. */
 function ouvrirSurLaCopie() {
   if (!surLaCopie || surLaCopie.finie || surLaCopie.active) return;
@@ -212,10 +210,10 @@ export async function viderCacheLocal() {
 }
 // Écriture d'un document par une simple demande web, pour le seul moment où l'écriture ordinaire ne part plus :
 // la page qui se ferme (appel.js, « j'ai raccroché »). jetonsRest() se demande d'avance, tant que la page vit.
-export async function jetonsRest({ appliNeuve = false } = {}) {
+export async function jetonsRest() {
   const id = auth.currentUser ? await auth.currentUser.getIdToken() : '';
   let appli = '';
-  try { if (appCheck) appli = (await jetonDeAppCheck(appCheck, appliNeuve)).token || ''; } catch (e) { /* sans App Check */ }
+  try { if (appCheck) appli = (await jetonDeAppCheck(appCheck, false)).token || ''; } catch (e) { /* sans App Check */ }
   return { id, appli };
 }
 export function adresseRest(chemin) {

@@ -5,7 +5,6 @@ import { dialog } from './ui.js';
 import { appeler, messageErreur, signalerChangement } from './gestion-api.js';
 import { demander, prevenir, annoncer, menuPoints } from './dialogue.js';
 import { ESPACES, NOMS_ESPACES, mesDroits, roleAffiche } from './droits.js';
-import { chargerDemo } from './demo-admin.js';
 import { getApp } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-app.js';
 import { getAuth } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-auth.js';
 
@@ -103,7 +102,6 @@ async function retirerPoste(p) {
 export async function chargerPersonnes() {
   if (!$('personnes-liste') || !mesDroits().responsable || enCours) return;
   enCours = true;
-  chargerDemo();
   try {
     personnes = (await appeler('adminPersonnes', { action: 'lister' })).personnes || [];
     $('personnes-erreur').hidden = true;

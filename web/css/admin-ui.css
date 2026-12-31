@@ -2119,9 +2119,3 @@ html .admin-body .rentabilite-titre { margin: 18px 0 8px; font-size: 18px; }
 html .admin-body .rentabilite-boutons { flex-wrap: nowrap; align-items: center; }
 html .admin-body .rentabilite-boutons > .fg-bouton { flex: 1 1 auto; }
 html .admin-body .rentabilite-boutons > .menu-points { flex: 0 0 auto; }
-/* Démonstration pour Apple et Google (Réglages > Personnes) */
-.demo-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
-.demo-ligne { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 0; text-align: left; }
-.demo-ligne > span { display: grid; min-width: 0; }
-.demo-ligne:last-child { margin-bottom: 12px; }
-.demo-ligne strong { font-size: .88rem; overflow-wrap: anywhere; user-select: all; }
