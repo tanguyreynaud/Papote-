@@ -2124,6 +2124,8 @@ a { text-decoration: none; }
 .rg-liste > .rg-ligne, summary.rg-ligne { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 64px; margin: 0 !important; padding: 12px 14px; text-align: left; font-weight: 400; border-radius: 0; cursor: pointer; }
 .rg-ligne .toggle-text { flex: 1; }
 .rg-ligne .toggle-text span { font-size: 16px; }
+/* Lignes à interrupteur : le même titre que les autres lignes de la liste (31/12). */
+#rg-tablette .rg-ligne .toggle-text strong { font-family: var(--display); letter-spacing: -.01em; }
 .rg-titre { flex: 1; min-width: 0; font-family: var(--display); font-size: 17px; font-weight: 700; color: var(--text); }
 .rg-bouton:active { background: color-mix(in srgb, var(--accent) 7%, transparent); }
 .rg-danger .rg-titre { color: var(--danger); }

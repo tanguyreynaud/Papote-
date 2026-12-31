@@ -11248,10 +11248,14 @@ $('family-name').addEventListener('input', () => showError($('family-name-error'
 $('nom-prepare-input').addEventListener('input', () => showError($('nom-prepare-error'), ''));
 
 // Nom de la tablette (nom de la famille).
+// Dans chaque fenêtre, ce qui n'a pas été touché n'est pas écrit : « Enregistrer » ne remet pas comme avant ce qu'un autre
+// responsable vient de changer (31/12, 3e passe).
+let nomDepart = '';
 SETTINGS['family-name-card'] = {
   titre: 'Photo et nom',
   fill() {
-    $('family-name').value = session.family.name;
+    nomDepart = session.family.name;
+    $('family-name').value = nomDepart;
     showError($('family-name-error'), '');
     photoVide('tface', 'family-name');
   },
@@ -11267,7 +11271,7 @@ SETTINGS['family-name-card'] = {
       // La base a pu répondre pendant l'écriture (photo encore « en attente ») : la carte est redessinée sans la ligne.
       renderTabletFace();
     }
-    const nomChange = name !== session.family.name || !!session.family.nomAChoisir;
+    const nomChange = (name !== nomDepart && name !== session.family.name) || !!session.family.nomAChoisir;
     if (nomChange) {
       // Famille préparée : le serveur enlève aussi le nom d'attente et renomme la fiche de la tablette.
       if (session.family.nomAChoisir) await nommerFamillePreparee(session.fid, name);
@@ -11458,13 +11462,18 @@ function renderSleep() {
 
 $('sleep-from').innerHTML = OPTIONS_COUCHER;
 $('sleep-to').innerHTML = OPTIONS_REVEIL;
+let nuitDepart = ['', '']; // les deux heures à l'ouverture
 SETTINGS['sleep-card'] = {
   fill() {
     const v = veilleActuelle();
-    $('sleep-from').value = valeurHeure(v.de, v.deMin);
-    $('sleep-to').value = valeurHeure(v.a, v.aMin);
+    nuitDepart = [valeurHeure(v.de, v.deMin), valeurHeure(v.a, v.aMin)];
+    [$('sleep-from').value, $('sleep-to').value] = nuitDepart;
   },
   async save() {
+    // L'heure pas touchée suit la base : un autre responsable a pu la changer pendant que la fenêtre était ouverte.
+    const v = veilleActuelle();
+    if ($('sleep-from').value === nuitDepart[0]) $('sleep-from').value = valeurHeure(v.de, v.deMin);
+    if ($('sleep-to').value === nuitDepart[1]) $('sleep-to').value = valeurHeure(v.a, v.aMin);
     const veille = veilleChoisie($('sleep-from'), $('sleep-to'));
     // Les heures dans le message : on relit « de 21 h à 8 h » sans chercher la ligne (tests du 21/11, Paul).
     await saveFamily({ veille }, `Enregistré : écran éteint de ${heureVeille(veille.de, veille.deMin)} à ${heureVeille(veille.a, veille.aMin)}`);
@@ -11487,9 +11496,11 @@ function renderAlertePasVue() {
   $('alerte-pas-vue-value').textContent = `Si pas touchée pendant ${joursTexte(joursPasVue())}`;
 }
 let alertePasVueEnCours = false;
+let alerteDepart = 0;
 SETTINGS['alerte-pas-vue-card'] = {
   fill() {
-    $('alerte-pas-vue-liste').value = String(joursPasVue());
+    alerteDepart = joursPasVue();
+    $('alerte-pas-vue-liste').value = String(alerteDepart);
   },
   async save() {
     // Double appui : le second envoi ne part jamais (le bouton est aussi désactivé pendant l'envoi).
@@ -11497,7 +11508,7 @@ SETTINGS['alerte-pas-vue-card'] = {
     const choisi = Number($('alerte-pas-vue-liste').value);
     if (!Number.isInteger(choisi) || choisi < 1 || choisi > 5) return false;
     const message = `Alerte enregistrée : après ${joursTexte(choisi)}`;
-    if (choisi === session.family?.alertePasVueJours) { direFait(message); return true; }
+    if (choisi === alerteDepart || choisi === session.family?.alertePasVueJours) { direFait(message); return true; }
     alertePasVueEnCours = true;
     try {
       await saveFamily({ alertePasVueJours: choisi }, message);
@@ -11535,9 +11546,11 @@ function renderQualiteVisio() {
   reglerReceptionSim(receptionSim());
 }
 let qualiteVisioEnCours = false;
+let qualiteDepart = '';
 SETTINGS['qualite-visio-card'] = {
   fill() {
     const q = qualiteVisio();
+    qualiteDepart = q;
     document.querySelectorAll('input[name="qualite-visio"]').forEach((r) => { r.checked = r.value === q; });
   },
   async save() {
@@ -11545,7 +11558,7 @@ SETTINGS['qualite-visio-card'] = {
     const choisi = document.querySelector('input[name="qualite-visio"]:checked')?.value;
     if (!QUALITES_VISIO[choisi]) return false;
     const message = `Image des appels : ${QUALITES_VISIO[choisi].nom}`;
-    if (choisi === qualiteVisio()) { direFait(message); return true; }
+    if (choisi === qualiteDepart || choisi === qualiteVisio()) { direFait(message); return true; }
     const q = QUALITES_VISIO[choisi];
     qualiteVisioEnCours = true;
     try {
@@ -11639,9 +11652,11 @@ const accueilChoisi = (o) => (o?.accueil === 'visages' ? 'visages' : 'heure');
 const VITESSES_DIAPORAMA = { lent: 'Lent', normal: 'Normal', rapide: 'Rapide' };
 const vitesseDiaporama = (o) => (o?.diaporama === 'lent' || o?.diaporama === 'rapide' ? o.diaporama : 'normal');
 let diaporamaEnCours = false;
+let diaporamaDepart = '';
 SETTINGS['diaporama-card'] = {
   fill() {
     const v = vitesseDiaporama(optionsActuelles());
+    diaporamaDepart = v;
     document.querySelectorAll('input[name="vitesse-diaporama"]').forEach((r) => { r.checked = r.value === v; });
   },
   async save() {
@@ -11649,7 +11664,7 @@ SETTINGS['diaporama-card'] = {
     const choisi = document.querySelector('input[name="vitesse-diaporama"]:checked')?.value;
     if (!VITESSES_DIAPORAMA[choisi]) return false;
     const message = `Défilement des photos : ${VITESSES_DIAPORAMA[choisi].toLowerCase()}`;
-    if (choisi === vitesseDiaporama(optionsActuelles())) { direFait(message); return true; }
+    if (choisi === diaporamaDepart || choisi === vitesseDiaporama(optionsActuelles())) { direFait(message); return true; }
     diaporamaEnCours = true;
     try {
       // Normal = pas de champ : une famille qui n'a jamais touché au réglage et celle qui y revient sont pareilles.
@@ -12007,7 +12022,7 @@ const sonnerieActuelle = () => (Number.isInteger(session.family.volumeSonnerie) 
 const appelActuel = () => (Number.isInteger(session.family.volumeAppel) ? session.family.volumeAppel : 100);
 
 function renderVolume() {
-  $('volume-text').textContent = `Sonnerie ${sonnerieActuelle()} · Vidéos ${volumeActuel()} · Appels ${appelActuel()}`;
+  $('volume-text').textContent = `Sonnerie\u00a0${sonnerieActuelle()} · Vidéos\u00a0${volumeActuel()} · Appels\u00a0${appelActuel()}`;
 }
 
 // Pas encore de tablette dans la famille (elle est en route) : rien ne peut sonner. Les boutons sont grisés, avec une
@@ -12292,17 +12307,19 @@ $('sons-appel').replaceChildren(...SONS_APPEL.map((x) => {
   ligne.append(label, b);
   return ligne;
 }));
+let sonDepart = '';
 SETTINGS['sons-card'] = {
   ferme: () => arreterEcoute(),
   fill() {
     const id = sonChoisi();
+    sonDepart = id;
     document.querySelectorAll('.son-essai').forEach((b) => motEcoute(b, ''));
     document.querySelectorAll('#sons-appel input').forEach((r) => { r.checked = r.value === id; });
   },
   async save() {
     arreterEcoute(); // le son se tait dès « Enregistrer »
     const sonAppel = document.querySelector('#sons-appel input:checked')?.value || SONS_APPEL[0].id;
-    if (sonAppel === sonChoisi()) { direFait('Sonnerie enregistrée', $('sons-card')); return true; }
+    if (sonAppel === sonDepart || sonAppel === sonChoisi()) { direFait('Sonnerie enregistrée', $('sons-card')); return true; }
     await saveFamily({ sonAppel }, 'Sonnerie enregistrée', $('sons-card'));
     return true;
   },

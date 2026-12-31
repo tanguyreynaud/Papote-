@@ -102,3 +102,38 @@ test('Météo : deux villes du même nom, champ vidé, ville changée par un aut
   assert.strictEqual(f.options.meteo, false);
   assert.strictEqual(f.meteoVille.nom, 'Privas');
 });
+
+// 3e passe du 31/12 : « Enregistrer » sans avoir touché à rien (ou à une autre partie de la fenêtre) ne remet pas comme
+// avant ce qu'un autre responsable vient de changer.
+test('Fenêtre ouverte pendant qu\'un autre change le même réglage : ce qui n\'est pas touché n\'est pas réécrit', async () => {
+  const { julie, ref, famille } = await preparer();
+  const { page } = julie;
+  await ref.update({ veille: { active: true, de: 22, a: 7 }, sonAppel: 'classique', 'options.diaporama': 'lent', alertePasVueJours: 3, 'forfaitSim.visio': { reception: 400, envoi: 160 } });
+  const montre = (sel, texte) => page.locator(sel, { hasText: texte }).waitFor({ state: 'attached' });
+  await montre('#sleep-value', 'de 22 h à 7 h');
+
+  for (const [carte, change, sel, texte, lire, attendu] of [
+    ['sons-card', { sonAppel: 'titania' }, '#sons-value', 'Titania', (f) => f.sonAppel, 'titania'],
+    ['diaporama-card', { 'options.diaporama': 'rapide' }, '#diaporama-value', 'Rapide', (f) => f.options.diaporama, 'rapide'],
+    ['alerte-pas-vue-card', { alertePasVueJours: 1 }, '#alerte-pas-vue-value', '1 jour', (f) => f.alertePasVueJours, 1],
+    ['qualite-visio-card', { 'forfaitSim.visio': { reception: 275, envoi: 120 } }, '#qualite-visio-value', 'Économe', (f) => f.forfaitSim.visio.reception, 275],
+    ['sleep-card', { veille: { active: true, de: 21, a: 8 } }, '#sleep-value', 'de 21 h à 8 h', (f) => `${f.veille.de}-${f.veille.a}`, '21-8'],
+    ['family-name-card', { name: 'Mamie Rose' }, '#family-name-value', 'Mamie Rose', (f) => f.name, 'Mamie Rose'],
+  ]) {
+    await modifier(julie, carte);
+    await ref.update(change);
+    await montre(sel, texte);
+    await enregistrer(julie, carte);
+    await page.waitForTimeout(400);
+    assert.strictEqual(lire(await famille()), attendu, `${carte} : le choix de l'autre reste`);
+    await montre(sel, texte);
+  }
+
+  // Nuit : chacun une heure, les deux restent.
+  await modifier(julie, 'sleep-card');
+  await page.selectOption('#sleep-to', '9:0');
+  await ref.update({ veille: { active: true, de: 20, deMin: 30, a: 8 } });
+  await montre('#sleep-value', 'de 20 h 30 à 8 h');
+  await enregistrer(julie, 'sleep-card');
+  await g.attendreBase(async () => { const v = (await famille()).veille; return v.de === 20 && v.deMin === 30 && v.a === 9; }, 'les deux heures choisies');
+});
