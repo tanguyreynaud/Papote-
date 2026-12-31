@@ -18,3 +18,5 @@ famille | recharge | Pas de connexion internet à l’ouverture | #hors-ligne-re
 famille | bouton-chargement | * | button#wifi-close.icon-btn « Fermer » visible pendant le chargement div.sheet-body.defil-zone > p#wifi-scan-info | croix pour sortir pendant la recherche des wifi, à trancher par Tanguy
 # Factures glissées : chacune est lue à son tour. Celle qui est finie montre ses boutons pendant que la suivante est lue.
 admin | bouton-chargement | Dépenses : factures glissées | visible pendant le chargement li.df-ligne > div.df-etat > span.roue-attente.df-roue | la roue est sur la ligne d'une autre facture
+# Admin : « Se déconnecter » recharge la page exprès (sécurité 31/12, oui Tanguy 31/12 15 h 25 : rien des clients ne reste en mémoire).
+admin | recharge | Accueil : à faire, chiffres du mois, alertes | #btn-signout | déconnexion : la page est vidée
