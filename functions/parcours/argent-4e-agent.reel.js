@@ -246,11 +246,14 @@ if (!CLE) {
     const cmd = await commandeEnService('attente');
     await changerMoyen(cmd.client, cmd.id, await carte(cmd.client, 'pm_card_chargeCustomerFail'));
     const f = await moisSuivant(cmd, cmd.premier, 'carte refusée');
-    await avancerA((await famille(cmd.fid)).graceJusqua.toMillis() + HEURE, 'délai de 7 jours passé');
+    await avancerA((await famille(cmd.fid)).graceJusqua.toMillis() - 12 * HEURE, 'dernier jour du délai');
     const pm = await mandatSepa(cmd.client, IBAN.refuseLent, cmd.email);
     await changerMoyen(cmd.client, cmd.id, pm);
     const payee = await api.invoices.pay(f.id, { payment_method: pm });
     const pi = typeof payee.payment_intent === 'string' ? payee.payment_intent : payee.payment_intent.id;
+    await s.calme();
+    // Délai passé sans avancer l'horloge Stripe : la banque de test répondrait aussitôt.
+    await s.db.doc(`families/${cmd.fid}`).update({ 'abonnement.graceJusqua': new Date(maintenant() - HEURE) });
     await enRoute(pi);
     await s.tache('finDeGrace');
     await s.appeler('resilierAbonnement', { fid: cmd.fid }, cmd.payeur);
@@ -264,12 +267,33 @@ if (!CLE) {
     fini();
   });
 
+  // Avec une horloge de test, le filtre « created » des listes de Stripe suit-il l'heure de l'horloge ou la vraie ? S'il suit la
+  // vraie, les factures du futur lui échappent (jamais le cas d'un vrai client) : le tri est alors fait ici, à l'identique.
+  async function filtreParDate(cmd, f) {
+    const nb = async (created) => (await api.invoices.list({ customer: cmd.client, limit: 100, ...(created ? { created } : {}) })).data.filter((x) => x.id === f.id).length;
+    const vraie = Math.floor(new Date().getTime() / 1000);
+    const vu = { sans: await nb(), depuisVeille: await nb({ gte: f.created - 86400 }), avantAujourdhui: await nb({ lte: vraie }), heure: vraie, creee: f.created };
+    noter(`filtre par date : ${JSON.stringify(vu)}`);
+    if (vu.depuisVeille || !vu.sans) return () => {};
+    const Factures = Object.getPrototypeOf(api.invoices);
+    const vraieListe = Factures.list;
+    Factures.list = function list(p, ...reste) {
+      if (!p || !p.created) return vraieListe.call(this, p, ...reste);
+      const { created, ...autres } = p;
+      return vraieListe.call(this, autres, ...reste)
+        .then((r) => ({ ...r, data: r.data.filter((x) => !created.gte || x.created >= created.gte) }));
+    };
+    return () => { Factures.list = vraieListe; };
+  }
+
   test('K. mois refusé, puis 20 jours d\'hôpital signalés : mois annulé, tout revient ; le mois suivant offert puis prélevé', async () => {
     const cmd = await commandeEnService('hopital');
     await changerMoyen(cmd.client, cmd.id, await carte(cmd.client, 'pm_card_chargeCustomerFail'));
     const f = await moisSuivant(cmd, cmd.premier, 'carte refusée');
     assert.strictEqual((await famille(cmd.fid)).statut, 'impaye');
     await avancerA(maintenant() + s.JOUR, 'certificat reçu');
+    const remettre = await filtreParDate(cmd, f);
+    try {
     const r = await s.appeler('pauseHospitalisation', { commande: cmd.id, depuis: f.created * 1000 - 20 * s.JOUR, jusqua: f.created * 1000 + 20 * s.JOUR }, a.TANGUY);
     await s.calme();
     await s.calme();
@@ -288,6 +312,7 @@ if (!CLE) {
     const f3 = await moisSuivant(cmd, finPeriode(await abonnement(cmd.id)), 'mois normal');
     noter(`hopital : mois d'après ${resume(f3)}`);
     assert.deepStrictEqual([f3.status, f3.amount_paid], ['paid', 2990]);
+    } finally { remettre(); }
     fini();
   });
 
@@ -298,6 +323,8 @@ if (!CLE) {
     await reponseBanque(typeof f.payment_intent === 'string' ? f.payment_intent : f.payment_intent.id, 'hopitalsepa');
     noter(`hopitalsepa : Stripe ${(await abonnement(cmd.id)).status}, famille ${(await famille(cmd.fid)).statut}`);
     assert.strictEqual((await famille(cmd.fid)).statut, 'impaye');
+    const remettre = await filtreParDate(cmd, f);
+    try {
     await s.appeler('pauseHospitalisation', { commande: cmd.id, depuis: f.created * 1000 - 20 * s.JOUR, jusqua: f.created * 1000 - s.JOUR }, a.TANGUY);
     await s.calme();
     await s.calme();
@@ -309,6 +336,7 @@ if (!CLE) {
     noter(`hopitalsepa : mois suivant ${resume(f2)}`);
     assert.notStrictEqual(f2.id, f.id);
     assert.notStrictEqual(f2.status, 'draft', 'le mois suivant part à la banque');
+    } finally { remettre(); }
     fini();
   });
 
