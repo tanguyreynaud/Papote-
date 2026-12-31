@@ -367,6 +367,9 @@ const TOLERE_PAGE = WEBKIT ? [
   // Même abandon pour la relecture discrète de l'admin (gestionDonnees), coupée quand l'essai ferme la page (admin-etat,
   // 1 fois sur 15 sous WebKit, 30/12) : gestion-api.js la rattrape (cache.catch).
   /^Fetch API cannot load http:\/\/(localhost|127\.0\.0\.1):\d+\/\S*\/gestionDonnees due to access control checks\./,
+  // Même abandon pour le petit fichier demandé pour savoir si internet est là (index.html, connecte, 26/12), encore en
+  // route quand la page se recharge ou que le banc coupe le réseau : l'échec est rattrapé, c'est même sa réponse.
+  /^Fetch API cannot load http:\/\/(localhost|127\.0\.0\.1):\d+\/manifest\.webmanifest\?verif=\d+ due to access control checks\./,
 ] : [];
 
 async function routerInternet(context) {

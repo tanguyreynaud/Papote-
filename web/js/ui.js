@@ -118,6 +118,48 @@ export function poserSansCoupure(el, texte) {
   }).filter(Boolean));
 }
 
+// Un mot à tiret ne se coupe jamais après son tiret : « Essai T- / 004 », « Marie- / Claude », « Wi- / Fi » (Tanguy, 29/12).
+// Une seule règle pour toute la page, textes à venir compris : le mot est posé dans un <mot-entier> (nowrap, famille.css
+// et admin.css). Balise à part : aucun style de « span » ne s'y applique. Le texte lu (textContent) ne change pas. Au-delà
+// de 17 caractères (« Jean-Christophe-Alexandre »), le mot garde le droit de passer à la ligne.
+const A_TIRET = /([^\s\-/@.,;:!?()«»"'’]+(?:-[^\s\-/@.,;:!?()«»"'’]+)+)/;
+const motEntier = (m) => m.length <= 17 && /^[A-ZÀ-Þ]/.test(m);
+function garderEntiers(noeud) {
+  const parent = noeud.parentElement;
+  if (!parent || !noeud.data.includes('-') || parent.closest('mot-entier, .sans-coupure, script, style, title, textarea, option, svg, [contenteditable]')) return;
+  const morceaux = noeud.data.split(A_TIRET);
+  if (!morceaux.some((m, i) => i % 2 && motEntier(m))) return;
+  const bouts = morceaux.map((m, i) => {
+    if (!(i % 2 && motEntier(m))) return m;
+    const e = document.createElement('mot-entier');
+    e.textContent = m;
+    return e;
+  }).filter(Boolean);
+  // Rangée (flex, grille) : chaque bout y deviendrait une case à part, le texte reste donc d'un seul tenant.
+  if (bouts.length > 1 && /flex|grid/.test(getComputedStyle(parent).display)) {
+    const tout = document.createElement('texte-entier');
+    tout.append(...bouts);
+    noeud.replaceWith(tout);
+  } else noeud.replaceWith(...bouts);
+}
+function garderEntiersDans(racine) {
+  if (racine.nodeType === 3) { garderEntiers(racine); return; }
+  if (racine.nodeType !== 1 || !racine.textContent.includes('-')) return;
+  const noeuds = [];
+  const marche = document.createTreeWalker(racine, NodeFilter.SHOW_TEXT);
+  while (marche.nextNode()) if (marche.currentNode.data.includes('-')) noeuds.push(marche.currentNode);
+  noeuds.forEach(garderEntiers);
+}
+export function garderLesNomsEntiers() {
+  garderEntiersDans(document.body);
+  new MutationObserver((ms) => {
+    for (const m of ms) {
+      if (m.type === 'characterData') garderEntiers(m.target);
+      else for (const n of m.addedNodes) if (n.isConnected) garderEntiersDans(n);
+    }
+  }).observe(document.body, { subtree: true, childList: true, characterData: true });
+}
+
 // « Écrivez-nous à contact@mapapote.fr » : l'adresse se touche (elle ouvre la messagerie du téléphone), on n'a pas à
 // la recopier (un message qui renvoie ailleurs donne le lien direct, Tanguy 07/12). Le texte lu ne change pas.
 const ADRESSE_PAPOTE = 'contact@mapapote.fr';
@@ -1139,7 +1181,7 @@ export function etapesFicheContact(nom, fichier, nav = '') {
     { label: 'Compris', value: true, cls: 'primary' },
   ], {
     title: `Enregistrer ${nom}`, stack: true, cls: 'dialog-que-faire',
-    etapes: [...debut, { icone: 'i-user-plus', titre: 'Choisissez Contacts et validez', texte: `Le numéro de ${nom} est alors dans vos contacts.` }],
+    etapes: [...debut, { icone: 'i-user-plus', titre: 'Choisissez Contacts et validez', texte: `Le numéro ${deOuD(nom)}${nom} est alors dans vos contacts.` }],
   });
 }
 
@@ -1376,6 +1418,8 @@ export function heureFr(v) {
 
 // « de Jeanne », « d'Anne », « d'Henri » : l'élision devant une voyelle ou un h (Tanguy, 27/11).
 export const deOuD = (nom) => (/^[aeiouyhàâäéèêëîïôöùûü]/i.test(String(nom || '').trim()) ? 'd\'' : 'de ');
+// « que Mamie », « qu'Essai T-004 » (29/12).
+export const queOuQu = (nom) => (deOuD(nom) === 'de ' ? 'que ' : 'qu\'');
 
 // Appui long sur une photo, une vidéo ou un message (Tanguy, 07/12 : « si on reste appuyé, une action doit être
 // proposée ») : au bout d'une demi-seconde sans bouger, actions() ouvre son menu, le doigt encore posé. Le doigt qui

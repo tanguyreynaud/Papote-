@@ -192,3 +192,5 @@ const peutEtre = () => { if (surPage()) chargerPersonnes(); };
 window.addEventListener('hashchange', peutEtre);
 window.addEventListener('droits-admin', peutEtre);
 document.addEventListener('click', (e) => { if (e.target.closest('[data-panneau="outils"] .onglets button[data-onglet="personnes"]')) setTimeout(chargerPersonnes, 0); });
+// Connexion déjà faite avant l'écoute ci-dessus : la liste restait vide jusqu'au toucher suivant (29/12).
+if ($('dashboard') && !$('dashboard').hidden) peutEtre();
