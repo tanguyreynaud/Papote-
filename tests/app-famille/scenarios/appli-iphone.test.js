@@ -135,3 +135,30 @@ test('Vos données : retirer son accord pour l\'IA du chat d\'aide', async () =>
   await julie.page.locator('#btn-ia-accord').waitFor({ state: 'hidden' });
   assert.strictEqual(await julie.page.evaluate(() => localStorage.getItem('papote-ia-accord')), null);
 });
+
+// Apple 5.1.1(v) : une appli ne peut pas exiger une donnée personnelle dont elle n'a pas besoin (5e passe, 31/12).
+test('Appli iPhone : date de naissance facultative dans « Vos informations » ; demandée ailleurs', async () => {
+  const jusquaAnniv = async (t, email) => {
+    await g.seConnecter(t, email);
+    await g.moiPage(t, 'prenom');
+    await t.page.fill('#moi-prenom', 'Kim');
+    await t.page.click('#moi-suite');
+    await g.moiPage(t, 'photo');
+    await t.page.click('#moi-sans');
+    await g.moiPage(t, 'tel');
+    await t.page.click('#moi-sans');
+    await g.repondre(t, 'Continuer');
+    await g.moiPage(t, 'anniv');
+  };
+  const kim = await banc.telephone('Kim');
+  await dansLAppli(kim);
+  await jusquaAnniv(kim, 'kim.ios@exemple.fr');
+  await kim.page.locator('#moi-sans', { hasText: 'Plus tard' }).click();
+  await g.attendreVue(kim, 'view-join', 30_000);
+  await kim.page.reload();
+  await g.attendreVue(kim, 'view-join', 30_000); // pas redemandée à chaque ouverture
+
+  const lou = await banc.telephone('Lou');
+  await jusquaAnniv(lou, 'lou.web@exemple.fr');
+  assert.strictEqual(await lou.page.locator('#moi-sans').isVisible(), false);
+});

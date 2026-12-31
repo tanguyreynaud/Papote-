@@ -13842,6 +13842,9 @@ const visageGarde = () => (savedVisage() === SANS_VISAGE ? '' : savedVisage());
 function rememberVisage(v) { try { localStorage.setItem(VISAGE_KEY, v); } catch (e) { /* rien */ } }
 const ANNIV_KEY = 'papote.anniversaire'; // { day, month, year? }
 function savedAnniv() { try { return JSON.parse(localStorage.getItem(ANNIV_KEY) || 'null'); } catch (e) { return null; } }
+// Appli iPhone : « Plus tard » sous la date de naissance (5e passe, 31/12). Apple refuse une appli qui l'exige (règle
+// 5.1.1(v)). Ailleurs elle reste demandée (Tanguy, 17/12). Elle s'ajoute ensuite dans l'onglet Anniversaires.
+const SANS_ANNIV = { sans: true };
 function rememberAnniv(a) { try { localStorage.setItem(ANNIV_KEY, JSON.stringify(a)); } catch (e) { /* rien */ } }
 function savedGenre() { try { return localStorage.getItem(GENRE_KEY) || ''; } catch (e) { return ''; } }
 function rememberGenre(g) { try { localStorage.setItem(GENRE_KEY, g); } catch (e) { /* rien */ } }
@@ -13957,7 +13960,7 @@ function connaitMoi(memberships) {
     if (!savedVisage()) rememberVisage(SANS_VISAGE);
     return true;
   }
-  return !!savedPrenom() && !!savedGenre() && !!savedVisage() && !!savedAnniv()?.year && !!savedTel();
+  return !!savedPrenom() && !!savedGenre() && !!savedVisage() && !!(savedAnniv()?.year || savedAnniv()?.sans) && !!savedTel();
 }
 // « Vos informations » de ce téléphone, pour la fiche créée par une demande (joinFamily) : genre, photo, et « moi »
 // (numéro et date de naissance). Le numéro n'est pas écrit dans « telephone » : il n'y entre qu'à l'arrivée dans la
@@ -13985,8 +13988,8 @@ function showMoi(propose = '', tel = '') {
   marquerGenre($('form-moi'), savedGenre() || GENRE_PAR_DEFAUT);
   montrerVisage(visageGarde());
   const a = savedAnniv();
-  $('moi-jour').value = a ? String(a.day) : '';
-  $('moi-mois').value = a ? String(a.month) : '';
+  $('moi-jour').value = a?.day ? String(a.day) : '';
+  $('moi-mois').value = a?.month ? String(a.month) : '';
   $('moi-annee').value = a?.year ? String(a.year) : '';
   $('moi-tel').value = telGarde() || telCommande; // « 06 12 34 56 78 », plus facile à relire
   const b = reprendreBrouillonMoi();
@@ -14102,6 +14105,7 @@ $('form-moi').addEventListener('submit', (e) => {
 $('moi-sans').addEventListener('click', async () => {
   if ($('view-moi').hidden || moiEnCours) return;
   if (pageMoi === 'photo') { if (visageGarde()) menuPhoto('Votre photo', 'moi'); else allerPageMoi('tel'); return; }
+  if (pageMoi === 'anniv') { finirMoi({ sansAnniv: true }); return; }
   moiEnCours = true;
   const choix = await continuerSansNumero().finally(() => { moiEnCours = false; });
   if (choix !== 'continuer' || $('view-moi').hidden) return;
@@ -14113,10 +14117,10 @@ function apresTelMoi() {
   if (savedAnniv()?.year && savedPrenom()) return finirMoi();
   return allerPageMoi('anniv');
 }
-function finirMoi() {
+function finirMoi({ sansAnniv = false } = {}) {
   const tel = telPropre($('moi-tel').value);
   if (!visageGarde()) rememberVisage(SANS_VISAGE);
-  rememberAnniv({ day: Number($('moi-jour').value), month: Number($('moi-mois').value), year: Number($('moi-annee').value) });
+  rememberAnniv(sansAnniv ? SANS_ANNIV : { day: Number($('moi-jour').value), month: Number($('moi-mois').value), year: Number($('moi-annee').value) });
   rememberPrenom($('moi-prenom').value.trim());
   rememberGenre(genreDe($('form-moi')));
   rememberTel(tel || SANS_TEL);
@@ -14145,7 +14149,7 @@ function moiComplet() {
   b.disabled = false;
   b.classList.toggle('incomplet', !bon);
   b.textContent = pageMoi === 'photo' && !photo ? 'Ajouter ma photo' : 'Continuer';
-  $('moi-sans').hidden = !['photo', 'tel'].includes(pageMoi);
+  $('moi-sans').hidden = !(['photo', 'tel'].includes(pageMoi) || (pageMoi === 'anniv' && inIosApp()));
   $('moi-sans').textContent = pageMoi === 'tel' ? 'Je n\'en ai pas' : photo ? 'Changer ma photo' : 'Plus tard';
   $('moi-visage').setAttribute('aria-label', photo ? 'Changer ma photo' : 'Ajouter ma photo');
 }
