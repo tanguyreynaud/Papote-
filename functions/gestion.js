@@ -3165,6 +3165,8 @@ exports.gestionCommande = onCall({ secrets: [STRIPE_SECRET, MAIL_MOT_DE_PASSE] }
   if (!snap.exists) throw new HttpsError('not-found', 'Commande introuvable.');
   // L'argent rendu : droit « Clients » (les colis seuls ne suffisent pas).
   if (['rembourserMois', 'rembourserPanne', 'panneNon', 'contestationReglee'].includes(request.data.action)) verifierAdmin(request, 'rembourser');
+  // La nouvelle adresse devient celle de la famille (elle y entre comme principale) : droit « Clients » aussi (31/12).
+  if (request.data.action === 'corrigerEmail') verifierAdmin(request, 'rembourser');
   // { action: 'retourEnMain', main } : Papote récupère lui-même la tablette (ou revient à Mondial Relay).
   // Seulement dans l'admin : la main propre n'est jamais proposée à la famille (Tanguy, 31/10).
   if (request.data.action === 'retourEnMain') {
