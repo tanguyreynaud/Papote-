@@ -1097,6 +1097,8 @@ exports.gestionDonnees = onCall(async (request) => {
           rembourse: c.restitution.rembourse ? { statut: c.restitution.rembourse.statut || null, montant: c.restitution.rembourse.montant || null,
             deja: c.restitution.rembourse.deja || null, conteste: c.restitution.rembourse.conteste || null } : null,
           perduEnRoute: c.restitution.perduEnRoute === true,
+          // Revenue abîmée, somme à rendre gardée jusqu'à « Facturer la casse » (casse.js).
+          attendCasse: require('./casse').attendAnnonce(c),
           // Éléments notés manquants au retour (tabletteRendue) : « Facturer la casse » ne les propose pas.
           manquants: c.restitution.manquants || [] } : null,
         // Matériel rendu cassé (casse.js) : statut, cas, montant, dates, actions permises ; jamais le jeton du lien.
@@ -4698,6 +4700,8 @@ const casses = require('./casse').brancher({
   preleverMateriel: (...a) => preleverMateriel(...a),
   paiementDejaPasse: (...a) => paiementDejaPasse(...a),
   refusNet: (e) => refusNet(e),
+  payeNonRendu: (id) => vitrine.payeNonRendu(id),
+  finirRemboursement: (id, options) => vitrine.finirRemboursement(id, options),
 });
 exports.casses = casses;
 

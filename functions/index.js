@@ -70,6 +70,7 @@ const livraison = require('./livraison');
 const mail = require('./mail');
 const sendcloud = require('./sendcloud');
 const avis = require('./avis');
+const casse = require('./casse');
 const relances = require('./relances');
 
 const base = require('./base');
@@ -1918,6 +1919,17 @@ async function rembourser(abonnementId, retenue = 0) {
   return total;
 }
 
+// Payé pour cet abonnement et pas encore rendu, sans les paiements repris par la banque (centimes).
+async function payeNonRendu(abonnementId) {
+  let total = 0;
+  for (const f of await facturesPayees(abonnementId)) {
+    const pi = await stripe().paymentIntents.retrieve(typeof f.payment_intent === 'string' ? f.payment_intent : f.payment_intent.id, { expand: ['latest_charge'] });
+    const charge = pi.latest_charge && typeof pi.latest_charge === 'object' ? pi.latest_charge : null;
+    if (!(charge && charge.disputed)) total += charge ? charge.amount - (charge.amount_refunded || 0) : f.amount_paid;
+  }
+  return total;
+}
+
 // Tablette prêtée, partie chez le client, abonnement de cette commande avec un arrêt prévu, retour pas commencé.
 function retourAnticipePossible(c, abonnement) {
   return Boolean(c && !c.restitution && c.tablette !== 'achetee' && regles.materielParti(c)
@@ -2076,7 +2088,7 @@ async function reprendreCeQuiEstEnPlan() {
   }
   // Tablette revenue, remboursement jamais parti (suiviRetour coupé au milieu).
   for (const d of (await db.collection('commandes').where('remboursement.statut', '==', 'au-retour').get()).docs) {
-    if (d.get('restitution.statut') !== 'rendue' || maintenant - (d.get('restitution.recueLe') || 0) < 30 * 60 * 1000) continue;
+    if (d.get('restitution.statut') !== 'rendue' || casse.attendAnnonce(d.data()) || maintenant - (d.get('restitution.recueLe') || 0) < 30 * 60 * 1000) continue;
     logger.warn(`Commande ${d.id} : tablette revenue, remboursement resté en plan, repris.`);
     await finirRetour(d).catch((e) => logger.error(`Commande ${d.id} : remboursement au retour toujours en plan`, e.message));
   }
@@ -2602,7 +2614,7 @@ async function remisesDe(abo, avecCode = false) {
 async function paiementApresAnnulation(ref, snap, avant = 0) {
   let detail;
   try {
-    const rembourse = await rembourser(ref.id, snap.get('restitution.retenue') || 0);
+    const rembourse = await rembourser(ref.id, casse.retenueTotale(snap.data()));
     await ref.update({ remboursement: { statut: 'fait', montant: rembourse, le: FieldValue.serverTimestamp() } });
     detail = `${mail.euros(rembourse - avant)} remboursés automatiquement`;
   } catch (e) {
@@ -3782,6 +3794,7 @@ async function restitutions() {
   await remboursementsMaterielAFaire();
   // Matériel rendu cassé, annoncé par e-mail avec photos il y a 14 jours et pas contesté : prélevé (casse.js).
   await gestion.casses.preleverDues().catch((e) => logger.error('Casses à prélever : rien fait', e.message));
+  await gestion.casses.rendreOubliees().catch((e) => logger.error('Casses jamais annoncées : rien rendu', e.message));
   const maintenant = Date.now();
   const attendues = await db.collection('commandes').where('restitution.statut', '==', 'attendue').get();
   for (const snap of attendues.docs) {
@@ -3956,6 +3969,7 @@ async function manquantsPreleves(id) {
 // manquants (facultatif) : éléments absents du colis retour, parmi 'tablette', 'chargeur', 'cable', 'sim'.
 // Chacun est prélevé à son prix (chargeur 5 €, câble 5 €, carte SIM 10 € ; tablette : abonnement.js, prixManquants).
 // vol (facultatif) : la tablette manque parce qu'elle a été volée, dépôt de plainte reçu (150 € et pas 200 €).
+// abimee (facultatif) : revenue abîmée ; la somme à rendre d'un changement d'avis attend « Facturer la casse » (casse.js).
 // retrouves (facultatif) : après un refus de la banque, éléments notés manquants qui sont finalement là. Un élément déjà
 // noté manquant et absent des deux listes est un oubli : rien n'est enregistré, la somme reste due.
 exports.tabletteRendue = onCall({ secrets: [STRIPE_SECRET, MAIL_MOT_DE_PASSE] }, avecHistorique('tabletteRendue', async (request) => {
@@ -4087,6 +4101,8 @@ exports.tabletteRendue = onCall({ secrets: [STRIPE_SECRET, MAIL_MOT_DE_PASSE] },
   const finRemboursement = retenue && restitution.statut === 'echec'
     ? { remboursement: { statut: 'fait', montant: 0, le: FieldValue.serverTimestamp() } }
     : aRendre && remb.statut !== 'au-retour' ? { remboursement: { statut: 'au-retour', montant: aRendre } } : {};
+  if ((request.data || {}).abimee === true && !perduEnRoute && restitution.statut === 'rendue' && aRendre > retenue
+    && liste.length < regles.materielPrete(snap.data()).length) restitution.abimeeLe = Date.now();
   await ref.set({ restitution, ...finPanne, ...finRemboursement }, { merge: true });
   // Carte SIM pas revenue (2e passe, 10/12) : la ligne reste payée et utilisable par qui a la carte. Elle passe
   // « suspendue » (à suspendre puis résilier chez l'opérateur, comme la carte d'une tablette perdue) et quitte la
@@ -4623,19 +4639,23 @@ async function suiviRetour(event, rAvant, r, c) {
 }
 
 // Tablette revenue : ce qui est à rendre est remboursé, puis le client reçoit « tablette reçue ».
-async function finirRetour(snap) {
+// prevenir : false quand l'e-mail de la casse dit déjà ce qui est rendu (casse.js).
+async function finirRetour(snap, { prevenir = true } = {}) {
   const { ref, id } = snap;
   const c = snap.data();
   const r = c.restitution;
+  if (casse.attendAnnonce(c)) return;
+  const retenue = casse.retenueTotale(c);
   const retractation = c.remboursement && c.remboursement.statut === 'au-retour' ? c.remboursement.montant : null;
   let rembourse = 0;
   if (retractation != null) {
     try {
-      rembourse = await rembourser(id, r.retenue || 0);
+      rembourse = await rembourser(id, retenue);
       await ref.update({ remboursement: { statut: 'fait', montant: rembourse, le: FieldValue.serverTimestamp() } });
     } catch (e) {
       logger.error(`Commande ${id} : remboursement refusé`, e.message);
-      const aRendre = retractation - (r.retenue || 0);
+      const aRendre = retractation - retenue;
+      if (retenue && aRendre <= 0 && !gestion.repriseParLaBanque(e)) return; // rien à rendre à la main : repris plus tard
       await ref.update({ 'remboursement.statut': 'echec', 'remboursement.erreur': e.message, 'remboursement.montant': aRendre });
       await prevenirPapote(`Remboursement à faire à la main : ${c.nom || c.email || id}`, snap,
         gestion.repriseParLaBanque(e) ? DEJA_REPRIS : [`Rembourser ${mail.euros(aRendre)} depuis Stripe.`, `La tablette est revenue, mais Stripe a refusé le remboursement (${e.message}).`]);
@@ -4643,7 +4663,7 @@ async function finirRetour(snap) {
     }
   }
   // Commande offerte (famille supprimée, matériel repris par Papote) : pas d'e-mail au proche.
-  if (!c.email || c.offerte) return;
+  if (!prevenir || !c.email || c.offerte || retenue > (r.retenue || 0)) return;
   try {
     await envoyerMail(c.email, mail.tabletteRecue({
       compte: carteAttendue.compteDe(c), nom: c.nom, rembourse, manquants: (r.manquants || []).map((m) => regles.NOMS_MATERIEL[m] || m), montant: r.montant || 0, retenue: (r.retenue || 0) + ((r.rembourse || {}).garde || 0), perduEnRoute: r.perduEnRoute === true,
@@ -4855,7 +4875,8 @@ exports.adminPersonnes = onCall(droitsAdmin.brancherPersonnes({ db: () => db, au
 exports.adminActiver = onCall({ maxInstances: 2 }, droitsAdmin.brancherActiver({ db: () => db, auth: () => admin.auth(), HttpsError }));
 const gestion = require('./gestion');
 // Le jumelage d'une tablette du stock relie sa commande à la famille (gestion.gestionJumelage).
-gestion.brancher({ appliquer });
+gestion.brancher({ appliquer, payeNonRendu,
+  finirRemboursement: async (id, options) => finirRetour(await db.doc(`commandes/${id}`).get(), { prevenir: false, ...options }) });
 exports.gestionDonnees = gestion.gestionDonnees;
 exports.gestionStock = gestion.gestionStock;
 exports.gestionDepense = gestion.gestionDepense;

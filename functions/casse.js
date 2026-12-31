@@ -21,6 +21,12 @@
 // Jamais deux prélèvements : une tentative notée avant l'appel à Stripe (tenteLe), une marque « casse » sur le paiement,
 // et après une réponse perdue on regarde d'abord chez Stripe (comme le matériel non rendu, index.js).
 //
+// Changement d'avis dans les 30 jours (Tanguy, 31/12 : « il faut tout leur faire payer ») : la somme à rendre n'est pas
+// encore partie au retour de la tablette. « Revenu abîmé » la fait attendre (restitution.abimeeLe), puis l'annonce retire
+// le prix de la casse de cette somme (casse.retenue) ; seul ce qui dépasse est prélevé 14 jours après, et ce qui reste à
+// rendre part tout de suite. Annulée ou remboursée : la part retirée est rendue aussi. Casse jamais annoncée : tout est
+// rendu tout seul ATTENTE_ANNONCE_JOURS après le retour.
+//
 // statut : envoi (e-mail en cours, rien d'annoncé), annoncee, contestee, prelevee, echec, annulee, remboursee.
 
 const crypto = require('crypto');
@@ -33,6 +39,7 @@ const REPRISE_MS = 60 * 60 * 1000;
 // Envoi de l'e-mail interrompu (serveur arrêté entre l'envoi et la note) : un nouvel « Facturer » est permis après 5 min.
 const ENVOI_BLOQUE_MS = 5 * 60 * 1000;
 const PHOTOS_MAX = 3;
+const ATTENTE_ANNONCE_JOURS = 7;
 const OCTETS_PHOTO_MAX = 4 * 1024 * 1024;
 
 // Les cas des conditions de vente, mot pour mot (vitrine/cgv.html, article 9), et l'élément qu'ils concernent.
@@ -50,6 +57,17 @@ const casValides = (cas) => [...new Set(Array.isArray(cas) ? cas : [])].filter((
 const elementsDe = (cas) => ELEMENTS.filter((e) => casValides(cas).some((c) => CAS[c].element === e));
 const montantDe = (cas) => elementsDe(cas).reduce((t, e) => t + regles.PRIX_MATERIEL[e], 0);
 const ms = (v) => (v == null ? null : typeof v.toMillis === 'function' ? v.toMillis() : typeof v === 'number' ? v : null);
+
+// Part de la casse retirée de la somme à rendre (centimes), et ce qui reste à prélever.
+const retenueDe = (c) => (c && !['annulee', 'remboursee'].includes(c.statut) ? c.retenue || 0 : 0);
+const aPayer = (c) => Math.max(0, (c.montant || 0) - (c.retenue || 0));
+// Tout ce qui est gardé sur la somme à rendre : éléments manquants (tabletteRendue) et casse.
+const retenueTotale = (cmd) => ((cmd.restitution || {}).retenue || 0) + retenueDe(cmd.casse);
+// Tablette revenue abîmée, somme à rendre pas encore partie : elle attend l'annonce de la casse.
+const attendAnnonce = (cmd) => Boolean(cmd && cmd.restitution && cmd.restitution.abimeeLe && cmd.restitution.statut === 'rendue'
+  && cmd.remboursement && cmd.remboursement.statut === 'au-retour');
+const finAttente = (cmd) => ms(cmd.restitution.abimeeLe) + ATTENTE_ANNONCE_JOURS * JOUR;
+const envoiEnCours = (c, maintenant) => Boolean(c && c.statut === 'envoi' && maintenant - (ms(c.le) || 0) < ENVOI_BLOQUE_MS);
 
 // Pourquoi « Facturer la casse » n'est pas possible sur cette commande ('' si c'est possible).
 function refusAnnonce(commande, cas, maintenant = Date.now()) {
@@ -114,8 +132,11 @@ function lignesAFaire(commandes, maintenant = Date.now()) {
   const lignes = [];
   for (const cmd of commandes || []) {
     const c = cmd.casse;
-    if (!c) continue;
     const qui = cmd.nom || cmd.email || 'le client';
+    if (attendAnnonce(cmd) && !envoiEnCours(c, maintenant)) {
+      lignes.push({ texte: `Tablette de ${qui} revenue abîmée : « Facturer la casse » sur sa commande avant le ${new Date(finAttente(cmd)).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', timeZone: 'Europe/Paris' }).replace(/^1 /, '1er ')}, sinon il est remboursé en entier ce jour-là`, commande: cmd.id });
+    }
+    if (!c) continue;
     const bloque = c.statut === 'annoncee' ? bloqueAuto(c, cmd) : '';
     if (bloque === 'mail') lignes.push({ texte: `Casse de ${qui} : l'e-mail avec les photos n'est pas arrivé, rien ne sera prélevé tout seul ; le joindre, puis « Annuler » et recommencer avec la bonne adresse`, commande: cmd.id });
     else if (bloque === 'deuil') lignes.push({ texte: `Casse de ${qui} après un décès : rien ne sera prélevé tout seul ; « Prélever » (après la date) ou « Annuler » sur sa commande`, commande: cmd.id });
@@ -131,7 +152,7 @@ function lignesAFaire(commandes, maintenant = Date.now()) {
 function resume(c, maintenant = Date.now(), cmd = null) {
   if (!c) return null;
   return {
-    statut: c.statut || null, cas: casValides(c.cas), elements: c.elements || elementsDe(c.cas), montant: c.montant || 0,
+    statut: c.statut || null, cas: casValides(c.cas), elements: c.elements || elementsDe(c.cas), montant: c.montant || 0, retenue: c.retenue || 0, aPrelever: aPayer(c),
     photos: (c.photos || []).map((p) => p.chemin || p).filter((x) => typeof x === 'string'),
     annonceeLe: ms(c.mailLe) || null, prelevementLe: ms(c.prelevementLe) || null, contesteeLe: ms(c.contesteeLe) || null,
     contestation: c.contestation || null, contesteePar: c.contesteePar || null, preleveeLe: ms(c.preleveeLe) || null,
@@ -162,11 +183,18 @@ function lirePhotos(photos) {
 }
 
 // Le serveur, branché par gestion.js et index.js. dep : { db, stripe, stockage, envoyer(a, contenu), prevenirPapote(titre,
-// commandeId, detail), preleverMateriel, paiementDejaPasse, refusNet, mail, logger, FieldValue, HttpsError }.
+// commandeId, detail), preleverMateriel, paiementDejaPasse, refusNet, mail, logger, FieldValue, HttpsError,
+// payeNonRendu(id) : payé et pas encore rendu, finirRemboursement(id, { prevenir }) : rend ce qui n'est plus retenu }.
 function brancher(dep) {
   const { db, mail, logger, FieldValue, HttpsError } = dep;
   const ref = (id) => db().doc(`commandes/${id}`);
   const erreur = (code, texte) => new HttpsError(code, texte);
+  // Part retirée du remboursement à rendre (casse annulée ou remboursée) : notée « à rendre » avec le changement de statut,
+  // puis rendue ; coupée au milieu, elle est reprise toute seule (reprendreCeQuiEstEnPlan, index.js).
+  const aRendreAussi = (cmd) => (retenueDe(cmd.casse)
+    ? { remboursement: { statut: 'au-retour', montant: retenueTotale(cmd) }, 'restitution.abimeeLe': FieldValue.delete() } : {});
+  const rendre = (commande, options) => dep.finirRemboursement(commande, options)
+    .catch((e) => logger.error(`Commande ${commande} : somme à rendre pas encore rendue, reprise plus tard`, e.message));
   // Une marque par annonce (une casse annulée puis refaite n'est jamais confondue avec la précédente).
   const marqueDe = (commande, c) => `casse-${commande}-${ms(c.mailLe) || 0}`;
 
@@ -186,6 +214,20 @@ function brancher(dep) {
     const elements = elementsDe(choisis);
     const montant = montantDe(choisis);
     const jeton = crypto.randomBytes(16).toString('hex');
+    // Changement d'avis : ce qui est encore à rendre, lu chez Stripe (un mois payé entre-temps compte, un paiement repris
+    // par la banque non).
+    let retenue = 0;
+    let rendu = 0;
+    if (attendAnnonce(cmd)) {
+      try {
+        const reste = Math.max(0, await dep.payeNonRendu(commande) - (cmd.restitution.retenue || 0));
+        retenue = Math.min(montant, reste);
+        rendu = reste - retenue;
+      } catch (e) {
+        await ref(commande).update({ casse: FieldValue.delete() }).catch(() => null);
+        throw erreur('unavailable', `Stripe ne répond pas (${e.message}) : rien n'est envoyé ni facturé. Réessayez dans un instant.`);
+      }
+    }
     let chemins;
     try {
       chemins = [];
@@ -204,6 +246,7 @@ function brancher(dep) {
         ...mail.casseAnnoncee({
           nom: cmd.nom, montant, elements, cas: casEnTexte(choisis), date: prelevementLe,
           lien: mail.lienContesterCasse(commande, jeton), photos: lues.octets.length, precision: note ? String(note).slice(0, 300) : '',
+          retenue, rendu, manque: attendAnnonce(cmd) && cmd.restitution.retenue ? { noms: (cmd.restitution.manquants || []).map((m) => regles.NOMS_MATERIEL[m] || m), montant: cmd.restitution.retenue } : null,
         }),
         attachments: lues.octets.map((o, i) => ({ filename: `photo-${i + 1}.jpg`, content: o, contentType: 'image/jpeg', cid: `casse-${i + 1}@papote` })),
       });
@@ -214,9 +257,11 @@ function brancher(dep) {
     await ref(commande).update({ casse: {
       statut: 'annoncee', cas: choisis, elements, montant, photos: chemins.map((chemin) => ({ chemin })),
       mailLe: maintenant, prelevementLe, jetonEmpreinte: empreinte(jeton), par: qui, le: maintenant, ...(note ? { note: String(note).slice(0, 500) } : {}),
-    } });
-    logger.info(`Commande ${commande} : casse annoncée (${montant / 100} €), prélèvement le ${new Date(prelevementLe).toISOString().slice(0, 10)} sauf contestation.`);
-    return { ok: true, montant, prelevementLe };
+      ...(retenue ? { retenue } : {}),
+    }, ...(attendAnnonce(cmd) ? { 'restitution.abimeeLe': FieldValue.delete() } : {}) });
+    if (attendAnnonce(cmd)) await rendre(commande);
+    logger.info(`Commande ${commande} : casse annoncée (${montant / 100} €${retenue ? `, dont ${retenue / 100} € retirés du remboursement` : ''}), prélèvement le ${new Date(prelevementLe).toISOString().slice(0, 10)} sauf contestation.`);
+    return { ok: true, montant, retenue, rendu, prelevementLe };
   }
 
   // Contestation : depuis le lien de l'e-mail (par « client ») ou notée par l'admin après une réponse du client.
@@ -277,6 +322,11 @@ function brancher(dep) {
     });
     if (!essai) return null;
     const { c } = essai;
+    // Tout est déjà retiré du remboursement (chargeur, câble) : rien à demander à la banque, ni à redire au client.
+    if (!aPayer(c)) {
+      await ref(commande).update({ 'casse.statut': 'prelevee', 'casse.preleveeLe': maintenant, 'casse.tenteLe': FieldValue.delete() });
+      return { ok: true, paiement: null };
+    }
     const marque = marqueDe(commande, c);
     // Toujours regarder chez Stripe d'abord ; si Stripe ne répond pas, on ne prélève pas (jamais deux fois).
     let paiement;
@@ -290,7 +340,7 @@ function brancher(dep) {
     if (!paiement) {
       try {
         // Clé propre à chaque essai : après un vrai refus, Stripe doit retenter.
-        paiement = await dep.preleverMateriel(commande, c.montant, DESCRIPTION(c.elements || ['tablette']), `${marque}-${essai.n}`, { casse: marque });
+        paiement = await dep.preleverMateriel(commande, aPayer(c), DESCRIPTION(c.elements || ['tablette']), `${marque}-${essai.n}`, { casse: marque });
       } catch (e) {
         const net = dep.refusNet(e) || (e && e.statusCode >= 400 && e.statusCode < 500);
         if (!net) {
@@ -303,8 +353,8 @@ function brancher(dep) {
         } else {
           await ref(commande).update({ 'casse.statut': 'echec', 'casse.erreur': e.message, 'casse.tenteLe': FieldValue.delete(), 'casse.echecLe': maintenant });
           await dep.prevenirPapote(`Casse non prélevée : ${essai.nom || essai.email || commande}`, commande,
-            [`La banque n'a pas accepté ${mail.euros(c.montant)} (${e.message}).`, 'Voir avec le client, puis « Prélever » ou « Annuler » sur sa commande.']);
-          if (manuel) throw erreur('failed-precondition', `Prélèvement de ${mail.euros(c.montant)} non autorisé par la banque (${e.message}).`);
+            [`La banque n'a pas accepté ${mail.euros(aPayer(c))} (${e.message}).`, 'Voir avec le client, puis « Prélever » ou « Annuler » sur sa commande.']);
+          if (manuel) throw erreur('failed-precondition', `Prélèvement de ${mail.euros(aPayer(c))} non autorisé par la banque (${e.message}).`);
           return { echec: true };
         }
       }
@@ -314,10 +364,10 @@ function brancher(dep) {
       'casse.erreur': FieldValue.delete(), ...(paiement.status === 'processing' ? { 'casse.enAttenteBanque': true } : {}),
     });
     if (essai.email) {
-      await dep.envoyer(essai.email, mail.cassePrelevee({ nom: essai.nom, montant: c.montant, elements: c.elements || ['tablette'] }))
+      await dep.envoyer(essai.email, mail.cassePrelevee({ nom: essai.nom, montant: aPayer(c), retenue: c.retenue || 0, elements: c.elements || ['tablette'] }))
         .catch((e) => logger.error(`Commande ${commande} : e-mail « casse prélevée » non parti`, e.message));
     }
-    logger.info(`Commande ${commande} : casse prélevée (${c.montant / 100} €, ${paiement.id}).`);
+    logger.info(`Commande ${commande} : casse prélevée (${aPayer(c) / 100} €, ${paiement.id}).`);
     return { ok: true, paiement: paiement.id };
   }
 
@@ -337,6 +387,21 @@ function brancher(dep) {
       }
     }
     return bilan;
+  }
+
+  // Tâche du matin aussi : revenue abîmée, casse jamais annoncée. Le client récupère son argent.
+  async function rendreOubliees() {
+    const maintenant = Date.now();
+    const snap = await db().collection('commandes').where('restitution.abimeeLe', '<=', maintenant - ATTENTE_ANNONCE_JOURS * JOUR).get();
+    for (const d of snap.docs) {
+      const libre = await db().runTransaction(async (tx) => {
+        const cmd = (await tx.get(ref(d.id))).data();
+        if (!attendAnnonce(cmd) || envoiEnCours(cmd.casse, maintenant)) return false;
+        tx.update(ref(d.id), { 'restitution.abimeeLe': FieldValue.delete() });
+        return true;
+      });
+      if (libre) await rendre(d.id, { prevenir: true });
+    }
   }
 
   async function annuler(commande, qui) {
@@ -366,11 +431,12 @@ function brancher(dep) {
       if (!actionsPermises(c, maintenant, s.data()).includes('annuler')) {
         throw erreur('failed-precondition', c.statut === 'prelevee' ? 'Déjà prélevée : utilisez « Rembourser ».' : 'Un prélèvement est en cours : rechargez la page dans une heure.');
       }
-      tx.update(s.ref, { 'casse.statut': 'annulee', 'casse.annuleeLe': maintenant, 'casse.annuleePar': qui });
-      return { prevenir: c.statut !== 'envoi', email: s.get('email'), nom: s.get('nom') };
+      tx.update(s.ref, { 'casse.statut': 'annulee', 'casse.annuleeLe': maintenant, 'casse.annuleePar': qui, ...aRendreAussi(s.data()) });
+      return { rendu: retenueDe(c), prevenir: c.statut !== 'envoi', email: s.get('email'), nom: s.get('nom') };
     });
+    if (r.rendu) await rendre(commande);
     if (r.prevenir && r.email) {
-      await dep.envoyer(r.email, mail.casseAnnulee({ nom: r.nom }))
+      await dep.envoyer(r.email, mail.casseAnnulee({ nom: r.nom, rendu: r.rendu }))
         .catch((e) => logger.error(`Commande ${commande} : e-mail « casse annulée » non parti`, e.message));
     }
     return { ok: true, prevenu: !!(r.prevenir && r.email) };
@@ -379,8 +445,8 @@ function brancher(dep) {
   async function rembourser(commande, qui) {
     const s = await ref(commande).get();
     const c = s.exists ? s.get('casse') : null;
-    if (!c || c.statut !== 'prelevee' || !c.paiement) throw erreur('failed-precondition', 'Aucune casse prélevée à rembourser sur cette commande.');
-    try {
+    if (!c || c.statut !== 'prelevee' || (!c.paiement && aPayer(c))) throw erreur('failed-precondition', 'Aucune casse prélevée à rembourser sur cette commande.');
+    if (c.paiement) try {
       await dep.stripe().refunds.create({ payment_intent: c.paiement, reason: 'requested_by_customer', metadata: { commande, casse: `casse-${commande}` } },
         { idempotencyKey: `casse-rembourse-${commande}-${c.paiement}` });
     } catch (e) {
@@ -390,9 +456,10 @@ function brancher(dep) {
           : `Remboursement non fait par Stripe (${e.message}) : réessayez, ou remboursez depuis Stripe.`);
       }
     }
-    await ref(commande).update({ 'casse.statut': 'remboursee', 'casse.rembourseeLe': Date.now(), 'casse.remboursePar': qui });
+    await ref(commande).update({ 'casse.statut': 'remboursee', 'casse.rembourseeLe': Date.now(), 'casse.remboursePar': qui, ...aRendreAussi(s.data()) });
+    if (retenueDe(c)) await rendre(commande);
     if (s.get('email')) {
-      await dep.envoyer(s.get('email'), mail.casseRemboursee({ nom: s.get('nom'), montant: c.montant }))
+      await dep.envoyer(s.get('email'), mail.casseRemboursee({ nom: s.get('nom'), montant: c.montant, retenue: c.retenue || 0 }))
         .catch((e) => logger.error(`Commande ${commande} : e-mail « casse remboursée » non parti`, e.message));
     }
     return { ok: true };
@@ -405,7 +472,7 @@ function brancher(dep) {
     if (!c || c.statut !== 'prelevee' || c.paiement !== paiementId) return false;
     await ref(commande).update({ 'casse.statut': 'echec', 'casse.erreur': raison || 'Prélèvement refusé par la banque', 'casse.echecLe': Date.now(), 'casse.enAttenteBanque': FieldValue.delete() });
     await dep.prevenirPapote(`Casse refusée par la banque : ${s.get('nom') || s.get('email') || commande}`, commande,
-      [`La banque a refusé ${mail.euros(c.montant)} quelques jours après le prélèvement.`, 'Voir avec le client, puis « Prélever » ou « Annuler » sur sa commande.']);
+      [`La banque a refusé ${mail.euros(aPayer(c))} quelques jours après le prélèvement.`, 'Voir avec le client, puis « Prélever » ou « Annuler » sur sa commande.']);
     return true;
   }
 
@@ -440,10 +507,10 @@ function brancher(dep) {
     }
   }
 
-  return { annoncer, contester, prelever, preleverDues, annuler, rembourser, refusTardif, gerer };
+  return { annoncer, contester, prelever, preleverDues, rendreOubliees, annuler, rembourser, refusTardif, gerer };
 }
 
 module.exports = {
   brancher, refusAnnonce, aPrelever, actionsPermises, lignesAFaire, resume, lirePhotos, casValides, elementsDe, montantDe, casEnTexte,
-  DESCRIPTION, CAS, DELAI_CONTESTATION_JOURS, REPRISE_MS, ENVOI_BLOQUE_MS,
+  attendAnnonce, retenueTotale, DESCRIPTION, CAS, ATTENTE_ANNONCE_JOURS, DELAI_CONTESTATION_JOURS, REPRISE_MS, ENVOI_BLOQUE_MS,
 };
