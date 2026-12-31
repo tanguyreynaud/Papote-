@@ -1157,7 +1157,7 @@ function afficherAccueil() {
   let taches = [
     // Paiement douteux (fausses-commandes.js) : à regarder avant l'envoi, jusqu'à « C'est vérifié ».
     ...cmd.filter((c) => paiementDouteux(c) && ['a-preparer', 'paiement-en-attente'].includes(c.expedition))
-      .map((c) => [1, `Vérifier avant d'envoyer : ${c.nom || c.email || 'client'}`, versCommande(c), 'ko']),
+      .map((c) => [1, `Vérifier avant d'envoyer : ${c.nom || c.email || 'client'}`, versCommande(c), 'ko', null, 'argent']),
     // Client qui recommande (même IBAN, e-mail, téléphone ou adresse), avant l'envoi : gros signal s'il a déjà mal payé.
     ...cmd.filter((c) => c.alerteDoublon && ['a-preparer', 'paiement-en-attente'].includes(c.expedition))
       .map((c) => (c.alerteDoublon.mauvaisPayeur
@@ -1230,7 +1230,7 @@ function afficherAccueil() {
         ? `Matériel manquant pas payé (${euros(resteDuAuRetour(c))}) : ${c.nom || c.email || 'client'}, le contacter`
         : `Tablette pas rendue ni payée : réclamer l'argent à ${c.nom || c.email || 'client'}`, versReclamation(c), 'ko']),
     // Paiement contesté : montré jusqu'à ce qu'il soit gagné ou noté réglé, sans limite de temps (functions/contestations.js).
-    ...donnees.commandes.filter((c) => c.contestationAFaire).map((c) => [1, c.contestationAFaire, versCommande(c), 'ko']),
+    ...donnees.commandes.filter((c) => c.contestationAFaire).map((c) => [1, c.contestationAFaire, versCommande(c), 'ko', null, 'argent']),
     [simsAResilier, `${simsAResilier} ${simsAResilier > 1 ? 'forfaits SIM payés' : 'forfait SIM payé'} depuis 30 jours pour une tablette sans client : à résilier ou suspendre`, '#stock/sim', 'ko'],
     ...donnees.stock.filter((t) => t.etat === 'en-retour' && t.remplaceePour)
       .map((t) => [1, `${nomT(t)} remplacée, à récupérer chez le client`, versTablette(t), '']),
@@ -1356,7 +1356,9 @@ function afficherAccueil() {
     : (tache && tache[4] && tache[4].poste) || /^#(tablette|stock|sim|colis\/recu)/.test(lien) ? 'Matériel' : /^#(depense|compta|service)/.test(lien) ? 'Comptabilité' : 'Fonctionnement');
   // « Urgent » = ce qui presse (point rouge) et ce qui part aujourd'hui (les envois, point bleu), envois en tête.
   const envois = taches.filter((t) => t[5] === 'envoi');
-  const urgentes = [...envois, ...taches.filter((t) => t[3] === 'ko' && t[5] !== 'envoi')];
+  // L'argent d'abord (regard neuf 31/12) : paiement contesté et paiement à vérifier ne passent jamais sous « Voir les autres ».
+  const argent = taches.filter((t) => t[5] === 'argent');
+  const urgentes = [...argent, ...envois, ...taches.filter((t) => t[3] === 'ko' && t[5] !== 'envoi' && t[5] !== 'argent')];
   // Même nombre en haut de l'accueil et sur la pastille « Urgent » (2e passe téléphone, 10/12 : « 12 choses urgentes »
   // en haut, « Urgent 14 » juste dessous). Une ligne « 5 commandes à envoyer » compte pour 5.
   const nEnvois = envois.length ? aEnvoyer : 0;
@@ -1415,7 +1417,7 @@ function afficherAccueil() {
   const tachesFantomes = remplaceFantomes($('a-faire'));
   $('a-faire').replaceChildren(...(taches.length ? vues.map(ligneTache) : [h('li', { class: 'vide' }, 'Rien à faire pour le moment.')]),
     ...(reste > 0 ? [h('li', { class: 'voir-plus' }, h('button', { type: 'button', class: 'link', onclick: () => { tachesToutes = true; afficherAccueil(); } },
-      `Voir ${reste > 1 ? `les ${reste} autres` : 'la dernière'}${(() => { const u = montrees.slice(vues.length).filter((t) => urgentes.includes(t)).length; return u ? `, dont ${u} urgente${u > 1 ? 's' : ''}` : ''; })()}`))] : []),
+      `Voir ${reste > 1 ? `les ${reste} autres` : 'la dernière'}${(() => { const u = montrees.slice(vues.length).filter((t) => urgentes.includes(t)).length; return u && filtreTaches !== 'urgent' && u < reste ? `, dont ${u} urgente${u > 1 ? 's' : ''}` : ''; })()}`))] : []),
     ...(nMasquees ? [h('li', { class: 'muted small masquees' }, `${texteMasquees} · `,
       h('button', { type: 'button', class: 'link', onclick: () => masquer(null, 0) }, 'Tout réafficher'))] : []));
   fonduApresFantomes($('a-faire'), tachesFantomes);
@@ -1450,11 +1452,8 @@ function afficherAccueil() {
   // Les chiffres se recoupent (passe « lundi chargé », 24/12) : la phrase compte comme les tuiles, une ligne par chose,
   // et chaque commande à envoyer pour une.
   const total = taches.length - envois.length + nEnvois;
-  const autresUrgentes = nUrgent - nEnvois;
   // Pas de « 27 choses à faire » en haut (Tanguy 31/12, la « montagne ») : seulement ce qui presse.
-  const resume = [nEnvois ? envoisTexte : null,
-    autresUrgentes ? `${autresUrgentes} ${nEnvois ? 'autre' : 'chose'}${autresUrgentes > 1 ? 's' : ''} urgente${autresUrgentes > 1 ? 's' : ''}` : null].filter(Boolean).join(' et ')
-    || (total ? 'rien d\'urgent' : '');
+  const resume = nUrgent ? `${pluriel(nUrgent, 'urgence')}${nEnvois ? `, dont ${envoisTexte}` : ''}` : (total ? 'rien d\'urgent' : '');
   $('sous-accueil').textContent = `${ceJour.charAt(0).toUpperCase()}${ceJour.slice(1)}${resume ? ` · ${resume}` : ''}`;
 
   const pastille = (id, n) => {
