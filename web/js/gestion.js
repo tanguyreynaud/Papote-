@@ -1109,6 +1109,13 @@ function carteNotif() {
 }
 
 
+// « Prévenir » vient de changer le message affiché (prevenir.js) : l'accueil suit sans attendre.
+document.addEventListener('annonce-lue', (e) => {
+  if (!donnees || JSON.stringify(donnees.annonceAFaire || null) === JSON.stringify(e.detail)) return;
+  donnees.annonceAFaire = e.detail;
+  afficherAccueil();
+});
+
 function afficherAccueil() {
   if (!donnees) return;
   const cmd = donnees.commandes;
@@ -1133,6 +1140,8 @@ function afficherAccueil() {
   // Achats enregistrés depuis la confirmation de commande : facture à télécharger chez le vendeur (après 7 jours, Tanguy
   // 24/12 : le même délai partout, le temps de recevoir les factures).
   const jumelagesAVoir = donnees.stock.filter(alerteJumelage);
+  const aRappeler = donnees.annonceAFaire;
+  const annonce = aRappeler && { titre: aRappeler.titre, detail: `${aRappeler.qui} lisent ce message ${aRappeler.depuis}` };
   // Même règle que aFaire (functions/gestion.js) : batterie usée, la tablette revenue ne repart pas.
   const usees = donnees.stock.filter((t) => t.etat === 'revenue' && t.usure);
   const facturesAttendues = donnees.depenses.filter((d) => d.confirmation && !d.depuis && Date.now() - (d.date || 0) > JOURS_FACTURE_MANQUANTE * 864e5);
@@ -1322,6 +1331,9 @@ function afficherAccueil() {
     // récap du lundi ; « Réglé » dans le ⋮ la retire (corriger l'adresse sur la commande la retire aussi).
     ...courrielsAFaire().map(({ texte, ids, commande }) => [1, texte, commande ? versCommande({ id: commande }) : '#commandes', 'ko',
       { libelle: 'Réglé', faire: () => courrielsRegles(ids) }]),
+    // Panne annoncée aux familles et toujours affichée (annonces.js, Tanguy 31/12). Le texte change chaque jour : masquée,
+    // la ligne revient le lendemain.
+    ...(annonce ? [[1, `${annonce.titre} ${annonce.detail}`, '#clients/prevenir', 'ko', annonce]] : []),
     // Sauvegarde du dimanche sans réussite depuis plus de 8 jours (texte calculé par le serveur, sauvegarde-alerte.js).
     [donnees.sauvegardeAFaire ? 1 : 0, donnees.sauvegardeAFaire || '', '#accueil', 'ko'],
     // Carte SIM d'une tablette sans réseau depuis plus de 2 h (texte du serveur, sim-hors-service.js), levée au retour.
@@ -1382,9 +1394,10 @@ function afficherAccueil() {
     : (tache && tache[4] && tache[4].poste) || /^#(tablette|stock|sim|colis\/recu)/.test(lien) ? 'Matériel' : /^#(depense|compta|service)/.test(lien) ? 'Comptabilité' : 'Fonctionnement');
   // « Urgent » = ce qui presse (point rouge) et ce qui part aujourd'hui (les envois, point bleu), envois en tête.
   const envois = taches.filter((t) => t[5] === 'envoi');
-  // L'argent d'abord (regard neuf 31/12) : paiement contesté et paiement à vérifier ne passent jamais sous « Voir les autres ».
-  const argent = taches.filter((t) => t[5] === 'argent');
-  const urgentes = [...argent, ...envois, ...taches.filter((t) => t[3] === 'ko' && t[5] !== 'envoi' && t[5] !== 'argent')];
+  // La panne annoncée passe avant tout le reste, puis l'argent (regard neuf 31/12) : paiement contesté et paiement à vérifier ne passent jamais sous « Voir les autres ».
+  const estAnnonce = (t) => annonce && t[4] === annonce;
+  const argent = taches.filter((t) => t[5] === 'argent' && !estAnnonce(t));
+  const urgentes = [...taches.filter(estAnnonce), ...argent, ...envois, ...taches.filter((t) => t[3] === 'ko' && t[5] !== 'envoi' && t[5] !== 'argent' && !estAnnonce(t))];
   // Même nombre en haut de l'accueil et sur la pastille « Urgent » (2e passe téléphone, 10/12 : « 12 choses urgentes »
   // en haut, « Urgent 14 » juste dessous). Une ligne « 5 commandes à envoyer » compte pour 5.
   const nEnvois = envois.length ? aEnvoyer : 0;
@@ -1427,7 +1440,7 @@ function afficherAccueil() {
         h('button', { type: 'button', class: 'primary small-btn', onclick: (e) => repondrePoste(poste, true, e.currentTarget) }, 'Autoriser'),
         h('button', { type: 'button', class: 'secondary small-btn', onclick: (e) => repondrePoste(poste, false, e.currentTarget) }, 'Ne pas autoriser')));
     }
-    const [titre, detail] = i > 0 ? [texte.slice(0, i), texte.slice(i + 3)] : [texte, null];
+    const [titre, detail] = tache[4] && tache[4].detail ? [tache[4].titre, tache[4].detail] : i > 0 ? [texte.slice(0, i), texte.slice(i + 3)] : [texte, null];
     const retard = tache[4] && tache[4].retard;
     return h('li', { class: 'ligne-tache' }, h('a', { href: lien, onclick: retard ? (e) => { e.preventDefault(); repondreRetard(retard); } : null, class: [classe === 'ko' ? 'urgent' : '', tache[5] === 'envoi' ? 'envoi' : ''].filter(Boolean).join(' ') },
       h('span', { class: 'pastille-tache', 'aria-hidden': 'true' }),
@@ -1470,6 +1483,7 @@ function afficherAccueil() {
   }
   // Téléphone (25/12, admin « la plus simple possible ») : ce qu'il y a à faire maintenant, une carte à la fois.
   // « Être prévenu sur ce téléphone », sous les tuiles (l'accueil « Maintenant » n'a pas été retenu, Tanguy 25/12).
+  $('annonce-accueil').replaceChildren(...(annonce && mesDroits().responsable ? [h('a', { href: '#clients/prevenir' }, h('span', {}, h('small', {}, annonce.detail), h('b', {}, annonce.titre)), h('i', { 'aria-hidden': 'true' }, '›'))] : []));
   if ($('notif-accueil')) $('notif-accueil').replaceChildren(...[carteNotif()].filter(Boolean));
   // Sous le titre : la date du jour et ce qui presse.
   const ceJour = new Date().toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' }).replace(/(^| )1 /, '$11er ');

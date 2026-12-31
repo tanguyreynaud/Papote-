@@ -60,7 +60,7 @@ let essaye = null; // { id, contenu } : le même envoi retenté garde son numér
 
 // La panne dont parle le message : elle décide de la phrase sur le SOS. « actuel » : le message affiché, à corriger.
 const sorteDe = (cle) => { const x = cle === 'actuel' ? form.sorteActuelle : cle; return etat?.secours?.[x] ? x : null; };
-const contenu = () => ({ titre: form.titre.value.replace(/\s+/g, ' ').trim(), texte: form.texte.value.trim(), courriel: form.courriel, sorte: sorteDe(modele), pour: form.pour });
+const contenu = () => ({ titre: form.titre.value.replace(/\s+/g, ' ').trim(), texte: form.texte.value.trim(), courriel: form.courriel, sorte: sorteDe(modele), pour: form.pour, panne: form.panne, ...(modele === 'actuel' ? { corrige: form.de } : {}) });
 // Ce qui vient d'être réparé : la panne affichée, ou la dernière annoncée si son message s'est retiré tout seul.
 const panne = () => (etat.enCours ? etat.enCours : etat.messages[0]?.sorte ? etat.messages[0] : null);
 
@@ -68,7 +68,7 @@ const panne = () => (etat.enCours ? etat.enCours : etat.messages[0]?.sorte ? eta
 const parleDe = (cle) => (cle === 'repare' ? panne()?.id : cle === 'actuel' ? etat.enCours?.id : null) || null;
 
 function choisirModele(cle) {
-  if (modele) brouillons[modele] = { titre: form.titre.value, texte: form.texte.value, pour: form.pour, courriel: form.courriel, de: form.de, sorte: form.sorteActuelle };
+  if (modele) brouillons[modele] = { titre: form.titre.value, texte: form.texte.value, pour: form.pour, courriel: form.courriel, de: form.de, sorte: form.sorteActuelle, panne: form.panne };
   let b = brouillons[cle];
   if (b && b.de !== parleDe(cle)) b = null;
   if (!b) {
@@ -76,7 +76,7 @@ function choisirModele(cle) {
     const [titre, texte] = cle === 'actuel' ? [vu.titre, vu.texte] : (cle === 'repare' && REPARES[panne()?.sorte]) || MODELES.find((m) => m[0] === cle).slice(2);
     // Réparé ou corrigé : dit aux mêmes. Une correction n'envoie pas de 2e e-mail, sauf si le 1er n'est pas arrivé partout.
     const mails = cle === 'actuel' ? etat.messages.find((m) => m.id === vu.id) : null;
-    b = { titre, texte, de: parleDe(cle), sorte: cle === 'actuel' ? vu.sorte : null, pour: (cle === 'actuel' && vu.pour) || (cle === 'repare' && panne()?.pour) || 'tous', courriel: cle !== 'actuel' || Boolean(mails?.courriel && mails.envoyes < mails.prevus) };
+    b = { titre, texte, de: parleDe(cle), sorte: cle === 'actuel' ? vu.sorte : null, panne: cle === 'actuel' ? estPanne(vu) : Boolean(DESSINS[cle]), pour: (cle === 'actuel' && vu.pour) || (cle === 'repare' && panne()?.pour) || 'tous', courriel: cle !== 'actuel' || Boolean(mails?.courriel && mails.envoyes < mails.prevus) };
   }
   modele = cle;
   form.titre.value = b.titre;
@@ -85,6 +85,7 @@ function choisirModele(cle) {
   form.courriel = b.courriel;
   form.de = b.de;
   form.sorteActuelle = b.sorte;
+  form.panne = b.panne;
   form.erreur.textContent = '';
 }
 
@@ -107,6 +108,8 @@ function creerFormulaire() {
   } });
   form.qui = ligne('', '', () => { form.pour = form.pour === 'tous' ? 'responsables' : 'tous'; dessinerRelire(); form.dit.textContent = form.qui.firstChild.textContent; });
   form.mail = ligne('', '', () => { form.courriel = !form.courriel; dessinerRelire(); form.dit.textContent = form.mail.firstChild.textContent; });
+  // Écrit à la main : c'est à lui de dire si c'est une panne. Les trois pannes prêtes restent toujours.
+  form.reste = ligne('', '', () => { form.panne = !form.panne; dessinerRelire(); form.dit.textContent = form.reste.firstChild.textContent; });
   form.dit = h('span', { class: 'sr-only', role: 'status' });
   form.erreur = h('p', { class: 'error', role: 'alert' });
   form.envoyer = h('button', { type: 'button', class: 'primary pv-gros', onclick: envoyer }, 'Envoyer');
@@ -115,7 +118,7 @@ function creerFormulaire() {
   form.zone = h('div', { class: 'pv-form' },
     boutonRetour(() => aller(retour)), form.question,
     h('div', { class: 'pv-carte' }, form.apercu, form.champs, form.sos, form.modifier),
-    form.qui, form.mail, form.dit, form.erreur, form.envoyer,
+    form.qui, form.mail, form.reste, form.dit, form.erreur, form.envoyer,
     h('button', { type: 'button', class: 'pv-lien pv-essai', onclick: essai }, 'M\'envoyer un essai'));
   form.haut = h('div', {});
   form.bas = h('div', {});
@@ -139,6 +142,8 @@ function dessinerRelire() {
   form.modifier.textContent = form.modifie ? 'Terminé' : 'Modifier le texte';
   relire(form.qui, c.pour === 'tous' ? 'Vu par tous les proches' : 'Vu par les responsables seulement', 'Changer');
   relire(form.mail, c.courriel ? `Avec un e-mail à ${combien(etat.personnes, 'responsable')}` : 'Sans e-mail', 'Changer');
+  form.reste.hidden = !['autre', 'actuel'].includes(modele);
+  relire(form.reste, c.panne ? 'Reste jusqu\'à « C\'est réparé »' : 'Part tout seul après 3 jours', 'Changer');
   form.envoyer.textContent = etat.familles ? `Envoyer à ${combien(etat.familles, 'famille')}` : 'Envoyer';
 }
 
@@ -178,14 +183,15 @@ function poser(nom, contenuVu, fabriquer) {
   form[nom].replaceChildren(...(contenuVu ? fabriquer() : []));
 }
 
-const estPanne = (m) => Boolean(m.sorte || /panne/i.test(m.titre));
+const estPanne = (m) => m.panne ?? Boolean(m.sorte || /panne/i.test(m.titre)); // panne : dit par le serveur (annonces.js)
 
 function ecranEnCours(vu, m) {
   return [
     h('div', { class: estPanne(vu) ? 'pv-vu panne' : 'pv-vu' },
       h('p', { class: 'pv-etat' }, vu.pour === 'responsables' ? 'Les responsables voient ce message' : 'Les familles voient ce message'),
       h('h2', { tabindex: '-1' }, vu.titre),
-      h('p', { class: 'pv-petit' }, `Depuis ${quand(vu.le).replace(' à ', ', ')}`),
+      h('p', { class: 'pv-petit' }, `Depuis ${quand(vu.depuisLe || vu.le).replace(' à ', ', ')}`),
+      estPanne(vu) || !vu.jusqua ? null : h('p', { class: 'pv-petit' }, `Jusqu'au ${jour(vu.jusqua)}`),
       m ? h('p', { class: 'pv-petit pv-compte', role: 'status' }) : null),
     estPanne(vu)
       ? h('button', { type: 'button', class: 'primary pv-gros pv-vert', onclick: () => preparer('repare') }, dessin('fait'), vu.pour === 'responsables' ? 'C\'est réparé, le leur dire' : 'C\'est réparé, le dire à tous')
@@ -249,6 +255,7 @@ function recu(e) {
     luLe = Date.now();
     if (essaye && etat.messages.some((m) => m.id === essaye.id)) essaye = null; // arrivé : le renvoyer serait un nouveau message
   } else luLe = 0; // fait, mais pas relu
+  document.dispatchEvent(new CustomEvent('annonce-lue', { detail: etat.aFaire || null }));
   dessiner();
   suivre();
 }
@@ -289,7 +296,7 @@ async function envoyer() {
     vue = 'accueil';
     suiviDepuis = 0;
     if (JSON.stringify(contenu()) === cle) recommencer(); // un autre texte commencé entre-temps reste là
-    if (!e) etat = { ...etat, enCours: { id, titre: c.titre, texte: c.texte, sorte: c.sorte, pour: c.pour, le: Date.now() } }; // parti, mais pas relu
+    if (!e) etat = { ...etat, enCours: { id, titre: c.titre, texte: c.texte, sorte: c.sorte, pour: c.pour, panne: c.panne, le: Date.now() }, aFaire: null }; // parti, mais pas relu
     recu(e);
     lancerCourriels();
   };
@@ -323,7 +330,7 @@ function essai() {
 async function retirer() {
   const { id } = etat.enCours;
   const fait = await confirmerEtFaire('Retirer ce message ?\nIl disparaît de l\'appli, et les e-mails pas encore partis ne partent plus.', { oui: 'Retirer', danger: true, enCours: 'Un instant…', fait: 'Message retiré', erreur: messageErreur,
-    travail: async () => { const e = await appeler('gestionAnnonce', { action: 'retirer', id }); ecritures += 1; vue = 'accueil'; if (!e) etat = { ...etat, enCours: null }; recu(e); } });
+    travail: async () => { const e = await appeler('gestionAnnonce', { action: 'retirer', id }); ecritures += 1; vue = 'accueil'; if (!e) etat = { ...etat, enCours: null, aFaire: null }; recu(e); } });
   if (fait) aller('accueil');
 }
 

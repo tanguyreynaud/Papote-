@@ -57,6 +57,9 @@ test('Une panne annoncée dans l\'admin arrive chez la famille, puis « C\'est r
   await p.keyboard.press('Escape'); // fenêtre fermée pendant l'envoi : les e-mails partent quand même
   await p.locator('#prevenir .pv-vu h2', { hasText: 'Papote est en panne' }).waitFor();
   await p.locator('#prevenir .pv-vu', { hasText: '1 e-mail parti' }).waitFor({ timeout: 15_000 });
+  // L'accueil de l'admin le rappelle tout de suite, en premier (l'autre onglet, déjà dessiné, n'est pas relu).
+  const rappel = p.locator('#a-faire li').first();
+  assert.match(await rappel.textContent(), /« Papote est en panne » : c'est réparé \?.*Les familles lisent ce message depuis aujourd'hui/);
   assert.deepStrictEqual(s.boite.map((m) => [m.a, m.sujet || m.subject]), [['julie@exemple.fr', 'Papote est en panne']]);
 
   // Chez Julie, sans rien recharger : la ligne, le message, et « J'ai compris » l'enlève pour de bon.
@@ -79,6 +82,8 @@ test('Une panne annoncée dans l\'admin arrive chez la famille, puis « C\'est r
   assert.strictEqual(s.boite.length, 1);
   await fenetre(admin).waitFor({ state: 'detached' });
 
+  const affiche = (await s.db.doc('config/annonce').get()).data();
+  assert.ok(affiche.panne === true && affiche.depuisLe < affiche.le, 'corrigé : toujours une panne, depuis la même heure');
   // Un autre responsable a envoyé entre-temps : on ne le remplace pas sans le savoir, et le brouillon reste.
   await p.locator('#prevenir .pv-vert').click();
   await p.locator('.pv-carte h3', { hasText: 'Papote remarche' }).waitFor();
@@ -99,6 +104,7 @@ test('Une panne annoncée dans l\'admin arrive chez la famille, puis « C\'est r
   await p.locator('#prevenir .pv-form .primary').click();
   await fenetre(admin).locator('button', { hasText: 'Envoyer' }).click();
   await ligne.filter({ hasText: 'Papote remarche' }).waitFor();
+  await p.waitForFunction(() => !/c'est réparé/.test(document.querySelector('#a-faire').textContent));
   // Réservé aux responsables : un simple proche ne le voit pas.
   const famille = s.db.doc(`families/${fid}`);
   const { createdBy } = (await famille.get()).data();

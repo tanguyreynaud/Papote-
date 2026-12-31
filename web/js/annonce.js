@@ -1,6 +1,6 @@
 // Message de Papote à toutes les familles (Tanguy, 30/12), par exemple en cas de panne : une ligne en haut de l'accueil,
 // la toucher ouvre le message. Écrit par l'admin (functions/annonces.js) dans config/annonce, que tout proche connecté
-// peut lire ; il s'en va quand Papote le retire, au bout de 3 jours, ou sur ce téléphone après « J'ai compris ».
+// peut lire ; il s'en va quand Papote le retire, au bout de 3 jours (sauf une panne, qui reste), ou sur ce téléphone après « J'ai compris ».
 import { db, doc, onSnapshot } from './firebase.js';
 import { heureServeur } from './appel.js';
 import { dialog, heureFr } from './ui.js';

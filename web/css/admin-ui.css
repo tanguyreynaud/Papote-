@@ -1325,8 +1325,14 @@ body:has([data-panneau].attend:not([hidden])) #periode { visibility: hidden; }
 .dialog.dialog-personne .case-espace .small { font-size: 13px; font-weight: 400; }
 
 /* ---------- Papote Admin au téléphone (23/12) : tuiles de l'accueil, « J'ai reçu / J'envoie un colis » (colis.js) ---------- */
-.admin-body .contenu .tuiles-espaces { display: none; }
+.admin-body .contenu .tuiles-espaces, .admin-body #annonce-accueil { display: none; }
 @media (max-width: 860px) {
+  .admin-body #annonce-accueil { display: block; }
+  .admin-body #annonce-accueil a { display: flex; align-items: center; gap: 12px; margin: 0 0 14px; padding: 18px; border: 1.5px solid #f0b774; border-radius: 20px; background: #fff4e6; color: var(--text); text-decoration: none; }
+  .admin-body #annonce-accueil span { flex: 1; min-width: 0; }
+  .admin-body #annonce-accueil small { display: block; font-size: 16px; font-weight: 700; color: #8a4b08; }
+  .admin-body #annonce-accueil b { display: block; margin-top: 5px; font: 700 21px/1.25 var(--display); overflow-wrap: anywhere; }
+  .admin-body #annonce-accueil i { font: 400 26px/1 var(--display); color: #8a4b08; }
   .admin-body .contenu .tuiles-espaces { display: grid; gap: 12px; margin: 0 0 18px; }
   .admin-body .contenu .tuiles-espaces a { display: flex; align-items: center; gap: 16px; min-height: 92px; padding: 14px 18px; border: 1px solid var(--line); border-radius: 20px; background: #fff; color: var(--text); text-decoration: none; }
   .admin-body .contenu .tuiles-espaces a[hidden] { display: none; }
