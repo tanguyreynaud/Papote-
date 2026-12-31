@@ -479,6 +479,7 @@ final class Sync {
             } catch (Exception ignored) { }
         }
         thread.quit();
+        filSos.shutdown(); // un signal déjà demandé part quand même
     }
 
     private final Runnable loop = new Runnable() {
@@ -542,6 +543,10 @@ final class Sync {
                 try { attente = mediaEnAttente(true); } catch (Exception ignored) { }
                 delai = delaiAvecMedia(delai, attente);
             }
+            if (!rappelsRates && !prochesRates) relectureRateeDepuis = 0;
+            else if (relectureRateeDepuis == 0) relectureRateeDepuis = android.os.SystemClock.elapsedRealtime();
+            delai = delaiRelectureRatee(delai, relectureRateeDepuis > 0 && !offline && !pairingActive(),
+                    android.os.SystemClock.elapsedRealtime() - relectureRateeDepuis);
             synchronized (verrouTour) {
                 handler.removeCallbacks(this);
                 if (tourToutDeSuite(reveilsVus, reveils)) handler.post(this);
@@ -947,11 +952,12 @@ final class Sync {
             lus++;
             if (p.createdAt > 0) plusVieuxLu = Math.min(plusVieuxLu, p.createdAt);
             if (p.seenAt == 0 && ChezPapote.auDiaporama(p.type, p.createdAt, prefs.getLong(ChezPapote.ARRIVEE, 0))) p.diaporama = true;
+            Post old = posts.get(p.id);
+            if (old != null) garderVu(p, old);
             // Non gardé, déjà vu : absent de seenIds, donc oublié avec ses fichiers au prochain tour complet (et
             // jamais retéléchargé).
             if (nonGardeExpire(p.garder, p.seenAt, now)) continue;
             seenIds.add(p.id);
-            Post old = posts.get(p.id);
             if (old == null) nouveaux++;
             // Un envoi récent effacé fait revenir un ancien dans la relecture : jamais en grand, il reste au diaporama.
             if (old != null && old.ancien) p.diaporama = true;
@@ -2391,14 +2397,20 @@ final class Sync {
         });
     }
 
+    /** Fil du seul signal de SOS (voir signalerSos). */
+    private final java.util.concurrent.ExecutorService filSos = java.util.concurrent.Executors.newSingleThreadExecutor();
+
     /**
      * Où en est le SOS, sur la fiche de la tablette (members/{uid}.sos = { debut, fin, uid, nom }) : l'app
      * famille peut afficher « SOS en cours » avec « Je m'en occupe », puis comment il s'est terminé
      * (fin : repondu, arrete, pris ; vide tant qu'il court). Un refus (règles pas encore à jour, pas
      * d'internet) est seulement noté : le SOS, lui, passe par la carte SIM et n'attend rien d'ici.
+     * Sur son propre fil (31/12) : la famille ne doit pas attendre la fin du téléchargement d'une vidéo. Un seul fil,
+     * donc le début est toujours écrit avant la fin.
      */
     void signalerSos(long debut, String fin, String uid, String nom) {
-        handler.post(() -> {
+        if (filSos.isShutdown()) return;
+        filSos.execute(() -> {
             String fid = prefs.getString("fid", null);
             if (fid == null || debut <= 0) return;
             try {
@@ -2501,6 +2513,16 @@ final class Sync {
         }
     }
 
+    /**
+     * « Vu » et cœur donnés sans internet : les envois sont lus AVANT que ces écritures partent (flushPending), donc le
+     * serveur les dit encore pas vus. Avant (31/12), la tablette l'oubliait jusqu'à la relecture suivante (6 h) et, si la
+     * page se rechargeait entre-temps, la photo déjà vue revenait en grand. Rien ne remet un envoi à « pas vu ».
+     */
+    static void garderVu(Post lu, Post connu) {
+        if (lu.seenAt == 0) lu.seenAt = connu.seenAt;
+        lu.hearts = Math.max(lu.hearts, connu.hearts);
+    }
+
     // ---------- Actions de la tablette ----------
 
     void markSeen(final String id, final boolean heart) {
@@ -2592,11 +2614,34 @@ final class Sync {
 
     // ---------- Rappels ----------
 
+    /**
+     * La nuit, la relecture périodique des rappels et des proches attend le matin (0 Mo sur la carte SIM). Mais pas un
+     * changement que la famille vient de faire (derniereLecture remise à 0 dans syncPosts) : avec une veille qui commence
+     * à 20 h, un médicament ajouté à 20 h 30 pour 21 h ne sonnait pas, et un rappel supprimé sonnait quand même (31/12).
+     */
+    static boolean attendreLeMatin(boolean nuit, boolean dejaConnus, long derniereLecture) {
+        return nuit && dejaConnus && derniereLecture != 0;
+    }
+
+    /** Dernière lecture des rappels, ou des proches, ratée (réseau) ; et depuis quand (elapsedRealtime, 0 : pas ratée). */
+    private boolean rappelsRates, prochesRates;
+    private long relectureRateeDepuis;
+
+    /**
+     * Rappels ou proches pas lus alors que les envois, eux, l'ont été : nouvel essai dans la minute pendant 10 minutes, puis
+     * toutes les 5 minutes pendant 2 heures. Avant (31/12), le tour suivant n'arrivait que 45 minutes plus tard (2 h la
+     * nuit) : un rappel tout juste ajouté pouvait être manqué.
+     */
+    static long delaiRelectureRatee(long delai, boolean ratee, long depuisMs) {
+        if (!ratee || depuisMs > 2 * 3600_000L) return delai;
+        return Math.min(delai, delaiHorsLigne(depuisMs));
+    }
+
     private void syncReminders() {
         String fid = prefs.getString("fid", null);
         long now = System.currentTimeMillis();
         if (fid == null || now - lastReminders < REMINDERS_MS) return;
-        if (nuit() && lastRemindersJson != null) return; // la nuit, relus au matin (le tour du jour les reprend)
+        if (attendreLeMatin(nuit(), lastRemindersJson != null, lastReminders)) return;
         try {
             JSONArray docs = firebase.list("families/" + fid + "/reminders");
             JSONArray out = new JSONArray();
@@ -2641,6 +2686,7 @@ final class Sync {
               }
             }
             lastReminders = now;
+            rappelsRates = false;
             JSONObject payload = new JSONObject().put("reminders", out);
             String json = payload.toString();
             if (json.equals(lastRemindersJson)) return;
@@ -2648,6 +2694,7 @@ final class Sync {
             rappelsPourLaPage(payload);
             saveCache();
         } catch (Exception e) {
+            rappelsRates = true;
             Log.w(TAG, "Rappels", e);
         }
     }
@@ -2710,7 +2757,7 @@ final class Sync {
         String fid = prefs.getString("fid", null);
         long now = System.currentTimeMillis();
         if (fid == null || now - lastFamilyExtras < REMINDERS_MS) return;
-        if (nuit() && lastFamilyJson != null) return; // la nuit, relus au matin
+        if (attendreLeMatin(nuit(), lastFamilyJson != null, lastFamilyExtras)) return;
         if (lastFamilyJson != null && Forfait.economie(context, Forfait.PALIER_SERRE)) return; // forfait SIM presque épuisé : visages gardés
         lastFamilyExtras = now;
         try {
@@ -2748,12 +2795,14 @@ final class Sync {
                     if (face != null && face.startsWith("data:image")) faces.put(uid, face);
                 }
                 Telephone.garderNumeros(context, numeros);
+                prochesRates = false;
             } catch (Exception e) {
                 // Lecture ratée (réseau faible, serveur occupé) : on garde les proches déjà connus et on
                 // relit au tour suivant. Avant (audit réseau du 11/11), une liste VIDE partait à l'écran
                 // et dans la copie gardée : plus personne dans « Appeler » ni pour le SOS pendant 6 h.
                 Log.w(TAG, "Proches", e);
                 lastFamilyExtras = 0;
+                prochesRates = true;
                 return;
             }
             JSONArray birthdays = new JSONArray();

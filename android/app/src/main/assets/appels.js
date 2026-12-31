@@ -1857,8 +1857,9 @@ window.papoteCallFamily = ({ to = null, toName = null, sos = 0, onState = () => 
         (call.ready || Promise.resolve()).then(() => updateDoc(call.ref, { state: notify, endedAt: serverTimestamp() })).catch(() => {});
       }
     }
-    if (active && active.outgoing) active = null;
-    if (android()) android().inCall(false);
+    // Refusé (« busy ») : l'appel en cours est celui d'un autre, il garde sa place et le son en mode appel (31/12).
+    if (active && active.finish === finish) active = null;
+    if (android() && !active && !enReponse && !ringing) android().inCall(false);
     setTimeout(startPresence, 500);
     emit(state, info);
   };

@@ -1370,8 +1370,8 @@
     passes[p.id] = true;
     if (p.garder === false) rebatirDiaporama(); // « Non » raté en grand : il attend dans le diaporama
     if (!aRevoir[p.id]) { aRevoir[p.id] = { a: Date.now() + RETOUR_APRES_MS }; garderARevoir(); return; }
+    delete aRevoir[p.id]; // d'abord : tant qu'il y est, noterFerme le croit déjà noté et il revenait après une relance (31/12)
     noterFerme(p.id);
-    delete aRevoir[p.id];
     garderARevoir();
   }
   // Regardé toutes les 2 secondes : un envoi dont l'heure de retour est passée, rien d'autre à l'écran.
@@ -1380,7 +1380,7 @@
     var now = Date.now(), change = false;
     for (var id in aRevoir) {
       var r = aRevoir[id];
-      if (r.fait) { if (now - r.a > RETOUR_MAX_MS) { noterFerme(id); delete aRevoir[id]; change = true; } continue; }
+      if (r.fait) { if (now - r.a > RETOUR_MAX_MS) { delete aRevoir[id]; noterFerme(id); change = true; } continue; }
       if (now < r.a) continue;
       var p = null;
       for (var i = 0; i < posts.length; i++) if (posts[i].id === id) { p = posts[i]; break; }

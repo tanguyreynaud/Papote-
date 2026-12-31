@@ -105,6 +105,25 @@ test('envoi pas vu : il revient une fois 1 heure après, avec le son ; pas vu la
   } finally { await b.fermer(); }
 });
 
+test('envoi jamais vu, revenu une fois : il ne revient plus après une relance de la page (31/12)', async () => {
+  const b = await ouvrirSansPresence();
+  try {
+    const a = envoi({ text: 'Bisous de Lyon' });
+    await b.android('onPosts', lot([a]));
+    await b.avancer(181000);
+    await b.avancer(61 * 60000);
+    assert.ok(await b.visible('#overlay'), 'revenu en grand');
+    await b.avancer(181000);
+    assert.ok(!(await b.visible('#overlay')), 'fermé pour de bon');
+    await b.page.reload();
+    await b.avancer(100);
+    await b.android('onPosts', lot([a]));
+    await b.avancer(5000);
+    assert.ok(!(await b.visible('#overlay')), 'pas une troisième fois après la relance');
+    await sansErreur(b);
+  } finally { await b.fermer(); }
+});
+
 test('envoi revenu 1 heure après et vu : « vu » pour la famille, puis plus de retour', async () => {
   const b = await ouvrirSansPresence();
   try {
