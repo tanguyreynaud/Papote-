@@ -66,4 +66,21 @@ test('appli Android : fenêtre refermée pendant la préparation, la vidéo est 
   await p.locator('#sheet-post').waitFor({ state: 'hidden' });
   await p.evaluate(() => window.__natif({ part: 0.5 }));
   assert.strictEqual(await p.evaluate(() => window.__annulees), 1, 'retirée : arrêtée');
+
+  // Format que la page ne sait pas lire : l'image et la durée viennent de la vidéo préparée (31/12). Durée ronde.
+  await p.evaluate(() => {
+    const d = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, 'duration');
+    Object.defineProperty(HTMLMediaElement.prototype, 'duration', { configurable: true, get() { const x = d.get.call(this); return x === Infinity ? 12.3456 : x; } });
+  });
+  await p.click('.fab[data-add="video"]');
+  await p.setInputFiles('#in-video-gallery', { name: 'recente.mp4', mimeType: 'video/mp4', buffer: Buffer.from('illisible ici') });
+  await p.locator('#video-prep').waitFor({ state: 'visible' });
+  await p.waitForTimeout(500);
+  await p.evaluate(() => window.__natif({ fini: true }));
+  await g.visible(julie, '#btn-send').waitFor();
+  await p.click('#btn-send');
+  const recente = await g.attendreBase(async () => (await g.liste(`families/${fid}/posts`)).find((x) => x.type === 'video' && x.id !== envoi.id), 'vidéo récente');
+  assert.strictEqual(recente.duration, 12);
+  assert.match(recente.thumb, /^data:image\/jpeg/);
+  await p.locator('.shot-duration', { hasText: /^12 s$/ }).waitFor();
 });
