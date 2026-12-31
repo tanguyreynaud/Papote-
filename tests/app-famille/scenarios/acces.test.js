@@ -72,6 +72,7 @@ test('Petit téléphone : message du bas annoncé puis effacé par la question, 
   await p.click('#btn-message');
   const carte = p.locator('#messages .msg:not(.en-route)');
   await carte.waitFor();
+  await p.evaluate(() => Promise.all(document.getAnimations().filter((a) => a.effect?.getTiming().iterations !== Infinity).map((a) => a.finished.catch(() => {}))).then(() => true)); // la bulle a fini de monter
   await p.setViewportSize({ width: 277, height: 490 });
   const nom = await carte.locator('.msg-qui strong').evaluate((e) => ({ vu: e.clientWidth, entier: e.scrollWidth }));
   assert.ok(nom.vu >= nom.entier && nom.vu > 20, `« Vous » lisible en entier (${JSON.stringify(nom)})`);

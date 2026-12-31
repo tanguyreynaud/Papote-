@@ -6,7 +6,7 @@ export const SILENCE_JOUR_MS = 100 * 60_000;
 export const SILENCE_NUIT_MS = 3 * 3600_000;
 const GRACE_MATIN_MS = 30 * 60_000;
 
-function minutesParis(ms) {
+export function minutesParis(ms) {
   const [h, m] = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Paris', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
     .format(new Date(ms)).split(':').map(Number);
   return h * 60 + m;

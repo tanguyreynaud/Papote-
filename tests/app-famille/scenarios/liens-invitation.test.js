@@ -22,7 +22,7 @@ async function deuxFamilles() {
   return { julie, paul, emma, jean, code };
 }
 
-test('Compte neuf : le lien propose « Rejoindre la famille de Mamie Emma », sans code à taper', async () => {
+test('Compte neuf : le lien propose « Rejoignez la famille de Mamie Emma », sans code à taper', async () => {
   const julie = await banc.telephone('Julie');
   const { fid } = await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie' });
   const { code } = await g.lire(`families/${fid}`);
@@ -30,7 +30,7 @@ test('Compte neuf : le lien propose « Rejoindre la famille de Mamie Emma », sa
   const marc = await banc.telephone('Marc');
   await g.inscrire(marc, 'marc@exemple.fr', 'Marc', { genre: 'homme', suite: lienDe(code) });
   await g.attendreVue(marc, 'view-join');
-  assert.strictEqual(await marc.page.locator('#join-title').innerText(), 'Rejoindre la famille de Mamie Emma');
+  assert.strictEqual(await marc.page.locator('#join-title').textContent(), 'Rejoignez la famille de Mamie Emma');
   assert.strictEqual(await marc.page.locator('#join-code-wrap').isVisible(), false, 'code déjà rempli, caché');
   // Pas encore de famille : ni « Plus tard » ni « Retour », mais « Se déconnecter ».
   assert.strictEqual(await marc.page.locator('#join-later').isVisible(), false);
@@ -49,7 +49,7 @@ test('Déjà inscrit ailleurs : « Plus tard » garde sa famille, puis « Rejoin
   // Paul, sur l'accueil de Papi Jean, ouvre le lien de Julie (même chose par le QR code).
   await g.ouvrir(paul, lienDe(code));
   await g.attendreVue(paul, 'view-join');
-  assert.strictEqual(await paul.page.locator('#join-title').innerText(), 'Rejoindre la famille de Mamie Emma');
+  assert.strictEqual(await paul.page.locator('#join-title').textContent(), 'Rejoignez la famille de Mamie Emma');
   assert.match(await paul.page.locator('#join-help').innerText(), /Vous gardez aussi vos autres familles/);
   assert.strictEqual(await paul.page.locator('#join-later').isVisible(), true);
   assert.strictEqual(await paul.page.locator('#join-code-wrap').isVisible(), false);
@@ -68,8 +68,7 @@ test('Déjà inscrit ailleurs : « Plus tard » garde sa famille, puis « Rejoin
   assert.strictEqual(await paul.page.evaluate(() => localStorage.getItem('papote.fid')), jean);
   assert.strictEqual(await codeGarde(paul), null);
   assert.strictEqual((await g.liste(`families/${emma}/members`)).some((m) => m.email === 'paul@exemple.fr'), false);
-  await paul.page.reload();
-  await g.attendreVue(paul, 'view-home');
+  await g.rechargerAccueil(paul);
 
   // Le lien rouvert : « Rejoindre » (double appui = une demande). L'accueil reste sur Papi Jean et dit que c'est parti.
   await g.ouvrir(paul, lienDe(code));
@@ -143,7 +142,7 @@ test('Invitation par e-mail d\'un proche déjà inscrit : l\'invitation, puis la
   // « Plus tard » sur l'invitation : retour sur Papi Jean, sans 2e question pour le même lien.
   await g.ouvrir(paul, lien[1]);
   await g.attendreVue(paul, 'view-invited');
-  assert.match(await paul.page.locator('#invitations').innerText(), /Famille de Mamie Emma/);
+  assert.match(await paul.page.locator('#invited-titre').textContent(), /famille\s+de\s+Mamie\s+Emma/i);
   await paul.page.click('#btn-skip-invites');
   await g.attendreVue(paul, 'view-home');
   assert.strictEqual(await paul.page.evaluate(() => localStorage.getItem('papote.fid')), jean);
@@ -152,7 +151,7 @@ test('Invitation par e-mail d\'un proche déjà inscrit : l\'invitation, puis la
   // Le lien de l'e-mail rouvert : « Rejoindre la famille », il entre directement (invité par son adresse).
   await g.ouvrir(paul, lien[1]);
   await g.attendreVue(paul, 'view-invited');
-  await paul.page.click('#invitations button[type=submit]');
+  await paul.page.click('#invited-rejoindre');
   await g.attendreVue(paul, 'view-home');
   await g.fermerAccueil(paul);
   await paul.page.locator('#family-switch', { hasText: 'Pour Mamie Emma' }).waitFor();
@@ -168,10 +167,10 @@ test('Code du lien qui ne correspond à aucune famille : un mot clair et le code
   await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie' });
   await g.ouvrir(julie, lienDe('ZZZZ-ZZZZ', 'Personne'));
   await g.attendreVue(julie, 'view-join');
-  await julie.page.locator('#join-error', { hasText: 'Code inconnu.' }).waitFor();
+  await julie.page.locator('#join-error', { hasText: 'pas le bon code' }).waitFor();
   assert.strictEqual(await julie.page.locator('#join-code-wrap').isVisible(), true);
   assert.strictEqual(await julie.page.inputValue('#join-code'), 'ZZZZ-ZZZZ');
-  assert.strictEqual(await julie.page.locator('#join-title').innerText(), 'Rejoindre une famille');
+  assert.strictEqual(await julie.page.locator('#join-title').textContent(), 'Rejoindre une famille');
   assert.strictEqual(await julie.page.locator('#join-later').isVisible(), false);
   await julie.page.click('#btn-join-back');
   await g.attendreVue(julie, 'view-home');
@@ -183,7 +182,7 @@ test('Code du lien qui ne correspond à aucune famille : un mot clair et le code
   await g.attendreVue(marc, 'view-join');
   assert.strictEqual(await marc.page.locator('#join-code-wrap').isVisible(), false);
   await marc.page.click('#form-join button[type=submit]');
-  await marc.page.locator('#join-error', { hasText: 'Code inconnu.' }).waitFor();
+  await marc.page.locator('#join-error', { hasText: 'pas le bon code' }).waitFor();
   banc.tolerer(marc, /CodeInconnuError|Code refusé/);
   assert.strictEqual(await marc.page.locator('#join-code-wrap').isVisible(), true);
   assert.strictEqual(await marc.page.inputValue('#join-code'), 'ZZZZ-ZZZZ');
@@ -296,7 +295,7 @@ test('Lien d\'invitation ouvert dans un navigateur, bouton de l\'e-mail ouvert d
   chrome.email = 'marc@exemple.fr';
   await g.remplirMoi(chrome, { prenom: 'Marc', genre: 'homme' });
   await g.attendreVue(chrome, 'view-join');
-  assert.strictEqual(await chrome.page.locator('#join-title').innerText(), 'Rejoindre la famille de Mamie Emma');
+  assert.strictEqual(await chrome.page.locator('#join-title').textContent(), 'Rejoignez la famille de Mamie Emma');
   assert.strictEqual(await chrome.page.locator('#join-code-wrap').isVisible(), false, 'aucun code à taper');
 
   // « Rejoindre » : « Demande envoyée » arrive sans repasser par l'écran de chargement de l'appli.
@@ -309,7 +308,7 @@ test('Lien d\'invitation ouvert dans un navigateur, bouton de l\'e-mail ouvert d
   await g.attendreVue(chrome, 'view-pending');
   assert.strictEqual(await chrome.page.evaluate(() => window.__chargements), 0, 'pas d\'écran de chargement entre « Rejoindre » et « Demande envoyée »');
   assert.strictEqual(await chrome.page.locator('#view-pending .spinner').count(), 0, 'pas de roue qui tourne sans fin');
-  assert.match(await chrome.page.locator('#view-pending').innerText(), /C'est fait, vous n'avez plus rien à faire\.[\s\S]*Inutile d'attendre ici/);
+  assert.match(await chrome.page.locator('#view-pending').innerText(), /Il\s*n'y\s*a\s*plus\s*qu'à\s*patienter[\s\S]*Un responsable de la famille doit vous accepter/);
   // Une seule sortie, discrète : ni « Supprimer mon compte » ni « Se déconnecter » ici (Tanguy, 14/12).
   assert.strictEqual(await chrome.page.locator('#view-pending button').count(), 1);
   assert.strictEqual(await codeGarde(chrome), null);
@@ -339,6 +338,33 @@ test('Mauvaise adresse : « Se déconnecter » depuis « Rejoindre la famille »
 
   await g.inscrire(marc, 'marc@exemple.fr', 'Marc', { genre: 'homme' });
   await g.attendreVue(marc, 'view-join');
-  assert.strictEqual(await marc.page.locator('#join-title').innerText(), 'Rejoindre la famille de Mamie Emma');
+  assert.strictEqual(await marc.page.locator('#join-title').textContent(), 'Rejoignez la famille de Mamie Emma');
   assert.strictEqual(await marc.page.locator('#join-code-wrap').isVisible(), false);
+});
+
+// Tanguy, 29/12 : dans l'enveloppe, les vraies photos de la famille, pour la personne invitée et connectée seulement.
+test('Invitation : les photos de la famille dans l\'enveloppe pour l\'adresse invitée ; photos d\'exemple sur un simple lien', async () => {
+  const julie = await banc.telephone('Julie');
+  const { fid } = await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie' });
+  const apercu = (await g.liste(`families/${fid}/posts`)).find((p) => p.type === 'photo').thumb;
+  await banc.s.db.doc(`families/${fid}/invitations/zoe@exemple.fr`).set({
+    email: 'zoe@exemple.fr', fid, familyName: 'Mamie Emma', invitedBy: 'Julie', createdAt: new Date(),
+  });
+  const zoe = await banc.telephone('Zoé');
+  await g.inscrire(zoe, 'zoe@exemple.fr', 'Zoé');
+  await g.attendreVue(zoe, 'view-invited');
+  const images = (t, vue) => t.page.locator(`#${vue} .pp-tirage img`).evaluateAll((l) => l.map((i) => i.getAttribute('src')));
+  await zoe.page.locator('#view-invited .pp-tirage').first().waitFor();
+  const vues = await images(zoe, 'view-invited');
+  assert.strictEqual(vues.length, 3);
+  // Fonction serveur pas encore sur main : les exemples, sans attendre plus.
+  if (banc.s.fonctions.photosInvitation) assert.strictEqual(vues[0], apercu, 'la vraie photo de la famille');
+  assert.ok(vues.slice(1).every((x) => x.startsWith('/scenes/')), 'une seule photo : les autres places gardent les exemples');
+
+  const { code } = await g.lire(`families/${fid}`);
+  const max = await banc.telephone('Max');
+  await g.inscrire(max, 'max@exemple.fr', 'Max', { suite: `?code=${code}` });
+  await g.attendreVue(max, 'view-join');
+  await max.page.locator('#view-join .pp-tirage').first().waitFor();
+  assert.ok((await images(max, 'view-join')).every((x) => x.startsWith('/scenes/')), 'rien de la famille sur un simple lien');
 });

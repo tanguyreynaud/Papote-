@@ -61,8 +61,7 @@ test('Accueil : proche sans numéro : « Appeler » ouvre la fenêtre du numéro
   // Comme si Julie avait coché « Je n'ai pas de numéro, ou un numéro étranger » (rien n'est réécrit sur sa fiche).
   await julie.page.evaluate(() => localStorage.setItem('papote.telephone', 'aucun'));
   await fiche.ref.update({ telephone: '' });
-  await julie.page.reload();
-  await g.attendreVue(julie, 'view-home');
+  await g.rechargerAccueil(julie);
   const tuile = julie.page.locator('#tile-phone');
   await tuile.waitFor({ state: 'visible' });
   await julie.page.waitForFunction(() => document.querySelector('#tile-phone').dataset.sansNumero === '1');

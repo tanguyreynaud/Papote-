@@ -40,7 +40,7 @@ const NOTER_EN_ROUTE = () => {
     const carte = document.getElementById('tablette-en-route');
     const accueil = document.getElementById('view-home');
     if (carte && accueil && !accueil.hidden && carte.offsetParent !== null) window.__enRouteVu.push('carte « en route »');
-    const guide = document.querySelector('.guide-back p');
+    const guide = document.querySelector('.guide-back p, .premier .pas-phrase');
     if (guide && /dès son arrivée/.test(guide.textContent)) window.__enRouteVu.push(`guide : ${guide.textContent}`);
     // Même essai : « Appel vidéo » grisé tant que la copie d'avant était seule là.
     const appel = document.getElementById('tile-call');
@@ -55,15 +55,12 @@ async function familleAvantPuisApresTablette(email, { fermee = false } = {}) {
   await g.inscrire(julie, email, 'Julie');
   const tab = await g.tabletteAllumee({ commande: { email } });
   const fid = await g.entrerFamillePreparee(julie, tab, { accueil: false });
-  // Tablette pas encore reçue : le petit guide, pas « Réglons la tablette » (Tanguy, 06/12).
-  await julie.page.locator('.guide-back').waitFor({ timeout: 10_000 });
-  await g.fermerAccueil(julie);
   // Avant l'arrivée de la tablette, la carte dit vrai.
-  await julie.page.locator('#tablette-en-route').waitFor({ state: 'visible' });
+  await julie.page.locator('#attente-tablette').waitFor({ state: 'visible' });
   // Appli fermée pendant que la tablette arrive : la copie des fiches gardée sur le téléphone est celle d'avant.
   if (fermee) await julie.page.goto(`${banc.origine}/__vide.html`);
   await acteurs.entrerDansLaFamille(tab);
-  if (!fermee) await julie.page.locator('#tablette-en-route').waitFor({ state: 'hidden' });
+  if (!fermee) await julie.page.locator('#attente-tablette').waitFor({ state: 'hidden' });
   return { julie, fid, tab };
 }
 
@@ -85,20 +82,22 @@ test('Appli ajoutée à l\'écran d\'accueil (rien gardé de Safari), réseau le
   await intro.waitFor({ state: 'visible', timeout: 30_000 });
   await ecran.page.waitForTimeout(300);
   await capture(ecran, 'ouverture');
-  for (let i = 0; i < 4; i++) await intro.locator('.intro-next').click();
-  await intro.locator('[data-step="5"]').waitFor();
-  assert.match(await intro.locator('[data-step="5"]').innerText(), /C'est prêt[\s\S]*Invitez la famille pour qu'elle envoie des photos\./);
+  await g.introSuivant(ecran, 6);
+  assert.match(await intro.innerText(), /C'est prêt[\s\S]*Invitez la famille pour que Mamie Emma reçoive des photos de tout le monde\./);
   await intro.locator('.intro-prev').click(); // Terminer
   await intro.waitFor({ state: 'detached' });
   await ecran.page.waitForTimeout(1000);
   await capture(ecran, 'accueil');
   await rienVuEnRoute(ecran);
   await ecran.context.unroute(/google\.firestore\.v1\.Firestore\/Listen\/channel/).catch(() => {});
-  assert.ok(await julie.page.locator('#tablette-en-route').isHidden());
+  assert.ok(await julie.page.locator('#attente-tablette').isHidden());
 });
 
 test('Copie des fiches gardée d\'avant l\'arrivée de la tablette, réseau lent : jamais « tablette en route » à la réouverture', async () => {
-  const { julie } = await familleAvantPuisApresTablette('julie2@exemple.fr', { fermee: true });
+  const { julie, fid } = await familleAvantPuisApresTablette('julie2@exemple.fr', { fermee: true });
+  // Volumes déjà choisis un par un : le guide ne coche rien et n'y touche pas.
+  const choisis = { volumeSonnerie: 90, volume: 50, volumeAppel: 70 };
+  await banc.s.db.doc(`families/${fid}`).update(choisis);
   // Le téléphone garde sa copie de la base (fiches d'avant : pas de tablette) ; guide pas encore vu sur ce téléphone.
   await julie.context.addInitScript(NOTER_EN_ROUTE);
   await julie.page.evaluate(() => localStorage.removeItem('papote.guideVu'));
@@ -110,14 +109,17 @@ test('Copie des fiches gardée d\'avant l\'arrivée de la tablette, réseau lent
   await intro.waitFor({ state: 'visible', timeout: 30_000 });
   await julie.page.waitForTimeout(300);
   await capture(julie, 'reouverture');
-  for (let i = 0; i < 4; i++) await intro.locator('.intro-next').click();
-  await intro.locator('[data-step="5"]').waitFor();
-  assert.match(await intro.locator('[data-step="5"]').innerText(), /C'est prêt/);
+  await g.introSuivant(julie, 2);
+  assert.strictEqual(await intro.locator('[data-page="son"] [aria-checked="true"]').count(), 0, 'volumes à part : aucune réponse cochée');
+  await g.introSuivant(julie, 4);
+  assert.match(await intro.innerText(), /C'est prêt/);
+  const { volumeSonnerie, volume, volumeAppel } = await g.lire(`families/${fid}`);
+  assert.deepStrictEqual({ volumeSonnerie, volume, volumeAppel }, choisis);
   await intro.locator('.intro-prev').click(); // Terminer
   await julie.page.waitForTimeout(1000);
   await rienVuEnRoute(julie);
   await julie.context.unroute(/google\.firestore\.v1\.Firestore\/Listen\/channel/).catch(() => {});
-  assert.ok(await julie.page.locator('#tablette-en-route').isHidden());
+  assert.ok(await julie.page.locator('#attente-tablette').isHidden());
 });
 
 // Relecture du 07/12 : pendant que le serveur tarde (tuile « Appel vidéo » estompée, 8 s au plus), un 2e toucher ne
@@ -137,7 +139,7 @@ test('Copie d\'avant, réseau lent : deux touchers sur « Appel vidéo » pendan
   await julie.page.waitForTimeout(1500);
   assert.strictEqual(await question.count(), 1, 'une seule question « Appeler … en vidéo ? »');
   assert.match(await question.innerText(), /Appeler .* en vidéo \?/);
-  assert.strictEqual(await julie.page.locator('.intro-back, .guide-back').count(), 0, 'ni « Réglons la tablette » ni le guide par-dessus la question');
+  assert.strictEqual(await julie.page.locator('.intro-back, .guide-back, .premier').count(), 0, 'ni « Réglons la tablette » ni le guide par-dessus la question');
   await question.getByRole('button', { name: 'Annuler' }).click();
   await question.waitFor({ state: 'detached' });
   await julie.context.unroute(/google\.firestore\.v1\.Firestore\/Listen\/channel/).catch(() => {});

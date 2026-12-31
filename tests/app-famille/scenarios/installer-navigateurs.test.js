@@ -14,19 +14,19 @@ const PIXEL = 'Mozilla/5.0 (Linux; Android 14; Pixel 7) AppleWebKit/537.36 (KHTM
 const SAMSUNG = 'Mozilla/5.0 (Linux; Android 14; SAMSUNG SM-S911B) AppleWebKit/537.36 (KHTML, like Gecko) ';
 const IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) ';
 
-// [navigateur, agent, première ligne de la fenêtre, titre de la 1re étape, bouton du bas]
+// [navigateur, agent, phrase de la fenêtre, titre de la 1re étape, bouton du bas]
 const CAS = [
-  ['Chrome, Android', `${PIXEL}Chrome/130.0.0.0 Mobile Safari/537.36`, 'Dans Chrome :', 'Touchez le menu ⋮ de Chrome', 'Compris'],
-  ['Samsung Internet', `${SAMSUNG}SamsungBrowser/26.0 Chrome/122.0.0.0 Mobile Safari/537.36`, 'Dans Samsung Internet :', 'Touchez le menu ☰ de Samsung Internet', 'Compris'],
-  ['Chrome sur un Samsung', `${SAMSUNG}Chrome/130.0.0.0 Mobile Safari/537.36`, 'Dans Chrome :', 'Touchez le menu ⋮ de Chrome', 'Compris'],
-  ['Firefox sur un Samsung', 'Mozilla/5.0 (Android 14; Mobile; SAMSUNG SM-S911B; rv:132.0) Gecko/132.0 Firefox/132.0', 'Dans Firefox :', 'Touchez le menu ⋮ de Firefox', 'Compris'],
-  ['Edge sur un Samsung', `${SAMSUNG}Chrome/130.0.0.0 Mobile Safari/537.36 EdgA/130.0.0.0`, 'Dans Edge :', 'Touchez le menu d\'Edge', 'Compris'],
-  ['Opera sur un Samsung', `${SAMSUNG}Chrome/130.0.0.0 Mobile Safari/537.36 OPR/85.0.0.0`, 'Dans Opera :', 'Touchez le menu ⋮ d\'Opera', 'Compris'],
+  ['Chrome, Android', `${PIXEL}Chrome/130.0.0.0 Mobile Safari/537.36`, "Pour l'ouvrir d'un toucher.", 'Touchez le menu ⋮ de Chrome', 'Compris'],
+  ['Samsung Internet', `${SAMSUNG}SamsungBrowser/26.0 Chrome/122.0.0.0 Mobile Safari/537.36`, "Pour l'ouvrir d'un toucher.", 'Touchez le menu ☰ de Samsung Internet', 'Compris'],
+  ['Chrome sur un Samsung', `${SAMSUNG}Chrome/130.0.0.0 Mobile Safari/537.36`, "Pour l'ouvrir d'un toucher.", 'Touchez le menu ⋮ de Chrome', 'Compris'],
+  ['Firefox sur un Samsung', 'Mozilla/5.0 (Android 14; Mobile; SAMSUNG SM-S911B; rv:132.0) Gecko/132.0 Firefox/132.0', "Pour l'ouvrir d'un toucher.", 'Touchez le menu ⋮ de Firefox', 'Compris'],
+  ['Edge sur un Samsung', `${SAMSUNG}Chrome/130.0.0.0 Mobile Safari/537.36 EdgA/130.0.0.0`, "Pour l'ouvrir d'un toucher.", 'Touchez le menu d\'Edge', 'Compris'],
+  ['Opera sur un Samsung', `${SAMSUNG}Chrome/130.0.0.0 Mobile Safari/537.36 OPR/85.0.0.0`, "Pour l'ouvrir d'un toucher.", 'Touchez le menu ⋮ d\'Opera', 'Compris'],
   ['page ouverte dans Facebook, sur un Samsung', 'Mozilla/5.0 (Linux; Android 14; SM-S911B Build/UP1A; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/130.0.0.0 Mobile Safari/537.36 [FB_IAB/FB4A;FBAV/480.0.0.0;]', 'Le plus simple : passez par Chrome.', 'Copiez le lien, puis ouvrez Chrome', 'Fermer'],
   ['DuckDuckGo, Android', `${PIXEL}Version/4.0 Chrome/130.0.0.0 Mobile DuckDuckGo/5 Safari/537.36`, 'Le plus simple : passez par Chrome.', 'Copiez le lien, puis ouvrez Chrome', 'Fermer'],
-  ['Safari, iPhone', `${IPHONE}Version/18.0 Mobile/15E148 Safari/604.1`, 'Sur iPhone, dans Safari :', 'Touchez le bouton Partager de Safari', 'Compris'],
-  ['Chrome, iPhone', `${IPHONE}CriOS/130.0.6723.90 Mobile/15E148 Safari/604.1`, 'Sur iPhone, dans Chrome :', 'Touchez le bouton Partager de Chrome', 'Introuvable ? Copier le lien pour Safari'],
-  ['Firefox, iPhone', `${IPHONE}FxiOS/132.0 Mobile/15E148 Safari/605.1.15`, 'Sur iPhone, dans Firefox :', 'Touchez le bouton Partager de Firefox', 'Introuvable ? Copier le lien pour Safari'],
+  ['Safari, iPhone', `${IPHONE}Version/18.0 Mobile/15E148 Safari/604.1`, 'Pour que votre téléphone sonne.', 'Touchez le bouton Partager de Safari', 'Compris'],
+  ['Chrome, iPhone', `${IPHONE}CriOS/130.0.6723.90 Mobile/15E148 Safari/604.1`, 'Pour que votre téléphone sonne.', 'Touchez le bouton Partager de Chrome', 'Introuvable ? Copier le lien pour Safari'],
+  ['Firefox, iPhone', `${IPHONE}FxiOS/132.0 Mobile/15E148 Safari/605.1.15`, 'Pour que votre téléphone sonne.', 'Touchez le bouton Partager de Firefox', 'Introuvable ? Copier le lien pour Safari'],
   ['Edge, iPhone', `${IPHONE}Version/18.0 EdgiOS/130.0.2849.80 Mobile/15E148 Safari/605.1.15`, 'Le plus simple sur iPhone : passez par Safari.', 'Copiez le lien, puis ouvrez Safari', 'Fermer'],
   ['page ouverte dans WhatsApp, iPhone', `${IPHONE}Mobile/15E148`, 'Le plus simple sur iPhone : passez par Safari.', 'Copiez le lien, puis ouvrez Safari', 'Fermer'],
 ];
@@ -52,11 +52,16 @@ test('« Installer l\'appli » : les étapes du navigateur utilisé, jamais cell
       titre: d.querySelector('h2, h3, .dialog-title')?.textContent.trim(),
       texte: d.innerText,
       etape: d.querySelector('.dialog-etapes strong').textContent,
+      // Image (29/12) : le bouton du navigateur là où il est vraiment, en haut ou en bas de l'écran ; muette pour un lecteur d'écran.
+      image: d.querySelector('.sce')?.getAttribute('aria-hidden') === 'true',
+      enBas: !!d.querySelector('.sce.par-le-bas'),
       bas: [...d.querySelectorAll('button')].pop().textContent.trim(),
     }));
     if (!vu.texte.includes('Installer Papote')) echecs.push(`${nom} : pas de titre « Installer Papote »`);
     if (!vu.texte.includes(ligne)) echecs.push(`${nom} : « ${ligne} » attendu, lu « ${vu.texte.split('\n').filter(Boolean)[1]} »`);
     if (vu.etape !== etape) echecs.push(`${nom} : 1re étape « ${vu.etape} », attendu « ${etape} »`);
+    if (!vu.image) echecs.push(`${nom} : pas d'image`);
+    if (vu.enBas !== /^(Samsung Internet|Edge sur un Samsung|Safari, iPhone)$/.test(nom)) echecs.push(`${nom} : bouton du navigateur dessiné ${vu.enBas ? 'en bas' : 'en haut'}`);
     if (vu.bas !== bas) echecs.push(`${nom} : bouton du bas « ${vu.bas} », attendu « ${bas} »`);
     // Les boutons d'une fenêtre ignorent un toucher dans sa première demi-seconde (double appui, ui.js).
     await p.waitForTimeout(600);
@@ -121,8 +126,7 @@ test('« Installer Papote » : en haut de l\'accueil, sa raison selon le télép
   assert.strictEqual(await p.locator('#btn-install').getAttribute('style'), null, 'rien ne reste du fondu');
   // Ouverte depuis l'écran d'accueil de l'iPhone : jamais d'encart, même un instant.
   await p.evaluate(() => sessionStorage.setItem('installeeEssai', '1'));
-  await p.reload();
-  await g.attendreVue(julie, 'view-home');
+  await g.rechargerAccueil(julie);
   await p.waitForTimeout(1500);
   assert.strictEqual(await p.locator('#btn-install').isHidden(), true, 'appli installée : pas d\'encart');
   assert.deepStrictEqual(echecs, []);
@@ -140,8 +144,7 @@ test('« Installer » : proposé dans Chrome malgré le jeton d\'une app Android
   const p = julie.page;
   // L'app Android a été ouverte une fois (jeton gardé), puis désinstallée : on revient dans Chrome.
   await p.evaluate(() => localStorage.setItem('papote.natif', 'jeton_natif_de_test_0123456789abcdef'));
-  await p.reload();
-  await g.attendreVue(julie, 'view-home', 30_000);
+  await g.rechargerAccueil(julie, 30_000);
   await p.locator('#btn-install').waitFor({ state: 'visible' });
   // Réglages, Mon profil, Ce téléphone : la ligne « Installer l'appli » juste sous Notifications, qui ouvre le chemin.
   await p.click('#nav-reglages');
@@ -164,8 +167,7 @@ test('« Installer » : proposé dans Chrome malgré le jeton d\'une app Android
   await p.locator('.dialog-back:not(.closing) .dialog').waitFor({ state: 'detached' });
   // Dans l'app Android elle-même : rien à installer, ni sur l'accueil ni dans Réglages.
   await p.evaluate(() => sessionStorage.setItem('papote.app', '1'));
-  await p.reload();
-  await g.attendreVue(julie, 'view-home', 30_000);
+  await g.rechargerAccueil(julie, 30_000);
   await p.waitForTimeout(1500);
   assert.ok(await p.locator('#btn-install').isHidden(), 'dans l\'app : pas d\'encart');
   assert.ok(await p.locator('#phone-install').isHidden(), 'dans l\'app : pas de ligne dans Réglages');
@@ -178,8 +180,7 @@ test('« Inviter » : le QR code est prêt dès l\'ouverture de la page', async 
   const julie = await banc.telephone('Julie');
   await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie' });
   const p = julie.page;
-  await p.reload();
-  await g.attendreVue(julie, 'view-home', 30_000);
+  await g.rechargerAccueil(julie, 30_000);
   await p.waitForFunction(() => typeof window.qrcode === 'function', null, { timeout: 8000 });
   await p.click('#btn-invite');
   // Dans la même image que l'ouverture (ou presque) : pas d'attente du réseau.

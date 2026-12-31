@@ -11,14 +11,21 @@ const PRECACHE = [
   '/', 'manifest.webmanifest', 'css/famille.css', 'icons/icon.svg', 'icons/icon-192.png',
   // Petite icône de la barre du haut d'Android (16/12) : une silhouette blanche sur fond transparent, comme Android
   // l'exige. Avec l'icône en couleur, il n'affichait qu'un carré blanc à la place du logo.
-  'icons/badge-96.png',
-  'js/famille.js', 'js/clavier.js', 'js/firebase.js', 'js/ui.js', 'js/dialogue.js', 'js/guide.js', 'js/listes.js', 'js/appel.js',
-  'js/push.js', 'js/video.js', 'js/autorisations.js', 'js/boite-noire.js', 'js/agenda.js', 'js/abonnement.js', 'js/compte.js', 'js/notifs.js',
-  'js/parcours.js', 'js/email-correcteur.js', 'js/sim.js', 'js/frequences.js', 'js/gestion-api.js', 'js/silence.js', 'js/suite.js', 'js/impaye.js', 'vendor/qrcode.js',
+  'icons/badge-96.png', 'icons/tablette-pause.webp',
+  'js/page-a-jour.js', 'js/famille.js', 'js/clavier.js', 'js/firebase.js', 'js/ui.js', 'js/dialogue.js', 'js/guide.js', 'js/listes.js', 'js/appel.js',
+  'js/push.js', 'js/video.js', 'js/autorisations.js', 'js/boite-noire.js', 'js/agenda.js', 'js/mon-agenda.js', 'js/abonnement.js', 'js/prix-formule.js', 'js/compte.js', 'js/notifs.js',
+  'js/parcours.js', 'js/email-correcteur.js', 'js/sim.js', 'js/frequences.js', 'js/gestion-api.js', 'js/silence.js', 'js/messages-rapides.js', 'js/suite.js', 'js/impaye.js', 'js/reclamation.js', 'js/retard.js', 'vendor/qrcode.js',
   // retour.js manquait (02/12) : après une seule visite, l'appli ne s'ouvrait pas sans réseau (tests/copie-hors-ligne.test.js).
-  'js/retour.js', 'js/reactions.js', 'js/zip.js', 'js/villes.js', 'js/vieux-navigateur.js', 'js/renfort-voix.js',
+  'js/retour.js', 'js/reactions.js', 'js/zip.js', 'js/villes.js', 'js/ecoute.js', 'js/rafraichir.js', 'js/vieux-navigateur.js', 'js/renfort-voix.js',
+  // Page « Inviter la famille » (29/12) : ce que montre la tablette dessinée.
+  'img/tablette-plage.webp', 'img/tablette-pluie.webp', 'img/tablette-repas.webp',
   // Applis Papote (23/12) : pont Android et page « Configurer votre téléphone ».
   'js/appli-android.js', 'js/configurer.js', 'js/moderation.js',
+  // Fenêtres « À faire » illustrées (29/12) : leurs images aussi, pour qu'elles s'ouvrent d'un coup, même sans réseau.
+  'js/scenes.js', 'css/scenes.css',
+  ...['accueil', 'plage', 'pluie', 'qui-0', 'qui-1', 'visage'].map((n) => `scenes/${n}.jpg`),
+  // Premiers pas illustrés et grands moments animés (30/12) ; leurs images sont gardées à leur première apparition.
+  'js/premiers-pas.js', 'css/premiers-pas.css', 'js/envols.js', 'css/envols.css', 'js/fete.js',
   // Sonneries à écouter sur le téléphone (Réglages, Sonneries) : gardées, pour un « Écouter » sans attente.
   ...['sonnerie_autrefois', 'sonnerie_classique', 'sonnerie_titania', 'sonnerie_defaut'].map((n) => `sons/${n}.mp3`),
   'polices/bricolage.woff2', 'polices/atkinson-400.woff2', 'polices/atkinson-700.woff2',
@@ -108,8 +115,12 @@ self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
   if (url.origin === self.location.origin) {
     // /__/ : connexion Google et réglages Firebase ; ?verif= : test de connexion de l'app.
-    if (url.pathname.startsWith('/__/') || url.searchParams.has('verif')) return;
+    // /__natif/ : fichiers donnés par l'appli Android à la page (partage reçu, vidéo prête). L'appli ne répond qu'à la
+    // page : demandés d'ici, ils partaient sur internet et n'existaient pas (30/12 : un partage n'ouvrait rien).
+    if (/^\/__(natif)?\//.test(url.pathname) || url.searchParams.has('verif')) return;
     const nav = event.request.mode === 'navigate';
+    // Images des scènes : elles ne changent pas (un nouveau dessin prend un nouveau nom), la copie du téléphone suffit.
+    if (url.pathname.startsWith('/scenes/')) { event.respondWith(copieDabord(event.request)); return; }
     const cle = url.origin + (url.pathname === '/index.html' ? '/' : url.pathname);
     event.respondWith(reseauDabord(event.request, cle, nav ? 6000 : 0));
   } else if (url.href.startsWith(FIREBASE)) {

@@ -17,7 +17,7 @@ const espaces = (t) => t.replace(/(\d{2})(?=\d)/g, '$1 ');
 
 async function modifier(t, carte) {
   await t.page.click(`#${carte} .setting-modify`);
-  await t.page.locator(`#${carte} .setting-edit`).waitFor({ state: 'visible' });
+  await t.page.locator(`[data-reglage="${carte}"]`).waitFor({ state: 'visible' });
 }
 
 test('Entrée dans la famille avec le numéro de Julie : refusé avec son prénom, rien d\'écrit ; un autre numéro passe', async () => {
@@ -39,7 +39,7 @@ test('Entrée dans la famille avec le numéro de Julie : refusé avec son préno
 
   // Accepté : « Vos informations » revient, le numéro refusé et le message affichés.
   await g.attendreVue(paul, 'view-moi', 30_000);
-  await paul.page.locator('#moi-error', { hasText: 'Ce numéro est déjà celui de Julie dans la famille.' }).waitFor();
+  await paul.page.locator('#moi-error', { hasText: "C'est déjà le numéro de Julie" }).waitFor();
   assert.strictEqual((await paul.page.inputValue('#moi-tel')).replace(/\D/g, '').slice(-9), telJulie.slice(1));
   const fichePaul = async () => (await g.liste(`families/${fid}/members`)).find((m) => m.email === 'paul@exemple.fr');
   assert.ok(!(await fichePaul()).telephone, 'aucun numéro écrit sur la fiche de Paul');
@@ -72,16 +72,16 @@ test('Profil : le numéro de Julie refusé, le sien gardé sans refus, double ap
   // Numéro de Julie (avec des espaces) : refusé, la carte reste ouverte, rien n'est écrit.
   await modifier(paul, 'my-tel-card');
   await paul.page.fill('#my-tel', `+33${telJulie.slice(1)}`);
-  await paul.page.click('#my-tel-card .setting-edit button[type=submit]');
+  await paul.page.click('[data-reglage="my-tel-card"] button[type=submit]');
   await paul.page.locator('#my-tel-error', { hasText: 'Ce numéro est déjà celui de Julie dans la famille.' }).waitFor();
-  assert.ok(await paul.page.locator('#my-tel-card .setting-edit').isVisible(), 'la carte reste ouverte');
+  assert.ok(await paul.page.locator('[data-reglage="my-tel-card"]').isVisible(), 'la carte reste ouverte');
   await paul.page.waitForTimeout(500);
   assert.strictEqual((await g.lire(`families/${fid}/members/${uid}`)).telephone, espaces(telPaul));
 
   // Son propre numéro : accepté, la carte se ferme.
   await paul.page.fill('#my-tel', telPaul);
-  await paul.page.click('#my-tel-card .setting-edit button[type=submit]');
-  await paul.page.locator('#my-tel-card .setting-edit').waitFor({ state: 'hidden' });
+  await paul.page.click('[data-reglage="my-tel-card"] button[type=submit]');
+  await paul.page.locator('[data-reglage="my-tel-card"]').waitFor({ state: 'hidden' });
   assert.strictEqual(await paul.page.locator('#my-tel-error').isVisible(), false);
 
   // Le numéro de la tablette ne compte pas (seuls les proches), double appui sur Enregistrer : une seule écriture
@@ -90,7 +90,7 @@ test('Profil : le numéro de Julie refusé, le sien gardé sans refus, double ap
   const revAvant = (await g.lire(`families/${fid}`)).rev || 0;
   await modifier(paul, 'my-tel-card');
   await paul.page.fill('#my-tel', '0711223344');
-  await g.doubleAppui(paul, '#my-tel-card .setting-edit button[type=submit]');
+  await g.doubleAppui(paul, '[data-reglage="my-tel-card"] button[type=submit]');
   // Confirmé par le code SMS envoyé par la tablette (17/12) : une seule fenêtre du code.
   assert.ok(await paul.page.locator('.dialog-back:not(.closing) .dialog').count() <= 1, 'une seule fenêtre');
   await g.taperCodeFenetre(paul, fid, uid);

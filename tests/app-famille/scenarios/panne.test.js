@@ -72,9 +72,8 @@ test('Serveur en panne (503) à l\'ouverture : l\'appli s\'ouvre sur ce qu\'elle
   await g.ouvrirTuile(julie, 'photos');
   await julie.page.locator('#photos li.shot').first().waitFor();
   const panne = await panneFirestore(julie);
-  await julie.page.reload();
-  // L'accueil revient (données en mémoire), et la photo de l'installation est toujours là.
-  await g.attendreVue(julie, 'view-home', 30_000);
+  // La page puis l'accueil reviennent (données en mémoire), et la photo de l'installation est toujours là.
+  await g.rechargerAccueil(julie, 30_000);
   await g.ouvrirTuile(julie, 'photos');
   await julie.page.locator('#photos li.shot').first().waitFor({ timeout: 15_000 });
   assert.ok(panne.coupees > 0);

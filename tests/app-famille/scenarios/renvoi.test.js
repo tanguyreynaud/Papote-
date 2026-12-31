@@ -30,11 +30,7 @@ async function profil(t) {
 }
 
 async function rechargerPuisProfil(t) {
-  await t.page.reload();
-  await t.page.waitForFunction(() => {
-    const vues = [...document.querySelectorAll('main > section, #loading')].filter((e) => !e.hidden).map((e) => e.id);
-    return vues.length === 1 && ['view-home', 'view-profile', 'view-abonnement'].includes(vues[0]);
-  }, null, { timeout: 20_000 });
+  await g.rechargerAccueil(t);
   await profil(t);
 }
 
@@ -120,8 +116,7 @@ test('Arrêt programmé : renvoyer la tablette tout de suite ; réseau coupé, s
   s.avancer(31);
   s.stripe.finirEssai(tab.commande);
   await s.calme();
-  await julie.page.reload();
-  await g.attendreVue(julie, 'view-home');
+  await g.rechargerAccueil(julie);
   await profil(julie);
   await julie.page.click('#btn-abo-page');
   await g.attendreVue(julie, 'view-abonnement');

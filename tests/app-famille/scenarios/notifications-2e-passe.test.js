@@ -34,8 +34,7 @@ test('Appli iPhone, deux familles : notifications réautorisées dans les Régla
     Object.defineProperty(navigator, 'standalone', { get: () => true, configurable: true });
     window.webkit = { messageHandlers: { papote: { postMessage: () => {} } } };
   });
-  await julie.page.reload();
-  await g.attendreVue(julie, 'view-home', 30_000);
+  await g.rechargerAccueil(julie, 30_000);
 
   // Julie les rallume dans les Réglages et revient : l'appli redonne son état (Notifications.swift).
   await julie.page.evaluate((jeton) => {
@@ -60,8 +59,7 @@ test('Navigateur : notifications autorisées dans les réglages pendant que l\'a
     if ('Notification' in window) Object.defineProperty(Notification, 'permission', { get: () => window.__perm, configurable: true });
   });
   await g.familleInstallee(julie, { email: 'julie3@exemple.fr', prenom: 'Julie' });
-  await julie.page.reload();
-  await g.attendreVue(julie, 'view-home', 30_000);
+  await g.rechargerAccueil(julie, 30_000);
   await g.ouvrirProfil(julie);
   const texte = () => julie.page.locator('#phone-push-text').textContent();
   assert.match(await texte(), /Non autorisées/);
@@ -89,8 +87,7 @@ test('Navigateur, notifications autorisées : « Pas encore vérifié » et « T
     localStorage.setItem('papote.essaiAuto', new Date().toLocaleDateString('fr-CA'));
   });
   await g.familleInstallee(julie, { email: 'julie4@exemple.fr', prenom: 'Julie' });
-  await julie.page.reload();
-  await g.attendreVue(julie, 'view-home', 30_000);
+  await g.rechargerAccueil(julie, 30_000);
   await g.ouvrirProfil(julie);
   const texte = () => julie.page.locator('#phone-push-text').textContent();
   await julie.page.waitForFunction(() => /vérifié/i.test(document.getElementById('phone-push-text').textContent), null, { timeout: 5000 });
@@ -121,8 +118,7 @@ test('Navigateur, notifications autorisées : « Pas encore vérifié » et « T
 
   // Vérifié il y a plus de 30 jours : la carte redemande un essai.
   await julie.page.evaluate(() => localStorage.setItem('papote.notifVerifiee', String(Date.now() - 31 * 24 * 3600_000)));
-  await julie.page.reload();
-  await g.attendreVue(julie, 'view-home', 30_000);
+  await g.rechargerAccueil(julie, 30_000);
   await g.ouvrirProfil(julie);
   await julie.page.waitForFunction(() => /vérifié/i.test(document.getElementById('phone-push-text').textContent), null, { timeout: 5000 });
   assert.strictEqual(await texte(), 'Pas encore vérifié sur ce téléphone.');
@@ -147,8 +143,7 @@ test('Notifications autorisées mais pas vérifiées : rien sur l\'accueil, aucu
     Object.defineProperty(Notification, 'permission', { get: () => 'granted', configurable: true });
   });
   await g.familleInstallee(julie, { email: 'julie5@exemple.fr', prenom: 'Julie' });
-  await julie.page.reload();
-  await g.attendreVue(julie, 'view-home', 30_000);
+  await g.rechargerAccueil(julie, 30_000);
   await julie.page.waitForTimeout(2500);
   assert.strictEqual(await julie.page.locator('#push-nudge, #notifs-nudge').count(), 0, 'aucune carte des notifications');
   assert.strictEqual(g.nbAppels('essaiSonnerie'), 0, 'aucun essai envoyé tout seul');

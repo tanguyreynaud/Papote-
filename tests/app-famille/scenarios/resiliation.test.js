@@ -29,13 +29,9 @@ async function pageAbonnement(t) {
 
 const famille = (fid) => g.lire(`families/${fid}`);
 
-// Après un rechargement : l'app s'ouvre sur un écran (pas de chargement sans fin), puis on va au Profil.
+// Après un rechargement : l'app revient sur la même page (pas de chargement sans fin), puis on va au Profil.
 async function rechargerPuisProfil(t) {
-  await t.page.reload();
-  await t.page.waitForFunction(() => {
-    const vues = [...document.querySelectorAll('main > section, #loading')].filter((e) => !e.hidden).map((e) => e.id);
-    return vues.length === 1 && ['view-home', 'view-profile', 'view-abonnement'].includes(vues[0]);
-  }, null, { timeout: 20_000 });
+  await g.rechargerAccueil(t);
   await profil(t);
 }
 const avantDePartir = (t) => t.page.locator('.dialog-back:not(.closing) .dialog', { hasText: 'Avant de partir' });
@@ -46,8 +42,7 @@ async function apres30Jours(t) {
   s.avancer(31);
   s.stripe.finirEssai(tab.commande);
   await s.calme();
-  await t.page.reload();
-  await g.attendreVue(t, 'view-home');
+  await g.rechargerAccueil(t);
   await profil(t);
   await pageAbonnement(t);
   await t.page.locator('#btn-resilier').waitFor({ state: 'visible' });

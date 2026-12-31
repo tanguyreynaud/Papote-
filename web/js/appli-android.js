@@ -9,7 +9,10 @@
 //                                            même quittée ou écran éteint (volet du téléphone)
 //   reglages() : la page Android de Papote (Autorisations), quand caméra ou micro sont refusés pour de bon
 //   autorisation(quoi) / demander(quoi) : notifications, caméra et micro (page « Configurer votre téléphone »)
+//   agenda(titre, texte, debut, fin, regle) : l'agenda du téléphone, évènement rempli (mon-agenda.js)
 //   contact(nom, tel) : fiche « Créer un contact » d'Android ; évènement 'papote-contact' {ok}
+//   enregistrer(id, nom, type, morceau, dernier) : fichier rangé dans le téléphone (photo, vidéo, zip), par morceaux en
+//                                            base64 ; renvoie faux si ce n'est pas possible
 //   preparerVideo(nom, taille, maxSecondes, pour) / annulerVideo() : vidéo rendue légère par le téléphone
 
 export const dansAppliAndroid = () => !!window.PapoteAndroid && typeof window.PapoteAndroid === 'object'
@@ -114,4 +117,29 @@ export function preparerVideoNative(file, maxSecondes, pour, onPart) {
     function fin() { window.removeEventListener('papote-video', ecoute); }
     window.addEventListener('papote-video', ecoute);
   });
+}
+
+// ---------- Garder un fichier (photo, vidéo, zip) ----------
+// La fenêtre de l'appli (WebView) ne range aucun fichier : un téléchargement de la page n'y faisait rien, alors que
+// Papote disait « Enregistré dans le téléphone » (30/12). L'appli le range elle-même ; si elle ne sait pas encore le
+// faire, la page ouvre la photo dans le navigateur du téléphone.
+const MORCEAU = 768 * 1024; // multiple de 3 : les morceaux en base64 se suivent sans rien ajouter
+export const sansTelechargement = () => dansAppliAndroid() && typeof window.PapoteAndroid.enregistrer !== 'function';
+const enBase64 = (blob) => new Promise((ok, ko) => {
+  const l = new FileReader();
+  l.onload = () => ok(String(l.result).slice(String(l.result).indexOf(',') + 1));
+  l.onerror = () => ko(l.error);
+  l.readAsDataURL(blob);
+});
+/** Range le fichier dans le téléphone. Faux si ce n'est pas l'appli Android ; erreur si elle n'a pas pu. */
+export async function enregistrerDansTelephone(blob, nom) {
+  if (!dansAppliAndroid()) return false;
+  const id = `f${Date.now().toString(36)}`;
+  for (let i = 0; i === 0 || i < blob.size; i += MORCEAU) {
+    const dernier = i + MORCEAU >= blob.size;
+    if (!window.PapoteAndroid.enregistrer(id, nom, blob.type || '', await enBase64(blob.slice(i, i + MORCEAU)), dernier)) {
+      throw new Error('fichier pas enregistré par l\'appli');
+    }
+  }
+  return true;
 }

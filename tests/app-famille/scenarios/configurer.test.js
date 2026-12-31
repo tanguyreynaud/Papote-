@@ -37,8 +37,7 @@ test('Appli Android : une étape par écran, « Autoriser » coche et passe à l
   await g.familleInstallee(julie, { email: 'julie.config@exemple.fr', prenom: 'Julie' });
 
   await dansLAppliAndroid(julie);
-  await julie.page.reload();
-  await g.attendreVue(julie, 'view-home', 30_000);
+  await g.rechargerAccueil(julie, 30_000);
   const page = julie.page.locator('#configurer');
   await page.waitFor({ timeout: 15_000 });
   // Numéro déjà vérifié (familleInstallee) : pas d'étape pour lui. Une étape par écran, la première = notifications.
@@ -48,7 +47,13 @@ test('Appli Android : une étape par écran, « Autoriser » coche et passe à l
 
   // Notifications : la question du téléphone tout de suite, la coche verte, puis l'étape suivante toute seule.
   await page.locator('.configurer-action').click();
-  await page.locator('.configurer-rond.ok').waitFor({ timeout: 5_000 });
+  await page.locator('.configurer-action.fait').waitFor({ timeout: 5_000 });
+  // La page se relit pendant que l'étape s'efface : l'étape faite n'est pas comptée deux fois (29/12, la caméra était
+  // sautée et son bouton ne répondait pas, une fois sur dix environ).
+  await julie.page.evaluate(() => {
+    const m = setInterval(() => document.dispatchEvent(new Event('visibilitychange')), 20);
+    setTimeout(() => clearInterval(m), 1500);
+  });
   await julie.page.waitForFunction(() => document.querySelector('#configurer')?.dataset.etape === 'camera', null, { timeout: 5_000 });
   assert.deepStrictEqual(await julie.page.evaluate(() => window.__appli.demandes), ['notifications']);
   assert.strictEqual(await page.locator('.configurer-points i.fait').count(), 1);
@@ -66,7 +71,7 @@ test('Appli Android : une étape par écran, « Autoriser » coche et passe à l
   await julie.page.evaluate(() => { window.__appli.etats.camera = 'autorise'; });
   await julie.page.waitForFunction(() => document.querySelector('#configurer')?.dataset.etape !== 'camera', null, { timeout: 6_000 });
   if (await page.getAttribute('data-etape') === 'fin') {
-    assert.match(await page.locator('h1').innerText(), /Tout est prêt/);
+    assert.match(await page.locator('h1').innerText(), /Tout\s*est\s*prêt/);
     await page.locator('.configurer-action').click();
   } else {
     // Le numéro du proche : « Déjà fait » à la place de « Plus tard », puis « Tout est prêt ! ».
@@ -79,8 +84,7 @@ test('Appli Android : une étape par écran, « Autoriser » coche et passe à l
   await page.waitFor({ state: 'detached', timeout: 5_000 });
 
   // Pas deux fois le même jour.
-  await julie.page.reload();
-  await g.attendreVue(julie, 'view-home', 30_000);
+  await g.rechargerAccueil(julie, 30_000);
   await julie.page.waitForTimeout(2_000);
   assert.strictEqual(await page.count(), 0, 'la page ne revient pas le même jour');
 
@@ -103,8 +107,7 @@ test('Appli Android : une étape par écran, « Autoriser » coche et passe à l
     await page.waitFor({ state: 'detached', timeout: 5_000 });
   }
   await vieillir();
-  await julie.page.reload();
-  await g.attendreVue(julie, 'view-home', 30_000);
+  await g.rechargerAccueil(julie, 30_000);
   await julie.page.waitForTimeout(2_000);
   assert.strictEqual(await page.count(), 0, 'plus après la 3e fois');
 });
@@ -112,8 +115,7 @@ test('Appli Android : une étape par écran, « Autoriser » coche et passe à l
 test('Navigateur : pas de page « Configurer votre téléphone »', async () => {
   const leo = await banc.telephone('Léo');
   await g.familleInstallee(leo, { email: 'leo.config@exemple.fr', prenom: 'Léo' });
-  await leo.page.reload();
-  await g.attendreVue(leo, 'view-home', 30_000);
+  await g.rechargerAccueil(leo, 30_000);
   await leo.page.waitForTimeout(2_000);
   assert.strictEqual(await leo.page.locator('#configurer').count(), 0);
 });

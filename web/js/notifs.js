@@ -3,7 +3,7 @@ import {
   query, orderBy, limit, startAfter, getDocsFromServer,
 } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-firestore.js';
 import {
-  db, collection, onSnapshot, toDate, doc, updateDoc, serverTimestamp,
+  db, collection, ecouter, toDate, doc, updateDoc, serverTimestamp,
 } from './firebase.js';
 import { heureFr, deOuD, poserSansCoupure } from './ui.js';
 import { signeSuite } from './suite.js';
@@ -162,7 +162,9 @@ function events(historique = false) {
       const of = p.authorUid === session.uid
         ? `que vous avez ${plusieurs ? 'envoyées' : p.type === 'message' ? 'envoyé' : 'envoyée'}`
         : `${deOuD(p.authorName)}${p.authorName}`;
-      addInfo(toDate(p.seenAt), 'seen', `${grand} a vu ${quoi} ${of}`, PAGE[p.type], { post: p.id }, MAMIE);
+      // Son cœur sur la tablette : la même ligne, avec ❤️ en pastille.
+      const adore = p.hearts > 0;
+      addInfo(toDate(p.seenAt), adore ? 'coeur' : 'seen', `${grand} a ${adore ? 'adoré' : 'vu'} ${quoi} ${of}`, PAGE[p.type], { post: p.id }, MAMIE);
     }
     // Réactions des autres proches sur MES photos, vidéos (ap11, 21/12) et messages (23/12) : une simple nouvelle, hors
     // du chiffre et sans notification du téléphone (« sans sonnerie ») ; la pastille montre l'emoji.
@@ -442,18 +444,18 @@ function render() {
     if (e.cible?.sos) li.dataset.sos = String(e.cible.sos);
     if (e.cible?.rappel) li.dataset.rappel = e.cible.rappel;
     if (e.cible?.anniv) li.dataset.anniv = e.cible.anniv;
-    const symbole = e.icon === 'reaction' ? '' : `<svg><use href="#i-${e.missed ? 'manque' : {
+    const symbole = e.icon === 'reaction' || e.icon === 'coeur' ? '' : `<svg><use href="#i-${e.missed ? 'manque' : {
       photo: 'photo', video: 'video', message: 'message', seen: 'eye', call: 'call', phone: 'phone', sos: 'sos', member: 'user', agenda: 'agenda',
     }[e.icon]}"/></svg>`;
     const q = personne(e);
     if (!q) {
       li.innerHTML = `<span class="notif-icon">${symbole}</span>`;
-      if (e.icon === 'reaction') li.querySelector('.notif-icon').textContent = e.emoji || '❤️';
+      if (e.icon === 'reaction' || e.icon === 'coeur') li.querySelector('.notif-icon').textContent = e.emoji || '❤️';
     }
     else {
       li.innerHTML = `<span class="notif-icon avec-visage"><span class="notif-rond"></span><span class="notif-pastille">${symbole}</span></span>`;
       // Réaction : l'emoji lui-même dans la pastille (texte posé à part : il vient de la base).
-      if (e.icon === 'reaction') li.querySelector('.notif-pastille').textContent = e.emoji || '❤️';
+      if (e.icon === 'reaction' || e.icon === 'coeur') li.querySelector('.notif-pastille').textContent = e.emoji || '❤️';
       const rond = li.querySelector('.notif-rond');
       const initiale = () => { rond.textContent = (q.nom || '?').trim().charAt(0).toUpperCase(); };
       if (q.face) {
@@ -506,10 +508,10 @@ export function startNotifs(current) {
     const encore = new Set(snap.docs.map((d) => d.id));
     for (const x of avant) if (!encore.has(x.id) && heure(x.createdAt) <= bout) source.anciens.set(x.id, x);
   };
-  stops.push(onSnapshot(query(base('posts'), orderBy('createdAt', 'desc'), limit(VIVANTS)),
+  stops.push(ecouter(query(base('posts'), orderBy('createdAt', 'desc'), limit(VIVANTS)), {},
     (snap) => { suivre('posts', posts, snap); posts = read(snap); envoisLus = true; render(); },
     (err) => console.error('Notifications : envois illisibles', err)));
-  stops.push(onSnapshot(query(base('calls'), orderBy('createdAt', 'desc'), limit(VIVANTS)),
+  stops.push(ecouter(query(base('calls'), orderBy('createdAt', 'desc'), limit(VIVANTS)), {},
     (snap) => { suivre('calls', calls, snap); calls = read(snap); render(); },
     (err) => console.error('Notifications : appels illisibles', err)));
 }
