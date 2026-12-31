@@ -121,3 +121,45 @@ test('Accueil sans réseau : pas de « Mise à jour… » sous « Pas de connexi
   await g.reseau(julie, false);
   await julie.page.locator('#activity', { hasText: 'La tablette ne répond plus' }).waitFor({ timeout: 30_000 });
 });
+
+// 31/12 : le 2e toucher tombait sur la page à peine ouverte et ouvrait une photo en grand, avec « Supprimer » dessous.
+test('Accueil : une case touchée deux fois ouvre sa page, et rien de plus', async () => {
+  const julie = await banc.telephone('Julie');
+  await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie', numeroTablette: false });
+  const page = julie.page;
+  await page.locator('#tile-photo').waitFor({ state: 'visible' });
+  await g.ouvrirTuile(julie, 'photos'); // la page est prête : la photo est sous le doigt dès l'ouverture
+  await page.locator('#photos li.shot').first().waitFor();
+  await g.retourAccueil(julie);
+  const case_ = await page.locator('#tile-photo').boundingBox();
+  await page.mouse.dblclick(case_.x + case_.width / 2, case_.y + case_.height / 2);
+  await g.attendreVue(julie, 'view-photos');
+  await page.waitForTimeout(700);
+  assert.ok(await page.locator('#viewer').isHidden(), 'aucune photo ouverte par le 2e toucher');
+  // Le toucher suivant compte.
+  await page.locator('#photos li.shot').first().click();
+  await page.locator('#viewer').waitFor({ state: 'visible' });
+});
+
+// 31/12 : sans réseau, « Accepter » et « Refuser » pouvaient tourner 8 à 12 s avant de dire que ce n'était pas fait.
+test('Accueil sans réseau : « Accepter » et « Refuser » un proche disent tout de suite que ce n\'est pas fait', async () => {
+  const julie = await banc.telephone('Julie');
+  const { fid } = await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie' });
+  const page = julie.page;
+  const lucas = banc.s.db.doc(`families/${fid}/members/u-lucas`);
+  await lucas.set({ uid: 'u-lucas', name: 'Lucas', role: 'membre', status: 'pending', email: 'lucas@exemple.fr', joinedAt: banc.s.Timestamp.now() });
+  const carte = page.locator('#badges-liste .join-card', { hasText: 'Lucas veut nous rejoindre' });
+  await carte.waitFor();
+  await g.reseau(julie, true);
+  for (const [bouton, dit] of [['Accepter', 'Lucas n\'est pas encore dans la famille'], ['Refuser', 'Votre réponse n\'est pas partie']]) {
+    await carte.click();
+    await page.waitForTimeout(600); // la fenêtre neuve ignore un double toucher
+    await page.locator('.dialog button', { hasText: bouton }).click();
+    await page.locator('.dialog', { hasText: dit }).waitFor({ timeout: 4000 });
+    await page.keyboard.press('Escape');
+    await page.locator('.dialog-back:not(.closing)').waitFor({ state: 'detached' });
+  }
+  await g.reseau(julie, false);
+  assert.strictEqual((await lucas.get()).get('status'), 'pending');
+  banc.tolerer(julie, /ERR_INTERNET_DISCONNECTED|ERR_NAME_NOT_RESOLVED|ERR_FAILED|Could not reach Cloud Firestore|WebChannelConnection|net::|internet|hors ligne|Failed to fetch|Load failed|offline|unavailable|Pas de réseau/i);
+});

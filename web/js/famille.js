@@ -1492,6 +1492,20 @@ document.querySelectorAll('.tile[data-page]').forEach((tile) => {
     else openPage(tile.dataset.page, true, tile.dataset.page === 'photos');
   });
 });
+// Double toucher sur une case de l'accueil : le 2e tombait sur la page à peine ouverte, au même endroit (« Photos »
+// ouvrait une photo en grand, « Vidéos » une vidéo ou ses réactions). Il est ignoré, comme dans une fenêtre (ui.js).
+let quitteAccueil = null; // { x, y, t } du toucher qui vient de quitter l'accueil
+$('view-home').addEventListener('click', (e) => {
+  if (e.isTrusted && e.detail && $('view-home').hidden) quitteAccueil = { x: e.clientX, y: e.clientY, t: e.timeStamp };
+});
+window.addEventListener('click', (e) => {
+  const q = quitteAccueil;
+  if (!q || !e.isTrusted || !e.detail) return;
+  quitteAccueil = null;
+  if (!$('view-home').hidden || e.timeStamp - q.t >= 500 || Math.hypot(e.clientX - q.x, e.clientY - q.y) >= 40) return;
+  e.preventDefault();
+  e.stopImmediatePropagation();
+}, true);
 // La flèche de la page et « Accueil » de la barre quittent la page, même avec un réglage ouvert : il est refermé d'abord
 // (sinon le Retour, qui referme un réglage ouvert depuis le 07/12, s'arrêtait là).
 function fermerReglagesOuverts() {
@@ -7162,7 +7176,7 @@ async function appelSansReseau(relancer = null) {
   const confirme = appelConfirme; // « Rappeler » déjà confirmé : « Réessayer » ne redemande pas
   appelConfirme = false;
   let encore = false;
-  try { encore = await fenetrePasDeReseau(`Vous pourrez appeler ${session.family.name} dès son retour.`); } finally { sansReseauOuverte = false; }
+  try { encore = await fenetrePasDeReseau(`Vous pourrez appeler ${session.family.name} dès qu'il revient.`); } finally { sansReseauOuverte = false; }
   if (!encore || !session || currentCall || callStarting) { finNatif(); return; }
   if (relancer) { relancer(); return; }
   appelConfirme = confirme;
@@ -8370,8 +8384,9 @@ async function fenetreDemande(m) {
       const accepter = async () => {
         try { await acceptMember(fid, m.id); api.faite(`${m.name} a rejoint la famille`); } catch (err) {
           // Demande refusée entre-temps par un autre responsable : rien à accepter.
+          // Sans réseau, rien à relire : la lecture attendait jusqu'à 12 s avant de dire l'échec.
           const parti = err?.code === 'not-found'
-            || !(await getDoc(ref).then((d) => d.exists()).catch(() => true));
+            || (err?.name !== 'PasDeReseauError' && !(await getDoc(ref).then((d) => d.exists()).catch(() => true)));
           if (parti) { api.ratee('Demande déjà déclinée', `Un autre responsable a déjà répondu à ${m.name}.`); return; }
           console.error(err);
           api.ratee(`${m.name} n'est pas encore dans la famille`, VERIFIER_RESEAU, accepter);
@@ -8391,6 +8406,7 @@ async function refuserDemande(m, ref) {
   // Un autre responsable a pu accepter pendant que la fenêtre était ouverte (audit du 19/11) : on ne retire jamais
   // un proche déjà entré, seulement une demande encore en attente.
   try {
+    if (horsReseau()) throw new PasDeReseauError();
     const etat = await runTransaction(db, async (tx) => {
       const d = await tx.get(ref);
       if (!d.exists()) return 'parti';
@@ -8863,7 +8879,7 @@ const dateLongue = (ts) => (ts ? avec1er(toDate(ts).toLocaleDateString('fr-FR', 
 const enDeuil = () => session?.family?.fin?.etat === 'deces';
 
 // Abonnement arrêté : la famille l'a voulu, jamais « doit être réglé » (lu par une famille en deuil).
-const TEXTE_ARRETE = "L'abonnement Papote est arrêté : la tablette ne reçoit plus de photos ni d'appels. Les photos, les vidéos et les messages restent ici quelque temps : vous pouvez tout télécharger depuis la page Photos.";
+const TEXTE_ARRETE = "L'abonnement Papote est arrêté. La tablette ne reçoit plus de photos ni d'appels. Les photos, les vidéos et les messages restent ici quelque temps : vous pouvez tout télécharger depuis la page Photos.";
 // Le même en court, sur l'accueil : les cases grisées disent déjà ce qui ne marche plus (31/12).
 const BANDEAU_ARRETE = "L'abonnement Papote est arrêté. Photos, vidéos et messages restent ici quelque temps\u00a0: téléchargez-les depuis la page Photos.";
 

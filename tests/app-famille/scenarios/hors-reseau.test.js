@@ -123,7 +123,7 @@ test('« Appel vidéo » touché sans réseau, appli fermée : la tablette ne so
   await julie.page.locator('#tile-call:not([disabled]):not(.tile-off):not(.tile-occupee)').waitFor();
   await g.reseau(julie, true);
   await julie.page.click('#tile-call');
-  assert.match(await g.texteFenetre(julie), /Pas de réseau sur ce téléphone\. Vous pourrez appeler Mamie Emma dès son retour/);
+  assert.match(await g.texteFenetre(julie), /Pas de réseau sur ce téléphone\. Vous pourrez appeler Mamie Emma dès qu'il revient/);
   await g.repondre(julie, 'Fermer');
   await julie.page.waitForTimeout(1000);
   const ecran = await julie.page.evaluate(() => ({
