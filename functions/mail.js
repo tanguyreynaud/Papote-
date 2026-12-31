@@ -1723,6 +1723,15 @@ function messageFamilles({ titre, texte, prenom }) {
   return message(String(titre).trim(), [bonjour(prenom), ...paragraphes], null, { alerte: true });
 }
 
+// Chaque matin tant qu'une panne est annoncée (annonces.js, Tanguy 31/12 : « sinon je vais l'oublier »).
+function rappelPanne({ titre, qui, depuis }) {
+  return message(titre, [
+    `${qui} lisent encore ce message, <b>${depuis}</b>.`,
+    '<b>C\'est réparé ?</b> Touchez le bouton pour le leur dire.',
+    'Sinon, rien à faire : le message reste affiché.',
+  ], { texte: 'Ouvrir « Prévenir »', lien: `${ADMIN}#clients/prevenir` }, { interne: true });
+}
+
 // Récap du lundi pour Tanguy : lignes = [[titre, items], …] (Cette semaine, À faire, Franchise de TVA, Chat d'aide).
 function recapSemaine({ lignes, aFaire }) {
   return message(aFaire ? `Papote : ${aFaire} chose${aFaire > 1 ? 's' : ''} à faire cette semaine` : 'Papote : tout est à jour',
@@ -1938,7 +1947,7 @@ module.exports = {
   // fin de contrat
   retourTablette, tabletteRepartie, etiquetteRetour, resiliationEnregistree, avantEffacement, resiliationAnnulee, payeurRemplace, payeurConfirme, payeurChange, carteDemandee, rappelRestitution, tabletteRecue, detteRappel, reglementRefuse, materielNonRendu, miseEnDemeure, remplacementPreleve, casseAnnoncee, cassePrelevee, casseAnnulee, casseRemboursee, lienContesterCasse, commandeAnnulee, colisRevenu, colisPerdu, annulationAvantEnvoi, resiliation, alerteAdmin, alerteForfait, alerteSimHorsService, alerteSimBloquee,
   // support et admin
-  rappelConfirme, declarationRecue, avisUnMois, attestationFiscale, demandeRappel, bilanSupport, information, messageFamilles, recapSemaine, livresComptables, budget, heureParis,
+  rappelConfirme, declarationRecue, avisUnMois, attestationFiscale, demandeRappel, bilanSupport, information, messageFamilles, rappelPanne, recapSemaine, livresComptables, budget, heureParis,
   // outils
   message, envoyer, expedier, surChaqueEnvoi, surEnvoiDeConfort, surEchec, surReussite, estConfort, CONFORT, MARKETING, DESINSCRIPTION, lienDesinscription, echapper, euros, dateEnClair, sansBalises,
 };

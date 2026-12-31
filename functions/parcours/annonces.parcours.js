@@ -39,7 +39,7 @@ test('panne : bandeau pour tous, un e-mail par responsable, jamais deux, rien à
   assert.deepStrictEqual([avant.enCours, avant.familles, avant.personnes, avant.messages], [null, 2, 2, []]);
   await agir('envoyer', { id: 'message-1', ...PANNE, courriel: true });
   // Dans la fiche lue par toutes les applis : ni auteur, ni compte de familles.
-  assert.deepStrictEqual(Object.keys(await s.lire('config/annonce')).sort(), ['id', 'jusqua', 'le', 'pour', 'secours', 'sorte', 'texte', 'titre']);
+  assert.deepStrictEqual(Object.keys(await s.lire('config/annonce')).sort(), ['id', 'jusqua', 'le', 'panne', 'pour', 'secours', 'sorte', 'texte', 'titre']);
   assert.strictEqual(s.boite.length, 0, 'les e-mails partent après, la page n\'attend pas');
   // Deux passages en même temps, puis la page qui redemande : une seule fois chacun.
   await Promise.all([agir('courriels', { id: 'message-1' }), agir('courriels', { id: 'message-1' })]);
@@ -116,6 +116,56 @@ test('oublié : le bandeau s\'en va après 3 jours, et un e-mail en retard d\'un
   assert.deepStrictEqual([m.etat, m.envoyes, m.echecs], ['fini', 0, 2]);
   s.avancer(2.5);
   assert.strictEqual((await agir('lire')).enCours, null);
+});
+
+test('une panne reste affichée jusqu\'à « réparé », rappelée à 9 h une fois par jour ; un autre message part seul', async () => {
+  await quatre();
+  // Heures fixes, autour du passage à l'heure d'hiver (25/10) : le service directement, pas l'horloge du jour.
+  const annonces = require('../annonces').brancher({ db: s.db, logger: { warn() {}, error() {} }, envoyer: async () => {}, permis: async (n) => n, compter: async () => {}, enPause: async () => new Set() });
+  const a9 = (jour, heure, decalage) => Date.parse(`${jour}T${heure}:00${decalage}`);
+  const mails = [];
+  const passer = (t, rappeler = async (l) => { mails.push(l.depuis); }) => annonces.suivre(rappeler, t);
+  const publier = (id, d, t, plus = {}) => annonces.publier(id, { ...PANNE, ...d }, { courriel: false, par: 'x', ...plus }, t);
+  await publier('message-1', { panne: true }, a9('2026-10-23', '08:00', '+02:00'));
+  await passer(a9('2026-10-23', '10:00', '+02:00'));
+  assert.deepStrictEqual(mails, [], 'rien le jour même');
+  await passer(a9('2026-10-24', '08:00', '+02:00'));
+  assert.deepStrictEqual(mails, [], 'pas avant 9 h');
+  await Promise.all([passer(a9('2026-10-24', '09:00', '+02:00')), passer(a9('2026-10-24', '09:00', '+02:00'))]);
+  await passer(a9('2026-10-24', '10:00', '+02:00'));
+  assert.deepStrictEqual(mails, ['depuis hier']);
+  await passer(a9('2026-10-25', '08:00', '+01:00'));
+  // Envoi raté : redemandé à l'heure suivante.
+  await assert.rejects(passer(a9('2026-10-25', '09:00', '+01:00'), async () => { throw new Error('refusé'); }), /refusé/);
+  await passer(a9('2026-10-25', '10:00', '+01:00'));
+  assert.deepStrictEqual(mails, ['depuis hier', 'depuis 2 jours']);
+  // Une faute corrigée : même début, pas de 2e rappel ce jour-là.
+  await publier('message-2', { panne: true, titre: 'Papote ne marche pas' }, a9('2026-10-25', '10:30', '+01:00'), { corrige: 'message-1' });
+  await passer(a9('2026-10-25', '11:00', '+01:00'));
+  for (const j of ['26', '27', '28', '29', '30']) await passer(a9(`2026-10-${j}`, '09:00', '+01:00'));
+  assert.deepStrictEqual(mails.slice(2), [3, 4, 5, 6, 7].map((n) => `depuis ${n} jours`));
+  const soir = a9('2026-10-30', '20:00', '+01:00');
+  const e = await annonces.etat(soir);
+  assert.deepStrictEqual([e.enCours.id, e.enCours.panne, e.aFaire.depuis], ['message-2', true, 'depuis 7 jours'], 'toujours là après 3 jours');
+  await publier('message-3', { panne: false, titre: 'Papote remarche' }, soir);
+  assert.strictEqual((await annonces.etat(soir)).aFaire, null);
+  for (const j of ['31', '32', '33']) await passer(Date.parse('2026-10-31T08:00:00Z') + (Number(j) - 31) * 864e5);
+  assert.strictEqual((await annonces.etat(soir + 3.1 * 864e5)).enCours, null);
+  assert.strictEqual(mails.length, 7);
+});
+
+test('panne annoncée : la tâche de chaque heure écrit à Papote, l\'admin et le récap du lundi le disent', async () => {
+  await quatre();
+  await agir('envoyer', { id: 'message-1', ...PANNE, panne: true, courriel: false });
+  s.avancer(2);
+  for (let h = 0; h < 4; h++) { s.avancer(0.2); await s.tache('courrielsAReessayer'); }
+  assert.ok(mailsA('contact@mapapote.fr').includes('« Panne de Papote » : c\'est réparé ?'));
+  assert.match((await s.appeler('gestionDonnees', {}, a.TANGUY)).annonceAFaire.depuis, /^depuis [23] jours$/);
+  s.boite.length = 0;
+  await s.tache('gestionRecap');
+  assert.match(s.boite.map((m) => m.texte).join(' '), /« Panne de Papote » : c'est réparé \? Les familles lisent ce message/);
+  await agir('retirer', { id: 'message-1' });
+  assert.strictEqual((await s.appeler('gestionDonnees', {}, a.TANGUY)).annonceAFaire, null);
 });
 
 test('réservé aux responsables de l\'admin ; l\'essai n\'arrive qu\'à celui qui le demande', async () => {

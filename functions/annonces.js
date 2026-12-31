@@ -1,9 +1,11 @@
 // Prévenir toutes les familles d'un coup (Tanguy, 30/12), par exemple en cas de panne : un message dans l'appli de tous les
 // proches (bandeau de l'accueil), et un e-mail aux responsables de chaque famille.
 //
-// config/annonce : { id, titre, texte, le, jusqua, sorte, pour, secours }, le message en cours. Lu par toute appli connectée (règles : config,
+// config/annonce : { id, titre, texte, le, depuisLe, jusqua, sorte, pour, panne, secours }, le message en cours. Lu par toute appli connectée (règles : config,
 //   lecture seule), donc jamais rien d'autre que ce que tout le monde peut lire : ni auteur, ni compte.
 // annonces/{id} : le même, avec { par, courriel, prevus, envoyes, echecs, etat: 'encours' | 'fini' | 'arrete', retireLe }.
+//   panne : reste affiché jusqu'à « C'est réparé ». depuisLe : la date du premier message, s'il a été corrigé.
+//   rappelLe : dernier jour où Papote a demandé « C'est réparé ? ».
 //   L'identifiant vient de la page : un double toucher ou une réponse perdue ne crée pas un 2e envoi.
 // annonces/{id}/envois/{empreinte de l'adresse} : { etat: 'pris' | 'parti' | 'echec', essais, le }, effacés à la fin.
 //
@@ -16,7 +18,11 @@ const { responsablesInscrits, encoreLa } = require('./responsables');
 
 const HEURE = 3600e3;
 const EN_COURS = 'config/annonce';
-const DUREE_MS = 3 * 24 * HEURE; // le bandeau s'en va seul, même oublié
+const JOUR = 24 * HEURE;
+// Le bandeau s'en va seul. Une panne, elle, reste jusqu'à « C'est réparé » ou « Retirer » (Tanguy, 31/12) : prolongée
+// chaque jour par « suivre », avec un rappel chaque matin pour ne pas l'oublier.
+const DUREE_MS = 3 * JOUR;
+const RAPPEL_HEURE = 9;
 const COURRIELS_MAX_MS = 12 * HEURE; // au-delà, un e-mail en retard ferait plus peur qu'il n'aide
 const PRIS_MS = 10 * 60e3; // un envoi pris depuis plus longtemps a été coupé : jamais refait (pas de doublon)
 const ESSAIS_MAX = 3;
@@ -36,6 +42,21 @@ const SECOURS = {
 const ligneSecours = (sorte, box) => (Object.hasOwn(SECOURS, sorte) ? SECOURS[sorte][box ? 'box' : 'sim'] : '');
 const surBox = (abo) => Boolean(abo) && abo.formule === 'wifi';
 
+// Choisi dans l'admin ; un message d'avant ce choix : d'après sa sorte et son titre.
+const estPanne = (m) => Boolean(m) && (typeof m.panne === 'boolean' ? m.panne : Object.hasOwn(SECOURS, m.sorte) || (/panne/i.test(m.titre) && !/répar|remarche|fini/i.test(m.titre)));
+
+const jourParis = (ms) => new Date(ms).toLocaleDateString('en-CA', { timeZone: 'Europe/Paris' });
+const heureParis = (ms) => Number(new Date(ms).toLocaleString('en-GB', { timeZone: 'Europe/Paris', hour: '2-digit', hourCycle: 'h23' }));
+
+// « C'est réparé ? », tant qu'une panne est affichée : la ligne « À faire », le bandeau de l'accueil et l'e-mail du matin.
+// Le texte change chaque jour : une ligne masquée revient le lendemain.
+function aFaire(m, maintenant = Date.now()) {
+  if (!estPanne(m) || !(m.jusqua > maintenant)) return null;
+  const jours = Math.round((Date.parse(jourParis(maintenant)) - Date.parse(jourParis(m.depuisLe || m.le))) / JOUR);
+  const depuis = jours < 1 ? 'depuis aujourd\'hui' : jours === 1 ? 'depuis hier' : `depuis ${jours} jours`;
+  return { titre: `« ${m.titre} » : c'est réparé ?`, qui: m.pour === 'responsables' ? 'Les responsables' : 'Les familles', depuis };
+}
+
 const sansAdresse = (e) => String((e && e.message) || e).replace(/[^\s<>]+@[^\s<>]+/g, '…'); // un refus répète souvent l'adresse
 const empreinte = (email) => require('node:crypto').createHash('sha256').update(email).digest('hex').slice(0, 32);
 
@@ -46,7 +67,7 @@ function lireMessage(d) {
   if (!titre || !texte) throw new Error('Écrivez un titre et un message.');
   if (titre.length > TITRE_MAX) throw new Error(`Titre trop long : ${TITRE_MAX} lettres au plus.`);
   if (texte.length > TEXTE_MAX) throw new Error(`Message trop long : ${TEXTE_MAX} lettres au plus.`);
-  return { titre, texte, sorte: Object.hasOwn(SECOURS, d.sorte) ? d.sorte : null, pour: d.pour === 'responsables' ? 'responsables' : 'tous' };
+  return { titre, texte, sorte: Object.hasOwn(SECOURS, d.sorte) ? d.sorte : null, pour: d.pour === 'responsables' ? 'responsables' : 'tous', panne: typeof d.panne === 'boolean' ? d.panne : null };
 }
 
 // Une famille à qui écrire : abonnement en cours, et ni décès, ni retour, ni hospitalisation (enPause, alertes.js).
@@ -92,7 +113,7 @@ function brancher({ db, logger, envoyer, permis, compter, enPause }) {
       db.doc(EN_COURS).get(), db.collection('annonces').orderBy('le', 'desc').limit(20).get(), cibles(maintenant),
     ]);
     const visible = enCours.exists && enCours.get('jusqua') > maintenant ? enCours.data() : null;
-    return { enCours: visible, familles: c.familles, personnes: c.personnes.length, secours: SECOURS, messages: derniers.docs.map((d) => ({ ...d.data(), id: d.id })) };
+    return { enCours: visible && { ...visible, panne: estPanne(visible) }, aFaire: aFaire(visible, maintenant), familles: c.familles, personnes: c.personnes.length, secours: SECOURS, messages: derniers.docs.map((d) => ({ ...d.data(), id: d.id })) };
   }
 
   async function effacerEnvois(id) {
@@ -107,16 +128,24 @@ function brancher({ db, logger, envoyer, permis, compter, enPause }) {
 
   // Rend false si ce message a déjà été envoyé, puis retiré ou remplacé : rien n'est publié.
   // Le bandeau tout de suite ; les e-mails ensuite (courriels), pour ne pas faire attendre la page.
-  async function publier(id, { titre, texte, sorte = null, pour = 'tous' }, { courriel, par }, maintenant = Date.now()) {
+  async function publier(id, { titre, texte, sorte = null, pour = 'tous', panne = null }, { courriel, par, corrige = null }, maintenant = Date.now()) {
     const prevus = courriel ? (await cibles(maintenant)).personnes.length : 0;
     const remplace = await db.runTransaction(async (tx) => {
       const [deja, avant, ouverts] = await Promise.all([tx.get(refDe(id)), tx.get(db.doc(EN_COURS)), tx.get(db.collection('annonces').where('etat', '==', 'encours'))]);
       if (deja.exists) return avant.exists && avant.get('id') === id ? [] : null;
+      // Une faute corrigée ne remet pas la panne à zéro : même début, et pas de 2e rappel le même jour.
+      const suite = {};
+      if (corrige && avant.exists && avant.get('id') === corrige) {
+        const ancien = await tx.get(refDe(corrige));
+        suite.depuisLe = avant.get('depuisLe') || avant.get('le');
+        if (ancien.exists && ancien.get('rappelLe')) suite.rappelLe = ancien.get('rappelLe');
+      }
+      const debut = suite.depuisLe ? { depuisLe: suite.depuisLe } : {};
       for (const d of ouverts.docs) tx.update(d.ref, { etat: 'arrete' });
       if (avant.exists && !ouverts.docs.some((d) => d.id === avant.get('id'))) tx.set(refDe(avant.get('id')), { retireLe: maintenant }, { merge: true });
       for (const d of ouverts.docs) if (avant.exists && d.id === avant.get('id')) tx.update(d.ref, { retireLe: maintenant });
-      tx.create(refDe(id), { titre, texte, sorte, pour, le: maintenant, jusqua: maintenant + DUREE_MS, par, courriel, prevus, envoyes: 0, echecs: 0, etat: prevus ? 'encours' : 'fini' });
-      tx.set(db.doc(EN_COURS), { id, titre, texte, sorte, pour, secours: sorte ? SECOURS[sorte] : null, le: maintenant, jusqua: maintenant + DUREE_MS });
+      tx.create(refDe(id), { titre, texte, sorte, pour, panne, ...suite, le: maintenant, jusqua: maintenant + DUREE_MS, par, courriel, prevus, envoyes: 0, echecs: 0, etat: prevus ? 'encours' : 'fini' });
+      tx.set(db.doc(EN_COURS), { id, titre, texte, sorte, pour, panne, ...debut, secours: sorte ? SECOURS[sorte] : null, le: maintenant, jusqua: maintenant + DUREE_MS });
       return ouverts.docs.map((d) => d.id);
     });
     if (!remplace) return false;
@@ -217,7 +246,31 @@ function brancher({ db, logger, envoyer, permis, compter, enPause }) {
     for (const d of s.docs) await courriels(d.id, maintenant);
   }
 
-  return { cibles, etat, publier, retirer, courriels, passage };
+  // Chaque heure aussi : une panne affichée reste affichée, et chaque matin Papote demande si c'est réparé. Le jour de
+  // l'annonce, rien. Noté avant l'envoi : deux passages n'écrivent pas deux fois.
+  async function suivre(rappeler, maintenant = Date.now()) {
+    const rappel = await db.runTransaction(async (tx) => {
+      const s = await tx.get(db.doc(EN_COURS));
+      const m = s.exists ? s.data() : null;
+      const ligne = aFaire(m, maintenant);
+      if (!ligne) return null;
+      const a = await tx.get(refDe(m.id));
+      const jour = jourParis(maintenant);
+      const duMatin = heureParis(maintenant + 5 * 60e3) >= RAPPEL_HEURE && jour !== jourParis(m.depuisLe || m.le) && a.exists && a.get('rappelLe') !== jour;
+      const plus = m.jusqua - maintenant < DUREE_MS - JOUR ? { jusqua: maintenant + DUREE_MS } : {};
+      if (plus.jusqua) tx.update(s.ref, plus);
+      if (a.exists && (plus.jusqua || duMatin)) tx.update(a.ref, { ...plus, ...(duMatin ? { rappelLe: jour } : {}) });
+      return duMatin ? { ligne, id: m.id, jour } : null;
+    });
+    if (!rappel) return;
+    try { await rappeler(rappel.ligne); } catch (e) {
+      // Pas parti : redemandé à l'heure suivante, si le message est encore là.
+      await db.runTransaction(async (tx) => { const a = await tx.get(refDe(rappel.id)); if (a.exists && a.get('rappelLe') === rappel.jour) tx.update(a.ref, { rappelLe: FieldValue.delete() }); }).catch(() => null);
+      throw e;
+    }
+  }
+
+  return { cibles, etat, publier, retirer, courriels, passage, suivre };
 }
 
-module.exports = { brancher, lireMessage, ligneSecours, SECOURS, aPrevenir, TITRE_MAX, TEXTE_MAX, DUREE_MS, ESSAIS_MAX };
+module.exports = { brancher, EN_COURS, estPanne, aFaire, lireMessage, ligneSecours, SECOURS, aPrevenir, TITRE_MAX, TEXTE_MAX, DUREE_MS, ESSAIS_MAX };

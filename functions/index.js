@@ -3436,7 +3436,8 @@ const annonces = require('./annonces').brancher({
 // Responsables de l'admin seulement. { action } :
 //   lire                                   le message en cours, les derniers, combien de familles et de personnes
 //   essai { titre, texte, sorte }          l'e-mail, seulement à celui qui appelle
-//   envoyer { id, titre, texte, sorte, pour, courriel }  le bandeau tout de suite ; pour : 'tous' ou 'responsables'
+//   envoyer { id, titre, texte, sorte, pour, panne, corrige, courriel }  le bandeau tout de suite ; pour : 'tous' ou
+//     'responsables' ; panne : reste jusqu'à « réparé » ; corrige : l'identifiant du message dont on corrige le texte
 //   courriels { id }                       puis ses e-mails (la page n'attend pas la réponse ; le reste part dans l'heure)
 //   retirer { id }                         plus de bandeau, et les e-mails pas partis ne partent plus
 exports.gestionAnnonce = onCall({ secrets: [MAIL_MOT_DE_PASSE], timeoutSeconds: 540 }, async (request) => {
@@ -3464,7 +3465,7 @@ exports.gestionAnnonce = onCall({ secrets: [MAIL_MOT_DE_PASSE], timeoutSeconds: 
     }
     return { a: email };
   }
-  if (action === 'envoyer' && !(await annonces.publier(d.id, ecrit, { courriel: d.courriel === true, par: request.auth.token.email || request.auth.uid }))) {
+  if (action === 'envoyer' && !(await annonces.publier(d.id, ecrit, { courriel: d.courriel === true, corrige: typeof d.corrige === 'string' ? d.corrige : null, par: request.auth.token.email || request.auth.uid }))) {
     throw new HttpsError('failed-precondition', 'Ce message a déjà été envoyé, puis retiré. Rechargez la page pour l\'envoyer de nouveau.');
   }
   if (action === 'courriels') await annonces.courriels(d.id);
@@ -5281,10 +5282,14 @@ exports.tachesHoraires = require('./taches').planifier({
   // E-mails importants non partis : un seul nouvel essai, puis « À faire » (courriels-perdus.js).
   // + les e-mails d'un message à toutes les familles pas encore partis (annonces.js, 30/12).
   courrielsAReessayer: async () => {
-    const [familles, perdus] = await Promise.allSettled([annonces.passage(), courrielsPerdus.reessayer(db, (a, contenu) => mail.expedier({
+    // + une panne annoncée reste affichée, et « C'est réparé ? » chaque matin tant qu'elle l'est (31/12).
+    const [familles, panne, perdus] = await Promise.allSettled([annonces.passage(), annonces.suivre((l) => mail.envoyer({
+      smtp: MAIL_SMTP.value(), expediteur: MAIL_EXPEDITEUR.value(), motDePasse: MAIL_MOT_DE_PASSE.value(), a: EMAIL_PAPOTE, sansReprise: true, contenu: mail.rappelPanne(l),
+    })), courrielsPerdus.reessayer(db, (a, contenu) => mail.expedier({
       smtp: MAIL_SMTP.value(), expediteur: MAIL_EXPEDITEUR.value(), motDePasse: MAIL_MOT_DE_PASSE.value(), a, contenu,
     }), logger)]);
     if (familles.status === 'rejected') logger.error('Message aux familles : e-mails pas repris', familles.reason);
+    if (panne.status === 'rejected') logger.error('Message aux familles : panne pas suivie', panne.reason);
     if (perdus.status === 'rejected') throw perdus.reason;
   },
   // Sauvegarde du dimanche (PC de Tanguy) sans réussite depuis plus de 8 jours : un e-mail, une fois (sauvegarde-alerte.js).

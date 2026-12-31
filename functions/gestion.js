@@ -1038,6 +1038,7 @@ exports.gestionDonnees = onCall(async (request) => {
     droitsAdmin.peut(request.auth.token, 'gestionPoste')
       ? require('./suivi-installation').lister(db()).catch((e) => { logger.warn('Installations en cours', e.message); return []; }) : [],
   ]);
+  const annonce = await db().doc(require('./annonces').EN_COURS).get().catch((e) => { logger.warn('Message aux familles illisible', e.message); return null; });
   // Page « Services » (services.js) : départ + fiches modifiées ; illisible = liste de départ.
   const services = await require('./services').lire(db()).catch((e) => { logger.warn('Services', e.message); return require('./services').fusionner([]); });
   // Dépense de chaque service payant, reliée par le vendeur (services.js, relier).
@@ -1195,6 +1196,8 @@ exports.gestionDonnees = onCall(async (request) => {
     etat: await lectureEtat,
     // Plus de 8 jours sans sauvegarde réussie : la ligne « À faire » (même texte que le récap), sinon null.
     sauvegardeAFaire: require('./sauvegarde-alerte').ligneAFaire(sauvegarde && sauvegarde.exists ? sauvegarde.data() : null, Date.now()),
+    // Panne annoncée aux familles et toujours affichée (annonces.js) : { titre, qui, depuis }, sinon null.
+    annonceAFaire: require('./annonces').aFaire(annonce && annonce.exists ? annonce.data() : null),
     // Cartes SIM sans réseau depuis plus de 2 h (sim-hors-service.js) : une ligne par panne, levée au retour du réseau.
     simAFaire: require('./sim-hors-service').lignesAFaire(pannesSim && pannesSim.exists ? pannesSim.data() : null),
     // Déclarations des familles pas encore traitées (declaration.js) : une ligne chacune, qui ouvre Clients > Déclarations.
@@ -5174,8 +5177,11 @@ function stockBasTexte(quoi, n) {
   return n ? `Stock bas : il reste ${n} carte${n > 1 ? 's' : ''} SIM en stock, à commander` : 'Stock bas : plus aucune carte SIM en stock, à commander';
 }
 
-function aFaire({ commandes, stock, depenses, automatique, maintenant, sims = [], accessoires = [], familles = [], courriels = [], sauvegarde = null, pannesSim = null, declarations = [], reglages = null, services = [], documentsATrier = 0, coupees = {} }) {
+function aFaire({ commandes, stock, depenses, automatique, maintenant, sims = [], accessoires = [], familles = [], courriels = [], sauvegarde = null, pannesSim = null, declarations = [], reglages = null, services = [], documentsATrier = 0, coupees = {}, annonce = null }) {
   const liste = [];
+  // Panne annoncée aux familles, toujours affichée (annonces.js) : avant tout le reste.
+  const panneAnnoncee = require('./annonces').aFaire(annonce, maintenant);
+  if (panneAnnoncee) liste.push(`${panneAnnoncee.titre} ${panneAnnoncee.qui} lisent ce message ${panneAnnoncee.depuis}`);
   liste.push(...interrupteurs.lignesAFaire(coupees));
   // texte : « tablette(s) reçue(s) » → singulier ou pluriel selon n.
   const ajouter = (n, texte) => { if (n > 0) liste.push(`${n} ${texte.replace(/\(s\)/g, n > 1 ? 's' : '')}`); };
@@ -5320,7 +5326,7 @@ async function recapitulatif() {
   const maintenant = Date.now();
   const debutAnnee = new Date(new Date(maintenant).getFullYear(), 0, 1).getTime();
   const [commandesSnap, stockSnap, depensesSnap, familles, automatique, reglagesSnap, semaine, annee, abonnes, simsSnap,
-    accessoiresSnap, courriels, sauvegarde, pannesSim, declarations, services, documentsATrier] = await Promise.all([
+    accessoiresSnap, courriels, sauvegarde, pannesSim, declarations, services, documentsATrier, annonce] = await Promise.all([
     db().collection('commandes').get(),
     db().collection('stock').get(),
     db().collection('depenses').get(),
@@ -5338,6 +5344,7 @@ async function recapitulatif() {
     require('./declaration').lireAFaire(db()),
     require('./services').lire(db()).catch(() => []),
     aTrier.lister(db).catch((e) => { logger.warn('Documents à trier', e.message); return []; }),
+    db().doc(require('./annonces').EN_COURS).get(),
   ]);
   // Bilan du chat d'aide : une rubrique du récap (avant le 09/12, un 2e e-mail le lundi à 9 h). Illisible : le récap part sans.
   const chat = await require('./support').chiffresSemaine().catch((e) => { logger.warn('Bilan du chat illisible', e.message); return null; });
@@ -5364,6 +5371,7 @@ async function recapitulatif() {
     services,
     documentsATrier: documentsATrier.length,
     coupees,
+    annonce: annonce.exists ? annonce.data() : null,
     maintenant,
   });
   const nouvelles = commandes.filter((c) => ms(c.creeLe) > maintenant - JOURS(7)).length;
