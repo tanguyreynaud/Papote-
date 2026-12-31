@@ -2757,8 +2757,8 @@
     var showIt = offlineSince && now - offlineSince > (dejaEnLigne ? 60000 : 10000) && !st.mobile;
     // Tablette qui démarre sans internet ni données de la famille (par exemple une tablette de
     // remplacement arrivée chez le client) : l'écran du wifi s'ouvre tout de suite, une fois.
-    // Pas avant de savoir où en est la tablette, ni pendant son arrivée : il passait devant « Bonjour » (31/12).
-    if (!st.internet && !st.mobile && !hasData && !wifiAutoOpened && etatAvant && !chezPapote && window.PapoteBienvenue) {
+    // Pas avant de savoir où en est la tablette (10 secondes au plus), ni pendant son arrivée : il passait devant « Bonjour » (31/12).
+    if (!st.internet && !st.mobile && !hasData && !wifiAutoOpened && (etatAvant || now - offlineSince >= 10000) && !chezPapote && window.PapoteBienvenue) {
       wifiAutoOpened = true;
       // Reliée à sa famille, mais sans aucun envoi encore : l'écran se ferme comme les autres au bout de 3 minutes, sinon
       // il retenait les rappels et cachait le SOS tant que la box restait éteinte (vérification du 30/12 soir).
