@@ -2077,7 +2077,7 @@ html .admin-body #liste-attente button.at-titre { padding: 18px 0 14px !importan
 .admin-body .etat-prevenir { display: inline-flex; align-items: center; min-height: 44px; font-weight: 700; }
 .admin-body #prevenir { max-width: 720px; font-size: 17px; }
 #prevenir [hidden] { display: none !important; }
-#prevenir h2 { margin: 6px 0 18px; font: 700 27px/1.2 var(--display); overflow-wrap: anywhere; outline: none; }
+#prevenir h2 { margin: 6px 0 18px; font: 700 25px/1.2 var(--display); overflow-wrap: anywhere; outline: none; }
 #prevenir .pv-dessin { flex: none; display: grid; place-items: center; width: 52px; height: 52px; border-radius: 15px; color: #fff; }
 #prevenir .pv-dessin svg { width: 26px; height: 26px; }
 #prevenir .pv-d-video { background: #c2410c; }
@@ -2094,12 +2094,13 @@ html .admin-body #prevenir button.pv-l { display: flex; align-items: center; jus
 html .admin-body #prevenir button.pv-lien { min-height: 48px !important; margin: 0 !important; padding: 0 !important; background: none !important; border: 0 !important; box-shadow: none !important; color: var(--accent) !important; font-size: 17px !important; font-weight: 700 !important; }
 html .admin-body #prevenir button.pv-essai { display: block; width: 100%; text-align: center; }
 html .admin-body #prevenir button.pv-gros { display: flex; align-items: center; justify-content: center; gap: 10px; width: 100%; min-height: 62px !important; margin: 18px 0 8px !important; border-radius: 16px !important; font-size: 19px !important; font-weight: 700 !important; }
+html .admin-body #prevenir button.pv-annoncer { margin: 0 0 26px !important; }
 html .admin-body #prevenir button.pv-vert { margin: 0 0 26px !important; background: #15803d !important; border-color: #15803d !important; }
 #prevenir .pv-carte { margin-bottom: 20px; padding: 24px 22px 12px; background: #fff; border-radius: 22px; box-shadow: 0 6px 24px rgba(60, 45, 20, .13); }
 #prevenir .pv-carte h3 { margin: 0 0 12px; font: 700 23px/1.25 var(--display); overflow-wrap: anywhere; }
 #prevenir .pv-texte { margin: 0; font-size: 18px; line-height: 1.45; white-space: pre-line; overflow-wrap: anywhere; }
-#prevenir .pv-sos { margin: 14px 0 0; font-size: 18px; font-weight: 700; line-height: 1.45; }
-#prevenir .pv-box { margin: 0 0 14px; padding: 14px 18px; border-radius: 14px; background: #f1ece3; }
+#prevenir .pv-sos { margin: 16px 0 6px; padding-top: 14px; border-top: 1px solid var(--line); line-height: 1.45; }
+#prevenir .pv-sos p { margin: 0 0 8px; }
 html .admin-body #prevenir .pv-champs label { display: block; margin: 16px 0 8px; font-size: 17px; font-weight: 600; }
 html .admin-body #prevenir .pv-champs label:first-child { margin-top: 0; }
 html .admin-body #prevenir input[type="text"], html .admin-body #prevenir textarea { display: block; box-sizing: border-box; width: 100%; max-width: none; margin: 0; padding: 14px 16px; border: 1px solid var(--line); border-radius: 14px; font-size: 18px; line-height: 1.45; background: #fff; }

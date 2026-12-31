@@ -68,9 +68,8 @@ test('Une panne annoncée dans l\'admin arrive chez la famille, puis « C\'est r
   await julie.page.waitForTimeout(800);
   assert.ok(!(await ligne.isVisible()), 'compris : pas remontré à la prochaine ouverture');
 
-  // Corriger le message affiché : son texte est là, la phrase du SOS reste, et aucun 2e e-mail sans le demander.
-  await p.locator('#prevenir .pv-l', { hasText: 'Changer le message' }).click();
-  await p.locator('#prevenir .pv-l', { hasText: 'Corriger le message affiché' }).click();
+  // Corriger ce message : son texte est là, la phrase du SOS reste, et aucun 2e e-mail sans le demander.
+  await p.locator('#prevenir .pv-l', { hasText: 'Corriger ce message' }).click();
   assert.strictEqual(await p.locator('#pv-titre').inputValue(), 'Papote est en panne');
   await p.locator('#pv-titre').fill('Papote est toujours en panne');
   await p.locator('#prevenir .pv-gros:visible').click();
@@ -80,9 +79,23 @@ test('Une panne annoncée dans l\'admin arrive chez la famille, puis « C\'est r
   assert.strictEqual(s.boite.length, 1);
   await fenetre(admin).waitFor({ state: 'detached' });
 
+  // Un autre responsable a envoyé entre-temps : on ne le remplace pas sans le savoir, et le brouillon reste.
+  await p.locator('#prevenir .pv-vert').click();
+  await p.locator('.pv-carte h3', { hasText: 'Papote remarche' }).waitFor();
+  const enCours = s.db.doc('config/annonce');
+  const { id } = (await enCours.get()).data();
+  await enCours.update({ id: 'autre-admin', titre: 'Message du collègue' });
+  await p.locator('#prevenir .pv-form .primary').click();
+  await fenetre(admin).locator('button', { hasText: 'Envoyer' }).click();
+  await fenetre(admin).filter({ hasText: 'Un autre message vient d\'être envoyé' }).locator('button', { hasText: 'Fermer' }).click();
+  assert.strictEqual((await enCours.get()).data().id, 'autre-admin');
+  await enCours.update({ id, titre: 'Papote est toujours en panne' });
+  await p.reload();
+  await p.locator('#prevenir .pv-vert').waitFor();
+
   // Réparé : un nouveau message, visible même si le premier était compris ; retiré partout ensuite.
   await p.locator('#prevenir .pv-vert').click();
-  assert.strictEqual(await p.locator('#pv-titre').inputValue(), 'Papote remarche');
+  await p.locator('.pv-carte h3', { hasText: 'Papote remarche' }).waitFor();
   await p.locator('#prevenir .pv-form .primary').click();
   await fenetre(admin).locator('button', { hasText: 'Envoyer' }).click();
   await ligne.filter({ hasText: 'Papote remarche' }).waitFor();
