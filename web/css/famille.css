@@ -2619,7 +2619,8 @@ details.card.rg > p:last-child { margin-bottom: 16px; }
    tiennent ; sinon celui qui renonce (« Annuler ») cède de la place au mot long (« Rendre responsable »). */
 .dialog-buttons:not(.stack) { grid-auto-columns: minmax(max-content, 1fr); }
 .dialog-buttons:not(.stack) button { white-space: nowrap; }
-.sans-coupure { white-space: nowrap; }
+.sans-coupure, mot-entier { white-space: nowrap; }
+@media (max-width: 300px) { mot-entier { white-space: normal; } }
 /* Le bouton qui a la main : le même anneau indigo partout (avant, l'anneau noir du navigateur sur les fenêtres
    ouvertes sans toucher : « Voulez-vous quitter ? », « Abonnement activé »). */
 .sheet-head h2:focus { outline: none; }

@@ -37,7 +37,7 @@ import { choisirAccueil, ACCUEILS, fenetreEtapes, fenetreReessayer, fenetreAutor
 import { guideVu, guideDejaVu, premierEnvoiEnCours, premierEnvoiOuvert } from './guide.js';
 import { poserScene, poserTitre, repondreScene, suivreMoi, erreurDouce, peindreCases } from './premiers-pas.js';
 import { habillerLesListes, fermerListeOuverte } from './listes.js';
-import { poserSansCoupure } from './ui.js'; // le petit message en bas d'écran
+import { poserSansCoupure, garderLesNomsEntiers, queOuQu } from './ui.js'; // le petit message en bas d'écran
 import { chercherVilles, sorteDeRecherche, detailVille } from './villes.js';
 import { garderEcran, ecranGarde, rendreEcran } from './rafraichir.js';
 habillerLesListes();
@@ -912,7 +912,7 @@ function chezPapote(m, liste = session?.family?.chezPapote) {
 
 function renderSansAbo() {
   const admin = amFamilyAdmin();
-  document.querySelectorAll('.sans-abo-nom').forEach((e) => { e.textContent = session.family.nomAChoisir ? 'votre proche' : session.family.name; });
+  document.querySelectorAll('.sans-abo-nom').forEach((e) => { const nom = session.family.nomAChoisir ? 'votre proche' : session.family.name; e.textContent = `${deOuD(nom)}${nom}`; });
   document.querySelectorAll('.sans-abo-admin').forEach((e) => { e.hidden = !admin; });
   $('sans-abo-membre').hidden = admin;
   // Un seul bouton plein par écran : « J'ai déjà un abonnement » pour un responsable, sinon « Poser une question ».
@@ -1061,6 +1061,7 @@ new MutationObserver((ms) => {
   }
 }).observe(document.body, { subtree: true, childList: true, characterData: true });
 document.querySelectorAll(ALERTES).forEach(faitPuisSuite);
+garderLesNomsEntiers(); // après la découpe des alertes, qui part du texte seul
 
 // Notifications n'en est plus un : page à part avec une flèche retour, sans barre du bas (Tanguy, 23/11). L'Aide en
 // est un depuis le 07/12 (dans la barre du bas).
@@ -2971,8 +2972,8 @@ function showIntroTablette() {
       const arrivee = tabletMembers.length > 0 || membresDuCache;
       titre = arrivee ? "C'est prêt !" : "C'est noté !";
       phrase = arrivee
-        ? `Invitez la famille pour que ${nom} reçoive des photos de tout le monde.`
-        : `La tablette prendra ces réglages dès son arrivée. Invitez la famille pour que ${nom} reçoive des photos.`;
+        ? `Invitez la famille pour ${queOuQu(nom)}${nom} reçoive des photos de tout le monde.`
+        : `La tablette prendra ces réglages dès son arrivée. Invitez la famille pour ${queOuQu(nom)}${nom} reçoive des photos.`;
     }
     poserTitre($i('h1'), titre, titre.includes(nom) ? nom : '');
     $i('.pas-phrase').textContent = phrase;
@@ -5615,8 +5616,8 @@ async function renderPhoneCard() {
   $('phone-pause-toggle').classList.toggle('fige', pause === '0');
   push.classList.toggle('fige', push.checked);
   $('phone-pause-text').textContent = pause === '0'
-    ? `Votre téléphone sonne à chaque appel de ${nom}.`
-    : `Pour que votre téléphone sonne à chaque appel de ${nom}.`;
+    ? `Votre téléphone sonne à chaque appel ${deOuD(nom)}${nom}.`
+    : `Pour que votre téléphone sonne à chaque appel ${deOuD(nom)}${nom}.`;
   renderEssaiSonnerie();
 }
 
@@ -5690,7 +5691,7 @@ function sonnerieConfirmee() {
   essai.etat = 'repos';
   if (!session) return;
   renderPhoneCard();
-  toast(`C'est bon : ce téléphone reçoit les appels de ${session.family.name}. Gardez le son allumé.`);
+  toast(`C'est bon : ce téléphone reçoit les appels ${deOuD(session.family.name)}${session.family.name}. Gardez le son allumé.`);
 }
 // Chaque toucher sur ces lignes a un effet visible (Tanguy 17/11 : allumées, elles semblaient ne rien faire) :
 // la demande d'autorisation si elle est possible, sinon une phrase qui dit pourquoi et où le régler.
@@ -7867,7 +7868,7 @@ function renderNumeroMamie() {
     li.prepend(rond);
     li.querySelector('.numero-mamie-nom').textContent = nom;
     li.querySelector('.numero-mamie-tel').textContent = tel.replace(/ /g, '\u00a0');
-    li.querySelector('.numero-mamie-btn').setAttribute('aria-label', `Ajouter le numéro de ${nom} à mes contacts`);
+    li.querySelector('.numero-mamie-btn').setAttribute('aria-label', `Ajouter le numéro ${deOuD(nom)}${nom} à mes contacts`);
   }
   if (!numeroSuiteVue || numeroSuiteVue.fid !== session.fid || numeroSuiteVue.tel !== tel) li.querySelector('.contact-suite').hidden = true;
   if (list.firstElementChild !== li) list.prepend(li);
@@ -11796,7 +11797,12 @@ function applyFamily() {
     actuelle.name = name;
     renderFamilySwitch(session.fid);
   }
-  document.querySelectorAll('.grand-name').forEach((el) => { el.textContent = name; });
+  // data-avant : le petit mot d'avant est écrit avec le nom, pour l'élision (« d'Essai T-004 », « qu'Anne »).
+  const avant = { de: deOuD(name), que: queOuQu(name) };
+  document.querySelectorAll('.grand-name').forEach((el) => {
+    el.textContent = `${avant[el.dataset.avant] || ''}${name}`;
+    el.classList.toggle('sans-coupure', name.length <= 17); // un nom court reste entier : « d'Essai / T-004 » aussi (29/12)
+  });
   // En tête de phrase : « Mamie Emma vous appelle à ce numéro. » (« Votre proche » sans nom).
   document.querySelectorAll('.grand-name-maj').forEach((el) => { el.textContent = name[0].toUpperCase() + name.slice(1); });
   $('message-text').placeholder = `Écrire à ${name}…`;
@@ -12634,7 +12640,7 @@ function renderTelEncart() {
   // est déjà parti.
   if (grace || codeTelADemander()) {
     $('tel-titre').textContent = 'Confirmez votre numéro';
-    $('tel-texte').textContent = `Pour les appels de ${nom}`;
+    $('tel-texte').textContent = `Pour les appels ${deOuD(nom)}${nom}`;
     return;
   }
   $('tel-titre').textContent = 'Tapez le code reçu par SMS';
@@ -12818,7 +12824,7 @@ async function fenetreMonNumero() {
   const nom = nomDuProche() || 'votre proche';
   const { corps, champ, err } = champFenetre('fen-tel', 'tel', 'tel', '06 12 34 56 78');
   const r = await fenetreChamp('Votre numéro de portable',
-    `Pour que ${nom} puisse vous appeler. Vous recevrez un code par SMS.`,
+    `Pour ${queOuQu(nom)}${nom} puisse vous appeler. Vous recevrez un code par SMS.`,
     corps, [
       { label: 'Recevoir le code par SMS', cls: 'primary', action: (b, api) => occupe(b, 'Envoi…', async () => {
         showError(err, '');
@@ -12893,7 +12899,7 @@ async function fenetreConfirmerNumero() {
   const tel = telPropre(session.member.telephone) || telAVerifier();
   const err = Object.assign(document.createElement('p'), { className: 'error', hidden: true });
   err.setAttribute('role', 'alert');
-  const r = await fenetreChamp('Confirmez votre numéro', `Pour que ${nom} puisse vous appeler.`, err, [
+  const r = await fenetreChamp('Confirmez votre numéro', `Pour ${queOuQu(nom)}${nom} puisse vous appeler.`, err, [
     { label: 'Recevoir le code', cls: 'primary', action: (b, api) => occupe(b, 'Envoi…', async () => {
       showError(err, '');
       const erreur = await demanderCodeTel(tel);
@@ -14709,7 +14715,7 @@ async function entrerDansLAppli() {
   etatNotifs = etatAutorisationNotifs();
   if (sonnerieOkPending) {
     sonnerieOkPending = false;
-    toast(`C'est bon : ce téléphone reçoit les appels de ${session.family.name}. Gardez le son allumé.`);
+    toast(`C'est bon : ce téléphone reçoit les appels ${deOuD(session.family.name)}${session.family.name}. Gardez le son allumé.`);
   }
   warmUpCalls();
   startAgenda(session, setNotifReminders, visageCarre, setNotifAnniversaires);

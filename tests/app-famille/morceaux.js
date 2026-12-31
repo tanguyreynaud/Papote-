@@ -107,7 +107,7 @@ const MORCEAUX = [
   [
     'sos.test.js',
     'visionneuse-bout.test.js',
-    'acces.test.js',
+    'acces.test.js', 'noms-entiers.test.js',
     'badge-stockage.test.js',
     'vie-client.test.js', 'offre-box.test.js',
     'notifs-historique.test.js',
