@@ -427,7 +427,7 @@ if (!CLE) {
   test('8. « Régler » : la page de carte dit la somme, puis la facture est payée avec cette carte', async () => {
     const regler = require('../regler');
     const { cmd, f } = await refuseeEtEnPause('regler');
-    const url = await regler.page({ stripe: api, id: cmd.id, retour: 'https://app.mapapote.fr/?regle=ok' });
+    const url = await regler.page({ stripe: api, ref: s.db.doc(`commandes/${cmd.id}`), retour: 'https://app.mapapote.fr/?regle=ok' });
     assert.match(url, /^https:\/\/checkout\.stripe\.com\//);
     const page = (await api.checkout.sessions.list({ customer: cmd.client, limit: 5 })).data.find((x) => (x.metadata || {}).regler === '1');
     noter(`regler : page ${page.mode}, « ${page.custom_text.submit.message} »`);
@@ -442,16 +442,16 @@ if (!CLE) {
     const bonne = await carte(cmd.client, 'pm_card_visa');
     const si = await api.setupIntents.create({ customer: cmd.client, payment_method: bonne, payment_method_types: ['card'], confirm: true, usage: 'off_session' });
     const session = { ...page, setup_intent: si.id };
-    const fait = await regler.encaisser({ stripe: api, session, logger: console });
+    const fait = await regler.encaisser({ stripe: api, ref: s.db.doc(`commandes/${cmd.id}`), session, logger: console });
     noter(`regler : ${JSON.stringify(fait)}`);
     assert.deepStrictEqual(fait, { paye: 2990, reste: 0, refuse: false });
-    assert.deepStrictEqual(await regler.encaisser({ stripe: api, session, logger: console }), { paye: 0, reste: 0, refuse: false }, 'reçu deux fois : rien de plus');
+    assert.deepStrictEqual(await regler.encaisser({ stripe: api, ref: s.db.doc(`commandes/${cmd.id}`), session, logger: console }), { paye: 0, reste: 0, refuse: false }, 'reçu deux fois : rien de plus');
     await s.calme();
     await s.calme();
     assert.strictEqual((await api.invoices.retrieve(f.id)).status, 'paid');
     assert.strictEqual((await abonnement(cmd.id)).status, 'active');
     assert.strictEqual((await famille(cmd.fid)).statut, 'actif');
-    assert.strictEqual(await regler.page({ stripe: api, id: cmd.id, retour: 'https://app.mapapote.fr/' }), null);
+    assert.strictEqual(await regler.page({ stripe: api, ref: s.db.doc(`commandes/${cmd.id}`), retour: 'https://app.mapapote.fr/' }), null);
     assert.deepStrictEqual(erreursFonctions(), [], 'écarts et erreurs des fonctions');
   });
 
