@@ -21,6 +21,9 @@ const badge = (t) => t.page.evaluate(() => {
 
 async function notifsArrivees(t, textes) {
   await t.page.waitForFunction((attendus) => {
+    // Cinq lignes à l'ouverture (Tanguy, 31/12) : dépliées ici, pour lire aussi les autres.
+    const plus = document.getElementById('notifs-plus');
+    if (!plus.hidden && document.querySelectorAll('#notifs li').length === 5) plus.click();
     const tout = document.getElementById('notifs').innerText;
     return attendus.every((x) => tout.includes(x));
   }, textes, { timeout: 15_000 }).catch(async () => {

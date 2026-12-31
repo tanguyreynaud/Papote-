@@ -23,10 +23,11 @@ let calls = [];
 let members = [];
 let reminders = [];
 // Historique (Tanguy, 25/12 : « pourquoi les notifs disparaissent au bout d'un moment ? »). La page s'ouvre sur les
-// lignes récentes, comme avant ; en bas de la liste (ou « Voir les plus anciennes »), la suite est lue dans la base, une page à la fois : rien de
+// 5 dernières ; « Voir les plus anciennes » montre les récentes, puis, en bas de la liste, la suite est lue dans la base, une page à la fois : rien de
 // plus à l'ouverture. Un envoi supprimé, ou un appel de plus de 3 mois (functions/menage.js), ne revient pas.
 const VIVANTS = 30; // derniers envois et derniers appels suivis en direct
-const LIGNES = 50; // lignes montrées au départ
+const LIGNES_DEPART = 5; // lignes montrées à l'ouverture (Tanguy, 31/12 : 4 ou 5 lignes au plus par liste)
+const LIGNES = 50; // lignes récentes : comptées par la cloche, montrées au premier « Voir les plus anciennes »
 const PAGE_ANCIENS = 30; // envois ou appels lus à la fois
 const LIGNES_DE_PLUS = 30; // lignes ajoutées à chaque fois
 const LECTURES_MAX = 8; // par fois : des envois sans aucune ligne (les miens, pas encore vus) ne font pas tout lire
@@ -34,6 +35,7 @@ const sourceVide = () => ({ plus: false, dernier: null, anciens: new Map() });
 // Par collection : reste-t-il plus ancien dans la base, où reprendre, et ce qui a déjà été relu (id -> fiche).
 let sources = { posts: sourceVide(), calls: sourceVide() };
 let montreJusqua = null; // date de la plus ancienne ligne montrée, une fois l'historique ouvert
+let depliee = false; // « Voir les plus anciennes » touché : la suite vient ensuite toute seule en descendant
 let chargeAnciennes = false;
 let anniversaires = []; // agenda.js (16/12 : « X a ajouté l'anniversaire de … »)
 // Notifications vues : l'heure du dernier passage est gardée sur ma fiche (notifsVues, horodatage serveur), et non
@@ -297,7 +299,15 @@ function complet() {
   return Math.max(...Object.keys(sources).map((nom) => (sources[nom].plus ? heure(dernierDe(tous(nom))?.createdAt) : 0)));
 }
 
+export const notifsDepliees = () => depliee;
+/** De retour sur l'accueil : la page se rouvrira sur ses 5 lignes. */
+export function replierNotifs() {
+  if (!depliee || chargeAnciennes) return;
+  depliee = false;
+  render();
+}
 function lignesMontrees(recentes) {
+  if (!depliee) return recentes.slice(0, LIGNES_DEPART);
   return montreJusqua === null ? recentes : events(true).filter((e) => e.date.getTime() >= montreJusqua);
 }
 
@@ -314,6 +324,10 @@ async function lireAnciens(nom) {
 /** La suite de l'historique ; rend true si des lignes sont arrivées. Échoue si la base ne répond pas (famille.js le dit) ; rien ne change alors à l'écran. */
 export async function voirAnciennes() {
   if (!session || chargeAnciennes) return false;
+  if (!depliee) {
+    depliee = true;
+    if (events().length > LIGNES_DEPART) { sansBouger(render); return true; } // déjà là : rien à lire
+  }
   const ici = sources; // une autre famille ouverte entre-temps : ses sources sont neuves
   const avant = lignesMontrees(events());
   const derniere = dernierDe(avant)?.date.getTime() ?? Infinity;
@@ -354,7 +368,7 @@ function sansBouger(dessiner) {
 let signe = null; // les points d'attente, à la place du bouton
 function majBouton(recentes = events()) {
   const connues = montreJusqua === null ? null : events(true);
-  const reste = sources.posts.plus || sources.calls.plus
+  const reste = (!depliee && recentes.length > LIGNES_DEPART) || sources.posts.plus || sources.calls.plus
     || (connues ? connues.some((e) => e.date.getTime() < montreJusqua) : events(true).length > recentes.length);
   const bouton = $('notifs-plus');
   bouton.hidden = !reste || chargeAnciennes;
@@ -523,6 +537,7 @@ export function stopNotifs() {
   calls = [];
   sources = { posts: sourceVide(), calls: sourceVide() };
   montreJusqua = null;
+  depliee = false;
   chargeAnciennes = false;
   vuIci = 0;
   envoisLus = false;

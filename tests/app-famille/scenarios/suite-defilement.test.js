@@ -150,6 +150,8 @@ test('Messages : les plus anciens viennent en remontant, sans bouger ce qu\'on l
 
   await p.click('#btn-bell');
   await g.attendreVue(julie, 'view-notifs');
+  assert.strictEqual(await p.locator('#notifs li').count(), 5, 'cinq lignes à l\'ouverture');
+  await p.click('#notifs-plus');
   const lignes = await p.locator('#notifs li').count();
   await lenteur(julie, 2500);
   await aLEcran(julie, 'notifs-more');

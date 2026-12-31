@@ -1338,9 +1338,10 @@
         </div>
         <!-- Rangées par sujet (Tanguy, 30/12). Une seule question ouverte à la fois, tous sujets confondus. -->
         <h2 class="aide-titre">Questions fréquentes</h2>
-        <div class="faq">
-          <section class="card faq-sujet">
-            <div class="inv-tete"><span class="inv-ico tablette" aria-hidden="true"><svg><use href="#il-tablette"/></svg></span><h3>La tablette</h3></div>
+        <!-- Quatre sujets repliés (Tanguy, 31/12 : 4 ou 5 lignes au plus par liste) : on touche un sujet, puis une question. -->
+        <div class="faq card">
+          <details class="faq-sujet">
+            <summary class="inv-tete"><span class="inv-ico tablette" aria-hidden="true"><svg><use href="#il-tablette"/></svg></span><h3>La tablette</h3></summary>
             <details>
               <summary>La tablette ne répond plus</summary>
               <p>Vérifiez que la tablette est branchée. Si elle utilise le Wi-Fi de la maison, vérifiez que la box est allumée ; sinon, vérifiez qu'elle est posée à un endroit où un téléphone capte. Si le problème continue et que la tablette est connectée, un responsable peut la redémarrer depuis Réglages, « La tablette », « Dépanner ». Sur place, on peut aussi rester appuyé 10 secondes sur le bouton volume bas de la tablette, puis toucher « Oui ».</p>
@@ -1358,9 +1359,9 @@
               <summary>Ce que voit la tablette</summary>
               <p>Les photos défilent en grand, les vidéos et les messages s'affichent à l'écran, et les rappels apparaissent à l'heure prévue. La page Notifications vous dit quand ils ont été vus ou confirmés.</p>
             </details>
-          </section>
-          <section class="card faq-sujet">
-            <div class="inv-tete"><span class="inv-ico appels" aria-hidden="true"><svg><use href="#il-call"/></svg></span><h3>Les appels</h3></div>
+          </details>
+          <details class="faq-sujet">
+            <summary class="inv-tete"><span class="inv-ico appels" aria-hidden="true"><svg><use href="#il-call"/></svg></span><h3>Les appels</h3></summary>
             <details>
               <summary>La tablette ne sonne pas quand j'appelle</summary>
               <p>Un responsable monte la barre « Sonnerie » dans Réglages, « La tablette », « Volumes » : touchez « Faire sonner » pour la faire sonner chez <span class="grand-name">votre proche</span>. La tablette sonne aussi la nuit. Si elle est hors ligne, voyez « La tablette ne répond plus ».</p>
@@ -1370,9 +1371,9 @@
               <p>Au premier appel, le téléphone demande la caméra et le micro : touchez « Autoriser ». S'ils ne sont pas autorisés, Papote vous montre où les autoriser.</p>
               <p>Le bouton « Appel vidéo » reste grisé tant que la tablette ne peut pas recevoir d'appel. S'il affiche « Déjà en appel », la tablette est en communication avec quelqu'un d'autre : réessayez un peu plus tard.</p>
             </details>
-          </section>
-          <section class="card faq-sujet">
-            <div class="inv-tete"><span class="inv-ico envois" aria-hidden="true"><svg><use href="#il-photo"/></svg></span><h3>Photos, vidéos et messages</h3></div>
+          </details>
+          <details class="faq-sujet">
+            <summary class="inv-tete"><span class="inv-ico envois" aria-hidden="true"><svg><use href="#il-photo"/></svg></span><h3>Photos, vidéos et messages</h3></summary>
             <details>
               <summary>Envoyer une vidéo</summary>
               <p>Touchez la tuile « Vidéos », puis « Envoyer une vidéo » : « Filmer », ou « Galerie » pour une vidéo déjà dans votre téléphone. 1 minute au maximum : au-delà, seule la première minute part. « Filmer » ouvre l'appareil photo du téléphone.</p>
@@ -1390,9 +1391,9 @@
               <summary>Les anciennes photos disparaissent</summary>
               <p>Pour garder de la place, l'appli garde les 1 000 dernières photos et les 150 dernières vidéos. Au-delà, les plus anciennes s'effacent toutes seules. Gardez vos originaux sur votre téléphone.</p>
             </details>
-          </section>
-          <section class="card faq-sujet">
-            <div class="inv-tete"><span class="inv-ico appli" aria-hidden="true"><svg><use href="#il-invite"/></svg></span><h3>L'appli et la famille</h3></div>
+          </details>
+          <details class="faq-sujet">
+            <summary class="inv-tete"><span class="inv-ico appli" aria-hidden="true"><svg><use href="#il-invite"/></svg></span><h3>L'appli et la famille</h3></summary>
             <details>
               <summary>Installer l'appli sur mon téléphone</summary>
               <p>En haut de l'accueil, touchez « Installer Papote » (ou, dans Réglages, « Mon profil », « Installer Papote ») : Papote vous guide, étape par étape.</p>
@@ -1401,7 +1402,7 @@
               <summary>Inviter quelqu'un de la famille</summary>
               <p>Sur l'accueil, touchez « Inviter » en haut. Un responsable peut inviter avec l'adresse e-mail de la personne ; sinon, touchez « Partager le lien » et envoyez-le par SMS ou par e-mail. La personne n'a qu'à l'ouvrir et donner son prénom.</p>
             </details>
-          </section>
+          </details>
         </div>
         <p class="site-line"><a href="https://mapapote.fr" target="_blank" rel="noopener">Le site Papote : offres et commande d'une tablette →</a></p>
         <!-- Version de l'appli (et de la tablette), discrète : une famille peut la donner si elle nous contacte (Tanguy, 08/12). -->
@@ -1618,7 +1619,7 @@
         <div class="send-progress" id="send-progress" hidden><span></span></div>
         <button type="submit" class="primary wide send-btn" id="btn-send">Envoyer</button>
       </div>
-      <p id="post-status" class="muted small" hidden></p>
+      <p id="post-status" class="muted small" role="status" hidden></p>
       <!-- Fenêtre refermée, tout est gardé 24 h (Tanguy, 22/12) : ce lien et la croix, eux, oublient tout, après une question. -->
       <button type="button" class="link wide post-retirer" id="post-retirer" hidden>Annuler</button>
       <div class="premier-seul premier-pied" id="premier-pied">

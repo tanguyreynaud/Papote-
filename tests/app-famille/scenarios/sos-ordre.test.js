@@ -193,3 +193,70 @@ test('Ordre d\'appel SOS : photo ou initiale sur chaque ligne ; deux « Paul » 
   assert.strictEqual(de(uidPol).fin, fin(await telDe(uidPol)));
   assert.ok(vues.every((v) => v.large), `aucune ligne ne déborde, aucun texte coupé : ${vues.map((v) => v.mesures).join(' | ')}`);
 });
+
+// Tanguy, 31/12 : au plus 5 lignes à la fois, la liste défile dans son cadre ; « Enregistrer » reste à l'écran, et faire
+// monter quelqu'un marche pareil tout en bas.
+test('Ordre d\'appel SOS, famille nombreuse : la liste défile dans son cadre, au doigt, et on y déplace quelqu\'un', async () => {
+  const julie = await banc.telephone('Julie', { largeur: 390, hauteur: 844, android: true });
+  const { fid } = await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie' });
+  const prenoms = ['Anne', 'Bruno', 'Claire', 'David', 'Emma', 'Fanny', 'Gilles', 'Hugo', 'Inès', 'Jules', 'Karim'];
+  for (const [i, name] of prenoms.entries()) {
+    await banc.s.db.doc(`families/${fid}/members/faux${i}`).set({ name, role: 'famille', status: 'active', telephone: `+336120000${10 + i}`, joinedAt: banc.s.Timestamp.now() });
+  }
+  const p = julie.page;
+  await g.ouvrirTuile(julie, 'settings');
+  await etatReplie(julie, 'SOS activé');
+  await modifier(julie);
+  await p.waitForFunction(() => document.querySelectorAll('#sos-ordre-liste li').length === 12);
+  await p.waitForFunction((s) => document.querySelector(s).getAnimations().length === 0, '.dialog-reglage');
+  const cadre = () => p.evaluate(() => {
+    const l = document.getElementById('sos-ordre-liste');
+    const r = l.getBoundingClientRect();
+    const entieres = [...l.children].filter((li) => { const x = li.getBoundingClientRect(); return x.top >= r.top - 1 && x.bottom <= r.bottom + 1; });
+    const enr = l.closest('form').querySelector('button[type=submit]').getBoundingClientRect();
+    return { haut: r.top, bas: r.bottom, milieu: r.left + r.width / 2, defile: l.scrollTop, fin: l.scrollHeight - l.clientHeight, entieres: entieres.map((li) => li.querySelector('.sos-ordre-prenom').textContent), enregistrer: enr.bottom <= innerHeight && enr.top > r.bottom };
+  });
+  let c = await cadre();
+  assert.ok(c.entieres.length >= 4 && c.entieres.length <= 5, `4 ou 5 lignes entières : ${c.entieres}`);
+  assert.ok(c.enregistrer, '« Enregistrer » à l\'écran');
+  assert.strictEqual(c.defile, 0);
+
+  // Au doigt : la liste défile, la fenêtre ne bouge pas.
+  const cdp = await p.context().newCDPSession(p);
+  const toucher = (type, points) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: points });
+  const glisser = async (dy) => { // un doigt, du milieu de la liste
+    const y = (c.haut + c.bas) / 2 - dy / 2;
+    await toucher('touchStart', [{ x: c.milieu, y }]);
+    for (let i = 1; i <= 10; i += 1) { await toucher('touchMove', [{ x: c.milieu, y: y + (dy * i) / 10 }]); await p.waitForTimeout(16); }
+    await toucher('touchEnd', []);
+    await p.waitForTimeout(500);
+  };
+  const auBout = async (dy, fini) => { for (let i = 0; i < 12 && !await fini(); i += 1) await glisser(dy); };
+  await auBout(-180, async () => { const x = await cadre(); return x.defile >= x.fin - 1; });
+  const dernier = await cadre();
+  assert.strictEqual(Math.round(dernier.haut), Math.round(c.haut), 'la fenêtre n\'a pas bougé');
+  assert.strictEqual(dernier.entieres.at(-1), 'Karim');
+
+  // Karim monte six fois : il reste entier dans le cadre, la liste suit.
+  for (let i = 1; i <= 6; i += 1) {
+    await p.waitForTimeout(600);
+    await p.click(fleche(julie, 'Karim', 'monter'));
+    await p.waitForTimeout(300);
+    c = await cadre();
+    assert.ok(c.entieres.includes('Karim'), `Karim visible après ${i} : ${c.entieres}`);
+    assert.strictEqual((await lignes(julie)).indexOf('Karim'), 11 - i);
+  }
+  // Et la liste remonte au doigt jusqu'au premier.
+  await auBout(180, async () => (await cadre()).defile === 0);
+  assert.strictEqual((await cadre()).defile, 0);
+  await p.click('#sos-ordre-defaut');
+  assert.strictEqual((await lignes(julie)).at(-1), 'Karim');
+
+  // Petit écran : quelques lignes de moins, et la fenêtre défile encore jusqu'à « Enregistrer » en partant de la liste.
+  await p.setViewportSize({ width: 360, height: 600 });
+  await p.waitForTimeout(300);
+  c = await cadre();
+  assert.ok(c.entieres.length >= 3, `3 lignes au moins : ${c.entieres}`);
+  await auBout(-120, async () => { c = await cadre(); return c.enregistrer; });
+  assert.ok((await cadre()).enregistrer, 'le doigt sur la liste amène « Enregistrer »');
+});

@@ -1048,7 +1048,7 @@ button.incomplet.primary { background: var(--surface); color: var(--accent); box
   transform: rotate(45deg);
   transition: transform .15s;
 }
-.faq details[open] summary::after { transform: rotate(-135deg); margin-top: -2px; }
+.faq details[open] > summary::after { transform: rotate(-135deg); margin-top: -2px; }
 .faq details p { margin: 0 0 12px; color: var(--muted); }
 /* Un peu d'air sous le texte d'une note ouverte (Tanguy, 03/12). */
 .faq details[open] { padding-bottom: 10px; }
@@ -2025,6 +2025,11 @@ a { text-decoration: none; }
 .sos-ordre-resume { margin: 8px 0 4px; padding-left: 26px; font-size: 16px; }
 .sos-ordre-resume li { padding: 3px 0; overflow-wrap: anywhere; }
 .sos-ordre-liste { list-style: none; margin: 12px 0 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+/* Plus de 5 proches : la liste défile dans son cadre (cadrerSosOrdre). */
+.sos-ordre-liste.defile { position: relative; overflow-y: auto; -webkit-overflow-scrolling: touch; }
+.sos-ordre-liste.defile { gap: 6px; }
+.sos-ordre-liste.defile > li { flex: none; min-height: 58px; padding-top: 4px; padding-bottom: 4px; }
+.sos-ordre-liste.defile:focus-visible { outline: 3px solid color-mix(in srgb, var(--accent) 40%, transparent); outline-offset: 2px; border-radius: 14px; }
 .sos-ordre-ligne { display: flex; align-items: center; gap: 8px; min-height: 64px; padding: 6px 8px; border: 1.5px solid var(--line); border-radius: 14px; background: var(--surface); transition: border-color .2s, background-color .2s; }
 .sos-ordre-ligne.vient-de-bouger { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, var(--surface)); }
 .sos-ordre-rang { flex: none; width: 32px; height: 32px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-weight: 700; color: var(--accent-text); background: var(--accent-fond); }
@@ -2732,6 +2737,9 @@ details.rg[open] > :not(summary), .faq details[open] > :not(summary) { animation
 .remote-buttons .primary { border-color: transparent; }
 /* Accueil : « Inviter » à la même hauteur que la cloche juste à côté (contrôle mesuré du 24/11 : 38 px contre 40). */
 .invite-btn { min-height: 40px; box-sizing: border-box; }
+/* Vidéo illisible (Tanguy, 31/12) : encadré rouge pâle, le fait en rouge, puis quoi faire en noir. */
+#post-status.encadre-rate { margin: 12px 0 0; padding: 12px 14px; border-radius: 14px; background: color-mix(in srgb, var(--danger) 10%, var(--surface)); color: var(--text); font-size: 16px; line-height: 1.45; }
+#post-status.encadre-rate > strong { display: block; color: var(--danger); }
 /* Alertes et erreurs : le fait en gras, la suite en texte normal (voir faitPuisSuite). */
 .alerte-suite { font-weight: 400; color: var(--text); }
 .activity .alerte-suite { display: block; margin-top: 2px; }
@@ -3956,7 +3964,12 @@ label.inv-rond:active { background: #e4e1fd; }
 @keyframes pb-fissure { from { stroke-dashoffset: 110; } }
 @keyframes pb-prise { from { opacity: 0; transform: translateX(16px); } }
 @keyframes pb-epingle { from { opacity: 0; transform: translateY(-26px); } }
-.faq-sujet { padding: 14px 14px 2px; margin-bottom: 14px; }
+/* Quatre lignes repliées dans une seule carte (Tanguy, 31/12) ; les questions se rangent sous leur sujet. */
+.faq.card { padding: 2px 14px; }
+.faq > .faq-sujet { margin: 0; padding: 0; border-radius: 0; background: none; box-shadow: none; }
+.faq > .faq-sujet + .faq-sujet { border-top: 1px solid var(--line); }
+.faq > .faq-sujet[open] { padding-bottom: 4px; }
+.faq > .faq-sujet > summary { min-height: 62px; box-sizing: border-box; padding: 10px 32px 10px 0; }
 .faq-sujet h3 { margin: 0; font-size: 18px; line-height: 1.2; }
 .faq-sujet .inv-ico { width: 38px; height: 38px; border-radius: 11px; }
 .faq-sujet .inv-ico svg { width: 28px; height: 28px; }
@@ -3966,8 +3979,8 @@ label.inv-rond:active { background: #e4e1fd; }
 .inv-ico.appli { background: linear-gradient(135deg, #8a2c0d, #cf4d14); }
 .faq .faq-sujet details { margin: 0; padding: 0; border-radius: 0; background: none; box-shadow: none; }
 .faq .faq-sujet details + details { border-top: 1px solid var(--line); }
-.faq .faq-sujet summary { min-height: 50px; box-sizing: border-box; padding: 14px 32px 14px 0; font-size: 17px; font-weight: 400; line-height: 1.3; }
-.faq .faq-sujet details[open] summary { font-weight: 700; }
+.faq .faq-sujet details > summary { min-height: 50px; box-sizing: border-box; padding: 14px 32px 14px 0; font-size: 17px; font-weight: 400; line-height: 1.3; }
+.faq .faq-sujet details[open] > summary { font-weight: 700; }
 @media (max-width: 379px) { .aide-assistant { gap: 12px; padding: 14px; } .aide-assistant > svg { width: 38px; height: 38px; } .aide-assistant > .aide-chev { width: 22px; height: 22px; } .aide-assistant small { font-size: 15.5px; } }
 @media (max-width: 345px) { .aide-assistant strong { font-size: 18px; } .aide-assistant small { font-size: 15px; } }
 @media (max-width: 359px) { .gros-pb { gap: 8px; } .gros-pb-tuile { padding: 12px 4px; font-size: 15px; } }
