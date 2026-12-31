@@ -36,6 +36,8 @@
 //   jetonInstallation  appel depuis l'admin (Stock › Installer une tablette) : QR d'installation, 24 h (installation-qr.js)
 //   inscrireTablette   appel depuis la tablette installée par QR, sans compte : stock et clé App Check (installation-qr.js)
 //   gestionPoste       appel depuis l'admin : relier, lister, retirer un PC d'installation (postes.js)
+//   gestionDemo        appel depuis l'admin : compte de démonstration d'Apple et de Google Play (compte-demo.js)
+//   tabletteDemo       appli, ce seul compte : la tablette inventée de sa famille (compte-demo.js)
 //   posteTablette      appel depuis un PC relié, sans compte : stock et clé App Check d'une tablette branchée (postes.js)
 //   jetonAppCheck      POST depuis la tablette : jeton App Check contre sa clé d'installation (appcheck.js)
 //   quota*             plafonds de stockage par famille appliqués par le serveur (quota.js)
@@ -512,6 +514,8 @@ exports.inviterParEmail = onCall({ secrets: [MAIL_MOT_DE_PASSE], maxInstances: 2
     }
     limites.forEach((l, i) => tx.set(l, { jour, n: nombres[i] + 1 }));
   });
+  // Compte de démonstration des magasins, partagé avec des inconnus : l'invitation se voit dans l'appli, aucun e-mail ne part.
+  if (fid === compteDemo.FID) return { ok: true };
   const code = String(fam.code).toUpperCase().replace(/[^A-Z0-9]/g, '');
   const lien = `${APPLI_FAMILLE}?code=${code.length === 8 ? regles.afficherCode(code) : code}`
     + (require('./nom-famille').nomDonne(fam) ? `&pour=${encodeURIComponent(fam.name)}` : '')
@@ -584,7 +588,7 @@ exports.verifierCodeTelephone = onCall({ maxInstances: 2 }, async (request) => {
 exports.connexionParCode = onCall({ maxInstances: 2 }, require('./connexion').creerParCode({
   db, logger, auth: {
     getUserByEmail: (e) => admin.auth().getUserByEmail(e), createUser: (c) => admin.auth().createUser(c),
-    updateUser: (uid, c) => admin.auth().updateUser(uid, c), createCustomToken: (uid) => admin.auth().createCustomToken(uid),
+    getUser: (uid) => admin.auth().getUser(uid), updateUser: (uid, c) => admin.auth().updateUser(uid, c), createCustomToken: (uid) => admin.auth().createCustomToken(uid),
     revokeRefreshTokens: (uid) => admin.auth().revokeRefreshTokens(uid),
     setCustomUserClaims: (uid, c) => admin.auth().setCustomUserClaims(uid, c),
   },
@@ -4505,6 +4509,18 @@ exports.sosJeMenOccupe = onCall({ region: 'europe-west1', maxInstances: 5 }, asy
   logger.info(`SOS ${request.data.fid} : « Je m'en occupe » de ${request.auth.uid} → ${r.ok ? 'pris' : r.raison}`);
   return r;
 });
+// Compte de démonstration des examinateurs d'Apple et de Google Play (compte-demo.js) : ouvert et fermé depuis l'admin ;
+// l'appli demande la tablette inventée de cette seule famille.
+const compteDemo = require('./compte-demo');
+exports.gestionDemo = onCall({ maxInstances: 1, timeoutSeconds: 120 }, async (request) => {
+  droitsAdmin.exigerDroit(request, 'gestionDemo', HttpsError);
+  return compteDemo.gestion({
+    db, auth: admin.auth(), HttpsError, logger, effacerFamille: (d) => require('./gestion').effacerFamille(d),
+  }, request);
+});
+exports.tabletteDemo = onCall({ maxInstances: 2, timeoutSeconds: 60 }, compteDemo.brancherTablette({
+  db, auth: () => admin.auth(), HttpsError, logger, effacerFamille: (d) => require('./gestion').effacerFamille(d),
+}));
 // Vraies photos de la famille dans l'invitation, pour la personne invitée et connectée seulement (photos-invitation.js).
 exports.photosInvitation = onCall({ region: 'europe-west1', maxInstances: 5 }, (request) => require('./photos-invitation')
   .photosInvitation({ db }, request.auth && request.auth.token, request.data || {}));

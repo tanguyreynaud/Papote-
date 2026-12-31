@@ -22,7 +22,7 @@ test('famillesEnPause : hospitalisation, deuil, retour demandé', async () => {
     'restitution.statut': [{ fid: 'f-retour', restitution: { statut: 'attendue' } }],
   };
   const db = { collection: () => ({ where: (champ) => ({ get: async () => ({ docs: jeux[champ].map((c) => ({ data: () => c, get: (k) => c[k] })) }) }) }) };
-  assert.deepStrictEqual([...(await alertes.famillesEnPause(db, Date.now()))].sort(), ['f-deuil', 'f-hopital', 'f-retour']);
+  assert.deepStrictEqual([...(await alertes.famillesEnPause(db, Date.now()))].sort(), ['demo-magasins', 'f-deuil', 'f-hopital', 'f-retour'], 'la démonstration des magasins n\'alerte jamais personne');
 });
 
 test('arrêt demandé : plus de rappel d’installation ni de « première photo »', () => {
