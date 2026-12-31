@@ -164,7 +164,7 @@ function lancer(k) {
   const opts = { cwd: ici, stdio: 'inherit' };
   try {
     execSync('node preparer.js', opts); // comme « pretest »
-    execSync(test.replace(GLOB, Array(4).fill('scenarios/sos-ordre.test.js').map((f, n) => { if (n) { const g = f.replace('.test', `-zz${n}.test`); fs.copyFileSync(path.join(__dirname, f), path.join(__dirname, g)); return g; } return f; }).join(' ')), opts); // SONDE
+    execSync(test.replace(GLOB, fichiers), opts);
   } catch (e) {
     process.exit(e.status || 1);
   }
