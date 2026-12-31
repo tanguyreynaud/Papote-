@@ -31,3 +31,15 @@ test('sans aucun abonné : l\'offre avec carte SIM, comme avant', () => {
   const c = calcul([]);
   assert.deepStrictEqual([c.prix, c.sim, c.n], [2990, 700, 0]);
 });
+
+test('la tablette est répartie sur sa durée de vie (6 ans), pas sur les 2 ans d\'un client', () => {
+  const c = (vieTablette) => new Function('donnees', 'stripe', 'ENCAISSEMENTS', 'lignesSim', 'coutSim', 'prixAccessoire', `${code}; return calculRentabilite();`)(
+    { reglages: { forfaitSim: 700, dureeClient: 24, vieTablette, pertesMois: 150, acquisition: 3000, fraisFixes: 21500, fraisEnvoi: 800, fraisRetour: 800, miseEnService: 6000 },
+      stock: [{ prixAchat: 15000 }], accessoires: [{ nom: 'Chargeur', prixAchat: 600, parEnvoi: 'tous', retour: true }, { nom: 'Carton', prixAchat: 100, parEnvoi: 'tous' }] },
+    { mouvements: [], abonnements: [sim] }, ['abonnement'], () => [], () => 0, (a) => a.prixAchat);
+  const six = c(72);
+  const deux = c(24);
+  assert.deepStrictEqual([six.materiel, six.vie], [15600, 72]);
+  // Le chargeur revient : il compte avec la tablette ; le carton part à chaque client.
+  assert.strictEqual(six.parMois - deux.parMois, Math.round(15600 / 24) - Math.round(15600 / 72));
+});

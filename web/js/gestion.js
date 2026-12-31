@@ -7636,19 +7636,29 @@ function calculRentabilite() {
   const sim = Math.round(uneSim * partSim);
   const prix = payants.length ? Math.round(payants.reduce((s, a) => s + a.mensuel, 0) / payants.length) : 2990;
   const partColis = { tous: 1, sim: partSim, wifi: 1 - partSim };
-  const colis = Math.round((donnees.accessoires || []).reduce((s, a) => s + (prixAccessoire(a) || 0) * (a.parColis || 1) * (partColis[a.parEnvoi] || 0), 0));
+  // Ce qui part dans le colis : ce qui revient (chargeur, câble, support) repart avec la tablette chez la famille suivante,
+  // le reste (carton, feuillet…) est payé à chaque client.
+  const prixColis = (garde) => Math.round((donnees.accessoires || []).filter((a) => !!a.retour === garde)
+    .reduce((s, a) => s + (prixAccessoire(a) || 0) * (a.parColis || 1) * (partColis[a.parEnvoi] || 0), 0));
+  const colis = prixColis(false);
+  const accessoiresGardes = prixColis(true);
   const duree = Math.max(1, r.dureeClient || 24);
+  // Tanguy 31/12 : une tablette dure environ 6 ans (batterie gardée entre 60 et 70 %, pas de batterie à changer), soit
+  // environ 3 familles ; elle n'est pas payée par un seul client de 2 ans. Réglage « Durée de vie d'une tablette ».
+  const vie = Math.max(duree, r.vieTablette || 72);
+  const materiel = tablette + accessoiresGardes;
   const pertes = r.pertesMois ?? 150;
   const acquisition = r.acquisition ?? 3000;
   const fixes = r.fraisFixes ?? 21500;
-  const depart = tablette + colis + r.fraisEnvoi + r.fraisRetour + acquisition - (r.miseEnService - charges(r.miseEnService));
+  const depart = colis + r.fraisEnvoi + r.fraisRetour + acquisition - (r.miseEnService - charges(r.miseEnService));
   const avantDepart = prix - charges(prix) - sim - pertes;
-  const parMois = avantDepart - Math.round(Math.max(0, depart) / duree);
+  const parMois = avantDepart - Math.round(Math.max(0, depart) / duree) - Math.round(materiel / vie);
   return {
-    prix, stripe: charges(prix), sim, simMoyenne: enService.length > 0, pertes, acquisition, fixes, duree, depart, tablette,
+    prix, stripe: charges(prix), sim, simMoyenne: enService.length > 0, pertes, acquisition, fixes, duree, depart, tablette, materiel, vie,
     tabletteDuStock: prixTablettes.length > 0, parMois, n: payants.length,
     seuil: parMois > 0 ? Math.ceil(fixes / parMois) : null,
-    rembourse: avantDepart > 0 ? Math.max(1, Math.ceil(Math.max(0, depart) / avantDepart)) : null,
+    // Argent avancé pour un nouveau client (tablette achetée comprise), rentré au bout de combien de mois.
+    rembourse: avantDepart > 0 ? Math.max(1, Math.ceil(Math.max(0, depart + materiel) / avantDepart)) : null,
   };
 }
 
@@ -7666,7 +7676,8 @@ function afficherRentabilite() {
     ['Stripe', euros(c.stripe)],
     ['Carte SIM', euros(c.sim)],
     ['Casse, pertes, impayés', euros(c.pertes)],
-    ['Départ d\'un client', `${euros(c.depart)} sur ${c.duree} mois`],
+    ['Tablette et accessoires', `${euros(c.materiel)} sur ${Math.round(c.vie / 12) === c.vie / 12 ? `${c.vie / 12} ans` : `${c.vie} mois`}`],
+    ['Départ d\'un client', c.depart > 0 ? `${euros(c.depart)} sur ${c.duree} mois` : 'payé par la mise en service'],
     ['Frais fixes', euros(c.fixes)],
     [`Avec ${pluriel(c.n, 'abonné')}`, h('span', { class: resultat < 0 ? 'neg' : null }, euros(resultat))],
   ];
@@ -7674,6 +7685,7 @@ function afficherRentabilite() {
   const champ = (nom, libelle, valeur, suffixe) => ({ nom, libelle, valeur, suffixe, mode: 'decimal' });
   const modifier = () => modifierDansFenetre('Modifier les hypothèses', [
     { nom: 'dureeClient', libelle: 'Un client reste', valeur: c.duree, suffixe: 'mois', mode: 'numeric' },
+    { nom: 'vieTablette', libelle: 'Une tablette dure', valeur: c.vie, suffixe: 'mois', mode: 'numeric' },
     champ('acquisition', 'Publicité pour trouver un client', enEuros(c.acquisition), '€'),
     champ('pertesMois', 'Casse, pertes, impayés', enEuros(c.pertes), '€ par mois'),
     champ('fraisFixes', 'Frais fixes', enEuros(c.fixes), '€ par mois'),
@@ -7683,7 +7695,7 @@ function afficherRentabilite() {
   ], async (v) => {
     let maj;
     try {
-      maj = Object.fromEntries(Object.entries(v).map(([k, x]) => [k, k === 'dureeClient'
+      maj = Object.fromEntries(Object.entries(v).map(([k, x]) => [k, k === 'dureeClient' || k === 'vieTablette'
         ? nombreSaisi(x, { entier: true, min: 1, max: 120 }) : nombreSaisi(x, { centimes: true })]));
     } catch (e) { prevenir('Un chiffre est illisible. Écrivez par exemple 29,90.'); return false; }
     return sauverReglages(maj, 'Hypothèses enregistrées');
@@ -7692,16 +7704,17 @@ function afficherRentabilite() {
   const ligneColis = (nom, prix, note) => h('li', null, `${nom} : ${euros(prix)}`, note ? h('span', { class: 'muted' }, ` (${note})`) : null);
   const contenuColis = () => montrerListe('Départ d\'un client', h('div', {},
     h('ul', { class: 'liste-colis' },
-      ligneColis('Tablette', c.tablette, c.tabletteDuStock ? 'prix moyen du stock' : 'aucun prix dans le stock'),
+      ligneColis('Tablette', c.tablette, [c.tabletteDuStock ? 'prix moyen du stock' : 'aucun prix dans le stock', `sur ${c.vie} mois`].join(', ')),
       ...accessoires.map((a) => ligneColis((a.parColis || 1) > 1 ? `${a.parColis} × ${a.nom}` : a.nom, (prixAccessoire(a) || 0) * (a.parColis || 1), [
         estGratuit(a) ? 'gratuit' : null,
+        a.retour ? `revient, sur ${c.vie} mois` : null,
         a.parEnvoi === 'option' ? 'en option, non compté' : a.parEnvoi === 'tous' ? null : donnees.envoisAccessoire[a.parEnvoi],
       ].filter(Boolean).join(', '))),
       ligneColis('Envoi', r.fraisEnvoi), ligneColis('Retour', r.fraisRetour), ligneColis('Publicité', c.acquisition),
       ligneColis('Mise en service (en moins)', r.miseEnService)),
     lienOnglet('#stock/accessoires', 'Modifier le contenu du colis')));
   const explication = () => montrerListe('Comment c\'est calculé', h('div', {},
-    h('p', {}, 'Un abonné rapporte son prix, moins Stripe, la carte SIM, la casse, les pertes et les impayés, et moins son départ (tablette, colis, envois, publicité, moins les 60 € de mise en service) réparti sur le temps qu\'il reste.'),
+    h('p', {}, 'Un abonné rapporte son prix, moins Stripe, la carte SIM, la casse, les pertes et les impayés. On retire aussi la tablette et ce qui revient avec elle, réparties sur sa durée de vie (plusieurs familles), et son départ (colis, envois, publicité, moins les 60 € de mise en service), réparti sur le temps qu\'il reste.'),
     h('p', {}, 'Les frais fixes divisés par ce qu\'il rapporte donnent le nombre d\'abonnés qu\'il faut pour ne rien perdre. Avant l\'impôt sur les sociétés.')));
   $('rentabilite-corps').replaceChildren(
     h('div', { class: 'fg-chiffres' }, ...chiffres.map((x) => h('div', { class: `fg-chiffre${x.rouge ? ' rouge' : ''}` }, h('b', {}, x.valeur), h('span', {}, x.texte)))),
