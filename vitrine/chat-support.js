@@ -1143,20 +1143,30 @@
     var enAttente = null; // demande en route : { attente: la bulle « … », controle: pour l'abandonner }
     var numero = 0;       // seule la dernière demande partie a le droit d'afficher sa réponse
 
+    function eclairerZone() {
+      zone.classList.remove('ps-vide');
+      void zone.offsetWidth;
+      zone.classList.add('ps-vide');
+    }
     function poser(question) {
       question = question.trim();
       // Image en préparation (quelques dixièmes de seconde) : on attend qu'elle soit prête, son rond tourne déjà.
       if (imageJointe && !imageJointe.data && !imageJointe.rate) return;
       var image = imageJointe && imageJointe.data ? imageJointe : null;
+      // Une photo ne part pas sans quelques mots (Tanguy, 31/12) : elle reste là, et la bulle dit quoi faire.
+      if (image && !question) {
+        image.sansMot = true;
+        dessinerApercu();
+        if (TACTILE) eclairerZone(); else zone.focus();
+        return;
+      }
       if (image) return poserAvecImage(question, image);
       // « Envoyer » touché sans rien d'écrit : sur ordinateur, le champ prend la main ; sur téléphone, le champ
       // s'éclaire un instant (un effet visible, sans ouvrir le clavier tout seul : Tanguy, 07/12).
       if (!question) {
         if (enAttente) return;
         if (!TACTILE) { zone.focus(); return; }
-        zone.classList.remove('ps-vide');
-        void zone.offsetWidth;
-        zone.classList.add('ps-vide');
+        eclairerZone();
         return;
       }
       var dernier = historique[historique.length - 1];
@@ -1273,9 +1283,11 @@
       if (!imageJointe) { majSaisie(); return; }
       var v = el('div', 'ps-vignette' + (imageJointe.data || imageJointe.rate ? '' : ' ps-prepare'));
       if (imageJointe.vignette) v.style.backgroundImage = 'url("' + imageJointe.vignette + '")';
-      var mot = el('span', imageJointe.rate ? 'ps-rate' : '');
+      var mot = el('span', imageJointe.rate || imageJointe.sansMot ? 'ps-rate' : '');
+      mot.setAttribute('role', 'status');
       if (imageJointe.rate) { mot.appendChild(el('b', '', 'Cette image ne s’ouvre pas.')); mot.appendChild(document.createTextNode('Choisissez-en une autre.')); }
-      else if (imageJointe.data) { mot.appendChild(el('b', '', 'Image prête')); mot.appendChild(document.createTextNode('Ajoutez un mot si vous voulez, puis envoyez.')); }
+      else if (imageJointe.sansMot) { mot.appendChild(el('b', '', 'Il manque quelques mots.')); mot.appendChild(document.createTextNode('Écrivez votre question, puis envoyez.')); }
+      else if (imageJointe.data) { mot.appendChild(el('b', '', 'Image prête')); mot.appendChild(document.createTextNode('Écrivez votre question, puis envoyez.')); }
       else mot.appendChild(el('b', '', 'Préparation de l’image…'));
       var retirer = el('button', '', imageJointe.rate ? 'Choisir' : 'Retirer');
       retirer.type = 'button';
@@ -1458,7 +1470,10 @@
       var aLaFin = document.activeElement !== zone || zone.selectionStart == null || zone.selectionStart >= zone.value.length - 1;
       if (aLaFin) zone.scrollTop = zone.scrollHeight;
     }
-    zone.addEventListener('input', function () { brouillon(); majSaisie(); hauteurZone(); });
+    zone.addEventListener('input', function () {
+      if (imageJointe && imageJointe.sansMot && zone.value.trim()) { imageJointe.sansMot = false; dessinerApercu(); }
+      brouillon(); majSaisie(); hauteurZone();
+    });
     // La conversation a changé dans un autre onglet : celui-ci la suit, sauf pendant une attente ou un formulaire.
     window.addEventListener('storage', function (e) {
       if (e.key !== CLE || enAttente) return;
