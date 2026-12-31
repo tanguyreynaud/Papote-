@@ -390,7 +390,7 @@ function alertesSim(l, maintenant) {
   return liste;
 }
 
-const { estPass, jourDuForfait, prochainRenouvellement, jourDeParis, moForfait, MO_DEFAUT, visioPourForfait } = require('./forfait-sim');
+const { estPass, jourDuForfait, prochainRenouvellement, jourDeParis, moForfait, bellesImages, visioPourForfait } = require('./forfait-sim');
 
 // Nos cartes sont des forfaits mensuels (Tanguy 08/12) : ils repartent tout seuls le même jour chaque
 // mois, sans recharge, donc aucune alerte. Seule une ancienne ligne « pass » (Lyca, abandonné), notée en jours et
@@ -2350,8 +2350,8 @@ async function ecrireForfaitFamille(simId) {
   if (!famille.exists) return;
   const avant = famille.get('forfaitSim') || null;
   // Qualité des appels : le choix de la famille suit la taille de la carte (5 Go : trois images plus belles, 24/12).
-  const reglage = forfaitFamille(l), visio = visioPourForfait(reglage.mo, avant);
-  const forfait = { ...reglage, ...(visio ? { visio } : {}) };
+  const reglage = forfaitFamille(l), belles = bellesImages(reglage.mo, fiche.fid), visio = visioPourForfait(belles, avant);
+  const forfait = { ...reglage, ...(belles ? { belles } : {}), ...(visio ? { visio } : {}) };
   if (JSON.stringify(avant) === JSON.stringify(forfait)) return;
   await ref.update({ forfaitSim: forfait });
 }
@@ -2370,7 +2370,7 @@ async function oublierForfaitFamille(t) {
   const autre = (await db().collection('stock').where('fid', '==', fid).get()).docs.find((d) => d.get('simId'));
   if (autre) return ecrireForfaitFamille(autre.get('simId'));
   if (Object.keys(avant).every((k) => k === 'visio')) return;
-  const visio = visioPourForfait(MO_DEFAUT, avant);
+  const visio = visioPourForfait(false, avant);
   await ref.update({ forfaitSim: visio ? { visio } : FieldValue.delete() });
 }
 

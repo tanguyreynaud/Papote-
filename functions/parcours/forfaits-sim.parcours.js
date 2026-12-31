@@ -88,7 +88,7 @@ test('garde-fou du forfait : la famille de la tablette reçoit le forfait de sa 
   assert.strictEqual((await s.lire(`families/${fid}`)).forfaitSim, undefined);
 });
 
-test('forfait lu pour chaque carte : 5 Go client, puis carte de 1 Go, puis carte sans taille notée (23/12)', async () => {
+test('forfait lu pour chaque carte : 5 Go client, puis carte de 1 Go, puis carte sans taille notée (23/12)', async (t2) => {
   const proche = await s.compte('Paul', 'paul@exemple.fr');
   const t = await a.tablettePreparee();
   await a.afficherCode(t);
@@ -96,8 +96,14 @@ test('forfait lu pour chaque carte : 5 Go client, puis carte de 1 Go, puis carte
   const forfait = async () => (await s.lire(`families/${fid}`)).forfaitSim;
   const carte = async (champs) => (await s.appeler('gestionSim', { action: 'ajouter', champs: { statut: 'active', jourRenouvellement: 12, tablette: t.fiche, ...champs } }, TANGUY)).id;
   const cinq = await carte({ operateur: 'Bouygues', numero: '07 00 00 00 05', go: 5 });
-  // 5 Go : « Nette » des grands forfaits posée d'office (Tanguy, 24/12), et la tâche du matin n'y touche plus.
-  const cinqGo = { mo: 5000, jour: 12, finForfait: 'reduit', visio: { reception: 500, envoi: 200 } };
+  // Vraie famille en 5 Go : les images d'aujourd'hui, tant que l'essai n'est pas concluant (Tanguy, 31/12).
+  assert.deepStrictEqual(await forfait(), { mo: 5000, jour: 12, finForfait: 'reduit' });
+  // Famille d'essai : « Nette » des grands forfaits posée d'office (24/12), et la tâche du matin n'y touche plus.
+  const { FAMILLES_ESSAI } = require('../forfait-sim');
+  FAMILLES_ESSAI.push(fid);
+  t2.after(() => FAMILLES_ESSAI.splice(FAMILLES_ESSAI.indexOf(fid), 1));
+  await s.tache('alerteMatin');
+  const cinqGo = { mo: 5000, jour: 12, finForfait: 'reduit', belles: true, visio: { reception: 500, envoi: 200 } };
   assert.deepStrictEqual(await forfait(), cinqGo);
   await s.tache('alerteMatin');
   assert.deepStrictEqual(await forfait(), cinqGo);

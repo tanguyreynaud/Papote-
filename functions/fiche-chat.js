@@ -28,7 +28,7 @@ const ABONNEMENTS = {
   installation: 'en cours d’installation (pas encore commencé)',
 };
 const ROLES = { proprietaire: 'propriétaire du compte (a créé la famille)', responsable: 'responsable de la famille', membre: 'proche (membre de la famille, pas responsable)' };
-const { prochainRenouvellement, moForfait, minutesVisio, dureeTexte, goTexte } = require('./forfait-sim');
+const { prochainRenouvellement, moForfait, bellesImages, minutesVisio, dureeTexte, goTexte } = require('./forfait-sim');
 
 const ALPHABET_CODE = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 const MESSAGES_FOUILLES = 6; // derniers messages de la personne où chercher le code de commande et l'e-mail
@@ -313,7 +313,8 @@ function resumeFamille(d, qui, maintenant) {
     // Taille lue sur la carte (inconnue : 1 Go, comme la tablette) ; 0 = sans limite.
     const forfaitMo = moForfait(sim);
     if (forfaitMo) {
-      const h = (q) => dureeTexte(minutesVisio(forfaitMo, q));
+      const belles = bellesImages(forfaitMo, qui.fid);
+      const h = (q) => dureeTexte(minutesVisio(forfaitMo, q, belles));
       s.push(`forfait internet de ${goTexte(forfaitMo)} par mois, soit environ ${h('nette')} d’appel vidéo par mois s’il ne sert qu’à ça (qualité « Nette » ; ${h('tresNette')} en « Très nette », ${h('econome')} en « Économe »)`);
     }
     if (t) {
