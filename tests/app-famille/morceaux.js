@@ -72,6 +72,8 @@ const MORCEAUX = [
   ],
   // 6e morceau (lot v, 10/12) : les 5 autres touchaient les 25 min sous WebKit (iPhone 15, morceau 3 coupé à 25 min).
   [
+    'essai-son.test.js', // 29/12 (essai du son dans une seule fenêtre), ~1 min 30
+    'actions-fenetre.test.js', // 29/12 (attente, échec, réponse dans la fenêtre)
     'chaine-commande.test.js', 'roles-etats.test.js', 'roles-etats-7e.test.js', 'clavier-7e.test.js',
     'vieux-telephones-3.test.js', // iPhone sans notifications, vidéo impossible, sonnerie, iPhone SE grands caractères, ~2 min
     // Venus du morceau 2 (iPhone 15 coupé à 25 min le 10/12, le 6e finissait en 5 min).
@@ -91,7 +93,7 @@ const MORCEAUX = [
     'horloge.test.js', 'notification-appel.test.js', 'session-effacee.test.js', 'admin-payeur.test.js',
     'notifications-2e-passe.test.js', 'fin-accueil.test.js',
     'raccrocher-tablette.test.js', 'retourner-camera.test.js', 'verifier-camera.test.js', 'voir-ecran.test.js',
-    'enregistrer-changements.test.js',
+    'enregistrer-changements.test.js', 'reglages-fenetres.test.js',
     'admin-changements-surs.test.js', 'deux-fenetres.test.js', 'qualite-visio.test.js', // 20/12 (lot 4, qualité des appels vidéo)
     // venus du 5 (24 min 49, run 50307550113)
     // venus du 2 (iPhone 15 au-delà de 35 min, run 51423605187) :
@@ -106,10 +108,11 @@ const MORCEAUX = [
     'visionneuse-bout.test.js',
     'acces.test.js',
     'badge-stockage.test.js',
-    'vie-client.test.js',
+    'vie-client.test.js', 'offre-box.test.js',
     'notifs-historique.test.js',
     'suite-defilement.test.js',
     'premiere-visite.test.js',
+    'arrivee-pause.test.js', // 30/12 (arrivée dans une famille en pause ; tablette sortie de la famille)
     'vieux-safari.test.js',
     'admin-ideal.test.js',
     'admin-modifier-telephone.test.js',
@@ -118,7 +121,8 @@ const MORCEAUX = [
     'messages-surs.test.js',
     'admin-racheter.test.js', // 28/12 (« Racheter » sur chaque article du stock)
     'admin-commande-en-retard.test.js', // 29/12 (« Commande … toujours pas reçue »)
-    'perdue-volee.test.js', // 29/12 (tablette perdue ou volée, 200 €)
+    'perdue-volee.test.js', 'admin-rentabilite.test.js', // 29/12 (tablette perdue ou volée, 200 €)
+    'admin-paiement-verifier.test.js', // 30/12 (paiement à vérifier avant l'envoi)
   ],
 ];
 

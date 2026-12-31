@@ -78,21 +78,6 @@ export function doubleToucher(e, cle, { simple, double }) {
   attente = moi;
 }
 
-/** Le grand cœur qui apparaît un instant au milieu de l'image (ou du message), par-dessus tout, sans rien bloquer. */
-export function montrerCoeur(el) {
-  const r = el.getBoundingClientRect();
-  const milieu = (debut, fin, max) => (Math.max(0, debut) + Math.min(max, fin)) / 2; // de la partie visible
-  const coeur = document.createElement('span');
-  coeur.className = 'coeur-double';
-  coeur.textContent = COEUR;
-  coeur.setAttribute('aria-hidden', 'true');
-  coeur.style.left = `${milieu(r.left, r.right, innerWidth)}px`;
-  coeur.style.top = `${milieu(r.top, r.bottom, innerHeight)}px`;
-  document.querySelector('.coeur-double')?.remove();
-  (document.fullscreenElement || document.body).append(coeur);
-  setTimeout(() => coeur.remove(), 900);
-}
-
 /**
  * La ligne sous l'image : les emojis (le nombre quand il y en a plusieurs du même), puis les prénoms. Vide (null)
  * sans réaction. surToucher : la liste de qui a mis quoi.

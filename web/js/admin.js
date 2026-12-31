@@ -1034,6 +1034,12 @@ function reseauDeCarte(operateur) {
 
 // tablette : celle déjà choisie dans « J'envoie un colis » (colis.js).
 async function preparerEnvoi(c, bouton, tablette = null) {
+  // Paiement douteux pas encore vérifié : la tablette ne part pas, par aucun des chemins (page « J'envoie un colis » comprise).
+  if (c.alerteFraude && !c.alerteFraude.verifieeLe) {
+    prevenir('Le paiement de cette commande est à vérifier avant d\'envoyer la tablette.\n\nOuvrez la commande, appelez le client, puis touchez « C\'est vérifié ».',
+      { lien: { href: `#commande/${encodeURIComponent(c.id)}`, texte: 'Ouvrir la commande' } });
+    return;
+  }
   // Le bouton le dit tout de suite (« Préparation… » et une roue) : le stock et les accessoires mettent
   // 1 à 2 s à arriver avant que l'assistant s'ouvre (relecture du 28/10).
   const texte = bouton.textContent;

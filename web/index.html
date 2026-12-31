@@ -3,6 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="google" content="notranslate">
+  <!-- Numéro de la page : le même que dans js/page-a-jour.js, à changer ensemble. -->
+  <meta name="papote-page" content="2026-12-30">
   <!-- L'ancienne adresse renvoie vers la nouvelle (même page, mêmes paramètres), sauf dans l'app
        installée depuis l'ancienne adresse : elle s'ouvrirait dans une fenêtre de navigateur. -->
   <script>if (location.hostname === 'papote-famille.web.app' && !matchMedia('(display-mode: standalone)').matches && navigator.standalone !== true) location.replace('https://app.mapapote.fr' + location.pathname + location.search + location.hash);</script>
@@ -47,6 +49,9 @@
     .splash-note { margin: 0; padding: 0 24px; max-width: 26em; text-align: center; color: var(--muted); font-size: 17px; min-height: 1.4em; }
   </style>
   <link rel="stylesheet" href="css/famille.css">
+  <link rel="stylesheet" href="css/scenes.css">
+  <link rel="stylesheet" href="css/premiers-pas.css">
+  <link rel="stylesheet" href="css/envols.css">
   <!-- Modules de l'app demandés tous d'un coup : sans cette liste, le navigateur ne découvre chaque fichier
        qu'après avoir lu celui qui l'importe (un aller-retour réseau de plus à chaque niveau). -->
   <link rel="modulepreload" href="js/famille.js">
@@ -99,6 +104,7 @@
     <symbol id="i-batterie" viewBox="0 0 24 24"><rect x="2.5" y="8" width="16" height="9" rx="2.5"/><path d="M21.5 11v3"/></symbol>
     <symbol id="i-forfait" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18a14 14 0 0 1 0-18z"/></symbol>
     <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></symbol>
+    <symbol id="i-cadenas" viewBox="0 0 24 24"><rect x="5" y="10.500" width="14" height="10" rx="3"/><path d="M8 10.500V8a4 4 0 0 1 8 0v2.500"/></symbol>
     <symbol id="i-back" viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></symbol>
     <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
     <symbol id="i-camera" viewBox="0 0 24 24"><path d="M3 9a2 2 0 0 1 2-2h2.5L9 4.5h6L16.5 7H19a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><circle cx="12" cy="13" r="3.5"/></symbol>
@@ -122,6 +128,7 @@
     <symbol id="i-points" viewBox="0 0 24 24"><path d="M12 5h.01M12 12h.01M12 19h.01" stroke-width="3.5"/></symbol>
     <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 6.500h16M4 12h16M4 17.500h16"/></symbol>
     <symbol id="i-user-plus" viewBox="0 0 24 24"><circle cx="9" cy="8" r="4"/><path d="M2 21a7 7 0 0 1 14 0M19 8v6M16 11h6"/></symbol>
+    <symbol id="i-stop" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor"/></symbol>
     <symbol id="i-crayon" viewBox="0 0 24 24"><path d="M4 20l1-4.5L16.2 4.3a2 2 0 0 1 2.8 0l.7.7a2 2 0 0 1 0 2.8L8.5 19zM14 6.5l3.5 3.5"/></symbol>
     <symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5v14l11-7z" fill="currentColor"/></symbol>
     <symbol id="i-expand" viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></symbol>
@@ -155,6 +162,10 @@
     <symbol id="il-video" viewBox="0 0 64 64"><g stroke="none"><g fill="#000" opacity=".2"><rect x="5" y="26" width="54" height="33" rx="6"/></g><rect x="5" y="23" width="54" height="33" rx="6" fill="#fff"/><g transform="rotate(-9 6 22)"><rect x="5" y="11" width="54" height="11" rx="3" fill="#22201d"/><path d="M13 11h8l-6 11H7zM29 11h8l-6 11h-8zM45 11h8l-6 11h-8z" fill="#fff"/></g><path d="M26.500 31.500v16c0 1.300 1.400 2 2.500 1.400l13-8c1-.6 1-2.200 0-2.800l-13-8c-1.100-.6-2.500.1-2.500 1.400z" fill="#db2777"/></g></symbol>
     <symbol id="il-message" viewBox="0 0 64 64"><g stroke="none"><path d="M30 28h22a8 8 0 0 1 8 8v8a8 8 0 0 1-6 7.700V59l-8-7H30a8 8 0 0 1-8-8v-8a8 8 0 0 1 8-8z" fill="#fde047"/><g fill="#000" opacity=".2"><path d="M13 10h26a9 9 0 0 1 9 9v11a9 9 0 0 1-9 9H22l-10 8v-8.200A9 9 0 0 1 4 30V19a9 9 0 0 1 9-9z"/></g><path d="M13 8h26a9 9 0 0 1 9 9v11a9 9 0 0 1-9 9H22l-10 8v-8.200A9 9 0 0 1 4 28V17a9 9 0 0 1 9-9z" fill="#fff"/><path d="M14 19h24M14 27h15" fill="none" stroke="#4f46e5" stroke-width="4" stroke-linecap="round"/></g></symbol>
     <symbol id="il-agenda" viewBox="0 0 64 64"><g stroke="none"><g transform="rotate(5 32 32)"><g fill="#000" opacity=".2"><rect x="9" y="11" width="46" height="49" rx="8"/></g><rect x="9" y="8" width="46" height="49" rx="8" fill="#fff"/><path d="M17 8h30a8 8 0 0 1 8 8v7H9v-7a8 8 0 0 1 8-8z" fill="#22201d"/><text id="il-mois" class="il-mois" x="32" y="19.500"></text><text id="il-jour" class="il-jour" x="32" y="50"></text></g></g></symbol>
+    <symbol id="il-enveloppe" viewBox="0 0 64 64"><g stroke="none"><rect x="6" y="17" width="52" height="38" rx="7" fill="#000" opacity=".2"/><rect x="6" y="14" width="52" height="38" rx="7" fill="#fff"/></g><path d="M9 18l19 17q4 3.500 8 0l19-17" fill="none" stroke="#db2777" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="il-lien" viewBox="0 0 64 64"><g fill="none" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"><path stroke="#fff" d="M28 38a11 11 0 0 0 16 1l8-8a11 11 0 0 0-16-16l-4 4"/><path stroke="#fde047" d="M36 28a11 11 0 0 0-16-1l-8 8a11 11 0 0 0 16 16l4-4"/></g></symbol>
+    <symbol id="il-coeur-plein" viewBox="0 0 24 22"><path stroke="none" fill="currentColor" d="M12 21.600C-4.500 11.400 1.600 0 7.600 0 9.900 0 11.300 1.300 12 2.700 12.700 1.300 14.100 0 16.400 0 22.400 0 28.500 11.400 12 21.600z"/></symbol>
+    <symbol id="il-tablette" viewBox="0 0 64 64"><g stroke="none"><rect x="5" y="15" width="54" height="38" rx="7" fill="#000" opacity=".2"/><rect x="5" y="12" width="54" height="38" rx="7" fill="#22201d"/><rect x="10" y="17" width="44" height="28" rx="3" fill="#fff"/><path d="M34 17h17a3 3 0 0 1 3 3v22a3 3 0 0 1-3 3H34z" fill="#7dd3fc"/><path d="M34 45l9-13 11 11a3 3 0 0 1-3 2z" fill="#15803d"/></g><path d="M15 25h13M15 33h9" stroke="#4f46e5" stroke-width="4" stroke-linecap="round"/></symbol>
     <symbol id="il-invite" viewBox="0 0 64 64"><g stroke="none"><g fill="#000" opacity=".2"><circle cx="24" cy="25" r="11"/><path d="M4 57a20 18 0 0 1 40 0c0 2-1.500 3-3 3H7c-1.500 0-3-1-3-3z"/></g><circle cx="24" cy="22" r="11" fill="#fff"/><path d="M4 54a20 18 0 0 1 40 0c0 2-1.500 3-3 3H7c-1.500 0-3-1-3-3z" fill="#fff"/><circle cx="48" cy="38" r="12.500" fill="#fde047"/><path d="M48 31.500v13M41.500 38h13" fill="none" stroke="#9a3412" stroke-width="4" stroke-linecap="round"/></g></symbol>
     <symbol id="il-camera" viewBox="0 0 64 64"><g stroke="none"><g fill="#000" opacity=".2"><rect x="4" y="17" width="56" height="40" rx="9"/></g><path d="M22 14.500l3-4.500c.8-1.200 2-2 3.500-2h7c1.500 0 2.700.8 3.500 2l3 4.500z" fill="#22201d"/><rect x="4" y="14" width="56" height="40" rx="9" fill="#fff"/><path d="M4 25h56v8H4z" fill="#fde047"/><circle cx="32" cy="34" r="14.500" fill="#22201d"/><circle cx="32" cy="34" r="9.500" fill="#4f46e5"/><circle cx="28.500" cy="30.500" r="3" fill="#fff" opacity=".85"/><circle cx="52" cy="20" r="2.200" fill="#db2777"/></g></symbol>
   </svg>
@@ -210,18 +221,27 @@
     </script>
 
     <!-- Connexion -->
-    <section id="view-login" class="page-pad" hidden>
-      <div class="login-hero">
-        <img src="icons/icon.svg" alt="" class="login-logo">
-        <h1 class="brand">Papote</h1>
-        <p class="muted" id="login-phrase">Les photos et les messages de la famille, en sécurité.</p>
+    <section id="view-bienvenue" class="pas" hidden>
+      <div class="pas-haut">
+        <h1 id="bienvenue-titre">Bienvenue sur Papote</h1>
+        <p class="pas-phrase">Les photos, les messages et les appels de toute la famille.</p>
+      </div>
+      <div class="pas-scene"></div>
+      <div class="pas-pied"><button type="button" class="primary" id="bienvenue-ok">Commencer</button></div>
+    </section>
+
+    <section id="view-login" class="pas" hidden>
+      <button type="button" id="login-retour" class="pas-retour" aria-label="Retour"><svg aria-hidden="true"><use href="#i-back"/></svg></button>
+      <div class="pas-haut">
+        <h1 id="login-titre">Connectez-vous</h1>
+        <p class="pas-phrase" id="login-phrase">Les photos et les messages de la famille, en sécurité.</p>
+        <p class="pas-phrase" id="email-sent-texte" hidden></p>
       </div>
       <!-- Messenger, WhatsApp, Instagram… : leur mini-navigateur oublie la connexion (Tanguy, 14/12). -->
-      <p id="login-autre-appli" class="card small" hidden></p>
+      <p id="login-autre-appli" class="pas-carte small" hidden></p>
       <div id="login-autre-appli-ou" class="or" hidden><span>ou</span></div>
-      <p id="login-legacy" class="card small" hidden>Pour protéger les photos de la famille, connectez-vous une fois. Vous gardez votre profil et votre famille.</p>
-      <div class="card">
-        <div id="login-choix">
+      <p id="login-legacy" class="pas-carte small" hidden>Pour protéger les photos de la famille, connectez-vous une fois. Vous gardez votre profil et votre famille.</p>
+      <div class="pas-carte" id="login-choix">
         <button type="button" id="btn-google" class="google-btn wide"><svg><use href="#i-google"/></svg>Continuer avec Google</button>
         <div class="or"><span>ou</span></div>
         <form id="form-email">
@@ -230,168 +250,185 @@
           </label>
           <button type="submit" class="primary wide" id="btn-email">Recevoir le lien</button>
         </form>
-        </div>
-        <!-- Le lien est parti : la carte ne montre plus que cela (Tanguy, 08/12 : la petite ligne verte collée sous le
-             bouton était « un vieux texte pas du tout joli »). -->
-        <div id="email-sent" class="mail-parti" hidden>
-          <!-- Refaite le 09/12 (Tanguy : « c'est moche ») : le dessin et le titre sur une ligne, l'adresse dans son
-               cadre, une seule phrase, et deux vrais petits boutons de même taille côte à côte. -->
-          <div class="mail-parti-tete">
-            <span class="mail-parti-icone"><svg><use href="#i-mail"/></svg></span>
-            <h2>Regardez vos e-mails</h2>
-          </div>
-          <p id="email-sent-texte"></p>
-          <p class="muted small">Rien reçu ? Regardez dans les courriers indésirables.</p>
-          <div class="mail-parti-actions">
-            <button type="button" class="primary" id="email-renvoyer">Renvoyer le lien</button>
-            <button type="button" class="secondary" id="email-changer">Changer d'adresse</button>
-          </div>
-        </div>
-        <!-- Secours (e-mail de Firebase, sans code) : le lien de l'e-mail s'ouvrirait dans le navigateur, pas ici. On le colle. -->
-        <form id="form-paste-link" hidden>
-          <p class="small">Dans l'e-mail, touchez le bouton, puis « Copier le lien ». Revenez ici et collez-le :</p>
-          <label>Lien reçu par e-mail
-            <input id="paste-link" type="text" inputmode="url" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="https://app.mapapote.fr/…" required>
-          </label>
-          <button type="submit" class="primary wide">Se connecter</button>
-        </form>
-        <p id="login-error" class="error" hidden></p>
-        <button type="button" class="link lien-aide" data-aide="Je n'arrive pas à me connecter.">Besoin d'aide ?</button>
       </div>
-      <!-- Applis Android et iPhone (25/12) : règles acceptées en se connectant, exigé par les deux magasins. -->
-      <p id="login-regles" class="login-regles" hidden>En continuant, vous acceptez les <a href="https://mapapote.fr/regles.html" target="_blank" rel="noopener">règles</a> et la <a href="https://mapapote.fr/confidentialite.html" target="_blank" rel="noopener">confidentialité</a> de Papote.</p>
-      <button type="button" class="link wide" id="login-install" hidden>Installer l'appli sur ce téléphone</button>
+      <!-- Secours (e-mail de Firebase, sans code) : le lien de l'e-mail s'ouvrirait dans le navigateur, pas ici. On le colle. -->
+      <form id="form-paste-link" class="pas-carte" hidden>
+        <p class="small">Dans l'e-mail, touchez le bouton, puis « Copier le lien ». Revenez ici et collez-le :</p>
+        <label>Lien reçu par e-mail
+          <input id="paste-link" type="text" inputmode="url" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="https://app.mapapote.fr/…" required>
+        </label>
+        <button type="submit" class="primary wide">Se connecter</button>
+      </form>
+      <p id="login-error" class="error" hidden></p>
+      <div class="pas-scene"></div>
+      <div class="pas-pied">
+        <!-- Le lien est parti : la page ne montre plus que cela (Tanguy, 08/12). -->
+        <div id="email-sent" class="mail-parti" hidden>
+          <p>Rien reçu ? Regardez dans les courriers indésirables.</p>
+          <button type="button" class="primary" id="email-renvoyer">Renvoyer le lien</button>
+          <button type="button" class="link" id="email-changer">Changer d'adresse</button>
+        </div>
+        <!-- Applis Android et iPhone (25/12) : règles acceptées en se connectant, exigé par les deux magasins. -->
+        <p id="login-regles" class="login-regles" hidden>En continuant, vous acceptez les <a href="https://mapapote.fr/regles.html" target="_blank" rel="noopener">règles</a> et la <a href="https://mapapote.fr/confidentialite.html" target="_blank" rel="noopener">confidentialité</a> de Papote.</p>
+        <button type="button" class="link" id="login-install" hidden>Installer l'appli sur ce téléphone</button>
+        <div class="pas-petits"><button type="button" class="link lien-aide" data-aide="Je n'arrive pas à me connecter.">Besoin d'aide ?</button></div>
+      </div>
     </section>
 
     <!-- Appli installée sur l'écran d'accueil d'un iPhone : un lien d'e-mail ne peut pas l'ouvrir (règle d'Apple).
          L'e-mail donne un code à 6 chiffres, tapé sur cette page à part (Tanguy, 03/12). -->
-    <section id="view-code" class="page-pad" hidden>
-      <!-- Retour à l'adresse, en haut comme sur les autres pages (Tanguy, 03/12 : à la place de « Changer d'adresse »). -->
-      <div class="join-top">
-        <h1 class="brand">Papote</h1>
-        <button type="button" id="code-retour" class="back-pill"><svg><use href="#i-back"/></svg>Retour</button>
-      </div>
-      <form id="form-code" class="card" novalidate>
-        <h2>Entrez votre code</h2>
-        <p class="muted" id="code-envoye"></p>
-        <input id="login-code" class="code-saisie" inputmode="numeric" autocapitalize="off" autocomplete="one-time-code" autocorrect="off" spellcheck="false" placeholder="000 000" aria-label="Code à 6 chiffres" aria-describedby="code-error">
-        <p id="code-error" class="error" hidden></p>
-        <button type="submit" class="primary wide" id="btn-code">Entrer</button>
+    <section id="view-code" class="pas" hidden>
+      <button type="button" id="code-retour" class="pas-retour" aria-label="Retour"><svg aria-hidden="true"><use href="#i-back"/></svg></button>
+      <form id="form-code" class="pas-corps" novalidate>
+        <div class="pas-haut">
+          <h1 id="code-titre">Votre code</h1>
+          <p class="pas-phrase" id="code-envoye"></p>
+        </div>
+        <div class="pas-code">
+          <label class="code-cases"><span aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></span><input id="login-code" inputmode="numeric" autocapitalize="off" autocomplete="one-time-code" autocorrect="off" spellcheck="false" aria-label="Code à 6 chiffres" aria-describedby="code-error"></label>
+          <p id="code-error" class="error" hidden></p>
+        </div>
+        <div class="pas-scene"></div>
+        <div class="pas-pied">
+          <button type="submit" class="primary" id="btn-code">Valider</button>
+          <button type="button" class="link" id="code-renvoyer">Renvoyer un code</button>
+        </div>
       </form>
-      <button type="button" class="link wide" id="code-renvoyer">Recevoir un nouveau code</button>
     </section>
 
     <!-- Lien e-mail ouvert sur un autre appareil : redemander l'adresse -->
-    <section id="view-link-email" class="page-pad" hidden>
-      <div class="join-top">
-        <h1 class="brand">Papote</h1>
-        <button type="button" id="link-retour" class="back-pill"><svg><use href="#i-back"/></svg>Retour</button>
-      </div>
-      <form id="form-link-email" class="card">
+    <section id="view-link-email" class="pas" hidden>
+      <button type="button" id="link-retour" class="pas-retour" aria-label="Retour"><svg aria-hidden="true"><use href="#i-back"/></svg></button>
+      <form id="form-link-email" class="pas-corps">
         <!-- Seulement quand le lien ne porte pas l'adresse (ancien e-mail) : sinon la connexion est directe (03/12). -->
         <div id="link-confirmer">
-          <h2>Confirmez votre adresse</h2>
-          <p class="muted">Retapez l'adresse e-mail qui a reçu le lien.</p>
-          <label>Adresse e-mail
+          <div class="pas-haut">
+            <h1>Confirmez votre adresse</h1>
+            <p class="pas-phrase">Retapez l'adresse e-mail qui a reçu le lien.</p>
+          </div>
+          <div class="pas-carte"><label>Adresse e-mail
             <input id="link-email" type="email" inputmode="email" autocapitalize="none" autocorrect="off" spellcheck="false" autocomplete="email" placeholder="prenom@exemple.fr" required>
-          </label>
+          </label></div>
         </div>
         <!-- Lien ouvert dans un autre navigateur que celui qui l'a demandé (Messenger → Chrome, 14/12) : un seul toucher.
              Pas de connexion toute seule ici : les messageries qui ouvrent chaque lien pour le vérifier (Outlook…)
              l'useraient avant la personne. -->
-        <div id="link-direct" hidden>
-          <h2>Entrer dans Papote</h2>
-          <p id="link-direct-texte"></p>
+        <div id="link-direct" class="pas-haut" hidden>
+          <h1>Entrer dans Papote</h1>
+          <p id="link-direct-texte" class="pas-phrase"></p>
         </div>
         <!-- iPhone : lien demandé depuis l'appli de l'écran d'accueil, ouvert ici dans le navigateur. Une seule chose
              à faire, un seul bouton (Tanguy, 03/12 : « rien compris au truc de copier le lien »). -->
-        <div id="link-appli" hidden>
-          <h2 id="link-appli-titre">Encore une étape</h2>
-          <p id="link-appli-texte">Touchez « Copier le lien ». Ensuite, ouvrez Papote depuis l'écran d'accueil et collez le lien.</p>
-          <button type="button" id="btn-copy-appli" class="primary wide">Copier le lien</button>
+        <div id="link-appli" class="pas-haut" hidden>
+          <h1 id="link-appli-titre">Encore une étape</h1>
+          <p id="link-appli-texte" class="pas-phrase">Touchez « Copier le lien ». Ensuite, ouvrez Papote depuis l'écran d'accueil et collez le lien.</p>
         </div>
         <p id="link-error" class="error" hidden></p>
-        <button type="submit" class="primary wide" id="link-entrer">Se connecter</button>
-        <button type="button" class="link lien-aide" data-aide="Je n'arrive pas à me connecter.">Besoin d'aide ?</button>
-        <!-- iPhone : lien demandé depuis l'app de l'écran d'accueil, ouvert ici dans le navigateur. -->
-        <div id="link-ios" hidden>
-          <p class="small muted">Vous l'avez demandé depuis l'appli Papote de l'écran d'accueil ? Copiez ce lien, puis ouvrez l'appli et collez-le.</p>
-          <button type="button" id="btn-copy-link" class="secondary wide">Copier le lien pour l'appli</button>
+        <div class="pas-scene"></div>
+        <div class="pas-pied">
+          <button type="button" id="btn-copy-appli" class="primary" hidden>Copier le lien</button>
+          <button type="submit" class="primary" id="link-entrer">Se connecter</button>
+          <!-- iPhone : lien demandé depuis l'app de l'écran d'accueil, ouvert ici dans le navigateur. -->
+          <div id="link-ios" hidden>
+            <p>Vous l'avez demandé depuis l'appli Papote de l'écran d'accueil ? Copiez ce lien, puis ouvrez l'appli et collez-le.</p>
+            <button type="button" id="btn-copy-link" class="secondary">Copier le lien pour l'appli</button>
+          </div>
+          <div class="pas-petits"><button type="button" class="link lien-aide" data-aide="Je n'arrive pas à me connecter.">Besoin d'aide ?</button></div>
         </div>
       </form>
     </section>
 
     <!-- Invité par e-mail -->
     <!-- Juste après l'inscription, une seule fois : prénom et genre (voix de la tablette) -->
-    <section id="view-moi" class="page-pad" hidden>
-      <h1 class="brand">Papote</h1>
-      <form id="form-moi" class="card" novalidate>
-        <h2>Vos informations</h2>
-        <label>Votre prénom
-          <input id="moi-prenom" autocomplete="given-name" autocapitalize="words" autocorrect="off" spellcheck="false" maxlength="40" placeholder="Votre prénom" aria-describedby="moi-prenom-error">
-        </label>
-        <p id="moi-prenom-error" class="error" hidden></p>
-        <p class="genre-titre">Vous êtes</p><div class="genre-choix" role="radiogroup" aria-label="Vous êtes"><button type="button" class="genre-btn" role="radio" aria-checked="false" data-genre="femme">Une femme</button><button type="button" class="genre-btn" role="radio" aria-checked="false" data-genre="homme">Un homme</button></div>
-        <p class="genre-titre" id="moi-photo-titre">Votre photo</p>
-        <button type="button" class="moi-visage" id="moi-visage">
-          <span class="moi-rond"><img id="moi-photo" alt="" hidden><svg id="moi-photo-vide"><use href="#i-user"/></svg><span class="moi-badge"><svg><use href="#i-camera"/></svg></span></span>
-          <strong id="moi-visage-titre">Ajouter ma photo</strong>
-          <span class="muted small" id="moi-visage-aide">Pour que votre proche vous reconnaisse</span>
-        </button>
-        <input id="moi-in" type="file" accept="image/*" hidden>
-        <p class="genre-titre" id="moi-tel-titre">Votre numéro de portable</p>
-        <!-- Numéro facultatif (Tanguy 17/12) : laissé vide, « Continuer » demande « Continuer sans numéro ? ». Proche sans
-             portable français : il laisse vide, la tablette l'appelle par internet, sur l'appli. -->
-        <input id="moi-tel" type="tel" inputmode="tel" autocorrect="off" spellcheck="false" autocomplete="tel" placeholder="06 12 34 56 78" aria-label="Votre numéro de portable">
-        <p class="muted small" id="moi-tel-aide">Votre proche vous appelle à ce numéro. Seule la famille le voit. Vous recevrez un code par SMS pour le confirmer.</p>
-        <p class="genre-titre">Votre anniversaire</p>
-        <div class="moi-date">
-          <select id="moi-jour" aria-label="Jour"><option value="">Jour</option></select>
-          <select id="moi-mois" aria-label="Mois"><option value="">Mois</option></select>
-          <select id="moi-annee" aria-label="Année"><option value="">Année</option></select>
+    <section id="view-moi" class="pas" hidden>
+      <button type="button" id="moi-retour" class="pas-retour" aria-label="Retour" hidden><svg aria-hidden="true"><use href="#i-back"/></svg></button>
+      <div id="moi-etapes" class="pas-etapes" aria-hidden="true"><i class="ici"></i><i></i><i></i><i></i></div>
+      <!-- Une question par page (Tanguy, 29/12) : prénom, photo, numéro, anniversaire. Un seul formulaire, un seul bouton. -->
+      <form id="form-moi" class="pas-corps" novalidate>
+        <div class="pas-haut">
+          <h1 id="moi-titre">Votre prénom</h1>
+          <p class="pas-phrase" id="moi-phrase"></p>
         </div>
-        <button type="submit" class="primary wide">Continuer</button>
+        <div class="pas-carte" data-moi="prenom">
+          <input id="moi-prenom" class="champ-grand" autocomplete="given-name" autocapitalize="words" autocorrect="off" spellcheck="false" maxlength="40" placeholder="Votre prénom" aria-label="Votre prénom" aria-describedby="moi-error">
+          <div class="genre-choix" role="radiogroup" aria-label="Vous êtes"><button type="button" class="genre-btn" role="radio" aria-checked="false" data-genre="femme">Une femme</button><button type="button" class="genre-btn" role="radio" aria-checked="false" data-genre="homme">Un homme</button></div>
+        </div>
+        <button type="button" class="moi-visage portrait" id="moi-visage" data-moi="photo" aria-label="Ajouter ma photo" hidden>
+          <span class="moi-rond"><img id="moi-photo" alt="" hidden><svg id="moi-photo-vide" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4.500"/><path d="M3.500 21c0-5 3.800-7.500 8.500-7.500s8.500 2.500 8.500 7.500z"/></svg><span class="moi-badge"><svg><use href="#i-camera"/></svg></span></span>
+        </button>
+        <input id="in-moi-camera" type="file" accept="image/*" capture="user" hidden>
+        <input id="in-moi-gallery" type="file" accept="image/*" hidden>
+        <!-- Numéro facultatif (Tanguy 17/12) : « Je n'en ai pas » demande « Continuer sans numéro ? ». -->
+        <div class="pas-carte" data-moi="tel" hidden>
+          <input id="moi-tel" class="champ-grand" type="tel" inputmode="tel" autocorrect="off" spellcheck="false" autocomplete="tel" placeholder="06 12 34 56 78" aria-label="Votre numéro de portable" aria-describedby="moi-error">
+        </div>
+        <div class="pas-carte" data-moi="anniv" hidden>
+          <div class="moi-date">
+            <select id="moi-jour" aria-label="Jour"><option value="">Jour</option></select>
+            <select id="moi-mois" aria-label="Mois"><option value="">Mois</option></select>
+            <select id="moi-annee" aria-label="Année"><option value="">Année</option></select>
+          </div>
+        </div>
         <p id="moi-error" class="error" hidden></p>
+        <div class="pas-scene"></div>
+        <div class="pas-pied">
+          <button type="submit" class="primary" id="moi-suite">Continuer</button>
+          <button type="button" class="link" id="moi-sans" hidden></button>
+          <div class="pas-petits" id="moi-compte">
+            <button type="button" class="link" data-action="logout">Se déconnecter</button>
+            <button type="button" class="link" data-action="supprimer-compte">Supprimer mon compte</button>
+          </div>
+        </div>
       </form>
-      <button type="button" class="link wide" data-action="logout">Se déconnecter</button>
-      <button type="button" class="link wide" data-action="supprimer-compte">Supprimer mon compte</button>
     </section>
 
     <!-- Étape « Confirmez votre numéro » juste après « Vos informations » (Tanguy, 17/12) : code envoyé par SMS par
          Papote. « Je le ferai plus tard » laisse entrer : la carte de l'accueil reprend alors le code. -->
-    <section id="view-moi-tel" class="page-pad" hidden>
-      <h1 class="brand">Papote</h1>
-      <form id="form-moi-tel" class="card moi-tel" novalidate>
-        <h2>Confirmez votre numéro</h2>
-        <p id="moi-tel-texte" class="muted">Code envoyé par SMS au <span id="moi-tel-numero" class="numero"></span>.</p>
-        <div class="tel-code">
-          <input id="moi-code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="7" autocorrect="off" spellcheck="false" placeholder="Code à 6 chiffres" aria-label="Code à 6 chiffres" aria-describedby="moi-code-error">
+    <section id="view-moi-tel" class="pas" hidden>
+      <button type="button" id="moi-code-retour" class="pas-retour" aria-label="Retour"><svg aria-hidden="true"><use href="#i-back"/></svg></button>
+      <div class="pas-etapes" aria-hidden="true"><i class="fait"></i><i class="fait"></i><i class="ici"></i><i></i></div>
+      <form id="form-moi-tel" class="pas-corps" novalidate>
+        <div class="pas-haut">
+          <h1 id="moi-code-titre">Votre code</h1>
+          <p id="moi-tel-texte" class="pas-phrase">Il part par SMS au <span id="moi-tel-numero" class="numero"></span>.</p>
+        </div>
+        <div class="pas-code">
+          <label class="code-cases"><span aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></span><input id="moi-code" type="text" inputmode="numeric" autocomplete="one-time-code" autocorrect="off" spellcheck="false" aria-label="Code à 6 chiffres" aria-describedby="moi-code-error"></label>
           <p id="moi-code-error" class="error" hidden></p>
         </div>
-        <button type="submit" id="moi-code-valider" class="primary wide">Valider</button>
-        <button type="button" id="moi-code-renvoyer" class="secondary wide">Renvoyer un code</button>
-        <button type="button" id="moi-code-modifier" class="link wide">Modifier mon numéro</button>
-        <button type="button" id="moi-code-plus-tard" class="link wide">Je le ferai plus tard</button>
+        <div class="pas-scene"></div>
+        <div class="pas-pied">
+          <button type="submit" id="moi-code-valider" class="primary">Valider</button>
+          <button type="button" id="moi-code-renvoyer" class="link">Renvoyer un code</button>
+          <button type="button" id="moi-code-modifier" class="link">Modifier mon numéro</button>
+          <button type="button" id="moi-code-plus-tard" class="link" hidden>Je le ferai plus tard</button>
+        </div>
       </form>
     </section>
 
-    <section id="view-invited" class="page-pad" hidden>
-      <h1 class="brand">Papote</h1>
+    <section id="view-invited" class="pas" hidden>
+      <div class="pas-haut">
+        <h1 id="invited-titre"></h1>
+        <p class="pas-phrase" id="invited-phrase"></p>
+      </div>
       <div id="invitations"></div>
-      <button type="button" id="btn-skip-invites" class="link wide" hidden>Plus tard</button>
+      <p id="invited-error" class="error" hidden></p>
+      <div class="pas-scene"></div>
+      <div class="pas-pied">
+        <button type="button" id="invited-rejoindre" class="primary">Rejoindre la famille</button>
+        <button type="button" id="btn-skip-invites" class="link" hidden>Plus tard</button>
+      </div>
     </section>
 
     <!-- En attente de validation -->
-    <section id="view-pending" class="page-pad" hidden>
-      <h1 class="brand">Papote</h1>
-      <div class="card center">
-        <h2>Demande envoyée</h2>
-        <p class="pending-fort">C'est fait, vous n'avez plus rien à faire.</p>
-        <p class="muted">Un responsable de la famille doit maintenant vous accepter.</p>
-        <p class="muted">Inutile d'attendre ici : vous recevrez un e‑mail dès que c'est bon.</p>
+    <section id="view-pending" class="pas" hidden>
+      <div class="pas-haut">
+        <h1 id="pending-titre">Il n'y a plus qu'à patienter</h1>
+        <p class="pas-phrase">Un responsable de la famille doit vous accepter. Vous recevrez un e‑mail dès que c'est fait.</p>
       </div>
+      <div class="pas-scene"></div>
       <!-- Une seule sortie, discrète (Tanguy, 14/12) : mauvais code ou mauvaise adresse. « Se déconnecter » est sur l'écran suivant. -->
-      <button type="button" class="link wide pending-sortie" data-action="other-family">Ce n'est pas la bonne famille ?</button>
+      <div class="pas-pied"><button type="button" class="link pending-sortie" data-action="other-family">Ce n'est pas la bonne famille ?</button></div>
     </section>
 
     <!-- Famille sans abonnement (tablette installée sans commande reliée) : à la place de l'accueil -->
@@ -430,26 +467,26 @@
     </section>
 
     <!-- Pas encore dans une famille -->
-    <section id="view-join" class="page-pad" hidden>
-      <div class="join-top">
-        <h1 class="brand">Papote</h1>
-        <button type="button" id="btn-join-back" class="back-pill" hidden><svg><use href="#i-back"/></svg>Retour</button>
-      </div>
-      <div class="card">
-        <h2 id="join-title">Rejoindre une famille</h2>
-        <p id="join-help" class="muted">Entrez le code famille reçu. Pas de code ? Demandez à un proche de vous inviter par e-mail.</p>
-        <form id="form-join">
-          <label id="join-code-wrap">Code famille
-            <input id="join-code" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" placeholder="ABCD-1234" required>
-          </label>
-          <p id="join-error" class="error" hidden></p>
-          <button type="submit" class="primary wide">Rejoindre</button>
-          <button type="button" id="join-later" class="secondary wide" hidden>Plus tard</button>
-          <button type="button" class="link lien-aide" data-aide="Je n'arrive pas à rejoindre la famille.">Besoin d'aide ?</button>
-        </form>
-      </div>
-      <button type="button" id="join-logout" class="link wide" data-action="logout">Se déconnecter</button>
-      <button type="button" id="join-supprimer" class="link wide" data-action="supprimer-compte">Supprimer mon compte</button>
+    <section id="view-join" class="pas" hidden>
+      <button type="button" id="btn-join-back" class="pas-retour" aria-label="Retour" hidden><svg aria-hidden="true"><use href="#i-back"/></svg></button>
+      <form id="form-join" class="pas-corps">
+        <div class="pas-haut">
+          <h1 id="join-title">Rejoindre une famille</h1>
+          <p id="join-help" class="pas-phrase">Entrez le code famille reçu. Pas de code ? Demandez à un proche de vous inviter par e-mail.</p>
+        </div>
+        <div class="pas-carte" id="join-code-wrap"><input id="join-code" class="champ-grand" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" placeholder="ABCD-1234" aria-label="Code famille" aria-describedby="join-error" required></div>
+        <p id="join-error" class="error" hidden></p>
+        <div class="pas-scene"></div>
+        <div class="pas-pied">
+          <button type="submit" class="primary">Rejoindre</button>
+          <button type="button" id="join-later" class="link" hidden>Plus tard</button>
+          <div class="pas-petits">
+            <button type="button" class="link lien-aide" data-aide="Je n'arrive pas à rejoindre la famille.">Besoin d'aide ?</button>
+            <button type="button" id="join-logout" class="link" data-action="logout">Se déconnecter</button>
+            <button type="button" id="join-supprimer" class="link" data-action="supprimer-compte">Supprimer mon compte</button>
+          </div>
+        </div>
+      </form>
     </section>
 
     <!-- Accueil -->
@@ -487,6 +524,15 @@
         <button type="submit" class="primary wide" id="nom-prepare-btn">Enregistrer</button>
       </form>
       <p id="tablette-en-route" class="card small" hidden>La tablette est en route. À son arrivée, branchez-la : elle retrouve la famille toute seule.</p>
+      <!-- Avant l'arrivée de la tablette (Tanguy, 29/12) : seulement envoyer des photos et inviter la famille. -->
+      <div id="attente-tablette" class="attente-tablette" hidden>
+        <h2 class="pas-titre" id="attente-titre"></h2>
+        <p class="pas-phrase" id="attente-phrase"></p>
+        <a class="attente-suivi" id="attente-suivi" target="_blank" rel="noopener" hidden>Suivre le colis</a>
+        <div class="pas-scene"></div>
+        <button type="button" class="primary" id="attente-photos">Envoyer des photos</button>
+        <button type="button" class="secondary" id="attente-inviter">Inviter la famille</button>
+      </div>
       <p id="activity" class="activity" hidden></p>
       <p id="outbox" class="outbox" hidden></p>
       <!-- Choses à faire de l'accueil, au-dessus de « Envoyer une photo » (Tanguy 17/11). Depuis le 03/12 : une seule
@@ -707,13 +753,18 @@
             </div>
             <form id="form-family-name" class="setting-edit" hidden novalidate>
               <div id="tablet-face-card" class="rg-qui-photo" hidden>
-                <p class="choice-titre">Sa photo</p>
-                <!-- Un seul bouton, puis un petit menu : appareil photo, galerie, retirer (Tanguy, 23/11). -->
-                <div class="face-buttons">
-                  <button type="button" class="secondary photo-changer" id="tface-changer"><svg><use href="#i-camera"/></svg><span id="tface-changer-texte">Ajouter une photo</span></button>
-                  <button type="button" class="secondary photo-retirer-btn" id="tface-remove" hidden><svg><use href="#i-trash"/></svg>Retirer</button>
+                <div class="photo-grande">
+                  <svg class="photo-coeur un" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21C5 15.600 2 12.200 2 8.200 2 5.200 4.300 3 7.100 3 9 3 10.900 4 12 5.700 13.100 4 15 3 16.900 3 19.700 3 22 5.200 22 8.200c0 4-3 7.400-10 12.800z"/></svg><svg class="photo-coeur deux" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21C5 15.600 2 12.200 2 8.200 2 5.200 4.300 3 7.100 3 9 3 10.900 4 12 5.700 13.100 4 15 3 16.900 3 19.700 3 22 5.200 22 8.200c0 4-3 7.400-10 12.800z"/></svg>
+                  <span id="tface-vide" class="photo-vide" aria-hidden="true"></span>
+                  <img id="tface-apercu" alt="Sa photo" hidden>
+                  <!-- Petite croix sur la photo (Tanguy, 30/12) ; « Annuler » la rend, rien n'est écrit avant « Enregistrer ». -->
+                  <button type="button" class="photo-croix" id="tface-remove" aria-label="Retirer la photo" hidden><svg aria-hidden="true"><use href="#i-close"/></svg></button>
                 </div>
-                <p id="tface-attente" class="photo-attente small" aria-live="polite" hidden></p>
+                <div class="face-buttons">
+                  <button type="button" class="photo-changer" id="tface-camera"><svg aria-hidden="true"><use href="#i-camera"/></svg>Appareil photo</button>
+                  <button type="button" class="photo-changer" id="tface-galerie"><svg aria-hidden="true"><use href="#i-photo"/></svg>Galerie</button>
+                </div>
+                <p id="tface-attente" class="sr-only" aria-live="polite" hidden></p>
                 <input id="in-tface-camera" type="file" accept="image/*" capture="environment" hidden>
                 <input id="in-tface-gallery" type="file" accept="image/*" hidden>
               </div>
@@ -727,33 +778,43 @@
             </form>
           </div>
           </div>
+          <p id="rg-avant-arrivee" class="rg-avant-arrivee" hidden><svg aria-hidden="true"><use href="#i-cadenas"/></svg>À régler dès l'arrivée de la tablette</p>
           <h3 class="settings-group">Son</h3>
           <div class="rg-liste rg-rose">
           <div id="volume-card" class="card setting rg" hidden>
             <div class="setting-head"><span class="rg-ico" aria-hidden="true"><svg><use href="#i-son"/></svg></span><h2>Volumes de la tablette</h2><button type="button" class="link setting-modify"><span class="sr-only">Modifier</span><svg class="rg-chev" aria-hidden="true"><use href="#i-chev"/></svg></button></div>
             <p id="volume-text" class="setting-value"></p>
             <form id="form-volume" class="setting-edit" hidden>
+              <p id="volumes-ou" class="muted"></p>
+              <div id="volumes"></div>
+              <div class="setting-actions">
+                <button type="button" class="secondary setting-cancel">Annuler</button>
+                <button type="submit" class="primary">Enregistrer</button>
+              </div>
+            </form>
+            <!-- Les trois volumes : posés dans la fenêtre « Volumes de la tablette » et dans le guide (famille.js, lignesVolumes). -->
+            <template id="volumes-lignes">
               <p class="muted small ecouter-plus-tard" hidden>Vous pourrez faire sonner la tablette dès qu'elle sera branchée.</p>
-                            <div class="setup-son-ligne">
+              <div class="setup-son-ligne">
                 <div class="setup-son-tete">
                   <strong>Sonnerie</strong>
                   <span id="volume-sonnerie-val" class="setup-son-val"></span>
                 </div>
-                <p class="muted small volume-aide">Quand la tablette sonne pour un appel</p>
+                <p class="muted small volume-aide" role="status">Quand un proche appelle</p>
                 <div class="setup-son-ctrl">
                   <input id="volume-sonnerie" type="range" min="10" max="100" step="5" aria-label="Volume de la sonnerie">
-                  <button type="button" class="setup-essai volume-essai" data-essai="sonnerie" aria-label="Sur la tablette : la faire sonner"><svg><use href="#i-play"/></svg><span>Sur la tablette</span></button>
+                  <button type="button" class="setup-essai volume-essai" data-essai="sonnerie" aria-label="Faire sonner la tablette"><svg aria-hidden="true"><use href="#i-play"/></svg><span>Faire sonner</span></button>
                 </div>
               </div>
               <div class="setup-son-ligne">
                 <div class="setup-son-tete">
-                  <strong>Vidéos et messages lus à voix haute</strong>
+                  <strong>Vidéos et messages lus</strong>
                   <span id="volume-value" class="setup-son-val"></span>
                 </div>
-                <p class="muted small volume-aide">Le son des vidéos et la voix qui lit les messages, sur la tablette</p>
+                <p class="muted small volume-aide" role="status">Vidéos et lecture à voix haute</p>
                 <div class="setup-son-ctrl">
-                  <input id="volume" type="range" min="10" max="100" step="5" aria-label="Volume des vidéos et des messages">
-                  <button type="button" class="setup-essai volume-essai" data-essai="voix" aria-label="Sur la tablette : la faire parler"><svg><use href="#i-play"/></svg><span>Sur la tablette</span></button>
+                  <input id="volume" type="range" min="10" max="100" step="5" aria-label="Volume des vidéos et des messages lus">
+                  <button type="button" class="setup-essai volume-essai" data-essai="voix" aria-label="Faire parler la tablette"><svg aria-hidden="true"><use href="#i-play"/></svg><span>Faire parler</span></button>
                 </div>
               </div>
               <div class="setup-son-ligne">
@@ -761,23 +822,19 @@
                   <strong>Appels</strong>
                   <span id="volume-appel-val" class="setup-son-val"></span>
                 </div>
-                <p class="muted small volume-aide">Votre voix sur la tablette, pendant un appel</p>
+                <p class="muted small volume-aide" role="status">Votre voix pendant un appel</p>
                 <div class="setup-son-ctrl">
                   <input id="volume-appel" type="range" min="10" max="100" step="5" aria-label="Volume des appels">
-                  <button type="button" class="setup-essai volume-essai" data-essai="appel" aria-label="Sur la tablette : la faire parler comme pendant un appel"><svg><use href="#i-play"/></svg><span>Sur la tablette</span></button>
+                  <button type="button" class="setup-essai volume-essai" data-essai="appel" aria-label="Faire parler la tablette comme pendant un appel"><svg aria-hidden="true"><use href="#i-play"/></svg><span>Faire parler</span></button>
                 </div>
               </div>
-              <div class="setting-actions">
-                <button type="button" class="secondary setting-cancel">Annuler</button>
-                <button type="submit" class="primary">Enregistrer</button>
-              </div>
-            </form>
+            </template>
           </div>
           <div id="sons-card" class="card setting rg" hidden>
             <div class="setting-head"><span class="rg-ico" aria-hidden="true"><svg><use href="#i-bell"/></svg></span><h2>Sonnerie</h2><button type="button" class="link setting-modify"><span class="sr-only">Modifier</span><svg class="rg-chev" aria-hidden="true"><use href="#i-chev"/></svg></button></div>
             <p id="sons-value" class="setting-value"></p>
             <form id="form-sons" class="setting-edit" hidden>
-              <p class="muted small">« Écouter » joue le son sur votre téléphone, pas sur la tablette.</p>
+              <p class="muted small">Touchez <svg class="son-play" role="img" aria-label="Écouter"><use href="#i-play"/></svg> pour écouter sur votre téléphone.</p>
               <div id="sons-appel" class="son-choix"></div>
               <div class="setting-actions">
                 <button type="button" class="secondary setting-cancel">Annuler</button>
@@ -881,10 +938,11 @@
             <form id="form-sos-ordre" class="setting-edit" hidden>
               <div class="toggle-list"><label class="toggle-row"><span class="toggle-text"><strong>Bouton SOS sur la tablette</strong><span>Ce n'est pas un service d'urgence : 15 ou 112.</span></span><input type="checkbox" class="toggle" id="opt-sos"></label></div>
               <div id="sos-ordre-zone">
-              <p class="choice-titre">Ordre d'appel</p>
-              <p class="muted small">« Appeler » et le SOS suivent cet ordre. Le SOS envoie un SMS aux 5 premiers, puis les appelle un par un. Si aucun ne répond, l'appli prévient toute la famille.</p>
+              <p class="choice-titre">Qui la tablette appelle en premier</p>
+              <p id="sos-ordre-annonce" class="sr-only" aria-live="polite"></p>
+              <p class="muted small" id="sos-ordre-aide">En cas de SOS, un SMS part aux 5 premiers, puis la tablette les appelle un par un.</p>
               <ol id="sos-ordre-liste" class="sos-ordre-liste"></ol>
-              <p id="sos-ordre-annonce" class="sos-ordre-annonce" aria-live="polite"></p>
+              <p class="sos-ordre-fin" id="sos-ordre-fin"><svg aria-hidden="true"><use href="#i-bell"/></svg><span>Personne ne répond ? L'appli prévient toute la famille.</span></p>
               <p id="sos-ordre-sans" class="muted small" hidden></p>
               <button type="button" id="sos-ordre-defaut" class="link sos-ordre-defaut">Revenir à l'ordre par défaut</button>
               </div>
@@ -972,21 +1030,35 @@
         <h1>Inviter la famille</h1>
       </header>
       <div class="page-pad">
+        <!-- La famille autour de la tablette (Tanguy, 29/12) : les visages viennent de la famille (dessinerVisages). -->
+        <div id="invite-scene" class="inv-scene" aria-hidden="true">
+          <div class="inv-tablette"><div>
+            <img src="img/tablette-plage.webp" alt="" loading="lazy" width="640" height="400">
+            <img src="img/tablette-pluie.webp" alt="" loading="lazy" width="640" height="400">
+            <img src="img/tablette-repas.webp" alt="" loading="lazy" width="640" height="400">
+          </div></div>
+          <div id="invite-visages"></div>
+          <svg class="inv-coeur c1"><use href="#il-coeur-plein"/></svg>
+          <svg class="inv-coeur c2"><use href="#il-coeur-plein"/></svg>
+        </div>
+        <p id="invite-accroche" class="inv-accroche"></p>
         <p id="invite-full" class="card error" hidden>La famille est complète : 30 proches au maximum. Retirez un membre pour en inviter un autre.</p>
-        <div id="invite-email-card" class="card" hidden>
-          <h2>Inviter par e-mail</h2>
-          <p class="muted small">La personne entre directement dans la famille.</p>
+        <div id="invite-email-card" class="card inv-carte" hidden>
+          <div class="inv-tete">
+            <span class="inv-ico mail" aria-hidden="true"><svg><use href="#il-enveloppe"/></svg></span>
+            <div><h2>Par e-mail</h2><p>La personne entre directement dans la famille.</p></div>
+          </div>
           <form id="form-invite" class="inline-field">
             <input id="invite-email" type="email" aria-label="Adresse e-mail" inputmode="email" autocapitalize="none" autocorrect="off" spellcheck="false" autocomplete="off" placeholder="prenom@exemple.fr" required>
             <button type="submit" class="primary">Inviter</button>
           </form>
-          <p id="invitations-titre" class="invitations-titre" hidden>En attente de leur première connexion</p>
-          <ul id="invitations-sent" class="members invitations"></ul>
         </div>
         <p class="invite-ou" aria-hidden="true">ou</p>
-        <div class="card">
-          <h2>Inviter avec le code famille</h2>
-          <p class="muted">Faites scanner ce QR code, ou envoyez le lien. Un responsable devra accepter son arrivée.</p>
+        <div class="card inv-carte">
+          <div class="inv-tete">
+            <span class="inv-ico lien" aria-hidden="true"><svg><use href="#il-lien"/></svg></span>
+            <div><h2>Avec un lien ou un QR code</h2><p>Un responsable devra accepter son arrivée.</p></div>
+          </div>
           <div class="invite-code">
             <div id="invite-qr" class="qr" role="img" aria-label="QR code pour rejoindre la famille"></div>
             <div class="invite-code-cote">
@@ -995,6 +1067,14 @@
             </div>
           </div>
           <button id="btn-new-code" class="link wide" hidden>Changer le code famille</button>
+        </div>
+        <div id="invitations-carte" class="card inv-carte" hidden>
+          <div class="inv-tete">
+            <span class="inv-ico attente" aria-hidden="true"><svg><use href="#il-invite"/></svg></span>
+            <div><h2 id="invitations-titre"></h2><p id="invitations-phrase"></p></div>
+          </div>
+          <ul id="invitations-sent" class="members invitations"></ul>
+          <button type="button" id="invitations-toutes" class="link wide" hidden></button>
         </div>
       </div>
     </section>
@@ -1057,18 +1137,23 @@
             <div class="setting-head">
               <img id="face-img" class="avatar avatar-qui" alt="" hidden>
               <span id="face-empty" class="avatar avatar-qui avatar-empty"><svg><use href="#i-user"/></svg></span>
-              <div class="rg-qui-tete"><h2 id="my-name-value"></h2><p class="rg-qui-sous">Ma photo et mon prénom</p></div>
+              <div class="rg-qui-tete"><h2 id="my-name-value"></h2><p class="rg-qui-sous">Photo et prénom</p></div>
               <button type="button" class="link setting-modify">Modifier</button>
             </div>
             <form id="form-my-name" class="setting-edit" hidden>
               <div id="ma-photo-card" class="rg-qui-photo">
-                <p class="choice-titre">Ma photo</p>
-                <p class="muted small">Pour que <span class="grand-name"></span> vous reconnaisse</p>
-                <div class="face-buttons">
-                  <button type="button" class="secondary photo-changer" id="face-changer"><svg><use href="#i-camera"/></svg><span id="face-changer-texte">Ajouter ma photo</span></button>
-                  <button type="button" class="secondary photo-retirer-btn" id="face-remove" hidden><svg><use href="#i-trash"/></svg>Retirer</button>
+                <div class="photo-grande">
+                  <svg class="photo-coeur un" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21C5 15.600 2 12.200 2 8.200 2 5.200 4.300 3 7.100 3 9 3 10.900 4 12 5.700 13.100 4 15 3 16.900 3 19.700 3 22 5.200 22 8.200c0 4-3 7.400-10 12.800z"/></svg><svg class="photo-coeur deux" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21C5 15.600 2 12.200 2 8.200 2 5.200 4.300 3 7.100 3 9 3 10.900 4 12 5.700 13.100 4 15 3 16.900 3 19.700 3 22 5.200 22 8.200c0 4-3 7.400-10 12.800z"/></svg>
+                  <span id="face-vide" class="photo-vide" aria-hidden="true"></span>
+                  <img id="face-apercu" alt="Ma photo" hidden>
+                  <!-- Petite croix sur la photo (Tanguy, 30/12) ; « Annuler » la rend, rien n'est écrit avant « Enregistrer ». -->
+                  <button type="button" class="photo-croix" id="face-remove" aria-label="Retirer la photo" hidden><svg aria-hidden="true"><use href="#i-close"/></svg></button>
                 </div>
-                <p id="face-attente" class="photo-attente small" aria-live="polite" hidden></p>
+                <div class="face-buttons">
+                  <button type="button" class="photo-changer" id="face-camera"><svg aria-hidden="true"><use href="#i-camera"/></svg>Appareil photo</button>
+                  <button type="button" class="photo-changer" id="face-galerie"><svg aria-hidden="true"><use href="#i-photo"/></svg>Galerie</button>
+                </div>
+                <p id="face-attente" class="sr-only" aria-live="polite" hidden></p>
                 <input id="in-face-camera" type="file" accept="image/*" capture="user" hidden>
                 <input id="in-face-gallery" type="file" accept="image/*" hidden>
               </div>
@@ -1225,63 +1310,84 @@
       <!-- Flèche retour quand l'Aide est ouverte depuis une page (« Besoin d'aide ? ») ; cachée depuis la barre du bas. -->
       <header class="page-head"><button type="button" class="icon-btn back" aria-label="Retour"><svg><use href="#i-back"/></svg></button><h1>Aide</h1></header>
       <div class="page-pad support-pad">
-        <button type="button" id="support-assistant" class="primary wide" data-aide>Poser une question à l'assistant</button>
-        <!-- Gros problème (ap59, 21/12) : trois lignes qui mènent tout droit à la demande à l'équipe, sans chercher. -->
-        <h3 class="settings-group gros-pb-titre">Un gros problème avec la tablette ?</h3>
-        <div class="rg-liste rg-aide gros-pb">
-          <button type="button" class="rg-ligne rg-bouton" data-gros-pb="ecran"><span class="rg-ico" aria-hidden="true"><svg><use href="#i-tablette"/></svg></span><span class="rg-texte"><strong class="rg-titre">Écran cassé ou tablette abîmée</strong></span><svg class="rg-chev" aria-hidden="true"><use href="#i-chev"/></svg></button>
-          <button type="button" class="rg-ligne rg-bouton" data-gros-pb="allume"><span class="rg-ico" aria-hidden="true"><svg><use href="#i-plug"/></svg></span><span class="rg-texte"><strong class="rg-titre">Elle ne s'allume plus</strong></span><svg class="rg-chev" aria-hidden="true"><use href="#i-chev"/></svg></button>
-          <button type="button" class="rg-ligne rg-bouton" data-gros-pb="vol"><span class="rg-ico" aria-hidden="true"><svg><use href="#i-lock"/></svg></span><span class="rg-texte"><strong class="rg-titre">Perdue ou volée</strong></span><svg class="rg-chev" aria-hidden="true"><use href="#i-chev"/></svg></button>
+        <button type="button" id="support-assistant" class="aide-assistant" data-aide>
+          <svg viewBox="0 0 64 64" aria-hidden="true"><path stroke="none" d="M14 8h36a9 9 0 0 1 9 9v21a9 9 0 0 1-9 9H29L16 58V47h-2a9 9 0 0 1-9-9V17a9 9 0 0 1 9-9z" fill="#fff"/><g stroke="none" fill="#4f46e5"><circle cx="20" cy="28" r="4"/><circle cx="32" cy="28" r="4"/><circle cx="44" cy="28" r="4"/></g></svg>
+          <span><strong>Poser une question</strong> <small>L'assistant répond jour et nuit</small></span>
+          <svg class="aide-chev" aria-hidden="true"><use href="#i-chev"/></svg>
+        </button>
+        <!-- Gros problème (ap59, 21/12 ; en trois tuiles dessinées, 30/12) : droit à la demande à l'équipe, sans chercher. -->
+        <h2 class="aide-titre">Un gros problème avec la tablette ?</h2>
+        <div class="gros-pb">
+          <button type="button" class="gros-pb-tuile" data-gros-pb="ecran"><svg viewBox="0 0 78 62" aria-hidden="true"><rect class="pb-cadre" x="3" y="7" width="72" height="48" rx="8" fill="#22201d"/><rect x="8" y="12" width="62" height="38" rx="4" fill="#dbeafe"/><path d="M46 12h20a4 4 0 0 1 4 4v30a4 4 0 0 1-4 4H46z" fill="#7dd3fc"/><path class="pb-fissure" d="M30 12l7 12-9 6 12 7-5 13M37 24l13-3 6 8 14-4M40 37l12 3 4 10" fill="none" stroke="#dc2626" stroke-width="2.6"/></svg><span>Cassée ou abîmée</span></button>
+          <button type="button" class="gros-pb-tuile" data-gros-pb="allume"><svg viewBox="0 0 78 62" aria-hidden="true"><rect class="pb-cadre" x="3" y="7" width="72" height="48" rx="8" fill="#22201d"/><rect x="8" y="12" width="62" height="38" rx="4" fill="#3b3747"/><path d="M12 46L34 12h14L24 50z" fill="#fff" opacity=".07"/><g class="pb-prise"><rect x="42" y="33" width="24" height="22" rx="6" fill="#fde047" stroke="#fff" stroke-width="3"/><path d="M50 33v-7M58 33v-7" stroke="#fde047" stroke-width="4"/><path d="M55.500 37l-5 7h7l-5 7" fill="none" stroke="#9a3412" stroke-width="2.6"/></g></svg><span>Ne s'allume plus</span></button>
+          <button type="button" class="gros-pb-tuile" data-gros-pb="vol"><svg viewBox="0 0 78 62" aria-hidden="true"><rect x="4" y="12" width="70" height="46" rx="8" fill="#e4f0dc"/><path d="M4 42l24-10 18 12 28-14M30 12l-2 20M46 44l2 14" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="butt"/><g class="pb-epingle"><path d="M39 47C27 34 23 28 23 21a16 16 0 0 1 32 0c0 7-4 13-16 26z" fill="#4f46e5" stroke="#fff" stroke-width="2.5"/><rect x="30" y="15" width="18" height="13" rx="3" fill="#fff"/></g></svg><span>Perdue ou volée</span></button>
         </div>
-        <!-- L'assistant d'abord, puis « ou », puis les questions fréquentes (Tanguy, 05/12). -->
-        <div class="or support-ou"><span>ou</span></div>
+        <!-- Rangées par sujet (Tanguy, 30/12). Une seule question ouverte à la fois, tous sujets confondus. -->
+        <h2 class="aide-titre">Questions fréquentes</h2>
         <div class="faq">
-          <details>
-            <summary>Installer l'appli sur mon téléphone</summary>
-            <p>En haut de l'accueil, touchez « Installer Papote » (ou, dans Réglages, « Mon profil », « Installer Papote ») : Papote vous guide, étape par étape.</p>
-          </details>
-          <details>
-            <summary>Inviter quelqu'un de la famille</summary>
-            <p>Sur l'accueil, touchez « Inviter » en haut. Un responsable peut inviter avec l'adresse e-mail de la personne ; sinon, touchez « Partager le lien » et envoyez-le par SMS ou par e-mail. La personne n'a qu'à l'ouvrir et donner son prénom.</p>
-          </details>
-          <details>
-            <summary>La tablette ne répond plus</summary>
-            <p>Vérifiez que la tablette est branchée. Si elle utilise le Wi-Fi de la maison, vérifiez que la box est allumée ; sinon, vérifiez qu'elle est posée à un endroit où un téléphone capte. Si le problème continue et que la tablette est connectée, un responsable peut la redémarrer depuis Réglages, « La tablette », « Dépanner ». Sur place, on peut aussi rester appuyé 10 secondes sur le bouton volume bas de la tablette, puis toucher « Oui ».</p>
-          </details>
-          <details>
-            <summary>Qui est appelé quand <span class="grand-name">votre proche</span> appuie sur SOS ?</summary>
-            <p>La tablette envoie un SMS aux 5 premiers de l'ordre d'appel, puis les appelle un par un, jusqu'à ce que l'un d'eux réponde. Les autres proches ne reçoivent ni SMS ni appel. Si aucun des 5 ne répond, l'appli prévient toute la famille. Un responsable règle cet ordre dans Réglages, « La tablette », « Ordre d'appel et SOS ». Ce n'est pas un service d'urgence : en cas d'urgence, appelez le 15 ou le 112.</p>
-          </details>
-          <details>
-            <summary>La tablette ne sonne pas quand j'appelle</summary>
-            <p>Un responsable monte la barre « Sonnerie » dans Réglages, « La tablette », « Volumes » : touchez « Sur la tablette » pour la faire sonner chez <span class="grand-name">votre proche</span>. La tablette sonne aussi la nuit. Si elle est hors ligne, voyez « La tablette ne répond plus ».</p>
-          </details>
-          <details>
-            <summary>L'appel vidéo ne fonctionne pas</summary>
-            <p>Au premier appel, le téléphone demande la caméra et le micro : touchez « Autoriser ». S'ils ne sont pas autorisés, Papote vous montre où les autoriser.</p>
-            <p>Le bouton « Appel vidéo » reste grisé tant que la tablette ne peut pas recevoir d'appel. S'il affiche « Déjà en appel », la tablette est en communication avec quelqu'un d'autre : réessayez un peu plus tard.</p>
-          </details>
-          <details>
-            <summary>Envoyer une vidéo</summary>
-            <p>Touchez la tuile « Vidéos », puis « Envoyer une vidéo » : « Filmer », ou « Galerie » pour une vidéo déjà dans votre téléphone. 1 minute au maximum : au-delà, seule la première minute part. « Filmer » ouvre l'appareil photo du téléphone.</p>
-            <p>Pendant « Votre vidéo se prépare », patientez un peu : c'est à peu près aussi long que la vidéo, et rien n'est encore parti.</p>
-          </details>
-          <details>
-            <summary>Supprimer une photo, une vidéo ou un message</summary>
-            <p>Touchez la corbeille rouge à côté de la photo, de la vidéo ou du message, ou restez appuyé dessus puis touchez « Supprimer ». Il disparaît aussi de la tablette. On ne peut supprimer que ses propres envois ; un responsable peut supprimer tous les envois.</p>
-          </details>
-          <details>
-            <summary>Combien de temps un envoi reste en grand sur la tablette</summary>
-            <p>5 minutes, puis il se ferme tout seul ; « OK » le ferme avant. S'il n'a pas été vu, il revient une seule fois en grand, avec le son, environ 1 heure plus tard (jamais la nuit ni pendant un appel). Les photos défilent ensuite dans le diaporama.</p>
-          </details>
-          <details>
-            <summary>Les anciennes photos disparaissent</summary>
-            <p>Pour garder de la place, l'appli garde les 1 000 dernières photos et les 150 dernières vidéos. Au-delà, les plus anciennes s'effacent toutes seules. Gardez vos originaux sur votre téléphone.</p>
-          </details>
-          <details>
-            <summary>Ce que voit la tablette</summary>
-            <p>Les photos défilent en grand, les vidéos et les messages s'affichent à l'écran, et les rappels apparaissent à l'heure prévue. La page Notifications vous dit quand ils ont été vus ou confirmés.</p>
-          </details>
+          <section class="card faq-sujet">
+            <div class="inv-tete"><span class="inv-ico tablette" aria-hidden="true"><svg><use href="#il-tablette"/></svg></span><h3>La tablette</h3></div>
+            <details>
+              <summary>La tablette ne répond plus</summary>
+              <p>Vérifiez que la tablette est branchée. Si elle utilise le Wi-Fi de la maison, vérifiez que la box est allumée ; sinon, vérifiez qu'elle est posée à un endroit où un téléphone capte. Si le problème continue et que la tablette est connectée, un responsable peut la redémarrer depuis Réglages, « La tablette », « Dépanner ». Sur place, on peut aussi rester appuyé 10 secondes sur le bouton volume bas de la tablette, puis toucher « Oui ».</p>
+              <p>Toujours rien ? Dites-le à l'assistant : une tablette en panne est réparée ou remplacée gratuitement, retour offert.</p>
+            </details>
+            <details>
+              <summary><span class="grand-name-maj">Votre proche</span> est à l'hôpital</summary>
+              <p>Envoyez un certificat d'hospitalisation à <a href="mailto:contact@mapapote.fr">contact@mapapote.fr</a>, avec la date de retour prévue. Un mois avec plus de 2 semaines d'hôpital n'est pas prélevé, et l'appli ne s'inquiète plus si la tablette reste éteinte.</p>
+            </details>
+            <details>
+              <summary>Qui est appelé quand <span class="grand-name">votre proche</span> appuie sur SOS ?</summary>
+              <p id="aide-sos">La tablette envoie un SMS aux 5 premiers de l'ordre d'appel, puis les appelle un par un, jusqu'à ce que l'un d'eux réponde. Les autres proches ne reçoivent ni SMS ni appel. Si aucun des 5 ne répond, l'appli prévient toute la famille. Un responsable règle cet ordre dans Réglages, « La tablette », « Ordre d'appel et SOS ». Ce n'est pas un service d'urgence : en cas d'urgence, appelez le 15 ou le 112.</p>
+            </details>
+            <details>
+              <summary>Ce que voit la tablette</summary>
+              <p>Les photos défilent en grand, les vidéos et les messages s'affichent à l'écran, et les rappels apparaissent à l'heure prévue. La page Notifications vous dit quand ils ont été vus ou confirmés.</p>
+            </details>
+          </section>
+          <section class="card faq-sujet">
+            <div class="inv-tete"><span class="inv-ico appels" aria-hidden="true"><svg><use href="#il-call"/></svg></span><h3>Les appels</h3></div>
+            <details>
+              <summary>La tablette ne sonne pas quand j'appelle</summary>
+              <p>Un responsable monte la barre « Sonnerie » dans Réglages, « La tablette », « Volumes » : touchez « Faire sonner » pour la faire sonner chez <span class="grand-name">votre proche</span>. La tablette sonne aussi la nuit. Si elle est hors ligne, voyez « La tablette ne répond plus ».</p>
+            </details>
+            <details>
+              <summary>L'appel vidéo ne fonctionne pas</summary>
+              <p>Au premier appel, le téléphone demande la caméra et le micro : touchez « Autoriser ». S'ils ne sont pas autorisés, Papote vous montre où les autoriser.</p>
+              <p>Le bouton « Appel vidéo » reste grisé tant que la tablette ne peut pas recevoir d'appel. S'il affiche « Déjà en appel », la tablette est en communication avec quelqu'un d'autre : réessayez un peu plus tard.</p>
+            </details>
+          </section>
+          <section class="card faq-sujet">
+            <div class="inv-tete"><span class="inv-ico envois" aria-hidden="true"><svg><use href="#il-photo"/></svg></span><h3>Photos, vidéos et messages</h3></div>
+            <details>
+              <summary>Envoyer une vidéo</summary>
+              <p>Touchez la tuile « Vidéos », puis « Envoyer une vidéo » : « Filmer », ou « Galerie » pour une vidéo déjà dans votre téléphone. 1 minute au maximum : au-delà, seule la première minute part. « Filmer » ouvre l'appareil photo du téléphone.</p>
+              <p>Pendant « Votre vidéo se prépare », patientez un peu : c'est à peu près aussi long que la vidéo, et rien n'est encore parti.</p>
+            </details>
+            <details>
+              <summary>Supprimer une photo, une vidéo ou un message</summary>
+              <p>Touchez la corbeille rouge à côté de la photo, de la vidéo ou du message, ou restez appuyé dessus puis touchez « Supprimer ». Il disparaît aussi de la tablette. On ne peut supprimer que ses propres envois ; un responsable peut supprimer tous les envois.</p>
+            </details>
+            <details>
+              <summary>Combien de temps un envoi reste en grand sur la tablette</summary>
+              <p>5 minutes, puis il se ferme tout seul ; « OK » le ferme avant. S'il n'a pas été vu, il revient une seule fois en grand, avec le son, environ 1 heure plus tard (jamais la nuit ni pendant un appel). Les photos défilent ensuite dans le diaporama.</p>
+            </details>
+            <details>
+              <summary>Les anciennes photos disparaissent</summary>
+              <p>Pour garder de la place, l'appli garde les 1 000 dernières photos et les 150 dernières vidéos. Au-delà, les plus anciennes s'effacent toutes seules. Gardez vos originaux sur votre téléphone.</p>
+            </details>
+          </section>
+          <section class="card faq-sujet">
+            <div class="inv-tete"><span class="inv-ico appli" aria-hidden="true"><svg><use href="#il-invite"/></svg></span><h3>L'appli et la famille</h3></div>
+            <details>
+              <summary>Installer l'appli sur mon téléphone</summary>
+              <p>En haut de l'accueil, touchez « Installer Papote » (ou, dans Réglages, « Mon profil », « Installer Papote ») : Papote vous guide, étape par étape.</p>
+            </details>
+            <details>
+              <summary>Inviter quelqu'un de la famille</summary>
+              <p>Sur l'accueil, touchez « Inviter » en haut. Un responsable peut inviter avec l'adresse e-mail de la personne ; sinon, touchez « Partager le lien » et envoyez-le par SMS ou par e-mail. La personne n'a qu'à l'ouvrir et donner son prénom.</p>
+            </details>
+          </section>
         </div>
         <p class="site-line"><a href="https://mapapote.fr" target="_blank" rel="noopener">Le site Papote : offres et commande d'une tablette →</a></p>
         <!-- Version de l'appli (et de la tablette), discrète : une famille peut la donner si elle nous contacte (Tanguy, 08/12). -->
@@ -1334,6 +1440,10 @@
         <h2 id="post-title"></h2>
         <button type="button" class="icon-btn" id="post-close" aria-label="Fermer"><svg><use href="#i-close"/></svg></button>
       </div>
+      <!-- Le tout premier envoi : la même fenêtre en page pleine, dans le style des premiers pas (Tanguy, 30/12). -->
+      <button type="button" class="pas-retour premier-seul" id="premier-retour" aria-label="Retour"><svg aria-hidden="true"><use href="#i-back"/></svg></button>
+      <div class="pas-haut premier-seul"><h1 id="premier-titre"></h1><p class="pas-phrase" id="premier-phrase"></p></div>
+      <div class="pas-scene premier-seul" id="premier-scene"></div>
       <div id="pickers" class="pickers">
         <button type="button" class="picker" id="pick-camera"><svg><use href="#il-camera"/></svg><span id="pick-camera-label"></span></button>
         <button type="button" class="picker" id="pick-gallery"><svg><use href="#il-photo"/></svg><span id="pick-gallery-label"></span></button>
@@ -1387,6 +1497,10 @@
       <p id="post-status" class="muted small" hidden></p>
       <!-- Fenêtre refermée, tout est gardé 24 h (Tanguy, 22/12) : ce lien efface photos, vidéo et légende. -->
       <button type="button" class="link wide post-retirer" id="post-retirer" hidden>Tout retirer</button>
+      <div class="premier-seul premier-pied" id="premier-pied">
+        <button type="button" class="primary" id="premier-envoyer">Envoyer une photo</button>
+        <button type="button" class="link" id="premier-tard">Plus tard</button>
+      </div>
       <!-- Dans la page (invisibles) plutôt que « hidden » : certains iPhone n'ouvrent pas l'appareil photo ou la galerie
            depuis un champ retiré de la page (précaution du 2/12, « Envoyer une photo » sans effet à la première connexion). -->
       <input id="in-photo-camera" type="file" accept="image/*" capture="environment" class="sr-only" tabindex="-1" aria-hidden="true" aria-label="Prendre une photo">

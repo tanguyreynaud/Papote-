@@ -124,7 +124,7 @@ export async function voirDocument(source) {
     imprimerB.addEventListener('click', () => imprimer({ url, pdf: estPdf(type, nom), pages, image }));
   } catch (e) {
     corps.replaceChildren(el('p', { class: 'error' }, 'Le document n\'a pas pu s\'ouvrir ici. Vérifiez la connexion, puis réessayez.'),
-      source.url ? el('a', { class: 'secondary visionneuse-ailleurs', href: source.url, target: '_blank', rel: 'noopener' }, 'L\'ouvrir dans un nouvel onglet') : null);
+      ...(source.url ? [el('a', { class: 'secondary visionneuse-ailleurs', href: source.url, target: '_blank', rel: 'noopener' }, 'L\'ouvrir dans un nouvel onglet')] : []));
   }
   return fin;
 }

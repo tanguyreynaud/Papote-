@@ -506,6 +506,7 @@ details.repli-jours[open] > summary { margin-bottom: 12px; }
 .admin-body .alerte-doublon.grave, .admin-body .bandeau.rouge { background: var(--rouge-fond); border: 1px solid #f6d3d3; font-size: 14px; color: var(--text); }
 .admin-body .alerte-doublon.grave::before, .admin-body .bandeau.rouge::before { background: var(--danger); }
 .admin-body .alerte-doublon p { margin: 2px 0 0; font-size: 13px; }
+.admin-body .alerte-doublon p.geste { margin-top: 10px; }
 .admin-body .alerte-doublon > strong { display: block; font-size: 15px; }
 .admin-body .annonce { border-radius: 14px; background: var(--vert-fond); color: var(--ok); font-size: 14px; padding: 10px 14px; margin-bottom: 12px; }
 .admin-body .annonce.annonce-ko { background: var(--rouge-fond); color: var(--danger); }
@@ -2036,6 +2037,42 @@ html .admin-body #liste-attente button.at-titre { padding: 18px 0 14px !importan
   .admin-body .repliable.vient-ouvrir > :not(.repliable-tete) { animation: admin-fondu .2s ease-out; }
 }
 
+/* Réclamer l'argent à un client disparu (reclamation.js, 30/12) : les étapes en grand, un seul bouton par ligne. */
+html .admin-body .rec-chiffres { grid-template-columns: repeat(2, 1fr); }
+.admin-body .rec-corps { min-height: 330px; }
+.admin-body .rec-etapes { list-style: none; margin: 0 0 14px; padding: 0; background: var(--carte, #fff); border: 1px solid var(--bord, #e7e5e4); border-radius: 16px; overflow: hidden; }
+.admin-body .rec-etape { display: flex; align-items: center; gap: 16px; min-height: 80px; padding: 16px 18px; border-top: 1px solid var(--bord, #e7e5e4); }
+.admin-body .rec-etape:first-child, .admin-body .rec-etape.suite { border-top: 0; }
+.admin-body .rec-etape.suite { padding-top: 0; }
+.admin-body .rec-rond { flex: 0 0 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; font-weight: 700; font-size: 16px; background: var(--indigo-fond); color: var(--accent); }
+.admin-body .rec-etape.suite .rec-rond { background: none; }
+.admin-body .rec-etape.fait .rec-rond { background: #dcfce7; color: #15803d; }
+.admin-body .rec-etape.attend .rec-rond { background: #f1ece3; color: #6b6458; }
+.admin-body .rec-texte { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; line-height: 1.4; }
+.admin-body .rec-texte b { font-size: 18px; }
+.admin-body .rec-texte span, .admin-body .rec-texte a { font-size: 16px; color: var(--muted, #78716c); }
+.admin-body .rec-texte a { color: var(--accent); font-weight: 600; text-decoration: none; white-space: nowrap; }
+.admin-body .rec-texte q { font-size: 16px; quotes: '« ' ' »'; }
+html .admin-body button.rec-bouton { flex: none; min-height: 48px !important; padding: 0 20px !important; font-size: 16px !important; border-radius: 14px !important; }
+.admin-body .rec-avis h3 { display: flex; justify-content: space-between; gap: 12px; margin: 20px 2px 10px; font-size: 20px; }
+.admin-body .rec-avis h3 .bon { color: #15803d; } .admin-body .rec-avis h3 .mauvais { color: #b91c1c; }
+.admin-body .rec-point { display: inline-block; width: 11px; height: 11px; border-radius: 50%; margin-right: 12px; background: #d6a21c; }
+.admin-body .rec-point.bon { background: #16a34a; } .admin-body .rec-point.mauvais { background: #dc2626; }
+.admin-body .rec-adresse .manque { color: #b91c1c; }
+.admin-body .rec-adresse .link { font-size: 16px; }
+html .admin-body .rec-feuille .fg-lignes { margin: 0 0 14px; }
+html .admin-body .rec-feuille .fg-ligne { min-height: 0; padding: 13px 16px; font-size: 17px; }
+html .admin-body .rec-feuille .fg-libelle { flex-basis: 40%; font-size: 16px; }
+html .admin-body .rec-feuille button.rec-ouvrir { width: 100%; min-height: 50px !important; margin: 0 0 14px; font-size: 17px !important; }
+.admin-body .rec-feuille .feuille-etiquette { margin-bottom: 12px; }
+.admin-body .rec-lien { display: block; margin: 0 0 16px; font-size: 16px; color: var(--accent); font-weight: 600; text-decoration: none; }
+@media (max-width: 860px) {
+  .admin-body .rec-etape { padding: 14px; gap: 12px; }
+  .admin-body .rec-texte b { font-size: 17px; }
+  html .admin-body button.rec-bouton { padding: 0 16px !important; }
+}
+/* Carte « À faire » : « Matériel reçu » (bouton) aussi haut que « Réclamer l'argent » et « Appeler » (liens). */
+html .admin-body .carte-a-faire .a-faire-actions:has(> a[href^="#client/"]) > button { min-height: 44px !important; }
 /* Rentabilité en gros (30/12) : « Modifier » et ⋮ sur une ligne, même au téléphone. */
 html .admin-body .rentabilite-titre { margin: 18px 0 8px; font-size: 18px; }
 html .admin-body .rentabilite-boutons { flex-wrap: nowrap; align-items: center; }
