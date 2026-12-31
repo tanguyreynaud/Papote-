@@ -2345,7 +2345,7 @@ function zoneMaterielRecu(c, t) {
     // Tablette cochée manquante : elle passe « Perdue » et sort de sa famille (plus de photos ni d'appels). La fenêtre
     // le dit, pour qu'une case cochée par erreur se voie avant (passe « erreurs de manip », 04/12).
     const perte = t && manquants.includes('tablette')
-      ? `\n\nLa tablette ${t.ref || ''} sera notée perdue : elle sort de sa famille.`.replace('  ', ' ') : '';
+      ? `\n\nLa tablette ${t.ref || ''} sera notée perdue : elle se verrouille et sort de sa famille.`.replace('  ', ' ') : '';
     const reste = Math.max(0, total - aRendre);
     const questionRetrouve = `Tout est retrouvé ?\n\nRetrouvé : **${nommer(retrouves)}**. Les ${resteDuAuRetour(c) / 100} € qui restaient dus ne seront plus demandés${dejaGarde ? `, et les ${dejaGarde} € gardés sont remboursés au client` : ''}.`;
     // Tout est revenu, rien à prélever ni à rendre : plus de fenêtre « Tout le matériel est revenu ? » (passe « moins de
@@ -2475,7 +2475,7 @@ function formulaireRemplacement(c, t) {
     accessoire: () => donnees.accessoires.map((a) => [a.id, `${a.nom} (${a.quantite || 0} en stock)`]),
   };
   const AIDE = {
-    tablette: 'Panne : d\'abord le retour de la tablette en panne (étiquette envoyée au client) ; la nouvelle ne part qu\'une fois l\'ancienne reçue. Casse : la tablette actuelle passe « en retour » et sa carte SIM passe dans la nouvelle. Perdue ou volée : elle passe « perdue », et la nouvelle part avec sa propre carte SIM. Casse, perte ou vol : prélevé au client avant l\'envoi.',
+    tablette: 'Panne : d\'abord le retour de la tablette en panne (étiquette envoyée au client) ; la nouvelle ne part qu\'une fois l\'ancienne reçue. Casse : la tablette actuelle passe « en retour » et sa carte SIM passe dans la nouvelle. Perdue ou volée : elle se verrouille, passe « perdue », et la nouvelle part avec sa propre carte SIM. Casse, perte ou vol : prélevé au client avant l\'envoi.',
     sim: 'L\'ancienne carte passe « suspendue » : pense à la résilier chez l\'opérateur.',
     accessoire: 'Le nouveau sort du stock. L\'ancien est compté jeté.',
   };
@@ -5780,7 +5780,7 @@ function actionsTablette(t, c) {
     t.etat === 'perdue' ? { libelle: 'Retrouvée', faire: changer('revenue', `${nom} est retrouvée ?\n\nElle passe « Revenue », à vérifier avant de repartir.`, {}, { oui: 'Elle est retrouvée' }) } : null,
     peut('a-reparer') ? { libelle: 'Mettre à réparer', faire: changer('a-reparer', `Mettre ${nom} à réparer ?\n\nElle ne repart pas tant qu'elle n'est pas réparée.`, {}, { oui: 'Mettre à réparer' }) } : null,
     peut('hors-service') ? { libelle: 'Déclarer hors service', danger: true, faire: changer('hors-service', `${nom} est hors service ?\n\nElle sort du parc pour de bon.`, {}, { oui: 'Hors service', danger: true }) } : null,
-    peut('perdue') ? { libelle: 'Déclarer perdue', danger: true, faire: changer('perdue', `${nom} est perdue ?\n\nElle sort du parc pour de bon.`, {}, { oui: 'Déclarer perdue', danger: true }) } : null,
+    peut('perdue') ? { libelle: 'Déclarer perdue', danger: true, faire: changer('perdue', t.fid ? `${nom} est perdue ou volée ?\n\nElle se verrouille, efface les photos et sort de sa famille.\n**Retrouvée, il faudra la réinstaller.**` : `${nom} est perdue ?\n\nElle sort du parc pour de bon.`, {}, { oui: 'Déclarer perdue', danger: true }) } : null,
     jamaisServi ? { libelle: 'Supprimer la fiche (créée par erreur)', danger: true, faire: supprimerFicheTablette } : null,
   ], `Actions pour ${nom}`, { menu: true });
   // L'étape suivante dans la carte « À faire » sous la frise (passe téléphone, 24/12), le reste dans le ⋮ en haut.
