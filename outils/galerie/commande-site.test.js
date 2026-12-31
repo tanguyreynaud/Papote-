@@ -83,6 +83,13 @@ async function remplir(page, { nom = 'Marie Dupont', email = 'marie@exemple.fr',
   await page.waitForFunction(() => document.getElementById('payer').getAttribute('aria-disabled') === 'false');
 }
 
+// « Payer », puis « Oui, payer » dans la fenêtre « C'est bien votre e-mail ? », qui attend 2,5 s (Tanguy, 31/12).
+async function payer(page) {
+  await page.locator('#payer').tap();
+  await page.locator('#mel-oui:not([aria-disabled])').waitFor();
+  await page.locator('#mel-oui').tap();
+}
+
 const visible = (page, sel) => page.locator(sel).isVisible();
 const texte = (page) => page.evaluate(() => document.body.innerText);
 
@@ -118,10 +125,84 @@ test('Double appui sur « Payer » : un seul paiement ouvert, « Un instant… �
   const x = b.x + b.width / 2, y = b.y + b.height / 2;
   await page.touchscreen.tap(x, y);
   await page.touchscreen.tap(x, y);
-  await page.touchscreen.tap(x, y);
+  // Le deuxième appui tombe sur la fenêtre qui vient de s'ouvrir : il ne touche pas « Modifier ».
+  await page.locator('#mel-adresse').waitFor();
+  assert.strictEqual(appels.length, 0);
+  await page.locator('#mel-oui:not([aria-disabled])').waitFor();
+  const o = await page.locator('#mel-oui').boundingBox();
+  for (let i = 0; i < 3; i++) await page.touchscreen.tap(o.x + o.width / 2, o.y + o.height / 2);
   await page.waitForTimeout(400);
   assert.strictEqual(await page.locator('#payer').innerText(), 'Un instant…');
   assert.strictEqual(appels.length, 1, `${appels.length} ouvertures de paiement pour un double appui`);
+  await ctx.close();
+});
+
+// « C'est bien votre e-mail ? » avant de payer (Tanguy, 31/12).
+const toucher = async (page, sel) => { const b = await page.locator(sel).boundingBox(); await page.touchscreen.tap(b.x + b.width / 2, b.y + b.height / 2); };
+test('E-mail relu avant de payer : « Oui, payer » attend, « Modifier » corrige, puis la page de paiement s\'ouvre avec la bonne adresse', async () => {
+  const { ctx, page, appels, erreurs } = await ouvrir('commande.html', { commander: 'attend' });
+  await remplir(page, { email: 'marie.dupnot@gmail.com' });
+  await page.locator('#payer').tap();
+  assert.strictEqual(await page.locator('#mel-adresse').innerText(), 'marie.dupnot@gmail.com');
+  await page.waitForTimeout(600);
+  await toucher(page, '#mel-oui'); // trop tôt : rien ne part, la fenêtre reste
+  await page.waitForTimeout(200);
+  assert.strictEqual(appels.length, 0);
+  assert.ok(await visible(page, '#mel-boite'));
+  await toucher(page, '#mel-non');
+  await page.fill('#mel-champ', 'marie.dupont');
+  await toucher(page, '#mel-oui');
+  assert.ok(await visible(page, '#mel-erreur'), 'adresse incomplète acceptée');
+  await page.fill('#mel-champ', 'Marie.Dupont@gmail.com');
+  await toucher(page, '#mel-oui');
+  await page.waitForFunction(() => document.getElementById('payer').textContent === 'Un instant…');
+  await page.waitForTimeout(200);
+  assert.strictEqual(appels.length, 1);
+  assert.strictEqual(new URL(appels[0]).searchParams.get('email'), 'marie.dupont@gmail.com');
+  assert.deepStrictEqual(erreurs, []);
+  await ctx.close();
+});
+// Faute sûre : pas moyen de garder « gmial.com » (Tanguy, 31/12). Doute (« grange.fr » existe) : le client choisit.
+test('E-mail « gmial.com » : refusé, la bonne adresse est proposée, même retapé', async () => {
+  const { ctx, page, appels } = await ouvrir('commande.html', { commander: 'attend' });
+  await remplir(page, { email: 'marie@gmial.com' });
+  await page.locator('#payer').tap();
+  assert.match(await page.locator('#mel-titre').innerText(), /Vouliez-vous dire gmail\.com/);
+  assert.strictEqual(await page.locator('#mel-adresse').innerText(), 'marie@gmail.com');
+  assert.ok(!(await visible(page, '#mel-garder')));
+  await page.waitForTimeout(600);
+  await toucher(page, '#mel-non');
+  await page.fill('#mel-champ', 'marie@hotmial.fr');
+  await toucher(page, '#mel-oui');
+  assert.strictEqual(await page.locator('#mel-adresse').innerText(), 'marie@hotmail.fr');
+  assert.strictEqual(appels.length, 0);
+  await page.locator('#mel-oui:not([aria-disabled])').tap();
+  await page.waitForTimeout(400);
+  assert.deepStrictEqual(appels.map((u) => new URL(u).searchParams.get('email')), ['marie@hotmail.fr']);
+  await ctx.close();
+});
+test('E-mail qui ressemble à une faute sans certitude : le client peut garder le sien', async () => {
+  const { ctx, page, appels } = await ouvrir('commande.html', { commander: 'attend' });
+  await remplir(page, { email: 'marie@grange.fr' });
+  await page.locator('#payer').tap();
+  await page.waitForTimeout(600);
+  await page.locator('#mel-garder').tap();
+  await page.waitForTimeout(400);
+  assert.deepStrictEqual(appels.map((u) => new URL(u).searchParams.get('email')), ['marie@grange.fr']);
+  await ctx.close();
+});
+test('Adresse qui ne peut rien recevoir (?refus=email) : la page le dit, « Payer » attend une autre adresse', async () => {
+  let n = 0;
+  const { ctx, page } = await ouvrir('commande.html', { commander: (r) => (++n === 1 ? renvoi(r, `${srv.url}/commande.html?refus=email`) : versStripe(r)) });
+  await remplir(page, { email: 'marie@monentreprsie.fr' });
+  await payer(page);
+  await page.locator('#avis').waitFor({ state: 'visible' });
+  await capture(page, 'refus-email');
+  assert.match(await page.locator('#avis').innerText(), /ne peut pas recevoir/);
+  assert.strictEqual(await page.locator('#payer').getAttribute('aria-disabled'), 'true');
+  await page.fill('#email', 'marie@monentreprise.fr');
+  await payer(page);
+  await page.waitForURL(/checkout\.stripe\.test/);
   await ctx.close();
 });
 
@@ -129,7 +210,7 @@ test('Le lien de paiement porte tout ce que le serveur exige (adresse, relais, n
   const { ctx, page, appels } = await ouvrir('commande.html', { commander: 'attend' });
   await remplir(page);
   await page.check('#accord');
-  await page.locator('#payer').tap();
+  await payer(page);
   await page.waitForTimeout(300);
   const q = new URL(appels[0]).searchParams;
   for (const k of ['padr', 'plat', 'plon', 'pinsee', 'relais', 'rnom', 'rcp', 'rville', 'rdest', 'email']) assert.ok(q.get(k), `paramètre ${k} absent`);
@@ -141,7 +222,7 @@ test('Le lien de paiement porte tout ce que le serveur exige (adresse, relais, n
 test('Retour arrière depuis la page de paiement : tout est encore rempli et « Payer » est de nouveau actif', async () => {
   const { ctx, page } = await ouvrir('commande.html');
   await remplir(page);
-  await page.locator('#payer').tap();
+  await payer(page);
   await page.waitForURL(/checkout\.stripe\.test/);
   await page.goBack();
   await page.waitForFunction(() => document.getElementById('payer') && document.getElementById('payer').getAttribute('aria-disabled') === 'false');
@@ -204,7 +285,7 @@ test('Commande gardée : oubliée après 24 heures ; une heure après « Payer �
   assert.strictEqual(await page.evaluate(() => localStorage.getItem('papote-commande')), null, 'et retirée du navigateur');
   // « Payer » touché : gardée une heure, pas plus.
   await remplir(page);
-  await page.locator('#payer').tap();
+  await payer(page);
   await page.waitForFunction(() => document.getElementById('payer').textContent === 'Un instant…');
   assert.ok(await page.evaluate(() => JSON.parse(localStorage.getItem('papote-commande')).p > 0), 'l\'heure du paiement est notée');
   await vieillir(page, 'p', 0.5);
@@ -301,7 +382,7 @@ const MEME_PAGE = 'https://checkout.stripe.test/c/pay/cs_test_audit';
 test('S1. Après avoir payé, la page de commande ne propose plus de payer la même commande', async () => {
   const { ctx, page } = await ouvrir('commande.html');
   await remplir(page);
-  await page.locator('#payer').tap();
+  await payer(page);
   await page.waitForURL(/checkout\.stripe\.test/);
   await page.locator('#payer').click();
   await page.waitForURL(/merci\.html/);
@@ -349,7 +430,7 @@ test('S2. Renvoyé par le serveur avec ?trop=1 : le client lit pourquoi le paiem
     commander: (r) => renvoi(r, `${srv.url}/commande.html?trop=1`),
   });
   await remplir(page);
-  await page.locator('#payer').tap();
+  await payer(page);
   await page.locator('#avis').waitFor({ state: 'visible' });
   await capture(page, 'S2-trop');
   assert.match(await page.locator('#avis').innerText(), /Plusieurs paiements ont été ouverts[\s\S]*attendez une heure/);
@@ -368,7 +449,7 @@ test('S3. Le client revient de la page de paiement alors qu\'il tient la derniè
     commander: (r) => { reservee = true; return versStripe(r); },
   });
   await remplir(page);
-  await page.locator('#payer').tap();
+  await payer(page);
   await page.waitForURL(/checkout\.stripe\.test/);
   // Lien « ← Papote » de la page Stripe (cancel_url) : la page de commande est rechargée.
   await page.locator('#retour').click();
@@ -458,7 +539,7 @@ for (const [motif, attendu, etape] of [['4g', /pas pu vérifier la 4G/, '#ok1'],
       commander: (r) => renvoi(r, `${srv.url}/commande.html?refus=${motif}`),
     });
     await remplir(page);
-    await page.locator('#payer').tap();
+    await payer(page);
     await page.locator('#avis').waitFor({ state: 'visible' });
     await capture(page, `S4-refus-${motif}`);
     assert.match(await page.locator('#avis').innerText(), attendu);
@@ -478,7 +559,7 @@ test('S5. Le paiement ne s\'ouvre pas (erreur du serveur) : le client revient su
     commander: (r) => (++n === 1 ? renvoi(r, `${srv.url}/commande.html?erreur=1`) : versStripe(r)),
   });
   await remplir(page);
-  await page.locator('#payer').tap();
+  await payer(page);
   await page.locator('#avis').waitFor({ state: 'visible' });
   await capture(page, 'S5-erreur');
   assert.match(page.url(), /127\.0\.0\.1/);
@@ -612,7 +693,7 @@ test('Statistiques : une commande complète compte chaque étape du tunnel une s
   await remplir(page);
   await page.fill('#email', 'marie@exemple.f');
   await page.fill('#email', 'marie@exemple.fr');
-  await page.locator('#payer').tap();
+  await payer(page);
   await page.waitForFunction(() => document.getElementById('payer').textContent === 'Un instant…');
   for (let i = 0; i < 40 && !comptes.some((q) => q.get('e') === 'paiement'); i++) await page.waitForTimeout(100);
   const etapes = comptes.map((q) => q.get('e'));
@@ -632,7 +713,7 @@ test('Statistiques : compteur en panne (réseau coupé) : la commande se fait qu
   await page.route('**/compter**', (r) => r.abort());
   await page.reload();
   await remplir(page);
-  await page.locator('#payer').tap();
+  await payer(page);
   await page.waitForFunction(() => document.getElementById('payer').textContent === 'Un instant…');
   assert.deepStrictEqual(erreurs, []);
   await ctx.close();
@@ -917,7 +998,7 @@ test('Nom du proche : même règle que le serveur (« Mamie <3 » refusé et exp
   assert.match(await page.locator('#manque').innerText(), /ne peut pas contenir/);
   await page.fill('#proche-nom', 'Ζωή');
   await page.waitForFunction(() => document.getElementById('payer').getAttribute('aria-disabled') === 'false');
-  await page.locator('#payer').tap();
+  await payer(page);
   await page.waitForTimeout(300);
   assert.strictEqual(new URL(appels[0]).searchParams.get('pnom'), 'Ζωή');
   const { nomALaCommande } = require('../../functions/nom-famille');
@@ -935,7 +1016,7 @@ test('Onglet fermé pendant le paiement, site rouvert : il tient la dernière ta
     commander: (r) => { reservee = true; return versStripe(r); },
   });
   await remplir(page);
-  await page.locator('#payer').tap();
+  await payer(page);
   await page.waitForURL(/checkout\.stripe\.test/);
   // Nouvel onglet du même navigateur : sessionStorage vide, localStorage gardé.
   const neuf = await ctx.newPage();
@@ -1030,7 +1111,7 @@ test('Deux onglets sur la commande, payée dans l\'un : l\'autre repart à zéro
 test('Payée, puis Retour jusqu\'à la commande : pas de page à moitié remplie par le navigateur, « Votre commande est bien payée »', async () => {
   const { ctx, page } = await ouvrir('commande.html');
   await remplir(page);
-  await page.locator('#payer').tap();
+  await payer(page);
   await page.waitForURL(/checkout\.stripe\.test/);
   await page.click('#payer');
   await page.waitForURL(/merci\.html/);
@@ -1111,7 +1192,7 @@ test('Offre sur la box : 19,90 €, la ville n\'est jamais demandée ni envoyée
   await page.goto(page.url().replace(/commande\.html.*/, 'commande.html?erreur=1'));
   assert.ok(await page.locator('#formules input[value=wifi]').isChecked(), 'repassée à la carte SIM');
   assert.ok(!(await visible(page, '#adresse')));
-  await page.locator('#payer').click();
+  await payer(page);
   await page.waitForTimeout(300);
   assert.match(appels[0], /formule=wifi/);
   assert.doesNotMatch(appels[0], /padr|plat=|plon=|pinsee/);

@@ -33,9 +33,11 @@ const { logger } = require('firebase-functions/v2');
 const { defineSecret, defineString } = require('firebase-functions/params');
 const admin = require('firebase-admin');
 const droitsAdmin = require('./droits-admin');
+const { sansDemo } = require('./compte-demo');
 const mail = require('./mail');
 const { avecHistorique, noter: noterHistorique, noterGesteFamille, lireHistorique } = require('./historique-admin');
 const sendcloud = require('./sendcloud');
+const interrupteurs = require('./interrupteurs');
 const livraison = require('./livraison');
 
 const STRIPE_SECRET = defineSecret('STRIPE_SECRET');
@@ -159,9 +161,15 @@ function lien(valeur) {
   return t && /^https:\/\//.test(t) ? t : null;
 }
 
-// Nature d'un mouvement Stripe (balance transaction) pour le livre des recettes.
+// Nature d'un mouvement Stripe (balance transaction) pour le livre des recettes. Un paiement contesté n'a pas de type à
+// lui chez Stripe : c'est un « adjustment » (repris, puis rendu si le litige est gagné), à lire dans reporting_category
+// ou dans son objet d'origine (docs.stripe.com/reports/balance-transaction-types, lu le 31/12/2026).
 function natureMouvement(bt) {
   const source = bt.source && typeof bt.source === 'object' ? bt.source : {};
+  const categorie = bt.reporting_category || '';
+  if (/^dispute/.test(categorie) || (bt.type === 'adjustment' && source.object === 'dispute')) return 'litige';
+  // Remboursement refusé par la banque du client : l'argent revient chez Papote.
+  if (bt.type === 'refund_failure' || categorie === 'refund_failure' || (bt.type === 'adjustment' && source.object === 'refund')) return 'remboursement';
   switch (bt.type) {
     case 'charge':
     case 'payment': {
@@ -180,6 +188,7 @@ function natureMouvement(bt) {
       return 'frais';
     case 'dispute':
     case 'payment_failure_refund':
+    case 'payment_reversal':
       return 'litige';
     default:
       return 'autre';
@@ -516,7 +525,7 @@ const debutTablette = (t) => (t && (t.acheteeLe || t.creeLe)) || null;
 // Le stock suit les commandes : ce que la nuit corrige quand une étape n'a pas été notée sur la tablette.
 // Renvoie les champs à changer ({ etat, commande }) ou null.
 const ETATS_PARTIS = ['envoyee', 'chez-client', 'en-retour'];
-function stockAJour(tablette, commande) {
+function stockAJour(tablette, commande, id = null) {
   if (!commande) return null;
   const retour = commande.restitution && commande.restitution.statut;
   if (ETATS_PARTIS.includes(tablette.etat)) {
@@ -524,6 +533,10 @@ function stockAJour(tablette, commande) {
     if (retour === 'rendue') return { etat: 'revenue' };
     // Famille préparée : la commande a sa famille dès le paiement, la tablette n'est chez le client qu'une fois
     // entrée dans la famille (tabletteRelieeLe, famille-preparee.js). Avant : la commande reliée.
+    // Tablette de remplacement : la commande est déjà « dans la famille » depuis la première ; celle-ci ne l'est qu'une
+    // fois allumée chez le client (remplacement.arriveeLe, chez-papote.js).
+    const r = commande.remplacement;
+    if (id && r && r.nouvelle === id && !r.arriveeLe) return null;
     if (tablette.etat === 'envoyee' && require('./famille-preparee').regles.tabletteDansLaFamille(commande)) return { etat: 'chez-client' };
   }
   // Commande annulée avant le départ : la tablette mise de côté redevient libre.
@@ -945,6 +958,9 @@ function verifierAdmin(request, fonction) {
   droitsAdmin.exigerDroit(request, fonction, HttpsError);
 }
 exports.verifierAdmin = verifierAdmin;
+// Retirée de l'admin, une personne garde son badge une heure : sa fiche est relue à chaque appel (passe sécurité 31/12 : elle
+// pouvait encore lire les clients, leur écrire, et inscrire son téléphone aux alertes pour de bon). avecHistorique le fait déjà.
+const verifierFiche = (request, fonction) => droitsAdmin.exigerFiche(request, fonction, db(), HttpsError);
 
 // La page admin réveille à l'ouverture les fonctions qu'elle appelle pour enregistrer ({ action: 'reveil' }) :
 // chacune démarre une fois en avance au lieu de faire attendre la première modification. Rien n'est lu ni écrit.
@@ -976,11 +992,15 @@ function effacerPieces(pieces) {
 
 exports.gestionDonnees = onCall(async (request) => {
   verifierAdmin(request, 'gestionDonnees');
+  await verifierFiche(request, 'gestionDonnees');
   // Tout est lu en même temps : « à vendre » et les batteries (qui attendent seulement le stock) ne font plus
   // deux allers-retours de plus vers la base après les autres lectures.
   const lectureStock = db().collection('stock').get();
   // Carte « État de Papote » de l'accueil (surveillance.js) : lue en même temps ; illisible = pas de carte.
   const lectureEtat = require('./surveillance').etatPourAdmin(db()).catch((e) => { logger.warn('État de Papote', e.message); return null; });
+  // Page Réglages > Automatique (interrupteurs.js) : illisible = la page le dit.
+  const lectureTaches = (a, s, c) => interrupteurs.pourAdmin(db(), { automatique: a, sauvegarde: s, courrier: c })
+    .catch((e) => { logger.warn('Tâches automatiques', e.message); return null; });
   // Relevé de la banque (25/12) : lu en même temps, illisible = pas de ligne « prélèvement sans facture ».
   const lectureBanque = Promise.all([db().collection('banque').where('date', '>=', Date.now() - 400 * 864e5).get(), db().doc('gestion/banque').get()])
     .catch((e) => { logger.warn('Relevé de la banque', e.message); return null; });
@@ -988,7 +1008,7 @@ exports.gestionDonnees = onCall(async (request) => {
     db().collection('commandes').get(),
     lectureStock,
     db().collection('depenses').get(),
-    db().collection('families').select('name', 'abonnement').get(),
+    db().collection('families').select('name', 'abonnement').get().then(sansDemo),
     db().doc('gestion/automatique').get(),
     db().doc('gestion/reglages').get(),
     db().doc('gestion/courrier').get(),
@@ -1027,11 +1047,13 @@ exports.gestionDonnees = onCall(async (request) => {
     droitsAdmin.peut(request.auth.token, 'gestionPoste')
       ? require('./suivi-installation').lister(db()).catch((e) => { logger.warn('Installations en cours', e.message); return []; }) : [],
   ]);
+  const annonce = await db().doc(require('./annonces').EN_COURS).get().catch((e) => { logger.warn('Message aux familles illisible', e.message); return null; });
   // Page « Services » (services.js) : départ + fiches modifiées ; illisible = liste de départ.
   const services = await require('./services').lire(db()).catch((e) => { logger.warn('Services', e.message); return require('./services').fusionner([]); });
   // Dépense de chaque service payant, reliée par le vendeur (services.js, relier).
   const relies = require('./services').relier(services, depenses.docs.map((d) => ({ id: d.id, ...d.data() })));
   const parFid = new Map(familles.docs.map((f) => [f.id, f.data()]));
+  const fiches = new Map(stock.docs.map((d) => [d.id, d.data()]));
   // Compte de la tablette -> sa fiche de stock (T-…), pour compter les alertes sur la page de la tablette.
   const ficheParCompte = new Map(stock.docs.filter((d) => d.get('tabletUid')).map((d) => [d.get('tabletUid'), d.id]));
   const ficheParFamille = new Map();
@@ -1090,7 +1112,11 @@ exports.gestionDonnees = onCall(async (request) => {
         materielOffert: regles.materielOffert(c),
         // Tablette en panne en attente de retour (A9), mois remboursés (A9), hospitalisations passées (A8).
         remplacement: c.remplacement ? { statut: c.remplacement.statut || null, raison: c.remplacement.raison || null, le: c.remplacement.le || null, kit: c.remplacement.kit || null, annuleLe: c.remplacement.annuleLe || null, annulePar: c.remplacement.annulePar || null,
-          nouvelle: c.remplacement.nouvelle || null, recueLe: c.remplacement.recueLe || null, renvoyeeLe: c.remplacement.renvoyeeLe || null, arriveeLe: c.remplacement.arriveeLe || null } : null,
+          nouvelle: c.remplacement.nouvelle || null, recueLe: c.remplacement.recueLe || null, renvoyeeLe: c.remplacement.renvoyeeLe || null, arriveeLe: c.remplacement.arriveeLe || null,
+          // Encore chez Papote, à déposer au relais : la même règle que le récap (statuts.js).
+          aPartir: statuts.remplacementAPartir(c, fiches.get(c.remplacement.nouvelle)) } : null,
+        // Promise « sous 3 à 5 jours ouvrés », pas partie : à envoyer d'abord.
+        enRetard: envoiEnRetard(c, Date.now()),
         moisRembourses: c.moisRembourses || null,
         // Panne finie : jours sans tablette et montant proposés à Tanguy (panne-prorata.js), un texte par panne.
         pannesProposees: panneProrata.lignesAFaire(c, mail.euros).map((texte, i) => ({ ...c.pannesProposees[i], texte })),
@@ -1145,6 +1171,8 @@ exports.gestionDonnees = onCall(async (request) => {
     etats: ETATS,
     categories: CATEGORIES,
     automatique: automatique.exists ? automatique.data() : null,
+    taches: await lectureTaches(automatique.exists ? automatique.data() : null, sauvegarde && sauvegarde.exists ? sauvegarde.data() : null,
+      courrier.exists ? courrier.data() : null),
     reglages: lireReglages(reglages.data()),
     courrier: courrier.exists ? courrier.data() : null,
     postesAAutoriser,
@@ -1182,6 +1210,8 @@ exports.gestionDonnees = onCall(async (request) => {
     etat: await lectureEtat,
     // Plus de 8 jours sans sauvegarde réussie : la ligne « À faire » (même texte que le récap), sinon null.
     sauvegardeAFaire: require('./sauvegarde-alerte').ligneAFaire(sauvegarde && sauvegarde.exists ? sauvegarde.data() : null, Date.now()),
+    // Panne annoncée aux familles et toujours affichée (annonces.js) : { titre, qui, depuis }, sinon null.
+    annonceAFaire: require('./annonces').aFaire(annonce && annonce.exists ? annonce.data() : null),
     // Cartes SIM sans réseau depuis plus de 2 h (sim-hors-service.js) : une ligne par panne, levée au retour du réseau.
     simAFaire: require('./sim-hors-service').lignesAFaire(pannesSim && pannesSim.exists ? pannesSim.data() : null),
     // Déclarations des familles pas encore traitées (declaration.js) : une ligne chacune, qui ouvre Clients > Déclarations.
@@ -1714,7 +1744,10 @@ async function remplacer(d, qui) {
     if (perdue && kit.get('simId')) await enregistrerSim(kit.get('simId'), { statut: 'suspendue', tablette: null }, qui);
     else if (kit.get('simId') && !neuve.get('simId')) await enregistrerSim(kit.get('simId'), { tablette: neuve.id }, qui);
     // La nouvelle tablette est notée sur la commande : son étiquette d'envoi est à part (etiquetteRemplacement).
-    await db().doc(`commandes/${commande}`).set({ remplacement: { kit: kit.id, nouvelle: neuve.id, raison, envoiLe: Date.now() } }, { merge: true });
+    await db().doc(`commandes/${commande}`).set({ remplacement: { kit: kit.id, nouvelle: neuve.id, raison, envoiLe: Date.now(),
+      // Gratuit (commande offerte) : pas de prélèvement noté juste avant. Les dates d'un remplacement d'avant ne comptent plus.
+      ...(montant > 0 ? {} : { statut: 'fait', montant: 0, le: Date.now(), par: qui }),
+      renvoyeeLe: FieldValue.delete(), arriveeLe: FieldValue.delete(), mailDepart: FieldValue.delete() } }, { merge: true });
     return { ok: true, montant, retour: !perdue };
   }
 
@@ -2766,8 +2799,8 @@ function versFacture(f) {
     ht: f.total_excluding_tax != null ? f.total_excluding_tax : f.total,
     tva: f.tax != null ? f.tax
       : (f.total_taxes || []).reduce((s, t) => s + (t.amount || 0), 0),
-    paye: f.amount_paid,
-    du: f.amount_remaining,
+    paye: ventes.payeDe(f),
+    du: ventes.duDe(f),
     lignes: ((f.lines && f.lines.data) || []).map((l) => l.description).filter(Boolean).join(' + '),
     lienPdf: f.invoice_pdf || null,
     lienPage: f.hosted_invoice_url || null,
@@ -2816,7 +2849,9 @@ async function lireMouvements(periode) {
       client: facturation.name || null,
       email: facturation.email || charge.receipt_email || null,
       facture: typeof charge.invoice === 'string' ? charge.invoice
-        : (charge.invoice && charge.invoice.id) || null,
+        : (charge.invoice && charge.invoice.id)
+          // Matériel prélevé à part : sa facture est faite la nuit et notée sur le paiement (facturerPenalites).
+          || (charge.metadata && charge.metadata.facture) || null,
       source: source.id || null,
     };
   });
@@ -2836,8 +2871,14 @@ function sansEssaisEffaces({ factures, mouvements, abonnements, test, commandes 
   };
 }
 
+const stripeEnTest = () => !STRIPE_SECRET.value().startsWith('sk_live_');
+// Ce qui compte comme argent reçu, dans les livres du mois et le récap du lundi : rien tant que Stripe est en mode test
+// (Tanguy, 31/12 : Papote ne vend rien en 2026), même pour l'abonnement d'essai encore en cours.
+const argentReel = (mouvements) => (stripeEnTest() ? [] : mouvements);
+
 exports.gestionStripe = onCall({ secrets: [STRIPE_SECRET], timeoutSeconds: 120 }, async (request) => {
   verifierAdmin(request, 'gestionStripe');
+  await verifierFiche(request, 'gestionStripe');
   const { debut, fin } = request.data || {};
   if (!Number.isFinite(debut) || !Number.isFinite(fin) || fin <= debut) {
     throw new HttpsError('invalid-argument', 'Période invalide.');
@@ -2852,7 +2893,7 @@ exports.gestionStripe = onCall({ secrets: [STRIPE_SECRET], timeoutSeconds: 120 }
   ]);
   const { factures, mouvements, abonnements } = sansEssaisEffaces({
     factures: toutesFactures.map(versFacture), mouvements: tousMouvements, abonnements: tousAbonnements,
-    test: !STRIPE_SECRET.value().startsWith('sk_live_'), commandes: new Set(commandes.docs.map((d) => d.id)),
+    test: stripeEnTest(), commandes: new Set(commandes.docs.map((d) => d.id)),
   });
 
   await lireLimitesCoupons(stripe(), abonnements);
@@ -2962,6 +3003,7 @@ async function rembourserPanne(snap, { debut, montant, qui }) {
 // Notifications de l'admin sur ce téléphone (push-admin.js, 25/12) : { action: 'ajouter' | 'retirer', jeton }.
 exports.gestionNotifAdmin = onCall({ maxInstances: 2 }, async (request) => {
   verifierAdmin(request, 'gestionNotifAdmin');
+  await verifierFiche(request, 'gestionNotifAdmin');
   if (reveil(request)) return { ok: true };
   const d = request.data || {};
   if (!['ajouter', 'retirer'].includes(d.action)) throw new HttpsError('invalid-argument', 'Action inconnue.');
@@ -2991,6 +3033,7 @@ async function banqueResume(lecture, depenses) {
 // Qui a écarté un débit reste noté sur l'opération (ignoreePar) : pas de fiche d'historique pour un relevé.
 exports.gestionBanque = onCall({ maxInstances: 2 }, async (request) => {
   verifierAdmin(request, 'gestionBanque');
+  await verifierFiche(request, 'gestionBanque');
   if (reveil(request)) return { ok: true };
   const d = request.data || {};
   const banque = require('./banque');
@@ -3055,6 +3098,7 @@ async function boiteContact(faire) {
 }
 exports.gestionEchangesMail = onCall({ secrets: [FACTURES_MOT_DE_PASSE, MAIL_MOT_DE_PASSE], maxInstances: 2, timeoutSeconds: 60 }, async (request) => {
   verifierAdmin(request, 'gestionEchangesMail');
+  await verifierFiche(request, 'gestionEchangesMail');
   if (reveil(request)) return { ok: true };
   const d = request.data || {};
   if (typeof d.commande !== 'string' || !d.commande) throw new HttpsError('invalid-argument', 'Commande manquante.');
@@ -3142,6 +3186,8 @@ exports.gestionCommande = onCall({ secrets: [STRIPE_SECRET, MAIL_MOT_DE_PASSE] }
   if (!snap.exists) throw new HttpsError('not-found', 'Commande introuvable.');
   // L'argent rendu : droit « Clients » (les colis seuls ne suffisent pas).
   if (['rembourserMois', 'rembourserPanne', 'panneNon', 'contestationReglee'].includes(request.data.action)) verifierAdmin(request, 'rembourser');
+  // La nouvelle adresse devient celle de la famille (elle y entre comme principale) : droit « Clients » aussi (31/12).
+  if (request.data.action === 'corrigerEmail') verifierAdmin(request, 'rembourser');
   // { action: 'retourEnMain', main } : Papote récupère lui-même la tablette (ou revient à Mondial Relay).
   // Seulement dans l'admin : la main propre n'est jamais proposée à la famille (Tanguy, 31/10).
   if (request.data.action === 'retourEnMain') {
@@ -3150,6 +3196,13 @@ exports.gestionCommande = onCall({ secrets: [STRIPE_SECRET, MAIL_MOT_DE_PASSE] }
     const main = request.data.main === true;
     await snap.ref.update({ 'restitution.mainPropreLe': main ? FieldValue.serverTimestamp() : FieldValue.delete() });
     return { ok: true, main };
+  }
+  // { action: 'corrigerEmail', email } : faute de frappe dans l'adresse donnée à la commande (adresse-client.js).
+  if (request.data.action === 'corrigerEmail') {
+    return require('./adresse-client').corriger({
+      db: db(), auth: admin.auth(), stripe: snap.get('stripeCustomerId') ? stripe() : null, commandeId: commande,
+      saisie: request.data.email, qui: request.auth.token.email || request.auth.uid, logger,
+    });
   }
   // { action: 'paiementVerifie' } : « C'est vérifié » sur un paiement douteux (fausses-commandes.js).
   if (request.data.action === 'paiementVerifie') {
@@ -3276,6 +3329,7 @@ async function enregistrerPiece(collection, id, nomBrut, type, contenu, genre) {
 
 exports.gestionPiece = onCall({ memory: '512MiB' }, async (request) => {
   verifierAdmin(request, 'gestionPiece');
+  await verifierFiche(request, 'gestionPiece');
   if (reveil(request)) return { ok: true };
   const d = request.data || {};
   const bucket = stockage();
@@ -3714,6 +3768,7 @@ exports.gestionLireFacture = onCall(
   { secrets: [ANTHROPIC_API_KEY, MAIL_MOT_DE_PASSE], timeoutSeconds: 180, memory: '512MiB' },
   async (request) => {
     verifierAdmin(request, 'gestionLireFacture');
+    await verifierFiche(request, 'gestionLireFacture');
     if (reveil(request)) return { ok: true };
     const d = request.data || {};
     const qui = request.auth.token.email || request.auth.uid;
@@ -3947,7 +4002,7 @@ async function synchroniserStock(bilan) {
   ]);
   const parId = new Map(commandes.docs.map((d) => [d.id, d.data()]));
   for (const t of stock.docs) {
-    const maj = stockAJour(t.data(), parId.get(t.get('commande')));
+    const maj = stockAJour(t.data(), parId.get(t.get('commande')), t.id);
     if (!maj) continue;
     try {
       // Revenue chez Papote (« Matériel reçu » noté, fiche pas suivie) : elle sort aussi de sa famille, comme à la main.
@@ -4105,7 +4160,7 @@ async function rapprocherStripe(bilan, maintenant) {
   const [abonnements, commandes, familles] = await Promise.all([
     tout(stripe().subscriptions.list({ status: 'all', limit: 100 })),
     db().collection('commandes').get(),
-    db().collection('families').select('name', 'abonnement').get(),
+    db().collection('families').select('name', 'abonnement').get().then(sansDemo),
   ]);
   const vivants = new Set(abonnements.filter((a) => regles.STRIPE_VIVANTS.includes(a.status)).map((a) => a.id));
   const connus = new Set(abonnements.map((a) => a.id));
@@ -4126,6 +4181,22 @@ async function rapprocherStripe(bilan, maintenant) {
 exports.retoursNonDeposes = retoursNonDeposes; // pour le parcours simulé (automatiser touche aussi Stripe)
 exports.retoursDoubles = retoursDoubles;
 
+// Les deux gestes de la nuit que Tanguy peut couper (interrupteurs.js). Rallumées, les factures repartent de la coupure.
+const PARTIES = {
+  depenses: async (bilan, maintenant) => { await depensesRecurrentes(maintenant, bilan); return bilan.depenses; },
+  factures: async (bilan, maintenant, coupure) => {
+    const debut = Math.min(maintenant, coupure || maintenant) - FENETRE;
+    await facturerPenalites(debut, bilan);
+    await avoirsRemboursements(debut, bilan);
+    return bilan.factures.length + bilan.avoirs.length;
+  },
+};
+const lancerPartie = (id, bilan = { factures: [], avoirs: [], depenses: 0, erreurs: [] }, maintenant = Date.now()) => interrupteurs.avec(db(), id, async ({ depuis }) => {
+  const avant = bilan.erreurs.length;
+  const n = await PARTIES[id](bilan, maintenant, depuis);
+  return { n, erreur: bilan.erreurs[avant] || null };
+}, { maintenant, logger });
+
 async function automatiser(qui) {
   const maintenant = Date.now();
   const bilan = { factures: [], avoirs: [], depenses: 0, stock: [], erreurs: [] };
@@ -4134,9 +4205,7 @@ async function automatiser(qui) {
   await aTrier.purger(outilsTri, maintenant).catch((e) => bilan.erreurs.push(`Documents à trier : ${e.message}`));
   await rattraperJumelages(bilan);
   await copierBatteries(bilan).catch((e) => bilan.erreurs.push(`Batteries : ${e.message}`));
-  await depensesRecurrentes(maintenant, bilan);
-  await facturerPenalites(maintenant - FENETRE, bilan);
-  await avoirsRemboursements(maintenant - FENETRE, bilan);
+  for (const id of Object.keys(PARTIES)) await lancerPartie(id, bilan, maintenant).catch((e) => bilan.erreurs.push(`${interrupteurs.TACHES[id].nom} : ${e.message}`));
   await rapprocherStripe(bilan, maintenant).catch((e) => bilan.erreurs.push(`Contrôle Stripe : ${e.message}`));
   await retoursDoubles(bilan).catch((e) => bilan.erreurs.push(`Retours en double : ${e.message}`));
   await retoursNonDeposes(bilan, maintenant).catch((e) => bilan.erreurs.push(`Étiquettes de retour : ${e.message}`));
@@ -4148,12 +4217,17 @@ async function automatiser(qui) {
   return bilan;
 }
 
+// « Lancer » de la page Automatique (gestionTache, index.js) : une seule partie de la nuit, ou toute la nuit (colis).
+exports.lancerPartie = lancerPartie;
+exports.automatiser = automatiser;
+
 // Tâches planifiées : lancées par taches.js (tachesHoraires), chacune à son heure.
 // Chaque jour à 4 h.
 exports.gestionAutomatique = () => automatiser('automatique');
 
 exports.gestionAutomatiser = onCall({ secrets: [STRIPE_SECRET, SENDCLOUD_API, MAIL_MOT_DE_PASSE], timeoutSeconds: 300 }, async (request) => {
   verifierAdmin(request, 'gestionAutomatiser');
+  await verifierFiche(request, 'gestionAutomatiser');
   return automatiser(request.auth.token.email || request.auth.uid);
 });
 
@@ -4208,6 +4282,7 @@ exports.gestionService = onCall(avecHistorique('gestionService', async (request)
 // { action: 'vu' } arrête le compte à rebours de la coupure totale. Noté dans le journal des fonctions.
 exports.gestionBudget = onCall({ maxInstances: 2 }, async (request) => {
   verifierAdmin(request, 'gestionBudget');
+  await verifierFiche(request, 'gestionBudget');
   if (reveil(request)) return { ok: true };
   const action = String((request.data || {}).action || '');
   if (!['relancer', 'vu'].includes(action)) throw new HttpsError('invalid-argument', 'Action inconnue.');
@@ -4512,6 +4587,7 @@ exports.gestionAnnulerEtiquette = onCall({ secrets: [SENDCLOUD_API] }, avecHisto
 // Ligne « e-mail perdu » réglée par Tanguy (client appelé, adresse corrigée à la main…) : elle quitte « À faire ».
 exports.gestionCourrielTraite = onCall(async (request) => {
   verifierAdmin(request, 'gestionCourrielTraite');
+  await verifierFiche(request, 'gestionCourrielTraite');
   if (reveil(request)) return { ok: true };
   const { id } = request.data || {};
   if (typeof id !== 'string' || !/^[A-Za-z0-9_-]{1,64}$/.test(id)) throw new HttpsError('invalid-argument', 'E-mail perdu manquant.');
@@ -5109,16 +5185,12 @@ const JOURS = (n) => n * JOUR;
 // Paiements reçus et remboursés depuis une date (centimes).
 async function argentDepuis(depuis) {
   const t = { encaisse: 0, rembourse: 0, paiements: 0 };
-  const mouvements = await tout(stripe().balanceTransactions.list({
-    created: { gte: Math.floor(depuis / 1000) }, limit: 100,
-  }));
-  for (const bt of mouvements) {
-    const nature = natureMouvement(bt);
+  for (const { nature, montant } of argentReel(await lireMouvements({ gte: Math.floor(depuis / 1000) }))) {
     if (nature === 'abonnement' || nature === 'tablette-non-rendue') {
-      t.encaisse += bt.amount;
+      t.encaisse += montant;
       t.paiements += 1;
     } else if (nature === 'remboursement' || nature === 'litige') {
-      t.rembourse += -bt.amount;
+      t.rembourse += -montant;
     }
   }
   return t;
@@ -5140,8 +5212,19 @@ function stockBasTexte(quoi, n) {
   return n ? `Stock bas : il reste ${n} carte${n > 1 ? 's' : ''} SIM en stock, à commander` : 'Stock bas : plus aucune carte SIM en stock, à commander';
 }
 
-function aFaire({ commandes, stock, depenses, automatique, maintenant, sims = [], accessoires = [], familles = [], courriels = [], sauvegarde = null, pannesSim = null, declarations = [], reglages = null, services = [], documentsATrier = 0 }) {
+// Commande payée pas partie après le délai promis (même délai que l'e-mail « part un peu plus tard », index.js retardDu).
+function envoiEnRetard(c, maintenant) {
+  if (c.expedition !== 'a-preparer' || (c.restitution && c.restitution.statut)) return false;
+  const depuis = ms(c.paiementConfirmeLe) || ms(c.creeLe);
+  return !!depuis && maintenant - depuis > JOURS(regles.ATTENTE_ENVOI);
+}
+
+function aFaire({ commandes, stock, depenses, automatique, maintenant, sims = [], accessoires = [], familles = [], courriels = [], sauvegarde = null, pannesSim = null, declarations = [], reglages = null, services = [], documentsATrier = 0, coupees = {}, annonce = null }) {
   const liste = [];
+  // Panne annoncée aux familles, toujours affichée (annonces.js) : avant tout le reste.
+  const panneAnnoncee = require('./annonces').aFaire(annonce, maintenant);
+  if (panneAnnoncee) liste.push(`${panneAnnoncee.titre} ${panneAnnoncee.qui} lisent ce message ${panneAnnoncee.depuis}`);
+  liste.push(...interrupteurs.lignesAFaire(coupees));
   // texte : « tablette(s) reçue(s) » → singulier ou pluriel selon n.
   const ajouter = (n, texte) => { if (n > 0) liste.push(`${n} ${texte.replace(/\(s\)/g, n > 1 ? 's' : '')}`); };
   const actives = commandes.filter((c) => c.expedition !== 'annulee');
@@ -5151,7 +5234,8 @@ function aFaire({ commandes, stock, depenses, automatique, maintenant, sims = []
   // Seul cas gardé (relecture du 08/12) : l'arrêt automatique à 30 jours de pause n'a pas marché depuis 2 jours
   // (arretsImpayes réessaie chaque matin). Sans cette ligne, la famille resterait en pause sans fin et la tablette
   // ne serait jamais réclamée, sans que Tanguy le sache.
-  for (const f of familles.filter((x) => x.statut === 'suspendu' && !x.resiliationLe)) {
+  // Arrêt des impayés coupé par Tanguy : la ligne « Tâche coupée » suffit.
+  for (const f of coupees.impayes ? [] : familles.filter((x) => x.statut === 'suspendu' && !x.resiliationLe)) {
     const depuis = ms(f.suspenduLe) || ms(f.majLe);
     if (!depuis || maintenant - depuis < JOURS(regles.SUSPENSION_RETOUR_JOURS + 2)) continue;
     liste.push(`Famille ${f.nom || f.id} en pause pour impayé depuis ${Math.floor((maintenant - depuis) / JOUR)} jours : l'arrêt automatique n'a pas marché, toucher « Arrêter l'abonnement » sur sa commande`);
@@ -5194,14 +5278,31 @@ function aFaire({ commandes, stock, depenses, automatique, maintenant, sims = []
   // Une tablette jumelée à une famille sans commande (tablette de test) n'est pas à vendre : elle ne compte pas.
   const dispo = stock.filter((t) => ['en-stock', 'preparee'].includes(t.etat) && (t.commande ? idsAEnvoyer.has(t.commande) : !t.fid)).length;
   ajouter(aEnvoyer, 'tablette(s) à envoyer');
+  // Les plus anciennes d'abord (semaine jouée du 31/12 : 8 commandes hors délai ne se distinguaient pas des autres).
+  const enRetard = actives.filter((c) => envoiEnRetard(c, maintenant)).sort((a, b) => ms(a.creeLe) - ms(b.creeLe));
+  if (enRetard.length) {
+    const noms = enRetard.slice(0, 3).map((c) => c.nom || c.email || c.id).join(', ');
+    liste.push(`Délai promis dépassé (3 à 5 jours ouvrés), à envoyer d'abord : ${noms}${enRetard.length > 3 ? ` et ${enRetard.length - 3} autre${enRetard.length > 4 ? 's' : ''}` : ''}`);
+  }
+  // Tablette réparée ou de remplacement encore chez Papote : un client sans tablette l'attend.
+  const parFiche = new Map(stock.map((t) => [t.id, t]));
+  for (const c of actives.filter((x) => statuts.remplacementAPartir(x, parFiche.get(x.remplacement && x.remplacement.nouvelle)))) {
+    const t = parFiche.get(c.remplacement.nouvelle);
+    liste.push(`Tablette ${t && t.ref ? `${t.ref} ` : ''}à renvoyer à ${c.nom || c.email || c.id} (${c.remplacement.statut === 'reparation' ? 'réparée' : 'remplacement'}), puis « Colis déposé » sur sa commande`);
+  }
   ajouter(Math.max(0, aEnvoyer - dispo), 'tablette(s) manquante(s) en stock pour les envoyer');
+  // Pareil pour les cartes SIM : celles déjà dans une tablette libre comptent, les tablettes sur la box n'en veulent pas.
+  const avecCarte = actives.filter((c) => idsAEnvoyer.has(c.id) && c.formule !== 'wifi').length;
+  const cartes = sims.filter((l) => ['stock', 'active'].includes(l.statut) && !l.tablette).length
+    + stock.filter((t) => t.simId && ['en-stock', 'preparee'].includes(t.etat) && (t.commande ? idsAEnvoyer.has(t.commande) : !t.fid)).length;
+  if (reglages) ajouter(Math.max(0, avecCarte - cartes), 'carte(s) SIM manquante(s) en stock pour les envoyer');
   // Stock bas (Tanguy, 21/12) : tablettes libres une fois les commandes à envoyer servies, sous le seuil réglé.
   // Sans réglages donnés (anciens appels, essais), pas de seuil : pas de ligne.
   if (reglages) {
     const libres = dispo - aEnvoyer;
     if (reglages.seuilTablettes > 0 && libres >= 0 && libres <= reglages.seuilTablettes) liste.push(stockBasTexte('tablette', libres));
     const simsLibres = sims.filter((l) => l.statut === 'stock' && !l.tablette).length;
-    if (reglages.seuilSim > 0 && simsLibres <= reglages.seuilSim) liste.push(stockBasTexte('sim', simsLibres));
+    if (reglages.seuilSim > 0 && simsLibres <= reglages.seuilSim && avecCarte <= cartes) liste.push(stockBasTexte('sim', simsLibres));
   }
   // Jamais retiré du relais, d'après le suivi : le colis est perdu ou revient. Sinon il est arrivé, la tablette pas installée.
   const vingtJours = actives.filter((c) => horsFamille(c) && ms(c.envoyeeLe) && maintenant - ms(c.envoyeeLe) > JOURS(20));
@@ -5258,7 +5359,7 @@ function aFaire({ commandes, stock, depenses, automatique, maintenant, sims = []
   ajouter(depenses.filter((d) => d.aVerifier).length, 'facture(s) reçue(s) par e-mail à vérifier');
   ajouter(stock.filter((t) => sansFacture(t, maintenant)).length,
     'tablette(s) reçue(s) sans facture depuis 7 jours : transférez la facture du vendeur à factures@mapapote.fr');
-  ajouter(sims.filter((l) => alertesSim(l, maintenant).length).length, 'carte(s) SIM à regarder (promo, activation, carte bancaire)');
+  ajouter(sims.filter((l) => alertesSim(l, maintenant).length).length, 'carte(s) SIM à regarder (suspendue, promo, activation, carte bancaire)');
   liste.push(...incoherences({ commandes: actives, stock, sims }));
   for (const a of accessoiresAPrevoir(accessoires, actives.filter((c) => c.expedition === 'a-preparer' && !retour(c)))) {
     liste.push(a.manque ? `${a.nom} : il en manque ${a.manque} pour les envois` : `${a.nom} : plus que ${a.quantite || 0} en stock`);
@@ -5284,11 +5385,11 @@ async function recapitulatif() {
   const maintenant = Date.now();
   const debutAnnee = new Date(new Date(maintenant).getFullYear(), 0, 1).getTime();
   const [commandesSnap, stockSnap, depensesSnap, familles, automatique, reglagesSnap, semaine, annee, abonnes, simsSnap,
-    accessoiresSnap, courriels, sauvegarde, pannesSim, declarations, services, documentsATrier] = await Promise.all([
+    accessoiresSnap, courriels, sauvegarde, pannesSim, declarations, services, documentsATrier, annonce] = await Promise.all([
     db().collection('commandes').get(),
     db().collection('stock').get(),
     db().collection('depenses').get(),
-    db().collection('families').select('name', 'abonnement').get(),
+    db().collection('families').select('name', 'abonnement').get().then(sansDemo),
     db().doc('gestion/automatique').get(),
     db().doc('gestion/reglages').get(),
     argentDepuis(maintenant - JOURS(7)),
@@ -5302,6 +5403,7 @@ async function recapitulatif() {
     require('./declaration').lireAFaire(db()),
     require('./services').lire(db()).catch(() => []),
     aTrier.lister(db).catch((e) => { logger.warn('Documents à trier', e.message); return []; }),
+    db().doc(require('./annonces').EN_COURS).get(),
   ]);
   // Bilan du chat d'aide : une rubrique du récap (avant le 09/12, un 2e e-mail le lundi à 9 h). Illisible : le récap part sans.
   const chat = await require('./support').chiffresSemaine().catch((e) => { logger.warn('Bilan du chat illisible', e.message); return null; });
@@ -5311,6 +5413,7 @@ async function recapitulatif() {
     return { id: d.id, ...c, abonnement: c.fid ? statut.get(c.fid) : c.statutStripe || null };
   });
   const reglages = lireReglages(reglagesSnap.data());
+  const { coupees } = await interrupteurs.lire(db()).catch(() => ({ coupees: {} }));
   const liste = aFaire({
     familles: familles.docs.map((f) => familleResume(f)),
     commandes,
@@ -5326,6 +5429,8 @@ async function recapitulatif() {
     reglages: lireReglages(reglagesSnap.data()),
     services,
     documentsATrier: documentsATrier.length,
+    coupees,
+    annonce: annonce.exists ? annonce.data() : null,
     maintenant,
   });
   const nouvelles = commandes.filter((c) => ms(c.creeLe) > maintenant - JOURS(7)).length;
@@ -5355,10 +5460,11 @@ async function recapitulatif() {
 }
 
 // Le lundi à 8 h (taches.js).
-exports.gestionRecap = () => recapitulatif();
+exports.gestionRecap = () => interrupteurs.avec(db(), 'recap', async () => { await recapitulatif(); return { n: 1 }; }, { logger });
 
 exports.gestionRecapMaintenant = onCall({ secrets: [STRIPE_SECRET, MAIL_MOT_DE_PASSE], timeoutSeconds: 300 }, async (request) => {
   verifierAdmin(request, 'gestionRecapMaintenant');
+  await verifierFiche(request, 'gestionRecapMaintenant');
   try {
     return await recapitulatif();
   } catch (e) {
@@ -5466,22 +5572,23 @@ async function enregistrerCsv(chemin, contenu) {
 
 // Livres d'une période [debut, fin) : fichiers dans Storage (gestion/archives/{cle}/) et pièces jointes.
 async function livresDe(debut, fin, cle) {
-  const [mouvements, depensesSnap] = await Promise.all([
+  const [tous, depensesSnap] = await Promise.all([
     lireMouvements({ gte: Math.floor(debut / 1000), lt: Math.floor(fin / 1000) }),
     db().collection('depenses')
       .where('date', '>=', Timestamp.fromMillis(debut)).where('date', '<', Timestamp.fromMillis(fin)).get(),
   ]);
+  const mouvements = argentReel(tous);
   const recettes = livreDesRecettes(mouvements, await numerosFactures(mouvements, debut - JOURS(35)));
   // Factures du mois copiées (rattrapage), puis contrôle « une facture = un PDF = un paiement ».
   const { factures } = await copierVentes(debut, fin);
+  // Paiements arrivés depuis, jusqu'à aujourd'hui : un mois refait plus tard (achatsChanges) a pu être payé bien après.
   const [apres, pieces] = await Promise.all([
-    lireMouvements({ gte: Math.floor(fin / 1000), lt: Math.floor((fin + JOURS(10)) / 1000) }),
+    lireMouvements({ gte: Math.floor(fin / 1000), lt: Math.floor(Math.max(Date.now(), fin + JOURS(10)) / 1000) }),
     piecesVente().get(),
   ]);
-  const test = factures.some((f) => f.livemode === false);
   const controle = ventes.controleMois({
-    factures: await facturesAGarder(factures, test),
-    mouvements: [...mouvements, ...apres],
+    factures: await facturesAGarder(factures, stripeEnTest()),
+    mouvements: [...tous, ...apres],
     pieces: pieces.docs.map((d) => ({ id: d.id, ...d.data() })),
   });
   const achats = registreDesAchats(depensesSnap.docs.map((d) => d.data()));
@@ -5509,6 +5616,15 @@ async function livresDe(debut, fin, cle) {
   };
 }
 
+// Le registre des achats d'un mois clos dit-il encore la même chose que la base ?
+async function achatsChanges(annee, mois, fiche) {
+  if (!fiche || !fiche.achats) return false;
+  const snap = await db().collection('depenses')
+    .where('date', '>=', Timestamp.fromMillis(debutMoisParis(annee, mois))).where('date', '<', Timestamp.fromMillis(debutMoisParis(annee, mois + 1)))
+    .select('montant').get();
+  return snap.size !== fiche.achats.nombre || snap.docs.reduce((t, d) => t + (d.get('montant') || 0), 0) !== fiche.achats.total;
+}
+
 // Clôture le mois écoulé, rattrape les mois précédents jamais clôturés (tant qu'ils ont de l'activité),
 // ou refait un mois précis (refaire : « AAAA-MM »). En décembre, ajoute l'année entière et le chiffre
 // d'affaires à reporter sur la déclaration de revenus. Envoie le tout à contact@mapapote.fr.
@@ -5517,6 +5633,7 @@ async function cloturer(maintenant, refaire) {
   const deja = (await ref.get()).data() || {};
   const faits = { ...(deja.mois || {}) };
   const aFaire = [];
+  const refaits = new Set();
   if (refaire) {
     const m = /^(\d{4})-(\d{2})$/.exec(String(refaire));
     if (!m || Number(m[2]) < 1 || Number(m[2]) > 12) throw new HttpsError('invalid-argument', 'Mois invalide.');
@@ -5526,7 +5643,10 @@ async function cloturer(maintenant, refaire) {
   } else {
     let { annee, mois } = moisPrecedent(maintenant);
     for (let i = 0; i < MAX_RATTRAPAGE; i += 1) {
-      if (!faits[cleMois(annee, mois)]) aFaire.push({ annee, mois, toujours: i === 0 });
+      const cle = cleMois(annee, mois);
+      if (!faits[cle]) aFaire.push({ annee, mois, toujours: i === 0 });
+      // Dépense ajoutée, corrigée ou supprimée après la clôture (facture arrivée en retard) : le registre est refait.
+      else if (await achatsChanges(annee, mois, faits[cle])) { aFaire.push({ annee, mois, toujours: true }); refaits.add(cle); }
       mois -= 1;
       if (mois === 0) { annee -= 1; mois = 12; }
     }
@@ -5536,6 +5656,7 @@ async function cloturer(maintenant, refaire) {
   const annees = {};
   const pieces = [];
   const resume = [];
+  const aRefaire = new Set();
   for (const m of aFaire) {
     const cle = cleMois(m.annee, m.mois);
     const { fiche, pieces: p } = await livresDe(debutMoisParis(m.annee, m.mois), debutMoisParis(m.annee, m.mois + 1), cle);
@@ -5547,27 +5668,33 @@ async function cloturer(maintenant, refaire) {
     }
     mois[cle] = fiche;
     pieces.push(...p);
+    if (refaire) refaits.add(cle);
     resume.push([`${MOIS_NOMS[m.mois - 1]} ${m.annee}`, [
+      refaits.has(cle) && faits[cle] ? `Refait${refaire ? '' : ' : des dépenses ont changé depuis la clôture'}. Ces fichiers remplacent les précédents.` : null,
       `Recettes : ${fiche.recettes.nombre} ligne${fiche.recettes.nombre > 1 ? 's' : ''}, ${eurosTexte(fiche.recettes.total)}`,
       `Achats : ${fiche.achats.nombre} ligne${fiche.achats.nombre > 1 ? 's' : ''}, ${eurosTexte(fiche.achats.total)}`,
       fiche.controle.length ? `Factures à vérifier : ${fiche.controle.join(' ; ')}` : 'Factures : chaque facture a sa copie PDF et son paiement',
+    ].filter(Boolean)]);
+    // L'année : à la clôture de décembre, et chaque fois qu'un de ses mois est refait ensuite (une seule fois par passage).
+    const a = String(m.annee);
+    if (m.mois === 12 || (deja.annees && deja.annees[a])) aRefaire.add(m.annee);
+  }
+  for (const annee of aRefaire) {
+    const a = String(annee);
+    const { fiche: ficheAnnee, pieces: pa } = await livresDe(debutMoisParis(annee, 1), debutMoisParis(annee + 1, 1), a);
+    annees[a] = ficheAnnee;
+    pieces.push(...pa);
+    resume.push([`Année ${a}`, [
+      `Chiffre d'affaires encaissé (paiements reçus moins remboursements) : ${eurosTexte(ficheAnnee.recettes.total)}`,
+      'Société à l\'impôt sur les sociétés : ce chiffre d\'affaires va dans le compte de résultat de la liasse fiscale (formulaires 2065 et 2033), à envoyer mi-mai. À vérifier sur impots.gouv.fr.',
+      `Achats de l'année : ${eurosTexte(ficheAnnee.achats.total)}`,
     ]]);
-    if (m.mois === 12) {
-      const a = String(m.annee);
-      const { fiche: ficheAnnee, pieces: pa } = await livresDe(debutMoisParis(m.annee, 1), debutMoisParis(m.annee + 1, 1), a);
-      annees[a] = ficheAnnee;
-      pieces.push(...pa);
-      resume.push([`Année ${a}`, [
-        `Chiffre d'affaires encaissé (paiements reçus moins remboursements) : ${eurosTexte(ficheAnnee.recettes.total)}`,
-        'Société à l\'impôt sur les sociétés : ce chiffre d\'affaires va dans le compte de résultat de la liasse fiscale (formulaires 2065 et 2033), à envoyer mi-mai. À vérifier sur impots.gouv.fr.',
-        `Achats de l'année : ${eurosTexte(ficheAnnee.achats.total)}`,
-      ]]);
-    }
   }
   if (!Object.keys(mois).length) return { ok: true, mois: [] };
+  if (stripeEnTest()) resume.unshift(['Stripe est encore en mode test', ['Aucune vente réelle : les paiements d\'essai ne sont pas comptés, les recettes sont à 0 €.']]);
   await ref.set({ mois, ...(Object.keys(annees).length ? { annees } : {}) }, { merge: true });
 
-  const titres = resume.filter(([t]) => !t.startsWith('Année')).map(([t]) => t);
+  const titres = resume.filter(([t]) => !/^(Année|Stripe)/.test(t)).map(([t]) => t);
   let envoye = true;
   try {
     await mail.envoyer({
@@ -5587,10 +5714,15 @@ async function cloturer(maintenant, refaire) {
 const OPTIONS_CLOTURE = { secrets: [STRIPE_SECRET, MAIL_MOT_DE_PASSE], memory: '512MiB', timeoutSeconds: 540 };
 
 // Le 1er du mois à 5 h (taches.js).
-exports.gestionCloture = () => cloturer(Date.now());
+// E-mail pas parti : les livres sont gardés, mais Tanguy doit le savoir (ligne rouge de la page Automatique).
+exports.gestionCloture = () => interrupteurs.avec(db(), 'livres', async () => {
+  const r = await cloturer(Date.now());
+  return { n: (Array.isArray(r.mois) ? r.mois : []).length, erreur: r.envoye === false ? 'e-mail non envoyé' : null };
+}, { logger });
 
 exports.gestionCloturer = onCall(OPTIONS_CLOTURE, async (request) => {
   verifierAdmin(request, 'gestionCloturer');
+  await verifierFiche(request, 'gestionCloturer');
   return cloturer(Date.now(), (request.data || {}).mois || null);
 });
 
@@ -5835,7 +5967,8 @@ async function estUnePersonne(adresse) {
 }
 
 const facturesContact = require('./factures-contact');
-async function releverFactures() {
+// depuis : date de la coupure, juste après un rallumage (interrupteurs.js) ; sinon les 4 derniers jours.
+async function releverFactures({ depuis: coupure = null } = {}) {
   const { ImapFlow } = require('imapflow');
   const { simpleParser } = require('mailparser');
   const [hote, port, utilisateur] = FACTURES_IMAP.value().split(':');
@@ -5876,7 +6009,7 @@ async function releverFactures() {
     let plafondAtteint = false;
     // Boîte de réception, puis courrier indésirable : un e-mail transféré peut y être classé par OVH.
     const dossiers = ['INBOX', ...(await client.list()).filter((b) => b.specialUse === '\\Junk').map((b) => b.path)];
-    const depuis = new Date(Date.now() - 4 * 86400000);
+    const depuis = new Date(Math.min(Date.now(), coupure || Date.now()) - 4 * 86400000);
     for (const dossier of dossiers) {
       const verrou = await client.getMailboxLock(dossier);
       try {
@@ -5887,7 +6020,7 @@ async function releverFactures() {
         // Arrivées à contact@ : boîte de réception seulement, un indésirable au nom d'un vendeur est sans doute un faux.
         const directs = new Set(dossier === 'INBOX' ? (await facturesContact.chercher(client, depuis, vendeurs)).filter((u) => !uids.includes(u)) : []);
         for (const uid of [...uids, ...directs]) {
-          if (lus >= 20) break;
+          if (lus >= 20) { bilan.incomplet = true; break; }
           const direct = directs.has(uid);
           const entete = await client.fetchOne(String(uid), { envelope: true, ...(direct ? { bodyStructure: true } : {}) }, { uid: true });
           const cle = String((entete && entete.envelope && entete.envelope.messageId) || `uid-${uid}`).slice(0, 200);
@@ -6034,12 +6167,14 @@ async function releverFactures() {
         verrou.release();
       }
     }
+    if (plafondAtteint || inconnusEnAttente) bilan.incomplet = true;
     if (plafondAtteint) bilan.ignorees.push(lusJour >= COURRIER_LUS_PAR_JOUR ? `Plus de ${COURRIER_LUS_PAR_JOUR} e-mails lus aujourd'hui : la suite sera lue demain.`
       : 'Beaucoup de pages lues aujourd\'hui : la suite sera lue demain.');
     if (inconnusEnAttente) bilan.ignorees.push(`${inconnusEnAttente} e-mail${inconnusEnAttente > 1 ? 's' : ''} d'expéditeurs inconnus en plus aujourd'hui : gardé${inconnusEnAttente > 1 ? 's' : ''} dans la boîte, à regarder s'il manque une facture.`);
     if (traites.length || lus) await vusRef.set({ ids: [...vus].slice(-1000), jour, lusJour, inconnusJour });
     await client.logout();
   } catch (e) {
+    bilan.arret = e.authenticationFailed ? 'mot de passe refusé' : e.message;
     bilan.erreurs.push(`Boîte ${utilisateur} : ${e.authenticationFailed ? 'mot de passe refusé' : e.message}`);
     client.close();
   }
@@ -6061,9 +6196,16 @@ const OPTIONS_COURRIER = {
 
 // Toutes les heures (taches.js).
 exports.gestionCourrier = async () => {
+  // Le rangement des articles et les archives ne se coupent pas : seulement la lecture des factures.
   await rangerArticles().catch((e) => logger.error('Articles pas rangés', e.message));
   await archiverMouvements().catch((e) => logger.error('Entrées et sorties pas archivées', e.message));
-  return releverFactures();
+  return interrupteurs.avec(db(), 'courrier', async ({ depuis }) => {
+    const r = await releverFactures({ depuis });
+    // Boîte illisible : tâche ratée, pour que la surveillance prévienne au bout de deux heures (les e-mails ne sont repris
+    // que pendant 4 jours).
+    if (r.arret) throw new Error(`boîte des factures illisible : ${r.arret}`);
+    return { n: r.rangees.length, erreur: r.erreurs[0] || null, incomplet: r.incomplet === true };
+  }, { logger });
 };
 
 // Articles entrés avant le 29/12 avec le nom du vendeur ou comptés au paquet : remis en ordre une seule fois, d'après la
@@ -6101,6 +6243,7 @@ exports.rangerArticles = rangerArticles;
 
 exports.gestionCourrierMaintenant = onCall(OPTIONS_COURRIER, async (request) => {
   verifierAdmin(request, 'gestionCourrierMaintenant');
+  await verifierFiche(request, 'gestionCourrierMaintenant');
   return releverFactures();
 });
 
@@ -6179,7 +6322,7 @@ async function lireContacts() {
     db().collection('commandes').get(),
     db().collection('paniers').get().catch(() => ({ docs: [] })),
     db().collection('contacts').get(),
-    db().collection('families').select('abonnement').get(),
+    db().collection('families').select('abonnement').get().then(sansDemo),
   ]);
   const statuts = new Map(familles.docs.map((f) => [f.id, f.get('abonnement.statut') || null]));
   return fusionnerContacts({
@@ -6195,6 +6338,7 @@ const emailInformation = mail.information;
 
 exports.gestionClients = onCall(async (request) => {
   verifierAdmin(request, 'gestionClients');
+  await verifierFiche(request, 'gestionClients');
   const [contacts, campagnes] = await Promise.all([
     lireContacts(),
     db().collection('campagnes').orderBy('le', 'desc').limit(20).get(),
@@ -6205,12 +6349,13 @@ exports.gestionClients = onCall(async (request) => {
 // { email, consentement } : l'admin note un accord donné de vive voix ou par écrit (ou le retire).
 exports.gestionConsentement = onCall(async (request) => {
   verifierAdmin(request, 'gestionConsentement');
+  await verifierFiche(request, 'gestionConsentement');
   const d = request.data || {};
   const email = emailPropre(d.email);
   if (!email || typeof d.consentement !== 'boolean') throw new HttpsError('invalid-argument', 'E-mail ou choix manquant.');
   await db().doc(`contacts/${cleContact(email)}`).set({
     email, consentement: d.consentement, source: 'admin', majLe: Date.now(), par: request.auth.token.email || request.auth.uid,
-    ...(d.consentement ? { desinscritLe: FieldValue.delete() } : {}),
+    ...(d.consentement ? { desinscritLe: FieldValue.delete(), desinscritAvant: FieldValue.delete() } : {}),
   }, { merge: true });
   return { ok: true };
 });
@@ -6218,6 +6363,7 @@ exports.gestionConsentement = onCall(async (request) => {
 // { objet, message, emails, test } : test → à l'admin seulement ; sinon aux e-mails choisis qui ont accepté.
 exports.gestionCampagne = onCall({ secrets: [MAIL_MOT_DE_PASSE], timeoutSeconds: 540 }, async (request) => {
   verifierAdmin(request, 'gestionCampagne');
+  await verifierFiche(request, 'gestionCampagne');
   const d = request.data || {};
   const objet = typeof d.objet === 'string' ? d.objet.trim().slice(0, 150) : '';
   const message = typeof d.message === 'string' ? d.message.trim().slice(0, 10000) : '';
@@ -6866,6 +7012,7 @@ exports.regles = { masqueesActives, suivreMasquees,
 // { action: 'lire', type, id } rend les derniers changements d'une fiche.
 exports.gestionHistorique = onCall(async (request) => {
   verifierAdmin(request, 'gestionHistorique');
+  await verifierFiche(request, 'gestionHistorique');
   if (reveil(request)) return { ok: true };
   if (request.data && request.data.action === 'lire') return lireHistorique(request);
   return noterGesteFamille(request);

@@ -7,14 +7,15 @@ const dette = require('./dette');
 
 const LIEN = 'https://mapapote.fr/regler';
 const lien = (id, jeton) => `${LIEN}?c=${encodeURIComponent(id)}&j=${encodeURIComponent(jeton)}`;
-// Le lien des e-mails pour cette commande ; son jeton est créé au premier besoin et ne change plus.
-async function lienPour(ref) {
+// Le lien des e-mails pour cette commande ; son jeton est créé au premier besoin et ne change qu'avec le payeur (payeur.js).
+const lienPour = async (ref) => lien(ref.id, await jetonDe(ref));
+async function jetonDe(ref) {
   let jeton = (await ref.get()).get('jetonRegler');
   if (!jeton) {
     jeton = require('node:crypto').randomBytes(16).toString('hex');
     await ref.set({ jetonRegler: jeton }, { merge: true });
   }
-  return lien(ref.id, jeton);
+  return jeton;
 }
 const euros = (centimes) => `${(centimes / 100).toFixed(2).replace('.', ',')} €`;
 
@@ -45,8 +46,9 @@ async function annonce(stripe, id) {
   return aPayer.length ? { texte: `${euros(somme(aPayer))} en retard seront prélevés dès que vous validez.`, factures: aPayer.map((f) => f.id).join(',') } : null;
 }
 
-// La page Stripe où mettre sa carte, ou null s'il n'y a plus rien à régler.
-async function page({ stripe, id, retour, annule }) {
+// La page Stripe où mettre sa carte, ou null s'il n'y a plus rien à régler. ref : la commande.
+async function page({ stripe, ref, retour, annule }) {
+  const { id } = ref;
   const dit = await annonce(stripe, id);
   if (!dit) return null;
   const abo = await stripe.subscriptions.retrieve(id);
@@ -60,7 +62,7 @@ async function page({ stripe, id, retour, annule }) {
     customer: abo.customer,
     locale: 'fr',
 custom_text: { submit: { message: `${dit.texte}${continu ? ' Cette carte servira aussi pour les prochains mois.' : ''}` } },
-    metadata: { regler: '1', abonnement: id, factures: dit.factures },
+    metadata: { regler: '1', abonnement: id, factures: dit.factures, jeton: await jetonDe(ref) },
     success_url: retour,
     cancel_url: annule || retour,
   });
@@ -69,7 +71,7 @@ custom_text: { submit: { message: `${dit.texte}${continu ? ' Cette carte servira
 
 // Page validée : la carte devient celle de l'abonnement, puis chaque mois dû est réglé. Rejouable (une clé par facture).
 // → { paye, reste, refuse } (centimes) ; refuse : la banque a dit non, on s'arrête au premier refus.
-async function encaisser({ stripe, session, logger }) {
+async function encaisser({ stripe, ref, session, logger }) {
   const id = (session.metadata || {}).abonnement;
   if (!id || !session.setup_intent) return null;
   const intention = await stripe.setupIntents.retrieve(typeof session.setup_intent === 'string' ? session.setup_intent : session.setup_intent.id);
@@ -77,6 +79,12 @@ async function encaisser({ stripe, session, logger }) {
   const abo = await stripe.subscriptions.retrieve(id);
   if (intention.status !== 'succeeded' || !pm || abo.customer !== session.customer) {
     logger.warn(`Commande ${id} : carte pour régler le retard (${intention.id}, ${intention.status}), rien fait.`);
+    return null;
+  }
+  // Payeur changé pendant que la page était ouverte : la carte de l'ancien n'est ni prélevée, ni gardée pour la suite.
+  if (session.metadata.jeton && session.metadata.jeton !== (await ref.get()).get('jetonRegler')) {
+    logger.warn(`Commande ${id} : page « Régler » d'avant le changement de payeur, rien prélevé.`);
+    await stripe.paymentMethods.detach(pm).catch((e) => logger.warn(`Commande ${id} : carte de l'ancien payeur pas retirée`, e.message));
     return null;
   }
   await stripe.customers.update(session.customer, { invoice_settings: { default_payment_method: pm } });

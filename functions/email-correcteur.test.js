@@ -1,7 +1,7 @@
 // Fautes de frappe dans l'e-mail sur le site (vitrine/email-correcteur.js, Tanguy 12/11 point 43).
 const test = require('node:test');
 const assert = require('node:assert');
-const { suggestion } = require('../vitrine/email-correcteur.js');
+const { suggestion, sure } = require('../vitrine/email-correcteur.js');
 
 test('fautes courantes : la bonne adresse est proposée', () => {
   const cas = {
@@ -24,4 +24,20 @@ test('adresses correctes ou inconnues : rien n\'est proposé (on ne gêne jamais
     '', 'jean', '@gmail.com', 'jean@', null]) {
     assert.strictEqual(suggestion(mel), null, String(mel));
   }
+});
+
+test('vraies boîtes d\'autres pays ou peu connues : jamais prises pour des fautes (31/12)', () => {
+  for (const d of ['mail.com', 'ymail.com', 'email.com', 'mailo.com', 'hotmail.be', 'hotmail.it', 'hotmail.co.uk', 'yahoo.be', 'yahoo.es', 'yahoo.co.uk',
+    'outlook.be', 'live.be', 'gmx.net', 'telenet.be', 'skynet.be', 'pt.lu', 'orange.be', 'wanadoo.es', 'laposte.fr', 'sfr.com']) {
+    assert.strictEqual(sure('jean@' + d), null, d);
+    if (d !== 'laposte.fr') assert.strictEqual(suggestion('jean@' + d), null, d);
+  }
+});
+
+test('fautes sûres : imposées au moment de payer ; dans le doute, seulement proposées', () => {
+  const sures = { 'gmial.com': 'gmail.com', 'gmial.fr': 'gmail.com', 'gmail.fr': 'gmail.com', 'gmail.con': 'gmail.com', 'gmal.com': 'gmail.com', 'hotmial.com': 'hotmail.com',
+    'hotmial.fr': 'hotmail.fr', 'hotmial.be': 'hotmail.be', 'hotmail.con': 'hotmail.com', 'ornage.fr': 'orange.fr', 'wanado.fr': 'wanadoo.fr', 'yahou.fr': 'yahoo.fr',
+    'outlok.com': 'outlook.com', 'lapost.net': 'laposte.net', 'iclud.com': 'icloud.com', 'monentreprise.con': 'monentreprise.com', 'free.f': 'free.fr' };
+  for (const [d, voulu] of Object.entries(sures)) assert.strictEqual(sure('jean@' + d), 'jean@' + voulu, d);
+  for (const d of ['tree.fr', 'grange.fr', 'orage.fr', 'cabinet.cm', 'gmail.com', 'orange.fr', 'mapapote.fr']) assert.strictEqual(sure('jean@' + d), null, d);
 });

@@ -27,6 +27,7 @@ const mail = require('./mail');
 const journal = require('./journal-alertes');
 const menage = require('./menage');
 const sessions = require('./sessions');
+const { FORMULE_BOX } = require('./abonnement');
 
 // Appel ou SOS qui ne fait sonner aucun téléphone (D1, Tanguy 2026-10-27) : tous les proches le savent par
 // e-mail (mêmes réglages que index.js ; en simulation, l'envoi lui-même, mail.expedier, est remplacé).
@@ -68,7 +69,9 @@ async function prevenirSansTelephone(db, fid, uids, { nom, sos }) {
   const fiches = uids.length ? await db.getAll(...uids.map((uid) => db.doc(`families/${fid}/members/${uid}`))) : [];
   const emails = [...new Set(fiches.map((m) => m.exists && m.get('email')).filter(Boolean).map((e) => String(e).toLowerCase()))];
   logger.warn(`Famille ${fid} : ${sos ? 'SOS' : 'appel'} de la tablette sans aucun téléphone joignable, ${emails.length} e-mail(s)`);
-  const contenu = mail.appelSansTelephone({ nom, sos, lien: APPLI });
+  // Offre sur la box : pas de carte SIM. Une lecture ratée ne doit jamais retenir l'alerte : l'e-mail part quand même.
+  const surBox = await db.doc(`families/${fid}`).get().then((f) => f.get('abonnement.formule') === FORMULE_BOX, () => false);
+  const contenu = mail.appelSansTelephone({ nom, sos, lien: APPLI, surBox });
   const envois = emails.map((a) => mail.envoyer({
     smtp: MAIL_SMTP.value(), expediteur: MAIL_EXPEDITEUR.value(), motDePasse: MAIL_MOT_DE_PASSE.value(), a, contenu,
   }));

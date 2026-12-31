@@ -76,3 +76,12 @@ test('fiche gardée : type, numéro, montant, abonnement, empreinte', () => {
   assert.strictEqual(a.total, 6000);
   assert.strictEqual(a.facture, 'in_1');
 });
+
+test('facture payée hors Stripe (matériel prélevé à part) : payée en entier, rien de dû ; le vrai Stripe écrit 0 payé, tout dû (31/12)', () => {
+  const f = facture({ paid_out_of_band: true, total: 20000, amount_due: 20000, amount_paid: 0, amount_remaining: 20000, subscription: null });
+  assert.deepStrictEqual([v.payeDe(f), v.duDe(f)], [20000, 0]);
+  assert.deepStrictEqual([v.payeDe(facture({ amount_remaining: 0 })), v.duDe(facture({ amount_remaining: 0 }))], [2500, 0]);
+  const pieces = [{ id: 'in_1', type: 'facture', numero: 'PAP-0001' }];
+  assert.deepStrictEqual(v.controleMois({ factures: [f], mouvements: [{ facture: 'in_1', montant: 20000 }], pieces }), []);
+  assert.match(v.controleMois({ factures: [f], mouvements: [], pieces }).join(), /200,00.€.*aucun paiement trouvé/);
+});

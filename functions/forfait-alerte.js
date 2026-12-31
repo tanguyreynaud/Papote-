@@ -148,11 +148,13 @@ async function alerteForfait(envoyerMail, { auth, estActif, pousser = require('.
   // Pause hospitalisation, deuil, tablette dans le carton du retour (alertes.famillesEnPause) : pas de « le forfait de
   // la tablette est presque épuisé » non plus (2e passe « états de transition », 09/12). Rien n'est noté : si
   // l'abonnement reprend pendant ce forfait, l'e-mail part alors.
-  const enPause = await require('./alertes').famillesEnPause(db, maintenant).catch((e) => { logger.warn('Pauses illisibles', e.message); return new Set(); });
+  const enPause = await require('./alertes').famillesEnPause(db, maintenant); // illisible : l'heure suivante réessaie, jamais envoyé à une famille en deuil
+  let prevenues = 0;
   for (const fam of familles.docs) {
     const f = fam.data();
     if (!estActif(f.abonnement) || enPause.has(fam.id)) continue;
-    const tablettes = await fam.ref.collection('members').where('role', '==', 'tablette').get();
+    const tablettes = await fam.ref.collection('members').where('role', '==', 'tablette').get()
+      .catch((e) => { logger.error(`Famille ${fam.id} : forfait non vérifié`, e.message); return { docs: [] }; });
     for (const t of require('./chez-papote').chezLaFamille(f, tablettes.docs)) {
       const tablette = t.data();
       const etat = etatForfait(tablette, f.forfaitSim, maintenant);
@@ -180,6 +182,7 @@ async function alerteForfait(envoyerMail, { auth, estActif, pousser = require('.
             courriels = envois.filter((r) => r.status === 'fulfilled').length;
           }
           await journal.noter(db, { genre: 'forfait', fid: fam.id, tablette: t.id, telephones: telephones || courriels });
+          prevenues += 1;
         }
         await t.ref.update({ alerteForfait: d.note });
         logger.info(`Famille ${fam.id}, tablette ${t.id} : forfait à ${etat.pourCent} % (${etat.type})`, d);
@@ -189,6 +192,7 @@ async function alerteForfait(envoyerMail, { auth, estActif, pousser = require('.
       }
     }
   }
+  return prevenues;
 }
 
 module.exports = {

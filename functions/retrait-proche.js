@@ -64,6 +64,23 @@ async function oublierInvitation({ db, fid, fiche, le = Date.now() }) {
   });
 }
 
+// Un responsable retiré par un autre : les invitations qu'il avait faites et que personne n'a encore acceptées partent avec
+// lui (passe sécurité 31/12). Sinon, fâché, il s'invitait d'avance à une 2e adresse et rentrait seul pendant 30 jours.
+// « par » est posé par le serveur (inviterParEmail) ; une invitation sans « par » n'est pas passée par l'appli normale.
+// Parti de lui-même : ses invitations restent.
+async function oublierSesInvitations({ db, fid, uid, fiche, auteur, le = Date.now() }) {
+  if (!fiche || fiche.role !== 'famille' || (fiche.status || 'active') !== 'active' || !uid || auteur === uid) return 0;
+  const invitations = (await db.collection(`families/${fid}/invitations`).get()).docs;
+  let n = 0;
+  for (const d of invitations) {
+    const creee = d.get('createdAt');
+    if (d.get('preparee') === true || (d.get('par') && d.get('par') !== uid)) continue;
+    if (creee && typeof creee.toMillis === 'function' && creee.toMillis() > le) continue;
+    await d.ref.delete({ lastUpdateTime: d.updateTime }).then(() => { n += 1; }, () => null); // refaite entre-temps : elle reste
+  }
+  return n;
+}
+
 // Responsables qui ne sont plus dans la famille, dans la liste d'une famille (pur, testé). `presents` : les
 // identifiants des proches actifs.
 const responsablesPartis = (admins, presents) => (Array.isArray(admins) ? admins : []).filter((u) => !presents.has(u));
@@ -105,4 +122,4 @@ async function oublierTelephones({ db, fid, uid }) {
   return true;
 }
 
-module.exports = { fautPrevenir, surSuppression, oublierAnniversaire, oublierInvitation, oublierTelephones, responsablesPartis, nettoyerResponsables };
+module.exports = { fautPrevenir, surSuppression, oublierAnniversaire, oublierInvitation, oublierSesInvitations, oublierTelephones, responsablesPartis, nettoyerResponsables };

@@ -93,6 +93,14 @@ test('e-mails rendus : bons noms de boutons de l\'appli, et la pause annonce que
   const sansTel = mail.appelSansTelephone({ nom: 'Mamie Jeanne', sos: true, lien: 'https://x' }).text;
   assert.match(sansTel, /Réglages/);
   assert.match(sansTel, /écran d'accueil/);
+  // Sur la box, pas de carte SIM : la tablette n'appelle aucun numéro de téléphone (CGV, article 2).
+  assert.match(sansTel, /comme un téléphone/);
+  for (const sos of [true, false]) {
+    const box = mail.appelSansTelephone({ nom: 'Mamie Jeanne', sos, lien: 'https://x', surBox: true });
+    assert.doesNotMatch(box.text + box.html, /comme un téléphone|numéro de portable|null/);
+    assert.match(box.text, /« Notifications »/);
+  }
+  assert.match(lire('functions/appels.js'), /appelSansTelephone\(\{ nom, sos, lien: APPLI, surBox \}\)/);
   const pause = mail.papoteEnPause({ famille: 'Mamie Jeanne', lien: 'https://x' }).text;
   assert.match(pause, /SOS/);
 });

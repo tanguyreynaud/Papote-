@@ -11,7 +11,7 @@ function fausseBase() {
   const snap = (chemin) => ({ exists: docs.has(chemin), get: (c) => (docs.get(chemin) || {})[c] });
   return {
     docs,
-    doc: (chemin) => ({ chemin, get: async () => snap(chemin), set: async (d) => { docs.set(chemin, d); } }),
+    doc(chemin) { return { chemin, get: async () => snap(chemin), set: async (d) => { docs.set(chemin, d); }, collection: (c) => ({ doc: (id) => this.doc(`${chemin}/${c}/${id}`) }) }; },
     runTransaction: async (f) => {
       const ecritures = [];
       const r = await f({
@@ -296,8 +296,14 @@ test('code à 6 chiffres : un compte ouvert d\'avance par un autre à cette adre
 
 test('code à 6 chiffres : compte de démonstration des examinateurs Apple/Google (reglages/compte-demo), et lui seul', async () => {
   const b = bancCode();
-  // Absent : un code inventé ne connecte personne.
-  await assert.rejects(b.entrer({ email: 'examen.abcdefgh23@mapapote.fr', code: '246810' }), (e) => e.code === 'not-found');
+  // Fermée : un code inventé ne connecte personne, et la page le dit au lieu d'annoncer un e-mail qui n'arrivera pas.
+  const fermee = (e) => e.code === 'failed-precondition' && /démonstration est fermée/.test(e.message) && e.details.raison === 'demo';
+  await assert.rejects(b.entrer({ email: 'examen.abcdefgh23@mapapote.fr', code: '246810' }), fermee);
+  await assert.rejects(b.appeler({ email: 'examen.abcdefgh23@mapapote.fr', retour: RETOUR }), fermee);
+  assert.strictEqual(b.envois.length, 0);
+  // Sa famille est en place : la connexion n'a rien à réparer.
+  b.db.docs.set('families/demo-magasins', {});
+  b.db.docs.set('families/demo-magasins/members/demo-magasins-examinateur', {});
   b.db.docs.set('reglages/compte-demo', { email: 'examen.abcdefgh23@mapapote.fr', h: connexion.empreinte('examen.abcdefgh23@mapapote.fr', '246810') });
   // Demandé depuis Android ou un navigateur (sans « code: true ») : la page reçoit quand même « code », pour le taper.
   assert.deepStrictEqual(await b.appeler({ email: 'examen.abcdefgh23@mapapote.fr', retour: RETOUR }), { ok: true, code: true });

@@ -292,6 +292,9 @@ async function declarer({ qui, corps, db, stockage, envoyerMail, maintenant = Da
     photos.push({ chemin, octets: d.photos[i].length });
   }
   const nom = texte(lu.membre.name || qui.nom, 60);
+  // Démonstration des magasins (compte-demo.js) : la demande va dans l'admin, déjà traitée. Ni e-mail « tablette volée »
+  // ni ligne « À faire » pour une famille inventée.
+  const demo = qui.fid === require('./compte-demo').FID;
   const declaration = {
     motif: d.motif,
     libelle: MOTIFS[d.motif].libelle,
@@ -300,7 +303,7 @@ async function declarer({ qui, corps, db, stockage, envoyerMail, maintenant = Da
     conversation: d.conversation,
     photos,
     fid: qui.fid,
-    famille: texte(lu.famille.name, 60) || null,
+    famille: demo ? 'Démonstration (Apple et Google)' : texte(lu.famille.name, 60) || null,
     auteur: {
       uid: qui.uid,
       nom: nom || null,
@@ -312,7 +315,8 @@ async function declarer({ qui, corps, db, stockage, envoyerMail, maintenant = Da
     tablette: etatTablette(lu.tablette, lu.ref, maintenant),
     abonnement: ABONNEMENTS[lu.famille.abonnement && lu.famille.abonnement.statut] || null,
     ...(d.origine ? { origine: d.origine } : {}),
-    statut: 'nouvelle',
+    statut: demo ? 'traitee' : 'nouvelle',
+    ...(demo ? { traiteeLe: admin.firestore.Timestamp.fromMillis(maintenant) } : {}),
     creeLe: admin.firestore.Timestamp.fromMillis(maintenant),
   };
   try {
@@ -322,6 +326,7 @@ async function declarer({ qui, corps, db, stockage, envoyerMail, maintenant = Da
     if (e.code === 6 || /already exists/i.test(e.message)) return { status: 200, corps: { ok: true, id } };
     throw e;
   }
+  if (demo) return { status: 200, corps: { ok: true, id } };
   // E-mails : la déclaration est déjà dans l'admin, un e-mail non parti ne perd rien.
   try {
     await envoyerMail(EMAIL_SUPPORT, {
@@ -455,6 +460,7 @@ async function temoigner(data, db, store) {
 
 exports.gestionDeclarations = onCall({ maxInstances: 2 }, async (request) => {
   require('./droits-admin').exigerDroit(request, 'gestionDeclarations', HttpsError);
+  await require('./droits-admin').exigerFiche(request, 'gestionDeclarations', base(), HttpsError);
   return gerer(request.data, base(), stockage);
 });
 

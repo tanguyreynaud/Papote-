@@ -1,0 +1,31 @@
+# Ce que le vrai Stripe de test écrit dans ses comptes (outils/stripe/compta-reel.js) : paiement contesté, matériel remboursé.
+# Même secret que « Vraie commande » (bac à sable sans webhook). Rien ne part en ligne chez Papote.
+name: Compta, vrai Stripe
+
+on:
+  push:
+    paths: ['outils/stripe/compta-reel.js', '.github/workflows/compta-stripe.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  TZ: Europe/Paris
+
+jobs:
+  compta:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: functions/package-lock.json
+      - run: npm ci
+        working-directory: functions
+      - env:
+          STRIPE_REEL: ${{ secrets.STRIPE_BAC_A_SABLE }}
+        run: node --test --test-reporter=spec outils/stripe/compta-reel.js

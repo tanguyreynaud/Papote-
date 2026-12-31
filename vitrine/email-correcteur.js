@@ -1,6 +1,6 @@
 // Faute de frappe dans l'adresse e-mail (Tanguy, 12/11, point 43) : « gmail.con », « hotmial.fr », « orange.f »…
-// La page propose « Vouliez-vous dire … ? » avec un bouton « Corriger », sans jamais bloquer : l'adresse saisie reste
-// valable si le client ne corrige pas. Aucune IA, aucun appel extérieur : une liste des boîtes courantes en France.
+// La page propose « Vouliez-vous dire … ? » avec un bouton « Corriger », sans bloquer. Seules les fautes sûres
+// (« gmial.com ») sont refusées au moment de payer (31/12) ; une adresse rare reste valable. Aucune IA, aucun appel extérieur : une liste des boîtes courantes en France.
 // Utilisé par commande.html et « Être prévenu » (accueil.html) ; testé par functions/email-correcteur.test.js.
 (function (racine) {
   var DOMAINES = ['gmail.com', 'hotmail.fr', 'hotmail.com', 'yahoo.fr', 'yahoo.com', 'orange.fr', 'wanadoo.fr', 'free.fr',
@@ -12,6 +12,33 @@
   // Fin d'adresse mal tapée, pour n'importe quel domaine (« monentreprise.con »).
   var FINS = { con: 'com', cmo: 'com', ocm: 'com', cm: 'com', comm: 'com', vom: 'com', xom: 'com', co: null,
     fe: 'fr', f: 'fr', frr: 'fr', rf: 'fr', ft: 'fr', dr: 'fr', nte: 'net', ent: 'net', nett: 'net' };
+
+  // Vraies boîtes qui ressemblent aux nôtres (31/12) : avant, « mail.com », « hotmail.be » ou « yahoo.be » étaient pris pour
+  // des fautes, alors que la Belgique est livrée. Jamais de proposition pour elles.
+  var VRAIS = ['mail.com', 'mail.fr', 'email.com', 'ymail.com', 'rocketmail.com', 'googlemail.com', 'fastmail.com', 'hushmail.com', 'mailo.com', 'dbmail.com',
+    'aon.com', 'aon.at', 'orange.com', 'orange.be', 'free.com', 'sfr.com', 'bbox.com', 'wanadoo.com', 'wanadoo.es', 'wanadoo.nl', 'mac.com', 'we.com', 'box.fr',
+    'pm.me', 'tuta.com', 'telenet.be', 'skynet.be', 'proximus.be', 'voo.be', 'gmx.net', 'web.de', 'post.lu', 'pt.lu', 'neuf.com', 'love.com', 'five.com', 'orage.fr'];
+  // Marques présentes dans beaucoup de pays : « hotmail.it », « yahoo.co.uk », « gmx.de »…
+  var PAYS = /^(hotmail|live|outlook|yahoo|gmx|msn)\.(co\.|com\.)?[a-z]{2}$/;
+  function vrai(d) {
+    if (VRAIS.indexOf(d) >= 0) return true;
+    var bout = d.slice(d.lastIndexOf('.') + 1);
+    return PAYS.test(d) && !FINS[bout] && bout !== 'co' && bout !== 'om';
+  }
+  // Noms assez longs et assez connus pour qu'une seule faute ne laisse aucun doute (même première lettre) : « gmial »,
+  // « hotmial », « wanado »… Les courts (free, sfr, live, me) sont trop près de vrais domaines : proposés, pas imposés.
+  var MARQUES = { gmail: 'gmail.com', hotmail: 'hotmail.fr', outlook: 'outlook.fr', yahoo: 'yahoo.fr', wanadoo: 'wanadoo.fr',
+    laposte: 'laposte.net', icloud: 'icloud.com', orange: 'orange.fr', protonmail: 'protonmail.com' };
+  var MOTS = ['orage', 'orages', 'oranger', 'oranges', 'la-poste', 'cloud'];
+  function marque(domaine) {
+    var point = domaine.indexOf('.');
+    var nom = point < 0 ? domaine : domaine.slice(0, point);
+    if (MOTS.indexOf(nom) >= 0) return null;
+    for (var m in MARQUES) {
+      if (nom === m || (nom[0] === m[0] && distance(nom, m) === 1)) return m;
+    }
+    return null;
+  }
 
   // Distance de Damerau-Levenshtein (insertion, suppression, remplacement, deux lettres inversées).
   function distance(a, b) {
@@ -36,6 +63,17 @@
     var nom = mel.slice(0, at);
     var domaine = mel.slice(at + 1).replace(/\.+$/, '').replace(/,/g, '.').replace(/\.{2,}/g, '.');
     if (DOMAINES.indexOf(domaine) >= 0) return domaine === mel.slice(at + 1) ? null : nom + '@' + domaine;
+    if (vrai(domaine)) return null;
+    // « gmial.fr », « hotmial.net » : la marque est claire, sa fin d'adresse est gardée si elle existe.
+    var m = marque(domaine);
+    if (m) {
+      var bout = domaine.slice(domaine.lastIndexOf('.') + 1);
+      bout = FINS[bout] || bout;
+      if (DOMAINES.indexOf(m + '.' + bout) >= 0) return nom + '@' + m + '.' + bout;
+      if (vrai(m + '.' + bout) && domaine.indexOf(m + '.') !== 0) return nom + '@' + m + '.' + bout;
+      if (bout === 'co' || bout === 'om' || bout === 'cm') return nom + '@' + (m === 'orange' || m === 'wanadoo' || m === 'laposte' ? MARQUES[m] : m + '.com');
+      return nom + '@' + MARQUES[m];
+    }
     if (DIRECTS[domaine]) return nom + '@' + DIRECTS[domaine];
     var meilleur = null;
     var ecart = Infinity;
@@ -53,8 +91,24 @@
     return null;
   }
 
+  // Faute SÛRE (Tanguy, 31/12 : « pour gmial, hotmial, il faut en demander une valide ») : l'adresse corrigée, que la
+  // commande impose. null s'il reste un doute : l'adresse est alors seulement proposée, le client peut garder la sienne.
+  function sure(saisie) {
+    var propose = suggestion(saisie);
+    if (!propose) return null;
+    var domaine = nettoyer(saisie).split('@').pop();
+    if (/,|\.\.|\.$/.test(domaine)) return propose;
+    var bout = domaine.slice(domaine.lastIndexOf('.') + 1);
+    if (domaine.indexOf('.') < 0 || (FINS[bout] && bout !== 'cm')) return propose; // cette fin d'adresse n'existe pas (« .con »)
+    var m = marque(domaine);
+    if (!m) return null;
+    // Marque bien écrite, fin inattendue : sûre pour Gmail et iCloud, qui n'en ont qu'une ; « laposte.fr » est vrai.
+    if (domaine.slice(0, domaine.indexOf('.')) === m) return m === 'gmail' || m === 'icloud' || /^c?om?$|^cm$/.test(bout) ? propose : null;
+    return propose;
+  }
+
   // Branche la proposition sous un champ e-mail. La proposition apparaît quand le client quitte le champ ou s'arrête
-  // de taper ; « Corriger » remplace l'adresse et prévient la page (évènement input) ; rien n'est jamais bloqué.
+  // de taper ; « Corriger » remplace l'adresse et prévient la page (évènement input) ; rien n'est bloqué ici (« Payer », lui, impose les fautes sûres : sure).
   function brancher(champ) {
     if (!champ || champ.dataset.correcteur) return;
     champ.dataset.correcteur = '1';
@@ -136,7 +190,7 @@
     }, true);
   }
 
-  var api = { suggestion: suggestion, brancher: brancher, distance: distance, nettoyer: nettoyer };
+  var api = { suggestion: suggestion, sure: sure, brancher: brancher, distance: distance, nettoyer: nettoyer };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else racine.papoteEmail = api;
 })(this);

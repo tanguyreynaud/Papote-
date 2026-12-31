@@ -82,3 +82,5 @@ famille | coupe | tel | #badges-suiv|Chose à faire suivante | flèche ronde de 
 famille | deux-lignes | tel | div.gros-pb > button.gros-pb-tuile|Cassée ou abîmée | page Aide : mot sous le dessin sur deux lignes, exception acceptée par Tanguy pour ces trois tuiles seulement (30/12, 15 h 30)
 famille | deux-lignes | tel | div.gros-pb > button.gros-pb-tuile|Ne s'allume plus | page Aide : mot sous le dessin sur deux lignes, exception acceptée par Tanguy pour ces trois tuiles seulement (30/12, 15 h 30)
 famille | deux-lignes | tel | div.gros-pb > button.gros-pb-tuile|Perdue ou volée | page Aide : mot sous le dessin sur deux lignes, exception acceptée par Tanguy pour ces trois tuiles seulement (30/12, 15 h 30)
+admin | doublon | pc | N Blackview Tab N Pro | deux achats différents (D-A1, D-A2) au même libellé dans les dépenses ; visibles ensemble depuis les listes à 15 lignes (Tanguy 30/12)
+admin | doublon | tel | N Blackview Tab N Pro | deux achats différents (D-A1, D-A2) au même libellé dans les dépenses ; visibles ensemble depuis les listes à 15 lignes (Tanguy 30/12)

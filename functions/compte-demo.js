@@ -30,6 +30,8 @@ const JOUR = 24 * HEURE;
 
 const ADRESSE = /^examen\.[a-z2-9]{10}@mapapote\.fr$/;
 const estAdresseDemo = (email) => ADRESSE.test(String(email || '').trim().toLowerCase());
+// Listes et comptes de l'admin : la famille inventée n'est pas un client.
+const sansDemo = (snap) => ({ docs: snap.docs.filter((d) => d.id !== FID) });
 const auHasard = (alphabet, n) => Array.from({ length: n }, () => alphabet[crypto.randomInt(alphabet.length)]).join('');
 const nouvelleAdresse = () => `examen.${auHasard('abcdefghjkmnpqrstuvwxyz23456789', 10)}@mapapote.fr`;
 // Ni une suite ni six fois le même chiffre : les premiers essayés.
@@ -86,13 +88,15 @@ async function remettre({ db, email, maintenant = Date.now(), codeNeuf = false }
     ...Object.fromEntries(REGLAGES.map((c) => [c, FieldValue.delete()])),
   };
   await famille.set(champs, { mergeFields: Object.keys(champs) }); // ce que le serveur calcule (nombre de proches, voix, stockage) reste
-  if (ancien && ancien !== code) await db.doc(`invites/${ancien}`).delete();
+  for (const d of (await db.collection('invites').where('fid', '==', FID).get()).docs) if (d.id !== code) await d.ref.delete();
   await db.doc(`invites/${code}`).set({ fid: FID, createdBy: UID });
 
   const gardes = { members: [UID_TABLETTE, ...PROCHES.map((p) => p.uid)], posts: ENVOIS.map((e) => e.id) };
   for (const c of ['posts', 'reminders', 'birthdays', 'calls', 'commands', 'invitations', 'compteurs', 'members']) {
+    // La remise à neuf part à l'ouverture de l'appli : ce que l'examinateur vient d'envoyer pendant ce temps reste.
+    const recents = codeNeuf ? [] : (await famille.collection(c).select().get()).docs.filter((d) => d.createTime.toMillis() > maintenant).map((d) => d.id);
     for (const d of await famille.collection(c).listDocuments()) {
-      if (!(gardes[c] || []).includes(d.id)) await db.recursiveDelete(d);
+      if (!(gardes[c] || []).includes(d.id) && !recents.includes(d.id)) await db.recursiveDelete(d);
     }
   }
   for (const p of PROCHES) {
@@ -137,6 +141,15 @@ async function assurerCompte(auth, email) {
     siAbsent(e);
     await auth.createUser({ uid: UID, ...compte });
   }
+}
+
+/** À chaque connexion par le code fixe : le compte, et sa famille si elle manque (effacée par erreur). Sans elle, l'appli
+ *  montrerait « Rejoindre une famille » et ne demanderait jamais la remise à neuf (tabletteDemo). */
+async function assurerEntree({ db, auth, email }) {
+  await assurerCompte(auth, email);
+  const famille = db.doc(`families/${FID}`);
+  const [f, moi] = await Promise.all([famille.get(), famille.collection('members').doc(UID).get()]);
+  if (!f.exists || !moi.exists) await remettre({ db, email });
 }
 
 /** Ouvre l'accès : { email, code }, montrés une seule fois. Rouvrir remplace les deux (les anciens ne marchent plus). */
@@ -234,4 +247,4 @@ function brancherTablette({ db, auth, HttpsError, logger, effacerFamille }) {
   };
 }
 
-module.exports = { FID, UID, UID_TABLETTE, DOCUMENT, REMISE_MS, estAdresseDemo, nouvelleAdresse, nouveauCode, assurerCompte, remettre, ouvrir, fermer, etat, gestion, brancherTablette };
+module.exports = { FID, UID, UID_TABLETTE, DOCUMENT, REMISE_MS, estAdresseDemo, nouvelleAdresse, nouveauCode, assurerCompte, assurerEntree, sansDemo, remettre, ouvrir, fermer, etat, gestion, brancherTablette };

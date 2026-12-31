@@ -247,6 +247,7 @@ test('factures montrées à la famille : payées et à payer, sans brouillon ni 
   });
   assert.strictEqual(a.factureClient({ ...base, status: 'open', amount_due: 2000 }).statut, 'a-payer');
   assert.strictEqual(a.factureClient({ ...base, status: 'open', amount_due: 2000 }).montant, 2000);
+  assert.strictEqual(a.factureClient({ ...base, status: 'paid', paid_out_of_band: true, amount_paid: 0, amount_due: 20000 }).montant, 20000);
   assert.strictEqual(a.factureClient({ ...base, status: 'draft' }), null);
   assert.strictEqual(a.factureClient({ ...base, status: 'void' }), null);
 });
