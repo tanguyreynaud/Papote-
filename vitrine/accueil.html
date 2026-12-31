@@ -307,6 +307,14 @@ section { padding-block: clamp(3rem, 7vw, 5rem); }
 .included { list-style: none; padding: 0; margin: 0; display: grid; gap: .45rem; }
 .included li { font-size: 1.02rem; }
 .prevenir[hidden] { display: none; }
+/* La camionnette qui attend ses colis (Tanguy, 31/12) remplit la place vide à droite du formulaire. Au téléphone, une bande
+   au-dessus du titre. La place est gardée d'avance : rien ne saute quand le dessin arrive. */
+.prevenir .camion { overflow: hidden; border-radius: 20px; background: #dbe4ff; height: 11rem; margin-bottom: 1.5rem; }
+@media (min-width: 900px) {
+  .prevenir .wrap { display: grid; grid-template-columns: minmax(0, 34rem) minmax(0, 1fr); column-gap: 3rem; }
+  .prevenir .section-head { margin-bottom: 1.5rem; }
+  .prevenir .camion { grid-column: 2; grid-row: 1 / 3; height: auto; margin: 0; border-radius: 28px; }
+}
 /* Lien du menu ou bouton qui mène à une partie de la page : son surtitre arrive juste sous la barre du haut, avec un
    peu d'air, au lieu de passer dessous (Tanguy, 07/12). Hauteur de la barre + 1,25rem, moins le blanc du haut de la partie. */
 section[id] { scroll-margin-top: calc(3.75rem + 1px + 1.25rem - clamp(3rem, 7vw, 5rem)); }
@@ -682,6 +690,7 @@ body:not(.a-defile) .ps-bouton { opacity: 0; visibility: hidden; pointer-events:
   <!-- Plus de tablette en stock (stockDisponible, functions/stock.js) : « Être prévenu », sous chaque prix, mène ici. -->
   <section id="prevenir" class="prevenir band" hidden>
     <div class="wrap">
+      <div class="camion" data-camion="charge"></div>
       <div class="section-head">
         <p class="eyebrow">Être prévenu</p>
         <h2>Soyez prévenu dès leur retour.</h2>
@@ -1045,6 +1054,7 @@ body:not(.a-defile) .ps-bouton { opacity: 0; visibility: hidden; pointer-events:
 })();
 </script>
 <script src="filet.js"></script>
+<script src="camionnette.js" defer></script>
 <script src="chat-support.js" defer></script>
 </body>
 </html>

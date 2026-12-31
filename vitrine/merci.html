@@ -39,7 +39,14 @@ main { width: 100%; max-width: 36rem; min-width: 0; display: grid; grid-template
 img { width: 3.5rem; height: 3.5rem; }
 h1 { margin: 0; font: 800 clamp(2rem, 6vw, 2.8rem)/1.1 "Bricolage Grotesque", "Bricolage repli", "Bricolage repli A", "Segoe UI", system-ui, sans-serif; text-wrap: balance; }
 p { margin: 0; color: var(--muted); }
-ol { margin: 0; padding-left: 1.3rem; display: grid; gap: .5rem; }
+/* La camionnette Papote emporte le colis (Tanguy, 31/12) ; la place est gardée d'avance. */
+.camion { overflow: hidden; border-radius: 20px; background: #dbe4ff; aspect-ratio: 576 / 240; }
+/* Les trois étapes dans une carte, chacune avec son numéro ; le bouton de l'appli est dans la première (Tanguy, 31/12). */
+ol { list-style: none; margin: 0; padding: 1.1rem 1.25rem; display: grid; gap: 1rem; background: #fff; border: 1px solid var(--line); border-radius: 20px; }
+ol li { display: grid; grid-template-columns: 2rem minmax(0, 1fr); gap: .8rem; }
+ol .n { width: 2rem; height: 2rem; border-radius: 50%; background: var(--accent); color: var(--accent-text); font: 800 1.05rem/2rem "Bricolage Grotesque", "Bricolage repli", "Bricolage repli A", system-ui, sans-serif; text-align: center; }
+ol .btn { margin-top: .6rem; }
+@media (max-width: 359px) { ol .btn { padding-left: 1rem; padding-right: 1rem; white-space: nowrap; } }
 .code { display: grid; gap: .25rem; padding: 1rem 1.25rem; border: 2px dashed var(--line); border-radius: 14px; }
 .code[hidden] { display: none; }
 /* Tant que le code n'est pas arrivé, la carte garde sa place (rien ne saute) et respire. */
@@ -68,7 +75,6 @@ body { place-items: start center; }
 .retour { display: inline-flex; align-items: center; gap: .45rem; min-height: 2.75rem; padding: .5rem 1.1rem; border: 2px solid #4f46e5; border-radius: 999px; color: #3730a3; font-weight: 700; text-decoration: none; white-space: nowrap; }
 /* Flèche dessinée (07/12) : celle de la police tombait plus bas que le mot. */
 .retour svg { width: 1.15em; height: 1.15em; flex: none; }
-p.ecran { color: var(--text); }
 .recap button.btn { padding: .6rem 1rem; font-size: 1rem; }
 @media print {
   .haut { display: none !important; }
@@ -103,16 +109,15 @@ main a:not([class]), footer a:not([class]), .rassure a { font-weight: 700; }
     <a class="top" href="./"><img src="icon.svg?v=271e067f" alt="">Papote</a>
     <a class="retour" href="./"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg>Accueil</a>
   </div>
+  <div class="camion ecran" data-camion="route"></div>
   <h1 id="titre">Merci, votre commande est enregistrée.</h1>
   <p class="ecran" id="maintenant">Un e-mail de confirmation vous arrive : tout de suite par carte, sous quelques jours par prélèvement bancaire.</p>
-  <!-- Nouvel onglet (Tanguy, 06/12) : la page Merci, avec le code famille et le récapitulatif, reste derrière.
-       Juste sous le titre (passe « première installation » du 23/12) : sur iPhone, il était sous le pli, après les
-       étapes, et on ne le voyait qu'en descendant. -->
-  <a class="btn" id="ouvrir-appli" href="https://app.mapapote.fr" target="_blank" rel="noopener">Ouvrir l'appli Papote</a>
   <ol>
-    <li><strong>Ouvrez l'appli Papote</strong> pour entrer dans votre famille.</li>
-    <li><strong>Retirez le colis</strong> quand Mondial Relay vous prévient par e-mail.</li>
-    <li id="etape-brancher"><strong>Branchez la tablette</strong> et allumez-la&nbsp;: elle retrouve votre famille toute seule.</li>
+    <!-- Nouvel onglet (Tanguy, 06/12) : la page Merci, avec le code famille et le récapitulatif, reste derrière. -->
+    <li><span class="n" aria-hidden="true">1</span><div><strong>Ouvrez l'appli Papote</strong> pour entrer dans votre famille.<br>
+      <a class="btn" id="ouvrir-appli" href="https://app.mapapote.fr" target="_blank" rel="noopener">Ouvrir l'appli Papote</a></div></li>
+    <li><span class="n" aria-hidden="true">2</span><div><strong>Retirez le colis</strong> quand Mondial Relay vous prévient par <span style="white-space: nowrap">e-mail</span>.</div></li>
+    <li><span class="n" aria-hidden="true">3</span><div id="etape-brancher"><strong>Branchez la tablette</strong> et allumez-la&nbsp;: elle retrouve votre famille toute seule.</div></li>
   </ol>
   <div class="code attend" id="code" hidden>
     <!-- Le code famille, pas le numéro de commande (Tanguy, 01/12) : c'est le seul code que l'appli peut demander.
@@ -258,6 +263,7 @@ main a:not([class]), footer a:not([class]), .rassure a { font-weight: 700; }
   })();
 </script>
 <script src="filet.js"></script>
+<script src="camionnette.js" defer></script>
 <script src="chat-support.js" defer></script>
 </body>
 </html>

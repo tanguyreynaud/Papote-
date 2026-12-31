@@ -220,6 +220,9 @@ select.liste-native { position: absolute; width: 1px !important; min-width: 0 !i
 /* 44 px de haut au moins : un lien d'une seule ligne de texte se rate au doigt (audit du 11/11). */
 .lien { min-height: 2.75rem; display: inline-flex; align-items: center; background: none; border: 0; padding: 0; font: inherit; color: var(--accent-strong); font-weight: 700; text-decoration: none; cursor: pointer; text-align: left; }
 .lien[hidden] { display: none; }
+/* « Voir plus » ne se voyait pas sous la liste (Tanguy, 31/12) : un vrai bouton, avec sa petite carte. */
+#voir-carte:not([hidden]) { justify-content: center; gap: .5rem; width: 100%; min-height: 3.25rem; padding: .6rem 1rem; border: 2px solid var(--accent); border-radius: 999px; text-align: center; line-height: 1.2; }
+#voir-carte svg { width: 1.4rem; height: 1.4rem; flex: none; }
 .petit { font-size: .92rem; color: var(--muted); }
 .points { display: grid; gap: .5rem; }
 .points[hidden] { display: none; }
@@ -388,14 +391,12 @@ html { scroll-padding-bottom: 8.5rem; }
 /* Pas de soulignement des liens (Tanguy, 2026-10-22) : ils restent repérables par leur couleur et le gras. */
 a { text-decoration: none; }
 main a:not([class]) { color: var(--accent-strong); font-weight: 700; }
-/* Bulle du chat : au-dessus de la barre de paiement. Sur téléphone, elle recouvrait « Autour de moi » et les
-   coches des étapes (relecture du 3/11) : elle prend place dans la barre, entre le prix et « Payer », en simple rond. */
+/* Bulle du chat : au-dessus de la barre de paiement. Au téléphone, elle était dans la barre, collée à « Payer », et gênait
+   (Tanguy, 31/12) : c'est maintenant un bouton « Une question ? » calme en bas de la page, après la dernière ligne. */
 body .ps-bouton { bottom: 6.5rem; }
 @media (max-width: 760px) {
-  body .ps-bouton span { display: none; }
-  body .ps-bouton { padding: .95rem; }
-  .barre-in .ps-bouton { display: flex !important; position: static; flex: none; width: 3rem; height: 3rem; padding: 0; justify-content: center; box-shadow: none; margin-left: auto; }
-  .barre-in .ps-bouton + .btn { margin-left: 0; }
+  main > .ps-bouton { display: flex !important; position: static; justify-self: center; justify-content: center; min-height: 2.75rem; padding: .6rem 1.2rem; font-size: 1rem; background: transparent; color: var(--accent-strong); border: 2px solid var(--line); box-shadow: none; }
+  main > .ps-bouton:hover { background: transparent; }
 }
 /* Animations douces (Tanguy, 24/11) : tout ce qui se touche s'enfonce un tout petit peu sous le doigt.
    Rien si le téléphone demande moins d'animations. */
@@ -508,7 +509,7 @@ body .ps-bouton { bottom: 6.5rem; }
       <b id="choisi-nom"></b>
       <span id="choisi-adresse"></span>
     </div>
-    <button class="lien" type="button" id="voir-carte" hidden>Voir plus de points Mondial Relay, ou sur une carte</button>
+    <button class="lien" type="button" id="voir-carte" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M9 4 3 6.5v13.5l6-2.5 6 2.5 6-2.5V4l-6 2.5zM9 4v13.5M15 6.5V20"/></svg>Voir plus de points sur la carte</button>
     <p class="alerte" id="erreur-carte" hidden>Les points relais ne s'affichent pas pour l'instant.</p>
     <button class="reessayer" type="button" id="reessayer-relais" hidden>Réessayer</button>
   </section>
@@ -1504,8 +1505,8 @@ body .ps-bouton { bottom: 6.5rem; }
   // place de la commande. Avant, le message « trop de paiements » était aussitôt recouvert par le verdict de la 4G,
   // et les autres refus ne disaient rien : la page revenait remplie, en boucle (audit du 11/11).
   var MOTIFS = {
-    trop: ['Plusieurs paiements ont été ouverts sans aboutir depuis cette connexion.', 'Par sécurité, attendez une heure avant de réessayer. Une question ? Le chat, en bas de l\'écran, vous répond tout de suite.'],
-    erreur: ['Le paiement n\'a pas pu s\'ouvrir.', 'Votre commande est toujours remplie : touchez à nouveau le bouton du paiement, en bas, pour réessayer. Si cela continue, posez votre question dans le chat, en bas de l\'écran.'],
+    trop: ['Plusieurs paiements ont été ouverts sans aboutir depuis cette connexion.', 'Par sécurité, attendez une heure avant de réessayer. Une question ? Le chat, en bas de la page, vous répond tout de suite.'],
+    erreur: ['Le paiement n\'a pas pu s\'ouvrir.', 'Votre commande est toujours remplie : touchez à nouveau le bouton du paiement, en bas, pour réessayer. Si cela continue, posez votre question dans le chat, en bas de la page.'],
     '4g': ['Nous n\'avons pas pu vérifier la 4G chez votre proche.', 'Indiquez à nouveau sa ville, à l\'étape 1. Le reste de votre commande est gardé.'],
     relais: ['Le point relais n\'a pas été retenu.', 'Choisissez-le à nouveau, à l\'étape 2. Le reste de votre commande est gardé.']
   };
@@ -1540,19 +1541,19 @@ body .ps-bouton { bottom: 6.5rem; }
 <script src="filet.js"></script>
 <script src="chat-support.js" defer></script>
 <script>
-  // Téléphone : la bulle du chat rejoint la barre « Payer » (voir le style .barre-in .ps-bouton).
+  // Téléphone : la bulle du chat se range en bas de la page (voir le style main > .ps-bouton).
   (function () {
     function ranger() {
       var b = document.querySelector('body > .ps-bouton');
-      var barre = document.querySelector('.barre-in');
-      if (!b || !barre) return;
+      var page = document.querySelector('main');
+      if (!b || !page) return;
       var mq = window.matchMedia('(max-width: 760px)');
-      // « Être prévenu » (plus de tablette) : la barre « Payer » est retirée, la bulle reprend sa place habituelle.
-      function placer() { if (mq.matches && !document.documentElement.classList.contains('stock-complet')) barre.insertBefore(b, document.getElementById('payer')); else document.body.appendChild(b); }
+      // « Être prévenu » (plus de tablette) : la bulle reprend sa place habituelle.
+      function placer() { if (mq.matches && !document.documentElement.classList.contains('stock-complet')) page.appendChild(b); else document.body.appendChild(b); }
       placer();
       document.addEventListener('papote-complet', placer);
       mq.addEventListener ? mq.addEventListener('change', placer) : mq.addListener(placer);
-      // La barre grandit (message « il manque… », bulle du chat) : la marge de défilement suit sa hauteur,
+      // La barre grandit (message « il manque… ») : la marge de défilement suit sa hauteur,
       // sinon le champ touché, clavier ouvert, finit caché sous elle.
       // Clavier ouvert (champ touché ET écran rétréci d'un quart au moins) : classe clavier-ouvert, la barre s'efface.
       // Champ touché sans clavier (ordinateur, clavier Bluetooth) : la barre reste.
