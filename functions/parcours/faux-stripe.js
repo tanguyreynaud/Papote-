@@ -224,9 +224,9 @@ function creerFauxStripe(horloge) {
       },
       pay: async (x, { payment_method: avec, paid_out_of_band: hors } = {}) => {
         const f = lire('factures', 'invoice', x);
-        // Payée hors Stripe (matériel déjà prélevé à part) : aucun paiement n'est rattaché à la facture.
+        // Payée hors Stripe (matériel déjà prélevé à part) : aucun paiement rattaché, 0 payé et tout dû (vu chez le vrai Stripe 31/12).
         if (hors) {
-          Object.assign(f, { status: 'paid', paid_out_of_band: true, amount_paid: f.amount_due, status_transitions: { paid_at: secondes() } });
+          Object.assign(f, { status: 'paid', paid_out_of_band: true, amount_paid: 0, amount_remaining: f.amount_due, status_transitions: { paid_at: secondes() } });
           return copie(f);
         }
         const client = lire('clients', 'customer', f.customer);

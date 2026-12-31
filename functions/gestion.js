@@ -2768,8 +2768,8 @@ function versFacture(f) {
     ht: f.total_excluding_tax != null ? f.total_excluding_tax : f.total,
     tva: f.tax != null ? f.tax
       : (f.total_taxes || []).reduce((s, t) => s + (t.amount || 0), 0),
-    paye: f.amount_paid,
-    du: f.amount_remaining,
+    paye: ventes.payeDe(f),
+    du: ventes.duDe(f),
     lignes: ((f.lines && f.lines.data) || []).map((l) => l.description).filter(Boolean).join(' + '),
     lienPdf: f.invoice_pdf || null,
     lienPage: f.hosted_invoice_url || null,

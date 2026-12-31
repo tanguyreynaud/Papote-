@@ -39,6 +39,8 @@ else {
     f = await api.invoices.finalizeInvoice(f.id, { auto_advance: false });
     f = await api.invoices.pay(f.id, { paid_out_of_band: true });
     console.log('FACTURE', JSON.stringify([f.status, f.amount_paid, f.amount_remaining, f.paid_out_of_band, f.charge]));
+    const { payeDe, duDe } = require('../../functions/factures-vente');
+    assert.deepStrictEqual([payeDe(f), duDe(f)], [20000, 0], 'payée en entier, rien de dû');
     const r = await api.refunds.create({ payment_intent: pi.id });
     const lignes = [{ type: 'custom_line_item', description: 'Remboursement', quantity: 1, unit_amount: 20000 }];
     const lie = await api.creditNotes.create({ invoice: f.id, refund: r.id, lines: lignes }).then((a) => `ok ${a.number}`, (e) => `REFUS ${e.message}`);
