@@ -272,7 +272,7 @@ async function encoreIci({ db }, commande, qui, maintenant = Date.now()) {
     const c = cSnap.exists ? cSnap.data() : null;
     if (!c || !c.fid) return non('Aucune tablette dans la famille de cette commande.');
     const r = c.remplacement || {};
-    const repart = !!r.nouvelle && ['fait', 'reparation'].includes(r.statut);
+    const repart = !!r.nouvelle && ['fait', 'reparation', 'preleve'].includes(r.statut);
     const famRef = db.doc(`families/${c.fid}`);
     const sRef = repart ? db.doc(`stock/${r.nouvelle}`) : null;
     const [fam, fiche] = await Promise.all([tx.get(famRef), sRef ? tx.get(sRef) : null]);

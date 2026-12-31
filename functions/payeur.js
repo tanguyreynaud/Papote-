@@ -125,7 +125,8 @@ async function changer({ db, stripe, fid, uid, nom = null, qui = 'admin', demand
       avant = { email: commande.get('email') || null, nom: commande.get('nom') || null, ...(code ? { code: commande.get('code') || null } : {}) };
       tx.update(commande.ref, {
         email, ...(nom ? { nom } : {}),
-        // Nouvelle adresse : nouveau numéro, et le lien « Régler » des e-mails (regler.js) repart à neuf.
+        // Nouvelle adresse : nouveau numéro, et le lien « Régler » des e-mails (regler.js) repart à neuf :
+        // sinon la carte de l'ancien payeur redeviendrait celle de l'abonnement.
         ...(code ? { code, jetonRegler: FieldValue.delete() } : {}),
         payeurs: FieldValue.arrayUnion({ le: Date.now(), par: qui, avant, apres: { email, nom: nom || avant.nom } }),
       });

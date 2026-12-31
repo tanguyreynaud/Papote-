@@ -96,10 +96,11 @@ function erreurLisible(corps) {
   return t || corps.message || JSON.stringify(corps).slice(0, 300);
 }
 
-// Réponse de GET /api/v2/parcels/{id} : livré quand le statut est 11 (« Delivered »).
+// Réponse de GET /api/v2/parcels/{id} : livré quand le statut est 11 (« Delivered »), ou « Shipment collected by
+// customer » (retiré au point relais : statut à part dans la liste de Sendcloud, 31/12).
 function colisLivre(corps) {
   const st = corps && corps.parcel && corps.parcel.status;
-  return !!st && (st.id === 11 || /^delivered$/i.test(String(st.message || '')));
+  return !!st && (st.id === 11 || /^(delivered|shipment collected by customer)$/i.test(String(st.message || '')));
 }
 
 // Colis de retour pas encore déposé au point relais (étiquette ou QR créé, jamais scanné) : statuts Sendcloud

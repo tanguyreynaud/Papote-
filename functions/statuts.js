@@ -39,6 +39,17 @@ function remplacementAEnvoyer(c) {
   return Boolean(c && c.remplacement && c.remplacement.nouvelle && materielParti(c));
 }
 
+// Tablette réparée ou de remplacement encore chez Papote : « Colis déposé » pas touché, pas allumée chez le client
+// (semaine jouée du 31/12 : rien ne le rappelait, et la nuit la notait « Chez le client »). Prélèvement refusé après
+// coup (echec) : à part, elle ne part pas. fiche : sa fiche du stock, si on l'a (déjà notée chez le client : partie).
+const REMPLACEMENT_A_PARTIR = ['fait', 'reparation', 'preleve'];
+function remplacementAPartir(c, fiche = null) {
+  const r = (c && c.remplacement) || {};
+  if (!remplacementAEnvoyer(c) || c.expedition === 'annulee' || (c.restitution && c.restitution.statut)) return false;
+  if (!REMPLACEMENT_A_PARTIR.includes(r.statut) || r.renvoyeeLe || r.arriveeLe) return false;
+  return !fiche || !['chez-client', 'perdue', 'hors-service'].includes(fiche.etat);
+}
+
 // Deuxième étiquette pour le même sens alors qu'une étiquette payée existe (double clic, vieil onglet) : refusée,
 // sauf si l'ancienne a servi (colis livré) ou date de plus de 30 jours (annulée par la nuit si pas déposée).
 const ETIQUETTE_JOURS = 30;
@@ -221,6 +232,6 @@ function refusSuppressionSim(ligne, tablette) {
 module.exports = { refusReprise,
   refusEnvoiSansSim, refusSimSansNumero, refusAutreTablette, BLOCAGES_SIM, blocagesManquants,
   CASE_HORS_FORFAIT, horsForfaitBloque, phraseHorsForfait,
-  refusEtiquette, refusEtiquetteEnDouble, remplacementAEnvoyer, refusEnvoi, refusReception, refusRetourMateriel, refusLienCommande,
+  refusEtiquette, refusEtiquetteEnDouble, remplacementAEnvoyer, remplacementAPartir, refusEnvoi, refusReception, refusRetourMateriel, refusLienCommande,
   refusStatutSim, refusRecharge, refusSuppressionSim, SUITES_SIM, RESTITUTION_EN_COURS, refusRemplacement, retourAuDebutDeRestitution,
 };

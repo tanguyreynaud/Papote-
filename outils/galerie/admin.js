@@ -176,6 +176,7 @@ function gestionDonnees(o = {}) {
     alertesJours: 90,
     genresGardeFou: { ecran: 'écran bloqué', page: 'page rechargée', appli: 'appli relancée', redemarrage: 'tablette redémarrée', autre: 'autre' },
     reglages: { seuilTva: 3750000, seuilTvaMajore: 4125000, debutActivite: 0, tauxIs: 15, forfaitSim: 499, vieTablette: 24, poidsColis: 1500, miseEnService: 6000, fraisEnvoi: 799, fraisRetour: 800, seuilTablettes: 2, seuilSim: 2, lienTablette: 'https://www.exemple.fr/tablette-4g', lienSim: '', masquees: [], expediteur: { nom: 'Papote', adresse: '1 rue de la Paix', cp: '69001', ville: 'Lyon', telephone: '06 00 00 00 00', email: 'contact@mapapote.fr' } },
+    taches: tachesAuto(),
     automatique: { le: il(0.2), factures: ['PAP-0004'], avoirs: [], depenses: 1, stock: ['T-001 chez le client'], etiquettes: [], livres: ['Sophie Bernard'],
       erreurs: ['Relance du colis CMD-RT22 : Sendcloud n’a pas répondu'] },
     courrier: { le: il(0.1), boite: 'factures@mapapote.fr', recus: 5, pourFactures: 2, rangees: ['Lyca, recharge 4,99 €'], ignorees: ['Publicité Cdiscount'], erreurs: [], precedent: null },
@@ -185,6 +186,23 @@ function gestionDonnees(o = {}) {
   const relies = require('../../functions/services').relier(d.services.map((s) => ({ creeLe: il(60), ...s })), d.depenses, MAINTENANT);
   d.services = relies.services;
   for (const x of d.depenses) x.serviceLie = relies.liens.get(x.id) || null;
+  // Réglages > Automatique (taches-admin.js, 29/12) : les tâches et leur dernier résultat, comme interrupteurs.pourAdmin.
+  d.taches = d.taches || {
+    taches: [
+      ['courrier', 'Ranger les factures reçues', true, true], ['depenses', 'Ajouter les dépenses du mois', true, true],
+      ['factures', 'Faire les factures et avoirs', true, true], ['materiel', 'Prélever le matériel pas rendu', true, false],
+      ['impayes', 'Arrêter les impayés', true, false], ['livres', 'Envoyer les comptes du mois', true, true],
+      ['attestations', 'Envoyer les attestations fiscales', true, false], ['recap', 'Envoyer mon récap du lundi', false, true],
+      ['photos', 'Demander une photo pour Mamie', false, false], ['anniversaires', 'Annoncer les anniversaires', false, false],
+      ['paniers', 'Relancer les commandes pas finies', false, false], ['forfait', 'Prévenir si internet s\'épuise', false, false],
+    ].map(([id, nom, argent, lancer], i) => ({ id, nom, argent, lancer, coupee: id === 'paniers' ? { le: il(-3), par: 'Tanguy' } : null,
+      resultat: i % 3 === 2 ? null : { le: il(-1), dernier: { n: i + 1, le: il(-1) } } })),
+    securite: [
+      { id: 'tablettes', nom: 'Alerter si la tablette s\'éteint', le: il(0) - 6e5, ok: true },
+      { id: 'colis', nom: 'Suivre les colis', le: il(-1), ok: true, lancer: true },
+      { id: 'sauvegarde', nom: 'Vérifier la sauvegarde', le: il(-1), ok: true },
+    ],
+  };
   if (o.vide) {
     for (const k of ['commandes', 'stock', 'depenses', 'familles', 'sims', 'alertes', 'accessoires']) d[k] = [];
     d.automatique = null; d.aVendre = 0;
@@ -296,6 +314,13 @@ const CLIENTS = {
   envoisMax: 300,
 };
 
+// Prévenir toutes les familles (gestionAnnonce, functions/annonces.js) : rien en ce moment, puis une panne annoncée.
+const ANNONCES = { enCours: null, familles: 12, personnes: 17, secours: require('../../functions/annonces').SECOURS, messages: [
+  { id: 'a3', titre: 'Papote remarche', texte: 'La panne est réparée.', le: il(9), jusqua: il(6), par: 'x', courriel: true, prevus: 16, envoyes: 16, echecs: 0, etat: 'fini' },
+  { id: 'a2', titre: 'Appels vidéo en panne', texte: 'Nous la réparons.', le: il(9.1), jusqua: il(6), par: 'x', courriel: true, prevus: 16, envoyes: 14, echecs: 2, etat: 'fini' },
+  { id: 'a1', titre: 'Bonne année', texte: 'Bonne année à tous.', le: il(20), jusqua: il(17), par: 'x', courriel: false, prevus: 0, envoyes: 0, echecs: 0, etat: 'fini' }] };
+const PANNE = { id: 'a4', sorte: 'video', pour: 'tous', panne: true, titre: 'Appels vidéo en panne', texte: 'Les appels vidéo ne marchent pas en ce moment. Nous les réparons.\n\nLes photos et les messages arrivent normalement.', le: il(0.02), jusqua: il(-2.98) };
+const ANNONCE_PANNE = { ...ANNONCES, enCours: PANNE, messages: [{ ...PANNE, par: 'x', courriel: true, prevus: 17, envoyes: 17, echecs: 0, etat: 'fini' }, ...ANNONCES.messages] };
 // Liste d'attente du site (gestionListeAttente, functions/liste-attente.js) : 1 tablette encore en vente, les 4 premiers
 // prévenus hier, l'un d'eux a commandé.
 const attend = (email, jours, o = {}) => ({ email, prenom: '', telephone: '', inscritLe: il(jours), prevenuLe: null, etat: 'attend', ...o });
@@ -338,6 +363,14 @@ function avecPreparation(etape, faites) {
 function arretPrevu() {
   const g = gestionDonnees({});
   return { ...g, commandes: g.commandes.map((c) => (c.id === 'CMD-GH78' ? { ...c, resiliationLe: il(-27) } : c)) };
+}
+
+// Argent (31/12) : paiement repris par la banque, et paiement à vérifier avant l'envoi.
+function argentAFaire() {
+  const g = gestionDonnees({});
+  return { ...g, commandes: g.commandes.map((c) => (c.id === 'CMD-GH78'
+    ? { ...c, contestations: [{ id: 'dp_1', montant: 2990, motif: 'fraudulent', le: il(-40), issue: 'perdue' }], contestationAFaire: `Paiement repris par la banque : ${c.nom} doit encore 29,90 €, l'appeler` }
+    : c.id === 'CMD-AB12' ? { ...c, alerteFraude: { raisons: ['Stripe juge ce paiement risqué', 'adresse de livraison loin de la carte'], le: il(-1) } } : c)) };
 }
 
 // Tablette à récupérer : Papote a noté qu'il la récupère en main propre (admin seulement, 31/10).
@@ -421,6 +454,7 @@ function donnees(o = {}) {
       gestionDonnees: o.donnees || gestionDonnees(o),
       gestionStripe: o.vide ? { factures: [], mouvements: [], abonnements: [] } : STRIPE,
       gestionClients: o.vide ? { contacts: [], campagnes: [], envoisMax: 300 } : CLIENTS,
+      gestionAnnonce: o.vide ? { enCours: null, familles: 0, personnes: 0, messages: [] } : ANNONCES,
       gestionListeAttente: o.vide ? { ouvert: true, arrete: false, libres: 0, prochainLe: null, personnes: [] } : LISTE_ATTENTE,
       gestionCommande: COMMANDE,
       gestionReglages: { ok: true, masquees: [] },
@@ -598,6 +632,26 @@ const deposerFactures = (p, noms) => p.evaluate((liste) => {
 }, noms);
 const rangerDeposees = async (p) => { await p.waitForSelector('#df-ranger', { state: 'visible', timeout: 5000 }); await p.click('#df-ranger'); };
 
+// Réglages > Automatique : même forme que functions/interrupteurs.js (pourAdmin).
+function tachesAuto({ coupees = ['factures'], erreur = null, alarme = false } = {}) {
+  const { TACHES } = require('../../functions/interrupteurs');
+  const faits = { courrier: [1, 0.8], depenses: [1, 0.2], impayes: [1, 1], livres: [1, 25], recap: [1, 0.3], photos: [2, 1], demarrage: [1, 0.05] };
+  const maintenant = il(0);
+  return {
+    taches: Object.entries(TACHES).map(([id, t]) => ({ id, nom: t.nom, argent: !!t.argent, lancer: !!t.lancer,
+      coupee: coupees.includes(id) ? { le: il(1), par: 'tanguy@mapapote.fr' } : null,
+      resultat: { le: il(0.1), erreur: id === erreur ? 'mot de passe refusé' : null, ...(faits[id] ? { dernier: { le: il(faits[id][1]), n: faits[id][0] } } : {}) } })),
+    securite: [
+      { id: 'tablettes', nom: 'Alerter si la tablette s\'éteint', le: maintenant - 3 * 60e3, ok: true },
+      { id: 'nouvelles', nom: 'Alerter si Mamie ne répond plus', jour: new Date(maintenant).toISOString().slice(0, 10), ok: true },
+      { id: 'colis', nom: 'Suivre les colis', le: il(0.2), ok: !alarme, lancer: true },
+      { id: 'paiements', nom: 'Vérifier les paiements', le: il(0.2), ok: true },
+      { id: 'pannes', nom: 'Surveiller les pannes', le: maintenant - 12 * 60e3, ok: true },
+      { id: 'sauvegarde', nom: 'Vérifier la sauvegarde', le: il(2), ok: true },
+    ],
+  };
+}
+
 const SCENES = [
   { groupe: 'Connexion', titre: 'Se connecter', page: '#accueil', tailles: ['pc', 'tel'], donnees: () => donnees({ user: null }) },
   { groupe: 'Connexion', titre: 'Compte sans droit d’admin', page: '#accueil', tailles: ['pc'], donnees: () => ({ ...donnees({ fonctions: Object.fromEntries(['gestionDonnees', 'gestionStripe', 'gestionClients'].map((f) => [f, { erreur: 'Réservé à l’administrateur.', code: 'functions/permission-denied' }])) }), user: { ...ADMIN, claims: {} } }) },
@@ -637,6 +691,9 @@ const SCENES = [
   { groupe: 'Commandes', titre: 'Commande en route, colis revenu jamais retiré : « Colis revenu (jamais retiré) »', page: '#commande/CMD-RX31', tailles: ['pc'], donnees: () => donnees(), faire: toucher('[aria-label^="Actions pour la commande"]') },
   { groupe: 'Commandes', titre: 'Commande en service', page: '#commande/CMD-GH78', tailles: ['pc', 'tel'], plein: true, donnees: () => donnees() },
   { groupe: 'Commandes', titre: 'Commande en service, paiement en retard', page: '#commande/CMD-IM90', tailles: ['pc'], plein: true, donnees: () => donnees() },
+  { groupe: 'Accueil', titre: 'Accueil : l’argent en premier (paiement contesté, paiement à vérifier)', page: '#accueil', tailles: ['pc'], plein: true, donnees: () => donnees({ donnees: argentAFaire() }) },
+  { groupe: 'Commandes', titre: 'Commande : paiement contesté à la banque', page: '#commande/CMD-GH78', tailles: ['pc', 'tel'], plein: true, donnees: () => donnees({ donnees: argentAFaire() }) },
+  { groupe: 'Commandes', titre: 'Commande : paiement à vérifier avant l’envoi', page: '#commande/CMD-AB12', tailles: ['pc', 'tel'], plein: true, donnees: () => donnees({ donnees: argentAFaire() }) },
   { groupe: 'Commandes', titre: 'Commande résiliée, tablette à récupérer', page: '#commande/CMD-RS45', tailles: ['pc'], plein: true, donnees: () => donnees() },
   { groupe: 'Commandes', titre: 'Commande offerte', page: '#commande/CMD-OF01', tailles: ['pc'], plein: true, donnees: () => donnees() },
   { groupe: 'Commandes', titre: 'Commande annulée et remboursée', page: '#commande/CMD-AN77', tailles: ['pc'], plein: true, donnees: () => donnees() },
@@ -716,9 +773,31 @@ const SCENES = [
   { groupe: 'Clients', titre: 'Liste d’attente, déjà prévenus', page: '#clients/attente', tailles: ['pc', 'tel'], plein: true, donnees: () => donnees(), faire: toucher('#liste-attente .at-titre') },
   { groupe: 'Clients', titre: 'Liste d’attente avant l’ouverture', page: '#clients/attente', tailles: ['pc', 'tel'], plein: true, donnees: () => donnees({ fonctions: { gestionListeAttente: avantOuverture(LISTE_ATTENTE) } }) },
   { groupe: 'Clients', titre: 'Liste d’attente, envoi arrêté', page: '#clients/attente', tailles: ['tel'], plein: true, donnees: () => donnees({ fonctions: { gestionListeAttente: { ...LISTE_ATTENTE, arrete: true } } }) },
+  { groupe: 'Clients', titre: 'Prévenir les familles', page: '#clients/prevenir', tailles: ['pc', 'tel'], plein: true, donnees: () => donnees() },
+  { groupe: 'Clients', titre: 'Prévenir les familles : relire et envoyer', page: '#clients/prevenir', tailles: ['pc', 'tel'], plein: true, donnees: () => donnees(), faire: toucher('#prevenir [data-modele="video"]') },
+  { groupe: 'Clients', titre: 'Prévenir les familles : tout Papote en panne', page: '#clients/prevenir', tailles: ['tel'], plein: true, donnees: () => donnees(), faire: toucher('#prevenir [data-modele="tout"]') },
+  { groupe: 'Clients', titre: 'Prévenir les familles : autre message', page: '#clients/prevenir', tailles: ['tel'], plein: true, donnees: () => donnees(), faire: toucher('#prevenir [data-modele="autre"]') },
+  { groupe: 'Clients', titre: 'Prévenir les familles : dernière question', page: '#clients/prevenir', tailles: ['pc', 'tel'], plein: true, donnees: () => donnees(), faire: toucher('#prevenir [data-modele="video"]', '#prevenir .pv-form .primary') },
+  { groupe: 'Clients', titre: 'Prévenir les familles : déjà envoyés', page: '#clients/prevenir', tailles: ['tel'], plein: true, donnees: () => donnees(), faire: toucher('#prevenir .pv-l[aria-expanded]:visible') },
+  { groupe: 'Clients', titre: 'Prévenir les familles : panne annoncée', page: '#clients/prevenir', tailles: ['pc', 'tel'], plein: true, donnees: () => donnees({ fonctions: { gestionAnnonce: ANNONCE_PANNE } }) },
+  { groupe: 'Clients', titre: 'Accueil : panne annoncée, c’est réparé ? (Prévenir)', page: '#accueil', tailles: ['pc', 'tel'], donnees: () => donnees({ donnees: { ...gestionDonnees({}), annonceAFaire: { titre: '« Appels vidéo en panne » : c\'est réparé ?', qui: 'Les familles', depuis: 'depuis 2 jours' } } }) },
+  { groupe: 'Clients', titre: 'Prévenir les familles : corriger le message', page: '#clients/prevenir', tailles: ['tel'], plein: true, donnees: () => donnees({ fonctions: { gestionAnnonce: ANNONCE_PANNE } }), faire: toucher('#prevenir .pv-l') },
+  { groupe: 'Clients', titre: 'Prévenir les familles : c’est réparé', page: '#clients/prevenir', tailles: ['tel'], plein: true, donnees: () => donnees({ fonctions: { gestionAnnonce: ANNONCE_PANNE } }), faire: toucher('#prevenir .pv-vert') },
   { groupe: 'Clients', titre: 'E-mail d’information', page: '#clients/email', tailles: ['pc'], plein: true, donnees: () => donnees() },
 
   { groupe: 'Stock', titre: 'Stock : tablettes', page: '#stock/tablettes', tailles: ['pc', 'tel'], plein: true, donnees: () => donnees() },
+  // Liste longue (Tanguy 30/12 : « pas de voir 15 de plus, pas de tri, pas de filtre ») : 60 tablettes.
+  { groupe: 'Stock', titre: 'Stock : 60 tablettes (liste longue)', page: '#stock/tablettes', tailles: ['pc', 'tel'], plein: true, donnees: () => {
+    const d = gestionDonnees();
+    const etats = ['en-stock', 'chez-client', 'envoyee', 'revenue', 'preparee', 'a-reparer'];
+    const noms = ['Martin', 'Bernard', 'Dubois', 'Thomas', 'Robert', 'Richard', 'Petit', 'Durand', 'Leroy', 'Moreau'];
+    for (let i = 14; i < 74; i++) {
+      const n = String(i).padStart(3, '0');
+      d.stock.push({ id: `T-${n}`, ref: `T-${n}`, numero: `BV60P-0${n}`, modele: 'Blackview Tab 60 Pro', etat: etats[(i * 7) % etats.length], prixAchat: 12999, acheteeLe: il(i * 3), depense: 'D-A0', creeLe: il(i * 3),
+        ...(i % 5 === 0 ? { notes: `Rayure légère, client ${noms[i % noms.length]}` } : {}) });
+    }
+    return donnees({ donnees: d });
+  } },
   { groupe: 'Stock', titre: 'Tablette chez le client (batterie, SIM, famille)', page: '#tablette/T-001', tailles: ['pc', 'tel'], plein: true, donnees: () => donnees() },
   { groupe: 'Stock', titre: 'Tablette chez le client, carte SIM sans réseau ici (antennes)', page: '#tablette/T-006', tailles: ['pc', 'tel'], plein: true, donnees: () => donnees() },
   { groupe: 'Stock', titre: 'Tablette chez le client : « Modifier » (carte SIM et notes seulement)', page: '#tablette/T-001', tailles: ['pc', 'tel'], note: 'Fiche en gros (Tanguy 29/12) : chez le client, seuls la carte SIM et les notes changent encore.', donnees: () => donnees(), faire: async (p) => { await toucher('[data-modifier-tablette]')(p); await p.locator('dialog[open]').last().waitFor({ timeout: 5000 }); await p.waitForTimeout(400); } },
@@ -910,7 +989,15 @@ const SCENES = [
   { groupe: 'Que faire si…', titre: 'Aide : serveur en panne', page: '#aide', tailles: ['pc', 'tel'],
     donnees: () => donnees({ fonctions: { iaAdmin: { erreur: 'internal', code: 'functions/internal' } } }), faire: demanderAide() },
 
-  { groupe: 'Outils', titre: 'Outils : automatique', page: '#outils/automatique', tailles: ['pc'], plein: true, donnees: () => donnees() },
+  { groupe: 'Outils', titre: 'Tâches automatiques : argent, une coupée', page: '#outils/automatique', tailles: ['pc', 'tel'], plein: true, donnees: () => donnees() },
+  { groupe: 'Outils', titre: 'Tâches automatiques : messages', page: '#outils/automatique', tailles: ['pc', 'tel'], plein: true, donnees: () => donnees(), faire: toucher('.ta-partie:nth-child(2)') },
+  { groupe: 'Outils', titre: 'Tâches automatiques : sécurité, colis en erreur', page: '#outils/automatique', tailles: ['pc', 'tel'], plein: true, donnees: () => donnees({ donnees: { ...gestionDonnees(), taches: tachesAuto({ alarme: true }) } }) },
+  { groupe: 'Outils', titre: 'Tâches automatiques : en couper une', page: '#outils/automatique', tailles: ['pc', 'tel'], donnees: () => donnees(), faire: toucher('[data-tache="depenses"] .ta-inter') },
+  { groupe: 'Outils', titre: 'Tâches automatiques : en rallumer une', page: '#outils/automatique', tailles: ['pc', 'tel'], donnees: () => donnees(), faire: toucher('[data-tache="factures"] .ta-inter') },
+  { groupe: 'Outils', titre: 'Tâches automatiques : rallumer les prélèvements, montants montrés avant', page: '#outils/automatique', tailles: ['pc', 'tel'],
+    donnees: () => donnees({ donnees: { ...gestionDonnees(), taches: tachesAuto({ coupees: ['materiel'] }) }, fonctions: { gestionTache: { ok: true, demain: true, lignes: [{ nom: 'Mme Martin', montant: 14000 }, { nom: 'M. Petit', montant: 4500 }] } } }),
+    faire: toucher('[data-tache="materiel"] .ta-inter') },
+  { groupe: 'Outils', titre: 'Tâches automatiques : toucher une ligne', page: '#outils/automatique', tailles: ['pc', 'tel'], donnees: () => donnees(), faire: toucher('[data-tache="depenses"] .ta-nom') },
   { groupe: 'Outils', titre: 'Outils : personnes de l\u2019admin', page: '#outils/personnes', tailles: ['pc', 'tel'], plein: true, donnees: () => donnees() },
   { groupe: 'Outils', titre: 'Outils : ajouter une personne', page: '#outils/personnes', tailles: ['pc', 'tel'], donnees: () => donnees(), faire: toucher('#btn-ajouter-personne') },
   { groupe: 'Outils', titre: 'Outils : modifier les accès d\u2019une personne', page: '#outils/personnes', tailles: ['pc'], donnees: () => donnees(), faire: async (p) => {

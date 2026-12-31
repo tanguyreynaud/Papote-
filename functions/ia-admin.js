@@ -52,7 +52,7 @@ const MESSAGE_PANNE = 'L’aide ne répond pas pour le moment. Les 6 cas du guid
 const MESSAGE_VIDE = 'Je n’ai pas de réponse sûre. Regardez les 6 cas du guide, juste en dessous.';
 
 // Écrans de l'admin que la réponse peut ouvrir (ceux du guide), et les deux sites extérieurs du guide.
-const LIENS_FIXES = ['#aide', '#accueil', '#commandes', '#envois', '#clients/liste', '#clients/familles', '#stock/tablettes', '#stock/sim',
+const LIENS_FIXES = ['#aide', '#accueil', '#commandes', '#envois', '#clients/liste', '#clients/familles', '#clients/prevenir', '#stock/tablettes', '#stock/sim',
   '#compta/factures', 'https://dashboard.stripe.com', 'https://status.firebase.google.com'];
 
 const CONSIGNES = `Tu es l'assistant de l'espace admin de Papote (tablettes pour seniors prêtées aux familles, avec abonnement et carte SIM). L'administrateur te pose ses questions, souvent depuis son téléphone : réponds court et juste.
@@ -542,6 +542,7 @@ function creer({ db, client, maintenant = () => Date.now(), signalerCle = requir
   return async (request) => {
     if (!request.auth) throw new HttpsError('unauthenticated', 'Connectez-vous.');
     if (!request.auth.token || request.auth.token.admin !== true) throw new HttpsError('permission-denied', 'Réservé à l\'administrateur.');
+    await require('./droits-admin').exigerFiche(request, 'iaAdmin', db(), HttpsError); // retirée de l'admin : plus rien
     const question = nettoyerQuestion(request.data && request.data.question);
     if (question.length < 3) throw new HttpsError('invalid-argument', 'Écrivez votre question.');
     const historique = nettoyerHistorique(request.data && request.data.historique);

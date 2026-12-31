@@ -18,6 +18,7 @@
 //     tard (un appel ou un SOS ne se perd pas pour un hoquet du réseau), puis l'erreur remonte comme avant.
 
 const admin = require('firebase-admin');
+const { deOuD } = require('./mail');
 
 const LOT = 500; // maximum de sendEachForMulticast
 const JETON_MAX = 4096;
@@ -173,7 +174,7 @@ function pourIphone(data) {
   }
   if (d.type === 'manque') {
     // La famille de l'appel (passe notifications, 10/12) : un proche de deux familles rappelait la mauvaise tablette.
-    return { titre: `Appel manqué de ${nom}`, texte: 'Touchez pour rappeler', lien: `/?${famille ? `${famille}&` : ''}rappeler=1`, groupe: `appel-${cid}`, urgent: false };
+    return { titre: `Appel manqué ${deOuD(nom)}${nom}`, texte: 'Touchez pour rappeler', lien: `/?${famille ? `${famille}&` : ''}rappeler=1`, groupe: `appel-${cid}`, urgent: false };
   }
   if (d.type === 'alerte' && d.urgence === 'sos') {
     const quand = /^\d{1,15}$/.test(String(d.quand || '')) ? String(d.quand) : String(Date.now());

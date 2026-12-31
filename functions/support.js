@@ -792,7 +792,8 @@ async function inscrire(ip, d) {
   await ref.set({
     email: v.email, nom: `${v.prenom} ${v.nom}`, prenom: v.prenom, telephone: v.telephone, chatLe: maintenant,
     ...(deja.exists && deja.get('chatDepuis') ? {} : { chatDepuis: maintenant }),
-    ...(v.marketing ? {
+    // Désinscrit avant : l'adresse n'est pas prouvée ici, son choix reste (index.js, listeAttente).
+    ...(v.marketing && !(deja.exists && (deja.get('desinscritLe') || deja.get('desinscritAvant'))) ? {
       consentement: true, consentementLe: maintenant, consentementSource: 'chat', desinscritLe: admin.firestore.FieldValue.delete(),
     } : {}),
   }, { merge: true });

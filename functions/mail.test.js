@@ -575,8 +575,12 @@ test('alertes aux familles : e-mail de service, rien d\'une lettre d\'informatio
 
 test('rappel de jumelage : le point relais seulement pour un colis en point relais', () => {
   const texte = (ou) => mail.rappelJumelage({ nom: 'Julie', numero: 1, code: 'ABCD-1234', ou }).text;
-  assert.match(texte('relais'), /arrivée au point relais/);
-  assert.match(texte(undefined), /arrivée au point relais/);
+  assert.match(texte('relais'), /arrive au point relais ou vous y attend déjà : le suivi du colis vous le dit/);
+  assert.match(texte(undefined), /arrive au point relais/);
+  for (const numero of [1, 2]) {
+    assert.match(mail.rappelJumelage({ nom: 'Julie', numero, attend: true }).text, /branchée\. Elle vous attend au point relais\./);
+    assert.doesNotMatch(mail.rappelJumelage({ nom: 'Julie', numero, attend: true, recue: true }).text, /point relais/);
+  }
   assert.match(texte('adresse'), /Elle devrait être arrivée\. Trois gestes/);
   assert.doesNotMatch(texte('adresse'), /point relais/);
   assert.doesNotMatch(texte('main-propre'), /point relais|devrait être arrivée/);
@@ -753,4 +757,31 @@ test('e-mails internes : « la banque » (pas « votre banque »), « tablette d
   assert.strictEqual(mail.sepaRefuse({ nom: 'Julie', papote: true }).subject, 'Commande annulée : prélèvement refusé par la banque');
   assert.match(mail.alerteSimHorsService({ nom: 'Odette', ref: 'T-003', motif: 'service', depuis: 0, duree: '2 h' }).subject, /T-003 d'Odette/);
   assert.match(mail.alerteSimBloquee({ nom: 'Odette', code: 'pin', depuis: 0 }).subject, /tablette d'Odette/);
+});
+
+test('« e-mail » et « 29,90 € » ne se coupent pas non plus autour du bouton « Régler » (31/12)', () => {
+  const { html } = mail.resiliationEnregistree({ nom: 'Julie', famille: 'Mamie Jeanne', le: Date.now() + 5 * 864e5, tablettePretee: true, impaye: true, montant: 20000, dette: { montant: 2990, lien: 'https://x' } });
+  assert.match(html, /29,90&nbsp;€<\/span>/);
+  assert.doesNotMatch(html.replace(/<span style="white-space:nowrap">e-mails?<\/span>/g, ''), /[ '’]e-mails?[ .,]/);
+});
+
+test('Commande annulée après l\'envoi : les 200 € sans retour sont dits tout de suite, en gras (Tanguy, 31/12)', () => {
+  const m = mail.retourTablette({ nom: 'Julie', avant: Date.UTC(2027, 3, 30), retractation: 6000, montant: 20000 });
+  assert.match(m.text, /nous vous remboursons 60 € sur votre compte\. Sans retour à cette date, 200 € seront prélevés\./);
+  assert.match(m.html, /<b>200&nbsp;€<\/b> seront prélevés/);
+  assert.match(mail.retourTablette({ nom: 'Julie', avant: Date.UTC(2027, 3, 30), retractation: null, montant: 20000 }).html, /<b>200&nbsp;€<\/b> seront prélevés/);
+  assert.doesNotMatch(mail.retourTablette({ nom: 'Julie', avant: Date.UTC(2027, 3, 30), retractation: 6000, montant: 0 }).text, /prélevés/);
+});
+
+test('QR code ou bon de retour : les 200 € sans retour sont dits, en gras ; jamais après un décès ni si c\'est déjà prélevé', () => {
+  const base = { nom: 'Julie', lien: 'https://x.test/r', fin: true, avant: Date.UTC(2027, 3, 30), montant: 20000 };
+  for (const forme of [{ qr: true }, { demande: true }, {}]) {
+    const annulee = mail.etiquetteRetour({ ...base, ...forme, retractation: 6000 });
+    assert.match(annulee.text, /remboursons 60 € sur votre compte\. Sans retour à cette date, 200 € seront prélevés\./);
+    assert.match(annulee.html, /<b>200&nbsp;€<\/b> seront prélevés/);
+    assert.match(mail.etiquetteRetour({ ...base, ...forme, retractation: null }).text, /Sans retour à cette date, 200 € seront prélevés sur votre compte\./);
+    for (const autre of [{ deces: true }, { preleve: 20000 }, { montant: 0 }]) {
+      assert.doesNotMatch(mail.etiquetteRetour({ ...base, ...forme, retractation: null, ...autre }).text, /seront prélevés/);
+    }
+  }
 });
