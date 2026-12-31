@@ -224,5 +224,9 @@ jobs:
           if [ "$FONCTIONS" = true ]; then noter main "${{ needs.verifier.outputs.main }}"; fi
           if [ "$APP" = true ]; then git fetch -q origin "${{ needs.verifier.outputs.admin }}"; noter admin "${{ needs.verifier.outputs.admin }}"; fi
           echo "En ligne : main ${{ needs.verifier.outputs.main }} / admin ${{ needs.verifier.outputs.admin }} ($QUOI)" | tee -a "$GITHUB_STEP_SUMMARY"
+      # Publié ne veut pas dire en ligne (29/12 : accueil et sante restés dans l'ancienne version, publication verte).
+      - name: Vérifier ce qui est en ligne
+        # Absent d'une ancienne version (retour en arrière) : rien à vérifier.
+        run: if [ -f main/outils/ci/verifier-en-ligne.sh ]; then main/outils/ci/verifier-en-ligne.sh "$FONCTIONS" "$APP" admin/web main/vitrine; fi
       - if: always()
         run: rm -f "$RUNNER_TEMP/cle.json"
