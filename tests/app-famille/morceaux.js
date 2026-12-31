@@ -49,7 +49,7 @@ const MORCEAUX = [
     'mise-en-route.test.js', 'notifs-reconnexion.test.js', 'panne.test.js',
     'partage.test.js', 'retour.test.js', 'navigation-fluide.test.js', 'sans-rechargement.test.js',
     'connexion-payeur.test.js', // 09/12 (lot u)
-    'premier-jour-arrivee.test.js', // 31/12 (tablette arrivée : questions du responsable)
+    'premier-jour-arrivee.test.js', 'responsable-avant.test.js', // 31/12 (tablette arrivée : questions du responsable)
     'chez-papote.test.js', // 24/12 (statut « chez Papote » : relier, panne, colis repris)
     'admin-materiel-retouche.test.js', // 24/12 (« Matériel reçu » retouché après une carte refusée)
   ],

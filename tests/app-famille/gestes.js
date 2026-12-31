@@ -359,7 +359,11 @@ async function moiPage(t, page) {
   await attendreVue(t, 'view-moi');
   await t.page.locator(`#form-moi [data-moi="${page}"]`).waitFor({ state: 'visible' });
 }
-const moiSuite = (t) => t.page.click('#moi-suite');
+// Le « Continuer » de la page suivante est à la même place : l'appli ignore un double toucher (moins d'une demi-seconde).
+const moiSuite = async (t) => {
+  await t.page.waitForFunction(() => performance.now() - (window.__dernierToucher ?? -Infinity) >= 550, null, { timeout: 2000 });
+  await t.page.click('#moi-suite');
+};
 async function choisirAnniv(t, jour = '12', mois = '5', annee = '1985') {
   await t.page.selectOption('#moi-jour', jour);
   await t.page.selectOption('#moi-mois', mois);
