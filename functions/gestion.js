@@ -36,6 +36,7 @@ const droitsAdmin = require('./droits-admin');
 const mail = require('./mail');
 const { avecHistorique, noter: noterHistorique, noterGesteFamille, lireHistorique } = require('./historique-admin');
 const sendcloud = require('./sendcloud');
+const interrupteurs = require('./interrupteurs');
 const livraison = require('./livraison');
 
 const STRIPE_SECRET = defineSecret('STRIPE_SECRET');
@@ -988,6 +989,9 @@ exports.gestionDonnees = onCall(async (request) => {
   const lectureStock = db().collection('stock').get();
   // Carte « État de Papote » de l'accueil (surveillance.js) : lue en même temps ; illisible = pas de carte.
   const lectureEtat = require('./surveillance').etatPourAdmin(db()).catch((e) => { logger.warn('État de Papote', e.message); return null; });
+  // Page Réglages > Automatique (interrupteurs.js) : illisible = la page le dit.
+  const lectureTaches = (a, s, c) => interrupteurs.pourAdmin(db(), { automatique: a, sauvegarde: s, courrier: c })
+    .catch((e) => { logger.warn('Tâches automatiques', e.message); return null; });
   // Relevé de la banque (25/12) : lu en même temps, illisible = pas de ligne « prélèvement sans facture ».
   const lectureBanque = Promise.all([db().collection('banque').where('date', '>=', Date.now() - 400 * 864e5).get(), db().doc('gestion/banque').get()])
     .catch((e) => { logger.warn('Relevé de la banque', e.message); return null; });
@@ -1152,6 +1156,8 @@ exports.gestionDonnees = onCall(async (request) => {
     etats: ETATS,
     categories: CATEGORIES,
     automatique: automatique.exists ? automatique.data() : null,
+    taches: await lectureTaches(automatique.exists ? automatique.data() : null, sauvegarde && sauvegarde.exists ? sauvegarde.data() : null,
+      courrier.exists ? courrier.data() : null),
     reglages: lireReglages(reglages.data()),
     courrier: courrier.exists ? courrier.data() : null,
     postesAAutoriser,
@@ -4135,6 +4141,22 @@ async function rapprocherStripe(bilan, maintenant) {
 exports.retoursNonDeposes = retoursNonDeposes; // pour le parcours simulé (automatiser touche aussi Stripe)
 exports.retoursDoubles = retoursDoubles;
 
+// Les deux gestes de la nuit que Tanguy peut couper (interrupteurs.js). Rallumées, les factures repartent de la coupure.
+const PARTIES = {
+  depenses: async (bilan, maintenant) => { await depensesRecurrentes(maintenant, bilan); return bilan.depenses; },
+  factures: async (bilan, maintenant, coupure) => {
+    const debut = Math.min(maintenant, coupure || maintenant) - FENETRE;
+    await facturerPenalites(debut, bilan);
+    await avoirsRemboursements(debut, bilan);
+    return bilan.factures.length + bilan.avoirs.length;
+  },
+};
+const lancerPartie = (id, bilan = { factures: [], avoirs: [], depenses: 0, erreurs: [] }, maintenant = Date.now()) => interrupteurs.avec(db(), id, async ({ depuis }) => {
+  const avant = bilan.erreurs.length;
+  const n = await PARTIES[id](bilan, maintenant, depuis);
+  return { n, erreur: bilan.erreurs[avant] || null };
+}, { maintenant, logger });
+
 async function automatiser(qui) {
   const maintenant = Date.now();
   const bilan = { factures: [], avoirs: [], depenses: 0, stock: [], erreurs: [] };
@@ -4143,9 +4165,7 @@ async function automatiser(qui) {
   await aTrier.purger(outilsTri, maintenant).catch((e) => bilan.erreurs.push(`Documents à trier : ${e.message}`));
   await rattraperJumelages(bilan);
   await copierBatteries(bilan).catch((e) => bilan.erreurs.push(`Batteries : ${e.message}`));
-  await depensesRecurrentes(maintenant, bilan);
-  await facturerPenalites(maintenant - FENETRE, bilan);
-  await avoirsRemboursements(maintenant - FENETRE, bilan);
+  for (const id of Object.keys(PARTIES)) await lancerPartie(id, bilan, maintenant).catch((e) => bilan.erreurs.push(`${interrupteurs.TACHES[id].nom} : ${e.message}`));
   await rapprocherStripe(bilan, maintenant).catch((e) => bilan.erreurs.push(`Contrôle Stripe : ${e.message}`));
   await retoursDoubles(bilan).catch((e) => bilan.erreurs.push(`Retours en double : ${e.message}`));
   await retoursNonDeposes(bilan, maintenant).catch((e) => bilan.erreurs.push(`Étiquettes de retour : ${e.message}`));
@@ -4156,6 +4176,10 @@ async function automatiser(qui) {
   if (bilan.erreurs.length) logger.warn('Automatismes de gestion', bilan.erreurs);
   return bilan;
 }
+
+// « Lancer » de la page Automatique (gestionTache, index.js) : une seule partie de la nuit, ou toute la nuit (colis).
+exports.lancerPartie = lancerPartie;
+exports.automatiser = automatiser;
 
 // Tâches planifiées : lancées par taches.js (tachesHoraires), chacune à son heure.
 // Chaque jour à 4 h.
@@ -5149,8 +5173,9 @@ function stockBasTexte(quoi, n) {
   return n ? `Stock bas : il reste ${n} carte${n > 1 ? 's' : ''} SIM en stock, à commander` : 'Stock bas : plus aucune carte SIM en stock, à commander';
 }
 
-function aFaire({ commandes, stock, depenses, automatique, maintenant, sims = [], accessoires = [], familles = [], courriels = [], sauvegarde = null, pannesSim = null, declarations = [], reglages = null, services = [], documentsATrier = 0 }) {
+function aFaire({ commandes, stock, depenses, automatique, maintenant, sims = [], accessoires = [], familles = [], courriels = [], sauvegarde = null, pannesSim = null, declarations = [], reglages = null, services = [], documentsATrier = 0, coupees = {} }) {
   const liste = [];
+  liste.push(...interrupteurs.lignesAFaire(coupees));
   // texte : « tablette(s) reçue(s) » → singulier ou pluriel selon n.
   const ajouter = (n, texte) => { if (n > 0) liste.push(`${n} ${texte.replace(/\(s\)/g, n > 1 ? 's' : '')}`); };
   const actives = commandes.filter((c) => c.expedition !== 'annulee');
@@ -5160,7 +5185,8 @@ function aFaire({ commandes, stock, depenses, automatique, maintenant, sims = []
   // Seul cas gardé (relecture du 08/12) : l'arrêt automatique à 30 jours de pause n'a pas marché depuis 2 jours
   // (arretsImpayes réessaie chaque matin). Sans cette ligne, la famille resterait en pause sans fin et la tablette
   // ne serait jamais réclamée, sans que Tanguy le sache.
-  for (const f of familles.filter((x) => x.statut === 'suspendu' && !x.resiliationLe)) {
+  // Arrêt des impayés coupé par Tanguy : la ligne « Tâche coupée » suffit.
+  for (const f of coupees.impayes ? [] : familles.filter((x) => x.statut === 'suspendu' && !x.resiliationLe)) {
     const depuis = ms(f.suspenduLe) || ms(f.majLe);
     if (!depuis || maintenant - depuis < JOURS(regles.SUSPENSION_RETOUR_JOURS + 2)) continue;
     liste.push(`Famille ${f.nom || f.id} en pause pour impayé depuis ${Math.floor((maintenant - depuis) / JOUR)} jours : l'arrêt automatique n'a pas marché, toucher « Arrêter l'abonnement » sur sa commande`);
@@ -5320,6 +5346,7 @@ async function recapitulatif() {
     return { id: d.id, ...c, abonnement: c.fid ? statut.get(c.fid) : c.statutStripe || null };
   });
   const reglages = lireReglages(reglagesSnap.data());
+  const { coupees } = await interrupteurs.lire(db()).catch(() => ({ coupees: {} }));
   const liste = aFaire({
     familles: familles.docs.map((f) => familleResume(f)),
     commandes,
@@ -5335,6 +5362,7 @@ async function recapitulatif() {
     reglages: lireReglages(reglagesSnap.data()),
     services,
     documentsATrier: documentsATrier.length,
+    coupees,
     maintenant,
   });
   const nouvelles = commandes.filter((c) => ms(c.creeLe) > maintenant - JOURS(7)).length;
@@ -5364,7 +5392,7 @@ async function recapitulatif() {
 }
 
 // Le lundi à 8 h (taches.js).
-exports.gestionRecap = () => recapitulatif();
+exports.gestionRecap = () => interrupteurs.avec(db(), 'recap', async () => { await recapitulatif(); return { n: 1 }; }, { logger });
 
 exports.gestionRecapMaintenant = onCall({ secrets: [STRIPE_SECRET, MAIL_MOT_DE_PASSE], timeoutSeconds: 300 }, async (request) => {
   verifierAdmin(request, 'gestionRecapMaintenant');
@@ -5616,7 +5644,11 @@ async function cloturer(maintenant, refaire) {
 const OPTIONS_CLOTURE = { secrets: [STRIPE_SECRET, MAIL_MOT_DE_PASSE], memory: '512MiB', timeoutSeconds: 540 };
 
 // Le 1er du mois à 5 h (taches.js).
-exports.gestionCloture = () => cloturer(Date.now());
+// E-mail pas parti : les livres sont gardés, mais Tanguy doit le savoir (ligne rouge de la page Automatique).
+exports.gestionCloture = () => interrupteurs.avec(db(), 'livres', async () => {
+  const r = await cloturer(Date.now());
+  return { n: (Array.isArray(r.mois) ? r.mois : []).length, erreur: r.envoye === false ? 'e-mail non envoyé' : null };
+}, { logger });
 
 exports.gestionCloturer = onCall(OPTIONS_CLOTURE, async (request) => {
   verifierAdmin(request, 'gestionCloturer');
@@ -5864,7 +5896,8 @@ async function estUnePersonne(adresse) {
 }
 
 const facturesContact = require('./factures-contact');
-async function releverFactures() {
+// depuis : date de la coupure, juste après un rallumage (interrupteurs.js) ; sinon les 4 derniers jours.
+async function releverFactures({ depuis: coupure = null } = {}) {
   const { ImapFlow } = require('imapflow');
   const { simpleParser } = require('mailparser');
   const [hote, port, utilisateur] = FACTURES_IMAP.value().split(':');
@@ -5905,7 +5938,7 @@ async function releverFactures() {
     let plafondAtteint = false;
     // Boîte de réception, puis courrier indésirable : un e-mail transféré peut y être classé par OVH.
     const dossiers = ['INBOX', ...(await client.list()).filter((b) => b.specialUse === '\\Junk').map((b) => b.path)];
-    const depuis = new Date(Date.now() - 4 * 86400000);
+    const depuis = new Date(Math.min(Date.now(), coupure || Date.now()) - 4 * 86400000);
     for (const dossier of dossiers) {
       const verrou = await client.getMailboxLock(dossier);
       try {
@@ -5916,7 +5949,7 @@ async function releverFactures() {
         // Arrivées à contact@ : boîte de réception seulement, un indésirable au nom d'un vendeur est sans doute un faux.
         const directs = new Set(dossier === 'INBOX' ? (await facturesContact.chercher(client, depuis, vendeurs)).filter((u) => !uids.includes(u)) : []);
         for (const uid of [...uids, ...directs]) {
-          if (lus >= 20) break;
+          if (lus >= 20) { bilan.incomplet = true; break; }
           const direct = directs.has(uid);
           const entete = await client.fetchOne(String(uid), { envelope: true, ...(direct ? { bodyStructure: true } : {}) }, { uid: true });
           const cle = String((entete && entete.envelope && entete.envelope.messageId) || `uid-${uid}`).slice(0, 200);
@@ -6063,6 +6096,7 @@ async function releverFactures() {
         verrou.release();
       }
     }
+    if (plafondAtteint || inconnusEnAttente) bilan.incomplet = true;
     if (plafondAtteint) bilan.ignorees.push(lusJour >= COURRIER_LUS_PAR_JOUR ? `Plus de ${COURRIER_LUS_PAR_JOUR} e-mails lus aujourd'hui : la suite sera lue demain.`
       : 'Beaucoup de pages lues aujourd\'hui : la suite sera lue demain.');
     if (inconnusEnAttente) bilan.ignorees.push(`${inconnusEnAttente} e-mail${inconnusEnAttente > 1 ? 's' : ''} d'expéditeurs inconnus en plus aujourd'hui : gardé${inconnusEnAttente > 1 ? 's' : ''} dans la boîte, à regarder s'il manque une facture.`);
@@ -6090,9 +6124,13 @@ const OPTIONS_COURRIER = {
 
 // Toutes les heures (taches.js).
 exports.gestionCourrier = async () => {
+  // Le rangement des articles et les archives ne se coupent pas : seulement la lecture des factures.
   await rangerArticles().catch((e) => logger.error('Articles pas rangés', e.message));
   await archiverMouvements().catch((e) => logger.error('Entrées et sorties pas archivées', e.message));
-  return releverFactures();
+  return interrupteurs.avec(db(), 'courrier', async ({ depuis }) => {
+    const r = await releverFactures({ depuis });
+    return { n: r.rangees.length, erreur: r.erreurs[0] || null, incomplet: r.incomplet === true };
+  }, { logger });
 };
 
 // Articles entrés avant le 29/12 avec le nom du vendeur ou comptés au paquet : remis en ordre une seule fois, d'après la

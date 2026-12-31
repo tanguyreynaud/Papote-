@@ -83,6 +83,7 @@ const FONCTIONS = {
   gestionService: [C], // page Services (crédits, domaine, échéances), fil « alertes de stock et page Services »
   // Réglages de l'admin et personnes : responsables seulement.
   gestionAutomatiser: 'responsable',
+  gestionTache: 'responsable', // couper, rallumer, lancer une tâche automatique (interrupteurs.js)
   gestionReglages: 'responsable',
   gestionBudget: 'responsable', // coupe-circuit des dépenses Google : « Relancer », « J'ai vu, ne coupe pas »
   gestionRecapMaintenant: 'responsable',
