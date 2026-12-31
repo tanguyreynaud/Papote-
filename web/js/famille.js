@@ -430,7 +430,7 @@ function entrerAuCalme(el) {
 const PAS = {
   'view-bienvenue': () => ['bienvenue-titre', 'Bienvenue sur Papote', 'Papote', 'bienvenue'],
   'view-login': () => ($('email-sent').hidden ? ['login-titre', 'Connectez-vous', '', 'connexion'] : ['login-titre', 'Regardez vos e-mails', '', 'mail']),
-  'view-code': () => ['code-titre', 'Votre code', '', 'mail'],
+  'view-code': () => ['code-titre', 'Votre code', '', 'mailcode'],
   'view-link-email': () => ['', '', '', 'connexion'],
   'view-moi': () => ['moi-titre', PAGES_MOI[pageMoi].titre, '', PAGES_MOI[pageMoi].scene],
   'view-moi-tel': () => ['moi-code-titre', 'Votre code', '', 'code'],
@@ -651,6 +651,7 @@ $('form-join').addEventListener('submit', async (e) => {
       // Code venu d'un lien : il était caché ; on le montre pour qu'il puisse être corrigé.
       forgetInviteCode();
       $('join-code-wrap').hidden = false;
+      $('join-help').textContent = JOIN_AIDE; // plus « Un responsable va vous accepter » au-dessus d'un code refusé
       dessinerPas('view-join');
     } else console.error(err);
     // Même code refusé une 2e fois : le message change pour montrer que l'app a bien réessayé (banc du 19/11).
@@ -13014,6 +13015,8 @@ $('form-moi-tel').addEventListener('submit', async (e) => {
   if (erreur === undefined || $('view-moi-tel').hidden) return;
   if (erreur) {
     codeMoiMort(mort);
+    // Mauvais code : les cases se vident, sinon les chiffres retapés ne s'y mettaient pas (comme le code par e-mail).
+    if (essaye && !/connexion/.test(erreur)) { $('moi-code').value = ''; codeMoiTape(); }
     erreurCodeMoi(erreur);
     if (essaye) $('moi-code-plus-tard').hidden = false; // code refusé : une sortie
     return;
@@ -14200,7 +14203,7 @@ function erreurLien(err) {
 function montrerLienParti(email, coller) {
   const adresse = document.createElement('strong');
   adresse.textContent = email;
-  $('email-sent-texte').replaceChildren('Le lien de connexion est parti à ', adresse, '.');
+  $('email-sent-texte').replaceChildren('Le lien de connexion est parti à ', adresse);
   lienParti(true);
   $('form-paste-link').hidden = !coller;
 }
@@ -14328,7 +14331,9 @@ let adresseDuCode = '';
 function erreurCodeMail(texte) { erreurDouce($('code-error'), $('login-code').closest('.code-cases'), texte); peindreCases($('login-code')); }
 function showCode(email) {
   adresseDuCode = email;
-  $('code-envoye').textContent = `Il est parti à ${email}. Pensez aux courriers indésirables.`;
+  const adresse = document.createElement('strong');
+  adresse.textContent = email;
+  $('code-envoye').replaceChildren('Il est parti à ', adresse, ' Pensez aux courriers indésirables.');
   $('login-code').value = '';
   erreurCodeMail('');
   $('btn-code').classList.add('incomplet');
@@ -14451,7 +14456,7 @@ function showLienDirect(adresse) {
   $('link-email').value = adresse;
   const a = document.createElement('strong');
   a.textContent = adresse;
-  $('link-direct-texte').replaceChildren('Touchez « Se connecter » pour ouvrir Papote avec ', a, '.');
+  $('link-direct-texte').replaceChildren('Touchez «\u00a0Se connecter\u00a0» pour ouvrir Papote avec ', a, '.');
   $('link-direct').hidden = false;
   $('link-entrer').hidden = false;
   show('view-link-email');
@@ -14461,7 +14466,7 @@ function showLienDirect(adresse) {
 function lienQuiNeMarchePas(err) {
   const code = String(err?.code || '');
   if (/network|unavailable|timeout/i.test(code)) return "Pas de connexion internet. Vérifiez-la, puis touchez de nouveau le bouton de l'e\u2011mail.";
-  return 'Ce lien a déjà servi ou est trop ancien (chaque lien ne marche qu\'une fois). Touchez « Recevoir le lien » : un nouveau part tout de suite.';
+  return 'Ce lien ne marche plus. Touchez « Recevoir le lien » pour en recevoir un nouveau.';
 }
 
 $('btn-copy-link').addEventListener('click', async () => {
@@ -14571,6 +14576,7 @@ document.querySelectorAll('[data-action=other-family]').forEach((btn) => btn.add
 // vient, à la même place, sans rien recharger. Avant (Tanguy, 09/12 : « il actualise l'app et renvoie sur accueil »),
 // Retour relançait tout le démarrage de l'appli : écran de chargement, relecture des familles, puis l'accueil.
 function revenirDeRejoindre() {
+  if (invitationLaissee) { invitationLaissee = false; skipInvites = false; return enterApp(); }
   forgetInviteCode();
   const d = rejoindreDepuis;
   rejoindreDepuis = null;
@@ -14681,7 +14687,9 @@ const JOIN_AIDE = 'Entrez le code famille reçu. Pas de code ? Demandez à un pr
 
 // lienInconnu : lien ou QR code d'invitation dont le code ne correspond à aucune famille (code montré, avec le mot).
 let joinSansFamille = false; // « Rejoindre » ouvert pour quelqu'un qui n'a encore aucune famille
-function showJoin(canGoBack, { lienInconnu = false } = {}) {
+let invitationLaissee = false;
+function showJoin(canGoBack, { lienInconnu = false, laissee = false } = {}) {
+  invitationLaissee = laissee;
   joinSansFamille = !canGoBack;
   erreurDouce($('join-error'), $('join-code'), '');
   let code = inviteCode();
@@ -14696,7 +14704,8 @@ function showJoin(canGoBack, { lienInconnu = false } = {}) {
   const proposition = !!code && canGoBack;
   $('join-later').hidden = !proposition;
   // Venu de sa famille : « Retour » en haut à droite (sauf quand « Plus tard » est là), pas de déconnexion ici.
-  $('btn-join-back').hidden = !canGoBack || proposition;
+  // « Plus tard » sur une invitation, sans autre famille : la flèche y ramène (avant, seul le code était proposé).
+  $('btn-join-back').hidden = invitationLaissee ? false : !canGoBack || proposition;
   $('join-logout').hidden = canGoBack;
   $('join-supprimer').hidden = canGoBack;
   // Lien d'invitation d'un proche : le code est déjà là, il n'y a qu'à toucher « Rejoindre ».
@@ -14848,7 +14857,8 @@ async function entrerDansLAppli() {
     // Fiche d'avant tout juste complétée (uid ajouté) : elle n'était pas encore dans la liste.
     const memberships = completee ? await myMemberships() : lues;
     await retrouverAnniv(memberships);
-    nomInvitationMoi = invitationsLues.find((inv) => !inv.preparee && inv.familyName)?.familyName || '';
+    // Celui qui a payé a donné le nom à la commande : le sien aussi, sauf le nom d'attente (functions/famille-preparee.js).
+    nomInvitationMoi = invitationsLues.find((inv) => inv.familyName && !(inv.preparee && inv.familyName === 'Votre proche'))?.familyName || '';
     // Lien avec une famille pour le code SMS : une invitation, ou une fiche même en attente (« Rejoindre » refusé pour
     // un numéro déjà pris : la fiche existe, l'invitation est effacée ; serveur, lienFamille).
     fidFicheMoi = memberships.find((m) => m.member && m.member.role !== 'tablette')?.fid || '';
@@ -14882,7 +14892,7 @@ async function entrerDansLAppli() {
     if (!active.length) {
       const pending = memberships.find((m) => m.status === 'pending');
       if (pending) showPending(pending.fid);
-      else showJoin(false);
+      else showJoin(false, { laissee: invitations.length > 0 });
       return;
     }
     // Lien ou QR code d'invitation ouvert par un proche qui a déjà sa famille (Tanguy, 18/11) : avant, il était
