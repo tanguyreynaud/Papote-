@@ -670,6 +670,15 @@
           enBas();
         }, 4000);
       }
+      // Réponse vraiment longue (réseau faible, beaucoup de monde) : une phrase, au lieu de points qui tournent sans fin.
+      setTimeout(function () {
+        if (!attente.isConnected || vues.ecrit) return;
+        var mot = attente.querySelector('.ps-patience') || attente.appendChild(el('small', 'ps-patience'));
+        mot.textContent = 'C’est un peu plus long que d’habitude. La réponse arrive.';
+        enBas();
+      }, 15000);
+      // Nouvel essai après une coupure : la ligne repart, sans rester sur « Papote écrit… ».
+      attente.reprendre = function () { vues = {}; changer('Papote réfléchit…'); };
       attente.etape = function (e) {
         if (!e || typeof e.etape !== 'string' || vues[e.etape]) return;
         vues[e.etape] = true;
@@ -692,12 +701,18 @@
         if (!l.trim()) return;
         var d;
         try { d = JSON.parse(l); } catch (e) { return; }
-        if (d && typeof d.etape === 'string' && Object.keys(d).length <= 2) attente.etape(d);
+        if (d && typeof d.etape === 'string' && Object.keys(d).length <= 2) { etapes = true; attente.etape(d); }
         else derniere = d;
       };
-      var fin = function () { ligne(reste); return derniere || {}; };
+      // Des étapes, puis plus rien : la connexion s'est coupée en route, le chat n'est pas en panne (31/12).
+      var etapes = false;
+      var fin = function () {
+        ligne(reste);
+        if (!derniere && etapes) throw new Error('coupée');
+        return derniere || {};
+      };
       if (!r.body || typeof r.body.getReader !== 'function' || typeof TextDecoder === 'undefined') {
-        return r.text().then(function (t) { t.split('\n').forEach(ligne); return derniere || {}; });
+        return r.text().then(function (t) { t.split('\n').forEach(ligne); return fin(); });
       }
       var lecteur = r.body.getReader();
       var decodeur = new TextDecoder();
@@ -1187,7 +1202,9 @@
     }
     if (vue) { vue.addEventListener('resize', ajuster); vue.addEventListener('scroll', ajuster); }
     window.addEventListener('resize', ajuster);
-    panneau.addEventListener('focusin', ajuster);
+    // Clavier ouvert, on touche « Envoyer » : le bouton prend la main et la fenêtre se desserrait SOUS le doigt, le bouton
+    // montait de 49 px et l'appui tombait à côté, rien ne partait (31/12). La fenêtre attend donc la fin de l'appui.
+    panneau.addEventListener('focusin', function (e) { if (/^(TEXTAREA|INPUT)$/.test(e.target.tagName)) ajuster(); else setTimeout(ajuster, 0); });
     panneau.addEventListener('focusout', function () { setTimeout(ajuster, 0); });
     // Retour du téléphone (07/12) : fenêtre en plein écran, « Retour » la referme au lieu de quitter la page.
     // Site : la fenêtre pose sa propre marche dans l'historique à l'ouverture, et la reprend si on ferme par la croix.
@@ -1262,7 +1279,7 @@
         else liste.push({ role: m.role, content: m.content || '', image: !!m.image });
       });
       // Question avec une image : la mention en tête (le serveur ne joint l'image qu'à un message qui la porte).
-      return liste.slice(-12).map(function (m) {
+      return liste.slice(-24).map(function (m) {
         var c = m.image ? (MENTION_IMAGE + ' ' + m.content).trim().slice(0, 2000) : m.content.slice(-2000);
         return { role: m.role, content: c };
       });
@@ -1479,12 +1496,14 @@
           if (!actuelle()) throw new Error('remplacée');
           if (compte.famille) corps.famille = compte.famille;
           // Le serveur répond en 60 s au plus : au-delà, la connexion ne répond plus, les trois points ne restent pas.
+          // La lecture de la réponse compte aussi : elle arrive en plusieurs morceaux, la coupure peut tomber au milieu.
           var appeler = function () {
             if (!actuelle()) return Promise.reject(new Error('remplacée'));
             var c = window.AbortController ? new AbortController() : null;
             moi.controle = c;
             if (c) setTimeout(function () { c.abort(); }, 65000);
-            return fetch(API, { method: 'POST', headers: compte.entetes, body: JSON.stringify(corps), signal: c ? c.signal : undefined });
+            return fetch(API, { method: 'POST', headers: compte.entetes, body: JSON.stringify(corps), signal: c ? c.signal : undefined })
+              .then(function (r) { return lireReponse(r, attente); });
           };
           // Téléphone passé sur une autre appli (ou verrouillé) pendant l'attente : il coupe la demande. Ce n'est pas
           // une panne : un nouvel essai, un seul, quand la personne revient, au lieu de « Je suis indisponible ».
@@ -1492,7 +1511,7 @@
           var noter = function () { if (document.visibilityState === 'hidden') cachee = true; };
           document.addEventListener('visibilitychange', noter);
           var fin = function () { document.removeEventListener('visibilitychange', noter); };
-          return appeler().then(function (r) { fin(); return r; }, function (e) {
+          return appeler().then(function (d) { fin(); return d; }, function (e) {
             fin();
             if (!cachee || !actuelle()) throw e;
             return new Promise(function (ok) {
@@ -1503,12 +1522,11 @@
               };
               document.addEventListener('visibilitychange', retour);
               retour();
-            }).then(appeler);
+            }).then(function () { attente.reprendre(); return appeler(); });
           });
         })
         // Réponse illisible du serveur : « indisponible ». Pas de réponse du tout (connexion coupée ou qui ne répond
         // plus) : on dit que c'est la connexion (Tanguy, 04/12).
-        .then(function (r) { return lireReponse(r, attente); })
         .catch(function () { return { coupure: true }; })
         .then(function (d) {
           // La page s'en va (rechargement, autre page, onglet fermé) : Safari coupe la demande AVANT de quitter la page,

@@ -314,6 +314,81 @@ for (const nom of NAVIGATEURS) {
       await contexte.close();
     });
 
+    // 4e passe (31/12) : la réponse arrive en morceaux, la coupure peut donc tomber APRÈS son début.
+    const FLUX = `
+      window.__envoyes = [];
+      const vrai = window.fetch;
+      window.fetch = function (url, o) {
+        if (String(url).indexOf('supportChat') === -1) return vrai.apply(this, arguments);
+        window.__envoyes.push(JSON.parse(o.body));
+        const enc = new TextEncoder();
+        return Promise.resolve(new Response(new ReadableStream({ start(c) {
+          window.__pousser = (o2) => c.enqueue(enc.encode(JSON.stringify(o2) + '\\n'));
+          window.__finir = () => c.close();
+          window.__casser = () => c.error(new TypeError('network error'));
+        } }), { headers: { 'content-type': 'application/x-ndjson' } }));
+      };`;
+
+    test('téléphone quitté pendant que la réponse arrive : un nouvel essai au retour, pas « connexion coupée »', async () => {
+      const { p, contexte } = await ouvrir(navigateur, nom, { crochets: APPLI + FLUX });
+      const visibilite = (etat) => p.evaluate((e) => {
+        Object.defineProperty(document, 'visibilityState', { get: () => e, configurable: true });
+        document.dispatchEvent(new Event('visibilitychange'));
+      }, etat);
+      await envoyerQuestion(p, 'Comment envoyer une photo ?');
+      await p.waitForFunction(() => window.__envoyes.length === 1);
+      await p.evaluate(() => { window.__pousser({ etape: 'recu' }); window.__pousser({ etape: 'ecrit' }); });
+      await p.getByText('Papote écrit…').waitFor();
+      await visibilite('hidden');
+      await p.evaluate(() => window.__casser());
+      await p.waitForTimeout(700);
+      assert.strictEqual(await p.evaluate(() => window.__envoyes.length), 1, 'rien ne part tant que la personne n\'est pas revenue');
+      assert.strictEqual(await p.getByText(/connexion semble coupée/).count(), 0);
+      await visibilite('visible');
+      await p.waitForFunction(() => window.__envoyes.length === 2);
+      await p.getByText('Papote réfléchit…').waitFor();
+      await p.evaluate(() => { window.__pousser({ reponse: 'Me revoilà.' }); window.__finir(); });
+      await p.getByText('Me revoilà.').waitFor();
+      assert.strictEqual(await p.getByText(/connexion semble coupée/).count(), 0);
+      await contexte.close();
+    });
+
+    test('réponse interrompue en route : « La connexion semble coupée » et « Réessayer », jamais « Je suis indisponible »', async () => {
+      const { p, contexte } = await ouvrir(navigateur, nom, { crochets: APPLI + FLUX });
+      await envoyerQuestion(p, 'Comment envoyer une photo ?');
+      await p.waitForFunction(() => window.__envoyes.length === 1);
+      await p.evaluate(() => { window.__pousser({ etape: 'recu' }); window.__finir(); });
+      await p.getByText(/La connexion semble coupée/).waitFor();
+      assert.strictEqual(await p.getByText(/indisponible/).count(), 0);
+      await p.getByRole('button', { name: 'Réessayer' }).click();
+      await p.waitForFunction(() => window.__envoyes.length === 2);
+      await contexte.close();
+    });
+
+    if (nom !== 'chromium') test('clavier du téléphone ouvert : un seul appui sur « Envoyer » suffit (le bouton ne bouge pas sous le doigt)', async () => {
+      const { p, contexte, recues } = await ouvrir(navigateur, nom, { crochets: APPLI });
+      await p.locator('.ps-saisie textarea').tap();
+      await p.setViewportSize({ width: 412, height: 520 }); // clavier ouvert : la hauteur visible baisse
+      await p.locator('.ps-panneau.ps-serre').waitFor();
+      await p.keyboard.type('Bonjour');
+      await p.locator('.ps-saisie button[type=submit]').tap();
+      await p.locator('.ps-msg').getByText('Réponse 1').waitFor({ timeout: 5000 });
+      assert.strictEqual(recues.length, 1);
+      await contexte.close();
+    });
+
+    test('réponse longue à venir : au bout de 15 s, une phrase le dit, aussi après la première question', async () => {
+      const { p, contexte } = await ouvrir(navigateur, nom, { crochets: APPLI + FLUX });
+      await envoyerQuestion(p, 'Bonjour');
+      await p.waitForFunction(() => window.__envoyes.length === 1);
+      await p.evaluate(() => { window.__pousser({ reponse: 'Bonjour !' }); window.__finir(); });
+      await p.locator('.ps-msg').getByText('Bonjour !').last().waitFor();
+      await envoyerQuestion(p, 'Et le volume ?');
+      await p.getByText(/plus long que d’habitude/).waitFor({ timeout: 18000 });
+      assert.strictEqual(await p.locator('.ps-patience').count(), 1);
+      await contexte.close();
+    });
+
     // ───── La personne se corrige, la conversation est gardée (Tanguy, 04/12 : « c'est hyper important ») ─────
 
     test('correction envoyée AVANT la réponse : les deux messages restent affichés, une seule réponse, qui tient compte des deux', async () => {

@@ -465,7 +465,7 @@
 
     m.q.forEach(function (q, iq) {
       var groupe = el('fieldset');
-      groupe.appendChild(el('legend', '', q.titre));
+      groupe.appendChild(el('legend', '', q.titre.replace(/ \?$/, '\u00a0?')));
       // Réponses courtes : côte à côte, de la même taille ; la demande tient presque sur un écran.
       var plusLong = Math.max.apply(null, q.choix.map(function (c) { return c.length; }));
       var choix = el('div', 'ps-d-choix' + (q.choix.length === 3 && plusLong <= 14 ? ' ps-d-trois' : q.choix.length === 4 && plusLong <= 14 ? ' ps-d-paires' : ''));
