@@ -754,3 +754,17 @@ test('e-mails internes : « la banque » (pas « votre banque »), « tablette d
   assert.match(mail.alerteSimHorsService({ nom: 'Odette', ref: 'T-003', motif: 'service', depuis: 0, duree: '2 h' }).subject, /T-003 d'Odette/);
   assert.match(mail.alerteSimBloquee({ nom: 'Odette', code: 'pin', depuis: 0 }).subject, /tablette d'Odette/);
 });
+
+test('« e-mail » et « 29,90 € » ne se coupent pas non plus autour du bouton « Régler » (31/12)', () => {
+  const { html } = mail.resiliationEnregistree({ nom: 'Julie', famille: 'Mamie Jeanne', le: Date.now() + 5 * 864e5, tablettePretee: true, impaye: true, montant: 20000, dette: { montant: 2990, lien: 'https://x' } });
+  assert.match(html, /29,90&nbsp;€<\/span>/);
+  assert.doesNotMatch(html.replace(/<span style="white-space:nowrap">e-mails?<\/span>/g, ''), /[ '’]e-mails?[ .,]/);
+});
+
+test('Commande annulée après l\'envoi : les 200 € sans retour sont dits tout de suite, en gras (Tanguy, 31/12)', () => {
+  const m = mail.retourTablette({ nom: 'Julie', avant: Date.UTC(2027, 3, 30), retractation: 6000, montant: 20000 });
+  assert.match(m.text, /nous vous remboursons 60 € sur votre compte\. Sans retour à cette date, 200 € seront prélevés\./);
+  assert.match(m.html, /<b>200&nbsp;€<\/b> seront prélevés/);
+  assert.match(mail.retourTablette({ nom: 'Julie', avant: Date.UTC(2027, 3, 30), retractation: null, montant: 20000 }).html, /<b>200&nbsp;€<\/b> seront prélevés/);
+  assert.doesNotMatch(mail.retourTablette({ nom: 'Julie', avant: Date.UTC(2027, 3, 30), retractation: 6000, montant: 0 }).text, /prélevés/);
+});

@@ -71,6 +71,21 @@ test('Attestations : le PDF est un vrai PDF, avec le numéro, le montant, le nom
   xref.forEach((pos, i) => assert.ok(brut.startsWith(`${i + 1} 0 obj`, pos), `objet ${i + 1}`));
 });
 
+test('Attestations : un nom ou une adresse longs restent dans la page', () => {
+  const { StandardFontEmbedder } = require('pdf-lib');
+  const nom = 'Marie-Élisabeth de La Rochefoucauld-Montbel Łuczak';
+  const lignes = a.contenu({ numero: 'SAP123456789', annee: 2027, centimes: 35880, client: { nom, adresse: [`Résidence ${'Les Jardins du Parc '.repeat(5)}`.trim(), '07160 Le Cheylard'] }, le: paris('2028-01-10T06:00:00+01:00') });
+  const brut = a.pdf(lignes).toString('latin1');
+  const ecrites = [...brut.matchAll(/\/(F\d) (\d+) Tf 1 0 0 1 60 (-?\d+) Tm \((.*)\) Tj/g)];
+  assert.ok(ecrites.length > lignes.length, 'les lignes trop longues sont coupées');
+  for (const [, police, taille, y, t] of ecrites) {
+    const texte = t.replace(/\\(.)/g, '$1').replace(/\x80/g, '€').replace(/[\x81-\xa0]/g, ' ');
+    assert.ok(StandardFontEmbedder.for(police === 'F2' ? 'Helvetica-Bold' : 'Helvetica').widthOfTextAtSize(texte, Number(taille)) <= 475, texte);
+    assert.ok(Number(y) > 40, 'tout tient sur la page');
+  }
+  assert.ok(ecrites.map((l) => l[4]).join(' ').includes('au 31 décembre 2027, pour le service de'), 'aucun mot perdu');
+});
+
 test('Attestations : sans numéro NOVA, rien ne part ; hors période non plus', async () => {
   const interdit = () => { throw new Error('ne doit pas être appelé'); };
   assert.deepStrictEqual(await a.attestationsDuJour({ db: interdit, stripe: interdit, numero: '' }), { etat: 'éteint' });
