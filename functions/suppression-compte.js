@@ -133,13 +133,16 @@ async function supprimer({ db, auth, uid, email, effacerEnvois = false, logger =
   if (fiches.some((d) => d.get('role') === 'tablette')) {
     return { refus: 'Ce compte est celui d\'une tablette : il ne se supprime pas ici.' };
   }
-  // Compte de démonstration des examinateurs Apple et Google (reglages/compte-demo, connexion.js) : jamais effacé,
-  // sinon l'examen suivant trouverait un compte sans famille. La page le dit ; un vrai compte se supprime vraiment.
-  if (adresse || uid === UID_DEMO) {
-    const demo = await db.doc('reglages/compte-demo').get();
-    if (demo.exists && (uid === UID_DEMO || minuscules(demo.get('email')) === adresse)) {
-      return { refus: 'Ce compte de démonstration n\'est pas supprimé, pour que l\'examen puisse continuer. Avec votre propre adresse e-mail, « Supprimer mon compte » efface vraiment le compte.' };
-    }
+  // Compte de démonstration des examinateurs Apple et Google (reglages/compte-demo) : vraiment effacé, comme les autres
+  // (Apple l'essaie, et refuse une suppression qui n'aboutit pas). Le code fixe le refait à la connexion suivante, avec sa
+  // famille à neuf (compte-demo.js, assurerEntree). Sans les refus d'un vrai responsable : sa famille est inventée.
+  if (uid === UID_DEMO) {
+    for (const d of fiches) await db.recursiveDelete(d.ref);
+    let envois = 0;
+    if (effacerEnvois) for (const d of fiches) envois += await effacerEnvoisDe(db, d.ref.parent.parent, uid);
+    await auth.deleteUser(uid).catch((e) => { if (!e || e.code !== 'auth/user-not-found') throw e; });
+    logger.info('Compte de démonstration supprimé, refait à la prochaine connexion');
+    return { familles: fiches.length, ...(effacerEnvois ? { envois } : {}) };
   }
   const familles = await Promise.all(fiches.map(async (d) => {
     const ref = d.ref.parent.parent;

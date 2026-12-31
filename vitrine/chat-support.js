@@ -143,6 +143,7 @@
     '.ps-etapes em{flex:none;display:inline-flex;align-items:center;justify-content:center;gap:.2rem;width:1.15rem;font-style:normal}' +
     '.ps-attente .ps-etapes em span{width:.3rem;height:.3rem}' +
     '@media (prefers-reduced-motion:no-preference){.ps-mot{opacity:0;animation:ps-fondu .3s ease-out forwards}.ps-suite{opacity:0;animation:ps-fondu .3s ease-out forwards}}' +
+    '.ps-accord{display:flex;flex-direction:column;align-items:stretch;gap:.6rem;border:1px solid var(--ps-indigo);border-radius:16px;padding:.9rem 1rem}.ps-accord p{margin:0;font-size:.95rem;line-height:1.45}.ps-accord a{color:inherit;text-decoration:underline}.ps-accord .ps-aller{margin:0;align-self:stretch;max-width:none;justify-content:center;text-align:center}' +
     '.ps-idees{display:flex;flex-wrap:wrap;gap:.4rem}' +
     '.ps-idees button{border:1px solid var(--ps-indigo);background:var(--ps-doux);color:var(--ps-indigo-fonce);border-radius:999px;padding:.45rem .8rem;font:inherit;font-size:.95rem;cursor:pointer}' +
     // Ligne fixe « Une remarque ou une idée ? » au-dessus du champ (appli seulement, Tanguy 16/12) : toujours visible,
@@ -1471,7 +1472,52 @@
 
     // Demande la réponse à la conversation telle qu'elle est. Si une demande est déjà en route (la personne vient
     // d'ajouter un message pour se corriger), elle est abandonnée : une seule réponse, qui tient compte de tout.
+    // Appli iPhone : avant le premier envoi à l'IA, dire qui la fait tourner et ce qui part, et attendre le oui. Règle
+    // d'Apple 5.1.2(i) : accord explicite avant de confier des données à l'IA d'une autre société, la page de
+    // confidentialité ne suffit pas. Une fois par compte et par téléphone ; ailleurs (site, navigateur, Android), rien.
+    var CLE_ACCORD_IA = 'papote-ia-accord';
+    function accordManque() {
+      if (PAGE !== 'appli' || !window.PapoteiOS) return false;
+      try { return localStorage.getItem(CLE_ACCORD_IA) !== '1' && !accordIci; } catch (e) { return !accordIci; }
+    }
+    var accordIci = false; // mémoire du téléphone indisponible : vaut jusqu'à la fermeture
+    function demanderAccord() {
+      var deja = fil.querySelector('.ps-accord');
+      if (deja) deja.remove();
+      var c = el('div', 'ps-accord');
+      c.setAttribute('role', 'group');
+      c.appendChild(el('strong', '', 'Une IA va vous répondre'));
+      var p = el('p', '', 'Vos questions, vos images et l’état de la tablette et de l’abonnement sont envoyés à Anthropic, la société qui fournit cette IA. ');
+      var lien = el('a', '', 'Confidentialité');
+      lien.href = 'https://mapapote.fr/confidentialite.html';
+      lien.target = '_blank';
+      lien.rel = 'noopener';
+      p.appendChild(lien);
+      c.appendChild(p);
+      var oui = el('button', 'ps-aller', 'Accepter');
+      oui.type = 'button';
+      oui.onclick = function () {
+        accordIci = true;
+        try { localStorage.setItem(CLE_ACCORD_IA, '1'); } catch (e) { /* vaut jusqu'à la fermeture */ }
+        c.remove();
+        demander();
+      };
+      var non = el('button', 'ps-aller ps-ecrire', 'Écrire plutôt à l’équipe');
+      non.type = 'button';
+      non.onclick = function () {
+        historique.push({ role: 'assistant', content: 'Remplissez la petite demande juste en dessous : l’équipe Papote vous répond sous 48 h.', contact: true, contactOuvert: true, t: Date.now() });
+        sauver();
+        contenu(true);
+        enBas();
+      };
+      c.appendChild(oui);
+      c.appendChild(non);
+      fil.appendChild(c);
+      enBas();
+    }
+
     function demander() {
+      if (accordManque()) { demanderAccord(); return; }
       var n = ++numero;
       var actuelle = function () { return n === numero; };
       if (enAttente) {
@@ -1719,7 +1765,8 @@
       sauver();
       contact = null;
       suite = null;
-      [CLE_CONTACT, CLE_SUITE].forEach(function (c) { try { localStorage.removeItem(c); } catch (e) { /* rien */ } });
+      accordIci = false;
+      [CLE_CONTACT, CLE_SUITE, CLE_ACCORD_IA].forEach(function (c) { try { localStorage.removeItem(c); } catch (e) { /* rien */ } });
       if (window.PapoteDeclaration && window.PapoteDeclaration.oublierRemarque) window.PapoteDeclaration.oublierRemarque();
       zone.value = '';
       hauteurZone();

@@ -225,13 +225,17 @@ function creerParCode({ db, auth, logger }) {
       const [ip, snap, demo] = await tx.getAll(refIp, ref, ...(refDemo ? [refDemo] : []));
       const suite = compterEnvoi(ip.exists ? ip.get('essais') : null, VERIFS_PAR_IP, maintenant);
       if (!suite) return 'trop';
-      tx.set(refIp, { essais: suite, expireLe: Timestamp.fromMillis(maintenant + HEURE_MS) });
+      const compter = () => tx.set(refIp, { essais: suite, expireLe: Timestamp.fromMillis(maintenant + HEURE_MS) });
       if (demo && demo.exists && demo.get('email') === email && typeof demo.get('h') === 'string') {
         const a = Buffer.from(demo.get('h'), 'hex');
         const r = Buffer.from(empreinte(email, code), 'hex');
+        // Le bon code fixe ne compte pas : les examinateurs d'un magasin sortent par la même adresse internet et entrent
+        // autant de fois qu'ils veulent. Un code faux compte, comme pour tout le monde.
         if (a.length === r.length && crypto.timingSafeEqual(a, r)) return 'demo';
+        compter();
         return 'faux';
       }
+      compter();
       if (refDemo) return 'ferme';
       if (!snap.exists) return 'fini';
       const expire = snap.get('expireLe');
@@ -257,7 +261,7 @@ function creerParCode({ db, auth, logger }) {
     // Le code fixe ne rend que le compte de démonstration, jamais celui qui porterait cette adresse.
     if (verdict === 'demo') {
       try {
-        await assurerEntree({ db, auth, email });
+        await assurerEntree({ db, auth, email, logger });
         return { jeton: await auth.createCustomToken(UID_DEMO) };
       } catch (e) {
         logger.error('Compte de démonstration : jeton impossible', e);

@@ -153,15 +153,21 @@ test('le compte d\'une tablette ne se supprime jamais par cette fonction', async
   assert.ok(await existe(tablette.ref.path));
 });
 
-test('le compte de démonstration des examinateurs ne s\'efface pas (la page dit pourquoi)', async () => {
-  const { fid } = await famille();
-  const demo = await s.compte('Examinateur', 'examen@exemple.fr');
-  await a.rejoindre(demo, fid);
-  await s.db.doc('reglages/compte-demo').set({ email: 'Examen@exemple.fr', h: 'x' });
+test('le compte de démonstration des examinateurs s\'efface vraiment, et le même code le refait', async () => {
+  const demo = require('../compte-demo');
+  const { email, code } = await s.appeler('gestionDemo', { action: 'ouvrir' }, a.TANGUY);
+  const entrer = () => s.appeler('connexionParCode', { email, code });
+  await entrer();
   await s.calme();
-  const r = await s.appeler('supprimerMonCompte', {}, demo);
-  assert.match(r.refus, /démonstration/);
-  assert.ok(await existe(`families/${fid}/members/${demo.uid}`), 'toujours dans la famille');
-  assert.strictEqual(await compteExiste(demo.uid), true);
-  await s.db.doc('reglages/compte-demo').delete();
+  const envoi = `families/${demo.FID}/posts/a-lui`;
+  await s.db.doc(envoi).set({ type: 'message', text: 'test', authorUid: demo.UID, authorName: 'Julie', createdAt: new Date() });
+  const r = await s.appeler('supprimerMonCompte', { effacerEnvois: true }, { uid: demo.UID, email });
+  assert.strictEqual(r.refus, undefined);
+  assert.strictEqual(await compteExiste(demo.UID), false);
+  assert.strictEqual(await existe(`families/${demo.FID}/members/${demo.UID}`), false);
+  assert.strictEqual(await existe(envoi), false);
+  await entrer();
+  assert.strictEqual(await compteExiste(demo.UID), true);
+  assert.ok(await existe(`families/${demo.FID}/members/${demo.UID}`), 'de nouveau dans la famille');
+  await s.appeler('gestionDemo', { action: 'fermer' }, a.TANGUY);
 });

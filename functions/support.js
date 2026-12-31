@@ -947,7 +947,7 @@ exports.supportChat = onRequest(
         lu.remarque = messageRemarque(lu.remarque, qui && qui.prenom);
       }
       if (lu.contact && !lu.motif && page === 'appli' && req.body.declaration === true) { const m = devinerMotif(messages); if (m) lu.motif = m; }
-      if (lu.contact && !lu.choix) { // un choix n'est pas une question restée sans réponse
+      if (lu.contact && !lu.choix && req.body.famille !== require('./compte-demo').FID) { // un choix n'est pas une question restée sans réponse ; les examinateurs des magasins ne comptent pas
         await base().collection('supportSansReponse').add({
           question: messages[messages.length - 1].content, conversation: messages, page,
           creeLe: admin.firestore.FieldValue.serverTimestamp(),
