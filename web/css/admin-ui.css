@@ -2076,33 +2076,43 @@ html .admin-body #liste-attente button.at-titre { padding: 18px 0 14px !importan
 /* Prévenir toutes les familles (30/12), même dessin que la liste d'attente. */
 .admin-body .etat-prevenir { display: inline-flex; align-items: center; min-height: 44px; font-weight: 700; }
 .admin-body #prevenir { max-width: 720px; font-size: 17px; }
-#prevenir .pv-form[hidden] { display: none; }
-#prevenir h2 { margin: 0; font: 700 28px/1.2 var(--display); overflow-wrap: anywhere; }
-#prevenir .pv-vu { background: #fff; border: 1px solid var(--line); border-radius: 18px; padding: 24px; margin-bottom: 28px; }
-#prevenir .pv-etat { margin: 0 0 14px; font-weight: 600; color: #166534; }
-#prevenir .pv-etat i { display: inline-block; width: 11px; height: 11px; border-radius: 50%; background: #16a34a; margin-right: 10px; }
-#prevenir .pv-texte { margin: 10px 0 16px; font-size: 18px; white-space: pre-line; overflow-wrap: anywhere; }
-#prevenir .pv-petit { margin: 4px 0 0; font-size: 16px; color: #6b6458; }
-#prevenir .rate { color: #b42318 !important; }
-#prevenir .pv-boutons { display: flex; flex-wrap: wrap; gap: 12px; margin: 22px 0 0; }
-html .admin-body #prevenir .pv-boutons button { min-height: 52px !important; padding: 0 22px !important; font-size: 17px !important; border-radius: 14px !important; margin: 0 !important; }
-#prevenir .pv-modeles { display: flex; flex-wrap: wrap; gap: 10px; margin: 0 0 8px; }
-html .admin-body #prevenir button.pv-modele { min-height: 48px !important; padding: 0 20px !important; margin: 0 !important; border: 1px solid var(--line) !important; border-radius: 24px !important; background: #fff !important; color: var(--text) !important; font-size: 17px !important; font-weight: 600 !important; box-shadow: none !important; }
-html .admin-body #prevenir button.pv-modele[aria-pressed="true"] { background: var(--accent) !important; border-color: var(--accent) !important; color: #fff !important; }
-html .admin-body #prevenir .pv-form > label:not(.pv-case) { display: block; margin: 18px 0 8px; font-size: 17px; font-weight: 600; }
-html .admin-body #prevenir input[type="text"], html .admin-body #prevenir textarea { display: block; box-sizing: border-box; width: 100%; max-width: none; margin: 0; padding: 14px 18px; border: 1px solid var(--line); border-radius: 14px; font-size: 18px; line-height: 1.45; background: #fff; }
+#prevenir [hidden] { display: none !important; }
+#prevenir h2 { margin: 6px 0 18px; font: 700 27px/1.2 var(--display); overflow-wrap: anywhere; outline: none; }
+#prevenir .pv-dessin { flex: none; display: grid; place-items: center; width: 52px; height: 52px; border-radius: 15px; color: #fff; }
+#prevenir .pv-dessin svg { width: 26px; height: 26px; }
+#prevenir .pv-d-video { background: #c2410c; }
+#prevenir .pv-d-photos { background: #0369a1; }
+#prevenir .pv-d-tout { background: #b42318; }
+#prevenir .pv-d-fait { width: 26px; height: 26px; }
+#prevenir .pv-choix { margin-bottom: 26px; }
+html .admin-body #prevenir button.pv-panne { display: flex; align-items: center; justify-content: flex-start; gap: 16px; width: 100%; min-height: 84px !important; margin: 0 0 12px !important; padding: 15px 18px !important; background: #fff !important; border: 1px solid var(--line) !important; border-radius: 18px !important; box-shadow: none !important; color: var(--text) !important; text-align: left; white-space: normal; }
+#prevenir .pv-panne b { flex: 1; font-size: 19px; line-height: 1.3; }
+#prevenir .pv-panne em { font: 400 26px/1 var(--display); color: #6b6458; }
+html .admin-body #prevenir button.pv-l { display: flex; align-items: center; justify-content: space-between; gap: 16px; width: 100%; min-height: 60px !important; margin: 0 !important; padding: 10px 0 !important; background: none !important; border: 0 !important; border-top: 1px solid var(--line) !important; border-radius: 0 !important; box-shadow: none !important; color: var(--text) !important; font-size: 17px !important; font-weight: 600 !important; text-align: left; white-space: normal; }
+#prevenir .pv-l em { flex: none; font-style: normal; color: #6b6458; }
+#prevenir .pv-form .pv-l em { color: var(--accent); font-weight: 700; }
+html .admin-body #prevenir button.pv-lien { min-height: 48px !important; margin: 0 !important; padding: 0 !important; background: none !important; border: 0 !important; box-shadow: none !important; color: var(--accent) !important; font-size: 17px !important; font-weight: 700 !important; }
+html .admin-body #prevenir button.pv-essai { display: block; width: 100%; text-align: center; }
+html .admin-body #prevenir button.pv-gros { display: flex; align-items: center; justify-content: center; gap: 10px; width: 100%; min-height: 62px !important; margin: 18px 0 8px !important; border-radius: 16px !important; font-size: 19px !important; font-weight: 700 !important; }
+html .admin-body #prevenir button.pv-vert { margin: 0 0 26px !important; background: #15803d !important; border-color: #15803d !important; }
+#prevenir .pv-carte { margin-bottom: 20px; padding: 24px 22px 12px; background: #fff; border-radius: 22px; box-shadow: 0 6px 24px rgba(60, 45, 20, .13); }
+#prevenir .pv-carte h3 { margin: 0 0 12px; font: 700 23px/1.25 var(--display); overflow-wrap: anywhere; }
+#prevenir .pv-texte { margin: 0; font-size: 18px; line-height: 1.45; white-space: pre-line; overflow-wrap: anywhere; }
+#prevenir .pv-sos { margin: 14px 0 0; font-size: 18px; font-weight: 700; line-height: 1.45; }
+#prevenir .pv-box { margin: 0 0 14px; padding: 14px 18px; border-radius: 14px; background: #f1ece3; }
+html .admin-body #prevenir .pv-champs label { display: block; margin: 16px 0 8px; font-size: 17px; font-weight: 600; }
+html .admin-body #prevenir .pv-champs label:first-child { margin-top: 0; }
+html .admin-body #prevenir input[type="text"], html .admin-body #prevenir textarea { display: block; box-sizing: border-box; width: 100%; max-width: none; margin: 0; padding: 14px 16px; border: 1px solid var(--line); border-radius: 14px; font-size: 18px; line-height: 1.45; background: #fff; }
 html .admin-body #prevenir input[type="text"] { height: 56px; }
-html .admin-body #prevenir textarea { min-height: 190px; resize: vertical; }
-html .admin-body #prevenir .pv-case { display: flex; align-items: center; gap: 14px; min-height: 52px; margin: 14px 0 0; font-size: 18px; font-weight: 600; cursor: pointer; }
-html .admin-body #prevenir .pv-case input { flex: none; width: 32px; height: 32px; min-height: 0; margin: 0; }
-#prevenir .pv-sos[hidden] { display: none; }
-#prevenir .pv-sos { margin: 12px 0 0; padding: 14px 18px; border-radius: 14px; background: #f1ece3; font-size: 16px; }
-#prevenir .pv-sos b, #prevenir .pv-sos span { display: block; }
-#prevenir .pv-sos span { margin-top: 4px; }
-#prevenir .pv-titre-choix { margin: 22px 0 10px; font-size: 17px; font-weight: 600; }
+html .admin-body #prevenir textarea { min-height: 220px; resize: vertical; }
+#prevenir .pv-vu { background: #fff; border: 1.5px solid var(--line); border-radius: 20px; padding: 22px 20px; margin-bottom: 18px; }
+#prevenir .pv-vu.panne { background: #fff4e6; border-color: #f0b774; }
+#prevenir .pv-vu h2 { margin: 0 0 8px; }
+#prevenir .pv-etat { margin: 0 0 8px; font-weight: 700; color: #166534; }
+#prevenir .pv-vu.panne .pv-etat { color: #8a4b08; }
+#prevenir .pv-petit { margin: 2px 0 0; color: #5b5245; }
+#prevenir .rate { color: #b42318 !important; }
 #prevenir .error:empty { display: none; }
-#prevenir .pv-anciens { margin-top: 40px; }
-#prevenir .pv-anciens h2 { font-size: 22px; margin-bottom: 14px; }
 #prevenir .pv-bloc { background: #fff; border: 1px solid var(--line); border-radius: 18px; overflow: hidden; }
 #prevenir .pv-ligne { padding: 14px 24px; border-top: 1px solid #f1ece3; }
 #prevenir .pv-ligne:first-child { border-top: 0; }
@@ -2110,8 +2120,6 @@ html .admin-body #prevenir .pv-case input { flex: none; width: 32px; height: 32p
 #prevenir .pv-ligne span { display: block; margin-top: 3px; font-size: 16px; color: #6b6458; }
 html .admin-body #prevenir button.pv-plus { width: 100%; min-height: 60px; margin: 0 !important; padding: 14px 24px !important; background: none !important; border: 0 !important; border-top: 1px solid #f1ece3 !important; border-radius: 0 !important; box-shadow: none !important; text-align: left; justify-content: flex-start; font-size: 17px !important; font-weight: 600 !important; color: #6b6458 !important; }
 @media (max-width: 860px) {
-  #prevenir .pv-vu { padding: 20px 16px; }
-  #prevenir .pv-boutons { flex-direction: column; }
   #prevenir .pv-ligne { padding: 14px 16px; }
   /* Cinq onglets : ils tiennent tous, même à 360 px. */
   .admin-body .onglets:has(a[href="#clients/prevenir"]:not([hidden])) { justify-content: space-between; gap: 0; }

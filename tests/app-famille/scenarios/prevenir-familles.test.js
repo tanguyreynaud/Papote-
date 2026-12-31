@@ -37,20 +37,26 @@ test('Une panne annoncée dans l\'admin arrive chez la famille, puis « C\'est r
 
   const admin = await ouvrirAdmin('Admin', { admin: true });
   const p = admin.page;
-  await p.locator('#prevenir .primary', { hasText: 'Envoyer à 1 famille' }).waitFor();
-  // Changer de modèle, ou retoucher le même, n'efface pas ce qu'on a écrit.
-  await p.locator('.pv-modele', { hasText: 'Autre' }).click();
+  const choisir = (cle) => p.locator(`#prevenir [data-modele="${cle}"]`).click();
+  const retour = () => p.locator('#prevenir .pv-retour:visible').click();
+  // Changer de panne, ou revenir au même message, n'efface pas ce qu'on a écrit.
+  await choisir('autre');
   await p.locator('#pv-titre').fill('Mon texte');
-  await p.locator('.pv-modele', { hasText: 'Autre' }).click();
-  await p.locator('.pv-modele', { hasText: 'Tout Papote' }).click();
-  await p.locator('.pv-modele', { hasText: 'Autre' }).click();
+  await p.locator('#prevenir .pv-gros:visible').click();
+  await p.locator('#prevenir .error', { hasText: 'Écrivez un titre et un message' }).waitFor();
+  await retour();
+  await choisir('tout');
+  await p.locator('.pv-carte h3', { hasText: 'Papote est en panne' }).waitFor();
+  await retour();
+  await choisir('autre');
   assert.strictEqual(await p.locator('#pv-titre').inputValue(), 'Mon texte');
-  await p.locator('.pv-modele', { hasText: 'Tout Papote' }).click();
-  await p.locator('#prevenir .primary').click();
+  await retour();
+  await choisir('tout');
+  await p.locator('#prevenir .primary:visible', { hasText: 'Envoyer à 1 famille' }).click();
   await fenetre(admin).locator('button', { hasText: 'Envoyer' }).click();
   await p.keyboard.press('Escape'); // fenêtre fermée pendant l'envoi : les e-mails partent quand même
   await p.locator('#prevenir .pv-vu h2', { hasText: 'Papote est en panne' }).waitFor();
-  await p.locator('#prevenir .pv-vu', { hasText: '1 e-mail parti.' }).waitFor({ timeout: 15_000 });
+  await p.locator('#prevenir .pv-vu', { hasText: '1 e-mail parti' }).waitFor({ timeout: 15_000 });
   assert.deepStrictEqual(s.boite.map((m) => [m.a, m.sujet || m.subject]), [['julie@exemple.fr', 'Papote est en panne']]);
 
   // Chez Julie, sans rien recharger : la ligne, le message, et « J'ai compris » l'enlève pour de bon.
@@ -62,8 +68,20 @@ test('Une panne annoncée dans l\'admin arrive chez la famille, puis « C\'est r
   await julie.page.waitForTimeout(800);
   assert.ok(!(await ligne.isVisible()), 'compris : pas remontré à la prochaine ouverture');
 
+  // Corriger le message affiché : son texte est là, la phrase du SOS reste, et aucun 2e e-mail sans le demander.
+  await p.locator('#prevenir .pv-l', { hasText: 'Changer le message' }).click();
+  await p.locator('#prevenir .pv-l', { hasText: 'Corriger le message affiché' }).click();
+  assert.strictEqual(await p.locator('#pv-titre').inputValue(), 'Papote est en panne');
+  await p.locator('#pv-titre').fill('Papote est toujours en panne');
+  await p.locator('#prevenir .pv-gros:visible').click();
+  await fenetre(admin).filter({ hasText: 'sans e' }).filter({ hasText: 'Il remplace' }).locator('button', { hasText: 'Envoyer' }).click();
+  await ligne.filter({ hasText: 'Papote est toujours en panne' }).waitFor();
+  assert.strictEqual((await s.db.doc('config/annonce').get()).data().sorte, 'tout');
+  assert.strictEqual(s.boite.length, 1);
+  await fenetre(admin).waitFor({ state: 'detached' });
+
   // Réparé : un nouveau message, visible même si le premier était compris ; retiré partout ensuite.
-  await p.locator('#prevenir .pv-vu button', { hasText: 'C\'est réparé' }).click();
+  await p.locator('#prevenir .pv-vert').click();
   assert.strictEqual(await p.locator('#pv-titre').inputValue(), 'Papote remarche');
   await p.locator('#prevenir .pv-form .primary').click();
   await fenetre(admin).locator('button', { hasText: 'Envoyer' }).click();
@@ -82,10 +100,10 @@ test('Une panne annoncée dans l\'admin arrive chez la famille, puis « C\'est r
   await s.db.doc(`families/${fid}`).update({ fin: banc.admin.firestore.FieldValue.delete() });
   await ligne.waitFor({ state: 'visible' });
   await fenetre(admin).waitFor({ state: 'detached' });
-  await p.locator('#prevenir .pv-vu button', { hasText: 'Retirer' }).click();
+  await p.locator('#prevenir .pv-l', { hasText: 'Retirer' }).click();
   await fenetre(admin).locator('button', { hasText: 'Retirer' }).click();
   await ligne.waitFor({ state: 'hidden' });
-  await p.locator('#prevenir .pv-form').waitFor({ state: 'visible' });
+  await p.locator('#prevenir .pv-choix').waitFor({ state: 'visible' });
 });
 
 test('Une personne de l\'admin qui n\'est pas responsable ne voit pas « Prévenir », et le serveur lui refuse', async () => {

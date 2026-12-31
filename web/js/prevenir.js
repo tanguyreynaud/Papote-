@@ -1,6 +1,7 @@
 // Prévenir toutes les familles d'un coup (Clients > Prévenir, Tanguy 30/12), par exemple en cas de panne : une ligne en
 // haut de l'appli de tous les proches, et un e-mail aux responsables de chaque famille (functions/annonces.js).
-// « Plus gros, moins de choses » : le message en ce moment, ou de quoi en écrire un ; les anciens dessous.
+// « Plus gros, moins de choses » (2e version, Tanguy 31/12) : une question par écran. On choisit la panne, on relit et on
+// envoie ; pendant la panne, un seul gros bouton : « C'est réparé ».
 import { appeler, messageErreur, afficherErreur } from './gestion-api.js';
 import { confirmerEtFaire } from './dialogue.js';
 
@@ -21,13 +22,20 @@ const combien = (n, mot) => `${n} ${mot}${n > 1 ? 's' : ''}`;
 const TITRE_MAX = 40;
 const TEXTE_MAX = 600;
 const MONTRES = 3;
+const DESSINS = {
+  video: '<rect x="2" y="6" width="14" height="12" rx="3"/><path d="M16 10.5l6-3.5v10l-6-3.5"/>',
+  photos: '<rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="9" cy="10" r="2"/><path d="M4 18l6-5 4 3 3-2 4 4"/>',
+  tout: '<path d="M12 3L2 20h20L12 3z"/><path d="M12 10v4M12 17h.01"/>',
+  fait: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
+};
+const dessin = (nom) => { const e = h('i', { class: `pv-dessin pv-d-${nom}`, 'aria-hidden': 'true' }); e.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${DESSINS[nom]}</svg>`; return e; };
 // Chaque panne dit ce qui ne marche pas ET ce qui marche (Tanguy, 30/12 : « on pense que plus rien ne fonctionne »).
 const MODELES = [
-  ['video', 'Appels vidéo', 'Appels vidéo en panne', 'Les appels vidéo ne marchent pas en ce moment. Nous les réparons.\n\nLes photos et les messages arrivent normalement.'],
-  ['photos', 'Photos et messages', 'Photos et messages en retard', 'Les photos et les messages n\'arrivent pas sur la tablette en ce moment. Nous réparons.\n\nLes appels vidéo marchent normalement. Inutile de renvoyer vos photos : après la réparation, ouvrez Papote et elles partiront toutes seules.'],
+  ['video', 'Les appels vidéo', 'Appels vidéo en panne', 'Les appels vidéo ne marchent pas en ce moment. Nous les réparons.\n\nLes photos et les messages arrivent normalement.'],
+  ['photos', 'Les photos et les messages', 'Photos et messages en retard', 'Les photos et les messages n\'arrivent pas sur la tablette en ce moment. Nous réparons.\n\nLes appels vidéo marchent normalement. Inutile de renvoyer vos photos : après la réparation, ouvrez Papote et elles partiront toutes seules.'],
   ['tout', 'Tout Papote', 'Papote est en panne', 'Les appels vidéo, les photos et les messages ne marchent pas en ce moment. Nous réparons.\n\nVous n\'avez rien à faire. Nous vous dirons quand ça remarche.'],
   ['repare', 'C\'est réparé', 'Papote remarche', 'La panne est réparée. Tout remarche normalement.\n\nMerci de votre patience.'],
-  ['autre', 'Autre', '', ''],
+  ['autre', 'Autre message', '', ''],
 ];
 // « C'est réparé » parle de ce qui était en panne.
 const REPARES = {
@@ -40,71 +48,107 @@ let luLe = 0;
 let lecture = null;
 let suivi = null;
 let suiviDepuis = 0;
-let ecrire = false; // un message est affiché, et on en prépare un autre
+let vue = 'accueil'; // 'accueil' : le message affiché, sinon le choix ; 'choix' ; 'relire'
+let retour = 'accueil'; // d'où l'on est venu relire
+let ouverts = false; // « Déjà envoyés »
 let montres = MONTRES;
 let form = null;
 let modele = null;
 let brouillons = {}; // ce qu'on a écrit dans chaque modèle : en changer n'efface rien
 let essaye = null; // { id, contenu } : le même envoi retenté garde son numéro, jamais deux messages pour un
 
-const contenu = () => ({ titre: form.titre.value.replace(/\s+/g, ' ').trim(), texte: form.texte.value.trim(), courriel: form.courriel.checked, sorte: etat?.secours?.[modele] ? modele : null, pour: form.pour });
+// La panne dont parle le message : elle décide de la phrase sur le SOS. « actuel » : le message affiché, à corriger.
+const sorteDe = (cle) => { const x = cle === 'actuel' ? form.sorteActuelle : cle; return etat?.secours?.[x] ? x : null; };
+const contenu = () => ({ titre: form.titre.value.replace(/\s+/g, ' ').trim(), texte: form.texte.value.trim(), courriel: form.courriel, sorte: sorteDe(modele), pour: form.pour });
+// Ce qui vient d'être réparé : la panne affichée, ou la dernière annoncée si son message s'est retiré tout seul.
+const panne = () => (etat.enCours ? etat.enCours : etat.messages[0]?.sorte ? etat.messages[0] : null);
 
 function choisirModele(cle) {
   if (cle === modele) return;
   if (modele) brouillons[modele] = [form.titre.value, form.texte.value];
-  const [titre, texte] = brouillons[cle] || (cle === 'repare' && REPARES[etat?.enCours?.sorte]) || MODELES.find((m) => m[0] === cle).slice(2);
+  const [titre, texte] = brouillons[cle] || (cle === 'repare' && REPARES[panne()?.sorte]) || MODELES.find((m) => m[0] === cle).slice(2);
   modele = cle;
-  form.modeles.forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.modele === cle)));
   form.titre.value = titre;
   form.texte.value = texte;
   form.erreur.textContent = '';
-  dessinerSos();
 }
 
-// La phrase sur le SOS, ajoutée par le serveur selon la tablette de chaque famille : montrée, pas à écrire.
-function dessinerSos() {
-  const s = etat?.secours?.[modele];
-  form.sos.hidden = !s;
-  if (s) form.sos.replaceChildren(h('b', {}, 'Ajouté tout seul'), h('span', {}, `Avec carte SIM : ${s.sim}`), ...(s.box ? [h('span', {}, `Sur la box : ${s.box}`)] : []));
-}
+const recommencer = () => { modele = null; brouillons = {}; form.pour = 'tous'; form.courriel = true; choisirModele('video'); };
 
-function choisirPour(cle) {
-  form.pour = cle;
-  form.qui.forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.pour === cle)));
-}
-
-const recommencer = (cle) => { modele = null; brouillons = {}; choisirPour('tous'); choisirModele(cle); };
+// Une ligne qu'on touche : à gauche ce qui est, à droite ce que le toucher fait.
+const ligne = (texte, droite, onclick, attrs = {}) => h('button', { type: 'button', class: 'pv-l', onclick, ...attrs }, h('span', {}, texte), h('em', {}, droite));
+const relire = (b, texte, droite) => { b.firstChild.textContent = texte; b.lastChild.textContent = droite; };
 
 function creerFormulaire() {
-  form = {};
-  form.modeles = MODELES.map(([cle, nom]) => h('button', { type: 'button', class: 'pv-modele', 'data-modele': cle, 'aria-pressed': 'false', onclick: () => choisirModele(cle) }, nom));
+  form = { modifie: false, box: false };
   form.titre = h('input', { type: 'text', id: 'pv-titre', maxlength: TITRE_MAX, autocomplete: 'off' });
-  form.texte = h('textarea', { id: 'pv-texte', rows: 6, maxlength: TEXTE_MAX });
-  form.sos = h('div', { class: 'pv-sos' });
-  form.qui = [['tous', 'Tous les proches'], ['responsables', 'Les responsables']].map(([cle, nom]) => h('button', { type: 'button', class: 'pv-modele', 'data-pour': cle, onclick: () => choisirPour(cle) }, nom));
-  form.courriel = h('input', { type: 'checkbox', id: 'pv-courriel' });
-  form.courriel.checked = true;
-  form.aussi = h('span', {});
+  form.texte = h('textarea', { id: 'pv-texte', rows: 7, maxlength: TEXTE_MAX });
+  form.apercu = h('div', {}, form.vuTitre = h('h3', {}), form.vuTexte = h('p', { class: 'pv-texte' }));
+  form.champs = h('div', { class: 'pv-champs' }, h('label', { for: 'pv-titre' }, 'Titre'), form.titre, h('label', { for: 'pv-texte' }, 'Message'), form.texte);
+  form.sos = h('p', { class: 'pv-sos' });
+  form.modifier = h('button', { type: 'button', class: 'pv-lien', onclick: () => {
+    if (form.modifie && !complet()) return;
+    form.modifie = !form.modifie; dessinerRelire(); if (form.modifie) form.texte.focus();
+  } });
+  form.qui = ligne('', '', () => { form.pour = form.pour === 'tous' ? 'responsables' : 'tous'; dessinerRelire(); });
+  form.mail = ligne('', '', () => { form.courriel = !form.courriel; dessinerRelire(); });
+  form.surBox = ligne('Tablettes sur la box', '', () => { form.box = !form.box; dessinerRelire(); });
+  form.texteBox = h('p', { class: 'pv-box' });
   form.erreur = h('p', { class: 'error', role: 'alert' });
-  form.envoyer = h('button', { type: 'button', class: 'primary', onclick: envoyer }, 'Envoyer');
-  form.annuler = h('button', { type: 'button', class: 'secondary', onclick: () => { ecrire = false; dessiner(); } }, 'Annuler');
+  form.envoyer = h('button', { type: 'button', class: 'primary pv-gros', onclick: envoyer }, 'Envoyer');
+  form.question = h('h2', { tabindex: '-1' }, 'Les familles verront :');
+  // Le formulaire reste le même élément, à sa place : ce qu'on est en train d'écrire n'est jamais effacé.
   form.zone = h('div', { class: 'pv-form' },
-    h('div', { class: 'pv-modeles', role: 'group', 'aria-label': 'Quel message ?' }, form.modeles),
-    h('label', { for: 'pv-titre' }, 'Titre'), form.titre,
-    h('label', { for: 'pv-texte' }, 'Message'), form.texte, form.sos,
-    h('p', { class: 'pv-titre-choix', id: 'pv-qui' }, 'Qui le voit dans l\'appli ?'),
-    h('div', { class: 'pv-modeles', role: 'group', 'aria-labelledby': 'pv-qui' }, form.qui),
-    h('label', { class: 'pv-case' }, form.courriel, form.aussi),
-    form.erreur,
-    h('div', { class: 'pv-boutons' }, form.envoyer, h('button', { type: 'button', class: 'secondary', onclick: essai }, 'M\'envoyer un essai'), form.annuler));
-  recommencer('video');
+    boutonRetour(() => aller(retour)), form.question,
+    h('div', { class: 'pv-carte' }, form.apercu, form.champs, form.sos, form.modifier),
+    form.qui, form.mail, form.surBox, form.texteBox, form.erreur, form.envoyer,
+    h('button', { type: 'button', class: 'pv-lien pv-essai', onclick: essai }, 'M\'envoyer un essai'));
+  form.haut = h('div', {});
+  form.bas = h('div', {});
+  recommencer();
+}
+
+const boutonRetour = (onclick) => h('button', { type: 'button', class: 'pv-lien pv-retour', onclick }, '‹ Retour');
+
+function dessinerRelire() {
+  const c = contenu();
+  const s = etat.secours?.[c.sorte];
+  form.question.textContent = c.pour === 'tous' ? 'Les familles verront :' : 'Les responsables verront :';
+  form.apercu.hidden = form.modifie;
+  form.champs.hidden = !form.modifie;
+  form.vuTitre.textContent = c.titre;
+  form.vuTexte.textContent = c.texte;
+  // La phrase sur le SOS, ajoutée par le serveur selon la tablette de chaque famille : montrée, pas à écrire.
+  form.sos.hidden = !s;
+  form.sos.textContent = s?.sim || '';
+  form.modifier.textContent = form.modifie ? 'Terminé' : 'Modifier le texte';
+  relire(form.qui, c.pour === 'tous' ? 'Vu par tous les proches' : 'Vu par les responsables seulement', 'Changer');
+  relire(form.mail, c.courriel ? `Avec un e-mail à ${combien(etat.personnes, 'responsable')}` : 'Sans e-mail', 'Changer');
+  form.surBox.hidden = !s?.box;
+  form.surBox.setAttribute('aria-expanded', String(form.box));
+  form.surBox.lastChild.textContent = form.box ? 'Fermer' : 'Voir leur texte';
+  form.texteBox.hidden = !s?.box || !form.box;
+  form.texteBox.textContent = s?.box ? `À la place de la phrase en gras : « ${s.box} »` : '';
+  form.envoyer.textContent = etat.familles ? `Envoyer à ${combien(etat.familles, 'famille')}` : 'Envoyer';
+}
+
+// Changer d'écran : on repart du haut, et le clavier avec.
+function aller(ou) {
+  vue = ou;
+  dessiner();
+  const zone = document.getElementById('prevenir');
+  if (zone.getBoundingClientRect().top < 0) zone.scrollIntoView({ block: 'start' });
+  (ou === 'relire' ? form.modifie ? form.titre : form.question : form.haut.querySelector('h2'))?.focus({ preventScroll: true });
 }
 
 function complet() {
   const c = contenu();
   form.erreur.textContent = c.titre && c.texte ? '' : 'Écrivez un titre et un message.';
-  if (!c.titre) form.titre.focus(); else if (!c.texte) form.texte.focus();
-  return c.titre && c.texte ? c : null;
+  if (c.titre && c.texte) return c;
+  form.modifie = true;
+  dessinerRelire();
+  (c.titre ? form.texte : form.titre).focus();
+  return null;
 }
 
 function courriels(m) {
@@ -117,56 +161,79 @@ function courriels(m) {
 // Un bloc n'est refait que si ce qu'il montre a changé : pendant l'envoi, seul le compte des e-mails bouge, et le bouton
 // qu'on vise ou qu'on a sous le clavier reste là.
 const poses = {};
-function poser(nom, contenuVu, fabriquer, placer) {
-  const cle = contenuVu && JSON.stringify(contenuVu);
-  if (poses[nom]?.cle === cle && (!cle || poses[nom].el.isConnected)) return;
-  const el = cle ? fabriquer() : null;
-  if (poses[nom]?.el?.isConnected) { if (el) poses[nom].el.replaceWith(el); else poses[nom].el.remove(); } else if (el) placer(el);
-  poses[nom] = { cle, el };
+function poser(nom, contenuVu, fabriquer) {
+  const cle = JSON.stringify(contenuVu);
+  if (poses[nom] === cle) return;
+  poses[nom] = cle;
+  form[nom].replaceChildren(...(contenuVu ? fabriquer() : []));
+}
+
+const estPanne = (m) => Boolean(m.sorte || /panne/i.test(m.titre));
+
+function ecranEnCours(vu, m) {
+  return [
+    h('div', { class: estPanne(vu) ? 'pv-vu panne' : 'pv-vu' },
+      h('p', { class: 'pv-etat' }, vu.pour === 'responsables' ? 'Les responsables voient ce message' : 'Les familles voient ce message'),
+      h('h2', { tabindex: '-1' }, vu.titre),
+      h('p', { class: 'pv-petit' }, `Depuis ${quand(vu.le).replace(' à ', ', ')}`),
+      m ? h('p', { class: 'pv-petit pv-compte', role: 'status' }) : null),
+    estPanne(vu) ? h('button', { type: 'button', class: 'primary pv-gros pv-vert', onclick: () => preparer('repare') }, dessin('fait'), 'C\'est réparé, le dire à tous') : null,
+    ligne('Changer le message', '›', () => aller('choix')),
+    ligne('Retirer sans rien envoyer', '›', retirer),
+  ];
+}
+
+function ecranChoix(vu, reparable) {
+  return [
+    vu ? boutonRetour(() => aller('accueil')) : null,
+    h('h2', { tabindex: '-1' }, 'Qu\'est-ce qui est en panne ?'),
+    h('div', { class: 'pv-choix' }, MODELES.filter(([cle]) => DESSINS[cle]).map(([cle, nom]) => h('button', { type: 'button', class: 'pv-panne', 'data-modele': cle, onclick: () => preparer(cle) }, dessin(cle), h('b', {}, nom), h('em', { 'aria-hidden': 'true' }, '›')))),
+    vu ? ligne('Corriger le message affiché', '›', () => preparer('actuel')) : null,
+    reparable ? ligne('Dire que c\'est réparé', '›', () => preparer('repare'), { 'data-modele': 'repare' }) : null,
+    ligne('Écrire un autre message', '›', () => preparer('autre'), { 'data-modele': 'autre' }),
+  ];
 }
 
 function dessiner() {
   const zone = document.getElementById('prevenir');
   const vu = etat.enCours;
-  if (!vu) ecrire = false;
+  if (!vu && vue === 'choix') vue = 'accueil';
   const m = vu && etat.messages.find((x) => x.id === vu.id);
   const anciens = etat.messages.filter((x) => !vu || x.id !== vu.id);
-  form.aussi.textContent = `Aussi par e-mail (${combien(etat.personnes, 'responsable')})`;
-  form.envoyer.textContent = etat.familles ? `Envoyer à ${combien(etat.familles, 'famille')}` : 'Envoyer';
-  form.zone.hidden = Boolean(vu) && !ecrire;
-  dessinerSos();
-  form.annuler.hidden = !vu;
-  // Le formulaire reste le même élément, à sa place : ce qu'on est en train d'écrire n'est jamais effacé.
-  if (form.zone.parentNode !== zone) zone.replaceChildren(form.zone);
-  poser('haut', vu && [vu, ecrire, Boolean(m), jour(Date.now())], () => h('div', { class: 'pv-vu' },
-    h('p', { class: 'pv-etat' }, h('i', {}), 'En ce moment dans l\'appli'),
-    h('h2', {}, vu.titre), h('p', { class: 'pv-texte' }, vu.texte),
-    h('p', { class: 'pv-petit' }, `Envoyé ${quand(vu.le)}. Retiré tout seul ${quand(vu.jusqua)}.`),
-    h('p', { class: 'pv-petit' }, vu.pour === 'responsables' ? 'Vu par les responsables seulement.' : 'Vu par tous les proches.', vu.sorte ? ' Une phrase sur le SOS est ajoutée, selon la tablette.' : ''),
-    m ? h('p', { class: 'pv-petit pv-compte', role: 'status' }) : null,
-    h('div', { class: 'pv-boutons' },
-      ecrire || !(vu.sorte || /panne/i.test(vu.titre)) ? null : h('button', { type: 'button', class: 'primary', onclick: () => preparer('repare') }, 'C\'est réparé'),
-      h('button', { type: 'button', class: 'secondary', onclick: retirer }, 'Retirer'),
-      ecrire ? null : h('button', { type: 'button', class: 'secondary', onclick: () => preparer('autre') }, 'Autre message'))), (el) => form.zone.before(el));
-  const compte = zone.querySelector('.pv-compte');
+  if (form.zone.parentNode !== zone) zone.replaceChildren(form.haut, form.zone, form.bas);
+  form.zone.hidden = vue !== 'relire';
+  form.haut.hidden = form.bas.hidden = vue === 'relire';
+  dessinerRelire();
+  const choix = !vu || vue === 'choix';
+  const reparable = !vu && Boolean(etat.messages[0]?.sorte);
+  poser('haut', [choix, vu, Boolean(m), reparable, jour(Date.now())], () => (choix ? ecranChoix(vu, reparable) : ecranEnCours(vu, m)).filter(Boolean));
+  const compte = form.haut.querySelector('.pv-compte');
   if (compte && m) {
-    if (compte.textContent !== `${courriels(m)}.`) compte.textContent = `${courriels(m)}.`;
+    if (compte.textContent !== courriels(m)) compte.textContent = courriels(m);
     compte.classList.toggle('rate', m.echecs > 0);
   }
   const reste = anciens.length - montres;
-  poser('bas', anciens.length > 0 && [anciens, montres], () => h('div', { class: 'pv-anciens' }, h('h2', {}, 'Déjà envoyés'), h('div', { class: 'pv-bloc' },
-    anciens.slice(0, montres).map((x) => h('div', { class: 'pv-ligne' }, h('b', {}, x.titre), h('span', {}, `${jour(x.le)} à ${heure(x.le)}`), h('span', { class: x.echecs ? 'rate' : null }, courriels(x)))),
-    reste > 0 ? h('button', { type: 'button', class: 'pv-plus', onclick: () => { montres += 15; dessiner(); } }, `Voir ${Math.min(15, reste)} de plus`) : null)), (el) => form.zone.after(el));
+  poser('bas', anciens.length > 0 && [anciens, montres], () => {
+    const liste = h('div', { class: 'pv-bloc' },
+      anciens.slice(0, montres).map((x) => h('div', { class: 'pv-ligne' }, h('b', {}, x.titre), h('span', {}, `${jour(x.le)} à ${heure(x.le)}`), h('span', { class: x.echecs ? 'rate' : null }, courriels(x)))),
+      reste > 0 ? h('button', { type: 'button', class: 'pv-plus', onclick: () => { montres += 15; dessiner(); } }, `Voir ${Math.min(15, reste)} de plus`) : null);
+    liste.hidden = !ouverts;
+    const b = ligne('Déjà envoyés', ouverts ? 'Fermer' : '›', () => { ouverts = !ouverts; liste.hidden = !ouverts; b.setAttribute('aria-expanded', String(ouverts)); b.lastChild.textContent = ouverts ? 'Fermer' : '›'; }, { 'aria-expanded': String(ouverts) });
+    return [b, liste];
+  });
 }
 
 function preparer(cle) {
-  ecrire = true;
-  if (cle === 'repare') { delete brouillons[cle]; if (modele === cle) modele = null; } // son texte dépend de la panne en cours
-  choisirPour(etat.enCours?.pour || 'tous'); // réparé : dit aux mêmes que la panne
+  const vu = etat.enCours;
+  retour = vue;
+  if (cle === 'repare' || cle === 'actuel') { delete brouillons[cle]; if (modele === cle) modele = null; } // leur texte dépend du message affiché
+  if (cle === 'actuel') { brouillons.actuel = [vu.titre, vu.texte]; form.sorteActuelle = vu.sorte; }
+  form.pour = vu?.pour || (cle === 'repare' && panne()?.pour) || 'tous'; // réparé : dit aux mêmes que la panne
+  form.courriel = cle !== 'actuel'; // une faute corrigée ne vaut pas un 2e e-mail, sauf si on le demande
   choisirModele(cle);
-  dessiner();
-  form.zone.scrollIntoView({ block: 'nearest' });
-  (cle === 'autre' ? form.titre : form.envoyer).focus();
+  form.modifie = cle === 'actuel' || !contenu().titre || !contenu().texte;
+  form.box = false;
+  aller('relire');
 }
 
 function recu(e) {
@@ -204,13 +271,14 @@ async function envoyer() {
   const lancerCourriels = () => { if (c.courriel) appeler('gestionAnnonce', { action: 'courriels', id }, { discret: true }).then(recu).catch(suivre); };
   const publie = (e) => {
     essaye = null;
-    ecrire = false;
+    vue = 'accueil';
     suiviDepuis = 0;
-    if (JSON.stringify(contenu()) === cle) recommencer('video'); // un autre texte commencé entre-temps reste là
+    if (JSON.stringify(contenu()) === cle) recommencer(); // un autre texte commencé entre-temps reste là
     recu(e);
     lancerCourriels();
   };
-  const fait = await confirmerEtFaire(`${form.envoyer.textContent} ?\n**${c.titre}**\n${c.texte}\n${c.sorte ? 'Une phrase sur le SOS est ajoutée, selon la tablette de la famille.\n' : ''}${c.pour === 'responsables' ? 'Dans l\'appli des responsables' : 'Dans l\'appli de tous les proches'}${c.courriel ? `, et par e\u2011mail à ${combien(etat.personnes, 'responsable')}` : ', sans e\u2011mail'}.`, {
+  // Le texte vient d'être relu juste au-dessus : la question ne redit que le titre et à qui.
+  const fait = await confirmerEtFaire(`${form.envoyer.textContent} ?\n**${c.titre}**\n${c.pour === 'responsables' ? 'Dans l\'appli des responsables' : 'Dans l\'appli de tous les proches'}${c.courriel ? `, et par e\u2011mail à ${combien(etat.personnes, 'responsable')}` : ', sans e\u2011mail'}.${etat.enCours ? `\nIl remplace « ${etat.enCours.titre} ».` : ''}`, {
     oui: 'Envoyer', enCours: 'Envoi…', fait: 'Message envoyé', erreur: messageErreur,
     travail: async () => publie(await appeler('gestionAnnonce', { action: 'envoyer', id, ...c })),
   });
@@ -227,7 +295,7 @@ function essai() {
 function retirer() {
   const { id } = etat.enCours;
   confirmerEtFaire('Retirer ce message ?\nIl disparaît de l\'appli, et les e-mails pas encore partis ne partent plus.', { oui: 'Retirer', danger: true, enCours: 'Un instant…', fait: 'Message retiré', erreur: messageErreur,
-    travail: async () => { const e = await appeler('gestionAnnonce', { action: 'retirer', id }); ecrire = false; recu(e); } });
+    travail: async () => { const e = await appeler('gestionAnnonce', { action: 'retirer', id }); vue = 'accueil'; recu(e); } });
 }
 
 // Appelée à chaque affichage de l'onglet : relue en fond si elle date de plus d'une minute.
