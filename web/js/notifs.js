@@ -240,16 +240,16 @@ function events(historique = false) {
       const qui = c.answer?.uid ? who(c.answer.uid, c.answer.name) : null;
       const repondu = qui && (qui === 'Vous' ? 'vous avez répondu' : `${qui} a répondu`);
       // Appel d'un autre proche : compté dans la cloche (Tanguy, 17/12 : seules les lignes d'appel comptent).
-      if (repondu) add(date, c.answer?.video === true ? 'call' : 'phone', `${grand} a appelé toute la famille${modeTablette(c)} : ${repondu}`, moi, false, PAGE.call, moi, null, MAMIE);
+      if (repondu) add(date, c.answer?.video === true ? 'call' : 'phone', `${grand} a appelé toute la famille${modeTablette(c)} : ${repondu}`, moi, false, PAGE.call, moi, { appeler: true }, MAMIE);
       else if (manque) add(date, 'phone', `Appel manqué ${deOuD(grand)}${grand}`, false, true, PAGE.phone, false, { rappeler: true }, MAMIE);
     } else if (fromTablet) {
       if (c.state === 'ringing') continue;
       const to = who(c.calleeUid, c.calleeName);
       if (manque) add(date, 'phone', to === 'Vous' ? `Appel manqué ${deOuD(grand)}${grand}` : `${to} n'a pas répondu`, false, true, PAGE.phone, false, { rappeler: true }, MAMIE);
-      else if (to === 'Vous') add(date, c.answer?.video === true ? 'call' : 'phone', `${grand} vous a appelé${modeTablette(c)}`, false, false, PAGE.call, true, null, MAMIE);
+      else if (to === 'Vous') add(date, c.answer?.video === true ? 'call' : 'phone', `${grand} vous a appelé${modeTablette(c)}`, false, false, PAGE.call, true, { appeler: true }, MAMIE);
       // Appel décroché entre Mamie et un autre proche : de nouveau dans la cloche, et compté (Tanguy, 17/12, revient
       // sur le 16/12 : « on peut afficher les appels des autres »). Sans durée.
-      else if (c.answer) add(date, c.answer?.video === true ? 'call' : 'phone', `${grand} a appelé ${to}${modeTablette(c)}`, false, false, PAGE.call, false, null, MAMIE);
+      else if (c.answer) add(date, c.answer?.video === true ? 'call' : 'phone', `${grand} a appelé ${to}${modeTablette(c)}`, false, false, PAGE.call, false, { appeler: true }, MAMIE);
     } else {
       // Mon propre appel (même sans réponse de la tablette) n'est pas une nouveauté pour moi : hors du chiffre.
       const moi = c.callerUid === session.uid;
@@ -262,7 +262,7 @@ function events(historique = false) {
       else if (c.state === 'declined') add(date, sonSeul ? 'phone' : 'call', `${grand} n'a pas pu répondre`, moi, true, PAGE.call, false, { rappeler: true }, c.callerUid);
       // Appel décroché d'un autre proche : de nouveau dans la cloche, et compté (Tanguy, 17/12). Le mien aussi, pour
       // suivre qui a appelé quand, mais hors du chiffre (Tanguy, 17/12 : « on peut mettre ses propres appels »).
-      else if (c.answer) add(date, sonSeul ? 'phone' : 'call', moi ? `Vous avez appelé ${grand}${enVideo}` : `${from} a appelé ${grand}${enVideo}`, moi, false, PAGE.call, moi, null, c.callerUid);
+      else if (c.answer) add(date, sonSeul ? 'phone' : 'call', moi ? `Vous avez appelé ${grand}${enVideo}` : `${from} a appelé ${grand}${enVideo}`, moi, false, PAGE.call, moi, { appeler: true }, c.callerUid);
     }
   }
   // Un nouveau ne voit pas « Tanguy a rejoint la famille » pour ceux qui étaient là avant lui : seulement sa propre
@@ -468,6 +468,7 @@ function render() {
     if (e.cible?.post) li.dataset.post = e.cible.post;
     if (e.cible?.membre) li.dataset.membre = e.cible.membre;
     if (e.cible?.rappeler) li.dataset.rappeler = '1';
+    if (e.cible?.appeler) li.dataset.appeler = '1';
     if (e.cible?.sos) li.dataset.sos = String(e.cible.sos);
     if (e.cible?.sosFin) li.dataset.sosFin = JSON.stringify(e.cible.sosFin);
     if (e.cible?.rappel) li.dataset.rappel = e.cible.rappel;

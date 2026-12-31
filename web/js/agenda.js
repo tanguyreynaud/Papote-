@@ -195,6 +195,9 @@ async function pause(r) {
     toastAgenda(!parti ? GARDE_SANS_RESEAU : `Le rappel ne sonnera pas ${jourLong(j)}`);
     return;
   }
+  // Prévu une seule fois, pendant la pause : il s'effacerait sans avoir jamais sonné (Tanguy, 31/12).
+  if (!/^(daily|weekly)$/.test(r.repeat) && r.date && r.date <= choix && `${r.date} ${r.time || ''}` > `${paris(0).cle} ${paris(0).heure}`
+    && !await askConfirm(`Ce rappel est prévu ${r.date === jour(0) ? 'aujourd\'hui' : jourLong(r.date)}, pendant la pause. Il ne sonnera jamais, sauf si vous le reprenez avant.`, 'Mettre en pause')) return;
   toastAgenda(await changerPause(r, choix) ? 'Rappel en pause' : GARDE_SANS_RESEAU);
 }
 

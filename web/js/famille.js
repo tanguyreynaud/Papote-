@@ -1121,6 +1121,9 @@ $('notifs').addEventListener('click', (e) => {
   // Un SOS auquel quelqu'un a répondu : la fenêtre dit qui, jamais « Personne n'a pu répondre » (31/12).
   if (sos) { offerCallBack({ quand: Number(sos) || 0, fini: sosFin ? JSON.parse(sosFin) : null }); return; }
   if (rappeler) { offerCallBack(); return; }
+  // Appel décroché (« Mamie a appelé Thomas ») : le toucher propose d'appeler Mamie, au lieu de ramener à l'accueil sans
+  // un mot (Tanguy, 31/12).
+  if (li.dataset.appeler) { offerCallBack(null, 'Appeler'); return; }
   if (li.dataset.page === 'home') {
     if (niveau() > 0) history.back(); else goHome();
     return;
@@ -6153,6 +6156,7 @@ async function tabletteInjoignable() {
   stopTonalite();
   leaveCallScreen();
   tuileLibre();
+  if (session && sansInternet()) { appelConfirme = true; appelSansReseau(); return; } // c'est ce téléphone, pas la tablette
   const nom = session?.family?.name || '';
   const reessayer = await askConfirm(`La tablette ${deOuD(nom)}${nom} ne répond pas. Elle n'a peut-être plus de réseau.`, 'Réessayer', 'Fermer');
   if (!reessayer || !session || currentCall || callStarting) return;
@@ -6167,6 +6171,23 @@ async function relancerAppel() {
   if (!reessayer || !session || currentCall || callStarting) return;
   appelConfirme = true;
   $('tile-call').click();
+}
+
+// On se parlait, et le réseau a coupé pour de bon : « Rappeler » tout de suite, au lieu de l'accueil sans un mot
+// (Tanguy, 31/12). video : l'appel avait été lancé en vidéo ; sinon Mamie appelait, on la rappelle comme pour un SOS.
+let coupureOuverte = false;
+async function appelCoupe(video) {
+  if (!session || currentCall || callStarting) return;
+  leaveCallScreen({ garderNatif: true }); // appli Android : son écran d'appel reste le temps de la question
+  if (!$('incoming').hidden) { finNatif(); return; } // Mamie rappelle déjà
+  coupureOuverte = true;
+  let rappeler = false;
+  try {
+    rappeler = await askConfirm(`L'appel avec ${session.family.name} a été coupé.${sansInternet() ? ' Il n\'y a plus de réseau sur ce téléphone.' : ''}`, 'Rappeler', 'Fermer');
+  } finally { coupureOuverte = false; }
+  if (currentCall || callStarting) return;
+  if (!rappeler || !session) { finNatif(); return; }
+  await rappelerTablette(video);
 }
 
 // Fin d'appel (ou appel qui n'a pas pu se faire) : l'écran crème avec la photo, le nom et la raison,
@@ -6393,11 +6414,11 @@ function finVisio() {
 }
 
 let fermerAutorisationAppel = null; // fenêtre « Autoriser la caméra » ouverte pendant un appel (« Passer en vidéo »)
-function leaveCallScreen() {
+function leaveCallScreen({ garderNatif = false } = {}) {
   stopTonalite();
   fermerAutorisationAppel?.();
   fermerAutorisationAppel = null;
-  finNatif();
+  if (!garderNatif) finNatif();
   noteAppel = '';
   finVisio();
   $('call').hidden = true;
@@ -6696,6 +6717,7 @@ function stopTonalite() {
 // Quand un appel arrive, ces fenêtres passent dessous (elles sont toujours là une fois l'appel fini) et une liste
 // ouverte se referme. Les fenêtres ouvertes ensuite par l'appel lui-même (« Autoriser le micro ») restent au-dessus.
 function fenetresSousAppel() {
+  if (coupureOuverte) fermerFenetre(); // Mamie rappelle d'elle-même : « Rappeler ? » n'a plus de sens après
   document.querySelectorAll('.dialog-back:not(.closing)').forEach((f) => f.classList.add('sous-appel'));
   fermerListeOuverte();
 }
@@ -6784,6 +6806,7 @@ async function answerFromTablet(microOuvert = null) {
   setCallStatus('Connexion…');
   reponseAbandonnee = false;
   bloquerRaccrocher();
+  let relie = false; // on s'est vraiment parlé
   try {
     currentCall = await answerIncoming(session.fid, call.id, { uid: session.uid, name: session.member.name }, {
       audio: $('call-audio'),
@@ -6791,6 +6814,7 @@ async function answerFromTablet(microOuvert = null) {
       onState: (state) => {
         // Liaison perdue puis revenue : « Reconnexion… », et la durée de l'appel continue (elle ne repart pas de zéro).
         if (state === 'reconnecting') { setCallStatus(CALL_MESSAGES.reconnecting()); return; }
+        relie = true;
         setCallStatus('');
         if (!callTimer) startCallTimer();
         etatNatif('en_cours', !!$('call-local').srcObject);
@@ -6810,7 +6834,11 @@ async function answerFromTablet(microOuvert = null) {
         stopCallTimer();
         finDAppel(reason === 'failed' ? 'La connexion a été perdue' : 'Appel terminé');
         renderCallTile();
-        setTimeout(() => { if (!currentCall) leaveCallScreen(); }, 2000);
+        const coupe = reason === 'failed' && relie;
+        setTimeout(() => {
+          if (currentCall) return;
+          if (coupe) appelCoupe(false); else leaveCallScreen();
+        }, 2000);
       },
     });
     majRetourner();
@@ -7124,8 +7152,11 @@ $('incoming-decline').addEventListener('click', () => {
 
 /** « Pas de réseau sur ce téléphone », la suite en une phrase, « Réessayer ». Rend true si « Réessayer » est touché. */
 const fenetrePasDeReseau = (suite) => askConfirm(`Pas de réseau sur ce téléphone. ${suite}`, 'Réessayer', 'Fermer');
+// Plus d'internet ici : le téléphone le dit, ou « Pas de connexion » est affiché (Wi-Fi sans internet).
+const sansInternet = () => horsReseau() || !$('hors-ligne-bandeau').hidden;
 let sansReseauOuverte = false;
-async function appelSansReseau() {
+// relancer : ce que fait « Réessayer » (la tuile « Appel vidéo » sinon).
+async function appelSansReseau(relancer = null) {
   if (sansReseauOuverte) return; // double toucher : une seule fenêtre
   sansReseauOuverte = true;
   const confirme = appelConfirme; // « Rappeler » déjà confirmé : « Réessayer » ne redemande pas
@@ -7133,6 +7164,7 @@ async function appelSansReseau() {
   let encore = false;
   try { encore = await fenetrePasDeReseau(`Vous pourrez appeler ${session.family.name} dès son retour.`); } finally { sansReseauOuverte = false; }
   if (!encore || !session || currentCall || callStarting) { finNatif(); return; }
+  if (relancer) { relancer(); return; }
   appelConfirme = confirme;
   $('tile-call').click();
 }
@@ -7151,7 +7183,7 @@ $('tile-call').addEventListener('click', async () => {
   // puis la tablette sonnait toute seule à la réouverture de l'appli).
   if (horsReseau()) { appelSansReseau(); return; }
   // Grisée : le toucher dit pourquoi (tablette pas encore arrivée, ou qui ne sait pas recevoir d'appel).
-  if ($('tile-call').classList.contains('tile-off')) { direAppelImpossible(); return; }
+  if ($('tile-call').classList.contains('tile-off')) { if (sansInternet()) appelSansReseau(); else direAppelImpossible(); return; }
   // Déjà en train d'attendre le serveur (2e toucher pendant l'attente) : une seule demande, une seule fenêtre.
   if ($('tile-call').classList.contains('tile-attente') || $('tile-call').classList.contains('tile-demande')) return;
   if (appelEnAttente()) {
@@ -7166,6 +7198,7 @@ $('tile-call').addEventListener('click', async () => {
     // Déconnecté, autre famille, autre page ou appel arrivé pendant l'attente : on ne lance rien dans le dos.
     if (!session || session.fid !== ouverte.fid || $('view-home').hidden || currentCall || callStarting || !$('incoming').hidden) return;
     // Le serveur n'a toujours pas répondu (8 s) : c'est la connexion, pas la tablette (Tanguy, 07/12).
+    if (appelEnAttente() && sansInternet()) { appelSansReseau(); return; }
     if (appelEnAttente()) { notice('La connexion est lente. Réessayez dans un instant.'); return; }
     if (tuile.classList.contains('tile-off')) { direAppelImpossible(); return; }
   }
@@ -7212,6 +7245,7 @@ $('tile-call').addEventListener('click', async () => {
   // Jamais estompée pendant la question d'autorisation (Tanguy, 17/12) : « tile-demande » ne change rien à l'écran,
   // elle évite seulement un 2e appel si la tuile est touchée deux fois.
   const attendreTuile = (oui) => { tuileAppel.classList.toggle('tile-demande', oui); if (oui) tuileAppel.setAttribute('aria-busy', 'true'); else tuileAppel.removeAttribute('aria-busy'); };
+  let relie = false; // on s'est vraiment parlé
   if (allowed) { ecranPreparation(); enterCallScreen(); } else attendreTuile(true);
   if (abort.signal.aborted) { demande.then(fermerFlux, () => {}); callStarting = false; attendreTuile(false); leaveCallScreen(); return; }
   try {
@@ -7240,6 +7274,7 @@ $('tile-call').addEventListener('click', async () => {
       // Tablette qui sait dire « je sonne » (APK TABLETTE_SONNE_DES et après) : « Ça sonne… » attend sa réponse.
       attendreSonnerie: tabletteDitSonne(),
       onState: (state) => {
+        if (state === 'connected') relie = true;
         if (!allowed && (state === 'ringing' || state === 'appel')) enterCallScreen();
         etatNatif(state === 'connected' || state === 'reconnecting' ? 'en_cours' : state === 'ringing' ? 'sonne' : 'connexion', true);
         // L'écran crème reste jusqu'à la première image de Mamie (voir « playing » plus bas) : pas d'écran noir.
@@ -7257,9 +7292,11 @@ $('tile-call').addEventListener('click', async () => {
         // La tablette n'a jamais sonné (ap23, Tanguy 18/12) : on le dit calmement, avec Réessayer et Fermer.
         if (reason === 'injoignable') { tabletteInjoignable(); return; }
         // On se parlait déjà : la connexion « a été perdue », elle n'a pas « échoué » (même phrase que l'appel sans image).
-        finDAppel(reason === 'failed' && visio.debut ? 'La connexion a été perdue' : END_MESSAGES[reason] || 'Appel terminé');
+        const coupe = reason === 'failed' && relie;
+        finDAppel(coupe ? 'La connexion a été perdue' : END_MESSAGES[reason] || 'Appel terminé');
         setTimeout(() => {
           if (currentCall) return;
+          if (coupe) { tuileLibre(); appelCoupe(true); return; }
           leaveCallScreen();
           tuileLibre();
           if (reason === 'missed' || reason === 'declined') offerVideoMessage(reason);
@@ -7308,7 +7345,7 @@ $('tile-call').addEventListener('click', async () => {
 let rappelOuvert = false;
 // La tuile grisée reste un bouton qu'on touche depuis le 09/12 (jamais « disabled ») : c'est sa classe qui le dit.
 const appelImpossible = () => $('tile-call').classList.contains('tile-off');
-async function offerCallBack(sos = null) {
+async function offerCallBack(sos = null, mot = 'Rappeler') {
   try { history.replaceState(history.state, '', location.pathname); } catch (e) { /* rien */ }
   // Notification « Personne n'a pu répondre » touchée, la fenêtre de ce SOS déjà ouverte : elle le dit aussi, au lieu
   // de rester sur « La tablette prévient la famille. » (31/12).
@@ -7332,7 +7369,7 @@ async function offerCallBack(sos = null) {
     // Déjà en appel : on le dit tout de suite, sans demander « Rappeler ? » pour rien.
     if (tabletteOccupee()) { notice(`${session.family.name} est déjà en appel. Réessayez dans un moment.`); return; }
     if (numeroTablette() && !$('tile-phone').classList.contains('tile-off')) {
-      if (!await askConfirm(`Rappeler ${session.family.name} par téléphone ?`, 'Appeler')) return;
+      if (!await askConfirm(`${mot} ${session.family.name} par téléphone ?`, 'Appeler')) return;
       $('tile-phone').click();
       return;
     }
@@ -7340,8 +7377,9 @@ async function offerCallBack(sos = null) {
     // Fiches de la famille pas encore arrivées (notification touchée, appli fermée) : on les attend un peu.
     if (appelImpossible()) await Promise.race([membresServeur, new Promise((r) => { setTimeout(r, 4000); })]);
     if (!session) return;
-    if (appelImpossible() && !horsReseau()) { notice(`La tablette ${deOuD(session.family.name)}${session.family.name} ne peut pas recevoir d'appel pour le moment.`); return; }
-    if (!await askConfirm(`Rappeler ${session.family.name} en vidéo ?`, 'Appeler')) return;
+    if (appelImpossible() && sansInternet()) { appelSansReseau(() => offerCallBack(null, mot)); return; }
+    if (appelImpossible()) { notice(`La tablette ${deOuD(session.family.name)}${session.family.name} ne peut pas recevoir d'appel pour le moment.`); return; }
+    if (!await askConfirm(`${mot} ${session.family.name} en vidéo ?`, 'Appeler')) return;
     appelConfirme = true;
     $('tile-call').click();
   } finally {
@@ -7350,19 +7388,23 @@ async function offerCallBack(sos = null) {
 }
 // « Rappeler <Prénom> » d'une fenêtre SOS (déjà confirmé par ce toucher) : téléphone si la tablette a un numéro, sinon
 // vidéo. Le choix se fait après l'appui : la fiche de la tablette a eu le temps d'arriver.
-async function rappelerTablette() {
+async function rappelerTablette(video = false) {
   if (!session || currentCall || callStarting) return;
   const nom = session.family.name;
-  if (numeroTablette() && !$('tile-phone').classList.contains('tile-off')) { $('tile-phone').click(); return; }
+  if (!video && numeroTablette() && !$('tile-phone').classList.contains('tile-off')) { $('tile-phone').click(); return; }
+  // Pas de réseau sur ce téléphone : dit tout de suite, sans 15 s d'attente ni accuser la tablette (Tanguy, 31/12).
+  const sansReseau = () => appelSansReseau(() => rappelerTablette(video));
+  if (sansInternet()) { sansReseau(); return; }
   // Une sonnerie qui finit (SOS) libère la tablette en quelques secondes : on l'attend un peu. Dit à l'écran : la fenêtre
   // vient de se fermer, et rien ne bougeait pendant 15 s (31/12).
   const attendre = appelImpossible() || tabletteOccupee();
   if (attendre) toast(`On essaie de joindre ${nom}…`, 16_000);
-  for (let i = 0; i < 60 && (appelImpossible() || tabletteOccupee()); i++) await new Promise((r) => { setTimeout(r, 250); });
+  for (let i = 0; i < 60 && !sansInternet() && (appelImpossible() || tabletteOccupee()); i++) await new Promise((r) => { setTimeout(r, 250); });
   if (attendre) $('toast').hidden = true;
-  if (appelImpossible()) { notice(`La tablette ${deOuD(nom)}${nom} ne peut pas recevoir d'appel pour le moment.`); return; }
-  if (tabletteOccupee()) { notice(`${nom} est déjà en appel. Réessayez dans un moment.`); return; }
-  if (currentCall || callStarting) return;
+  if (!session || currentCall || callStarting) return;
+  if (sansInternet()) { sansReseau(); return; }
+  if (appelImpossible()) { notice(`La tablette ${deOuD(nom)}${nom} ne peut pas recevoir d'appel pour le moment.`); finNatif(); return; }
+  if (tabletteOccupee()) { notice(`${nom} est déjà en appel. Réessayez dans un moment.`); finNatif(); return; }
   appelConfirme = true;
   $('tile-call').click();
 }
@@ -7526,7 +7568,8 @@ function quandSos(ms) {
 // Écran d'appel de l'app Android (?appeler=video) : l'appel déjà confirmé dans Chrome part dès que la tablette
 // est connue (la tuile reste grisée tant que sa fiche n'est pas arrivée).
 async function appelerDesQuePossible() {
-  for (let i = 0; i < 60 && appelImpossible(); i++) await new Promise((r) => setTimeout(r, 250));
+  for (let i = 0; i < 60 && appelImpossible() && !sansInternet(); i++) await new Promise((r) => setTimeout(r, 250));
+  if (sansInternet()) { appelSansReseau(appelerDesQuePossible); return; }
   if (appelImpossible()) {
     notice(`La tablette ${deOuD(session.family.name)}${session.family.name} ne peut pas recevoir d'appel pour le moment.`);
     finNatif();
@@ -13093,7 +13136,11 @@ function codeMoiTape() {
   erreurCodeMoi('');
   $('moi-code-valider').classList.toggle('incomplet', c.length !== 6);
 }
-$('moi-code').addEventListener('input', codeMoiTape);
+// Au 6e chiffre, le code part tout seul, comme celui reçu par e-mail (Tanguy, 31/12). « Valider » reste.
+$('moi-code').addEventListener('input', () => {
+  codeMoiTape();
+  if ($('moi-code').value.length === 6 && !$('moi-code-valider').hidden) $('moi-code-valider').click();
+});
 const manqueChiffres = (n) => (n > 1 ? `Il manque ${n} chiffres` : 'Il manque 1 chiffre');
 $('form-moi-tel').addEventListener('submit', async (e) => {
   e.preventDefault();
@@ -13189,6 +13236,10 @@ async function fenetreCodeTel() {
   let renvoyer = null;
   const attendre = () => { if (!renvoyer) renvoyer = [...document.querySelectorAll('.dialog-back:not(.closing) .dialog button')].find((x) => x.textContent.startsWith('Renvoyer')); if (renvoyer) attenteRenvoi(renvoyer); };
   setTimeout(attendre, 0);
+  // Au 6e chiffre, il part tout seul ; refusé, il ne repart que si on le change.
+  champ.addEventListener('input', () => {
+    if (champ.value.replace(/\D/g, '').length === 6) [...document.querySelectorAll('.dialog-back:not(.closing) .dialog button')].find((x) => x.textContent === 'Valider')?.click();
+  });
   await fenetreChamp('Tapez le code reçu par SMS', `Code envoyé par SMS au ${aVerif.replace(/ /g, '\u00a0')}.`,
     corps, [
       { label: 'Valider', cls: 'primary', action: (b, api) => occupe(b, 'Vérification…', async () => {
