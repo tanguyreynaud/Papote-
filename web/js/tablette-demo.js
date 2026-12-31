@@ -233,14 +233,15 @@ async function imageDeMamie() {
     const z = 1.04 + 0.02 * Math.sin(t / 2);
     const [l, h] = [toile.width * z, toile.height * z];
     c.drawImage(photo, (toile.width - l) / 2 + 3 * Math.sin(t / 3), (toile.height - h) / 2, l, h);
-    c.font = '600 15px system-ui, sans-serif';
+    // En français et en anglais ; assez bas pour rester entière quand l'écran, couché, rogne le haut de l'image.
     c.textAlign = 'center';
-    const mention = 'Démonstration : tablette simulée, sans son';
-    const large = c.measureText(mention).width + 24;
     c.fillStyle = 'rgba(40, 30, 25, .62)';
-    c.fillRect((toile.width - large) / 2, 14, large, 30);
+    c.fillRect((toile.width - 330) / 2, 66, 330, 50);
     c.fillStyle = '#fff';
-    c.fillText(mention, toile.width / 2, 35);
+    c.font = '600 15px system-ui, sans-serif';
+    c.fillText('Démonstration : tablette simulée, sans son', toile.width / 2, 87);
+    c.font = '14px system-ui, sans-serif';
+    c.fillText('Demo: simulated tablet, no sound', toile.width / 2, 107);
   };
   dessiner();
   const minuterie = setInterval(dessiner, 66);

@@ -12730,6 +12730,7 @@ async function quitterFamilleRetire(fid) {
   if (suppressionEnCours) { retraitEnAttente = fid; return; }
   quitteEnCours = true;
   const nom = session.family?.name || '';
+  const demo = session.uid === COMPTE_DEMO;
   stopSession();
   if (savedFamilyId() === fid) saveFamilyId(null);
   // Retiré : plus rien de cette famille ne reste sur ce téléphone, ni dans la page (même caché), ni dans la copie
@@ -12742,6 +12743,15 @@ async function quitterFamilleRetire(fid) {
   // dure plusieurs secondes sur un iPhone, le proche avait le temps de retaper le code de la famille, et le message
   // « Vous ne faites plus partie… » arrivait alors par-dessus sa nouvelle demande, à contretemps.
   const menage = viderCacheLocal().then(() => true, () => true);
+  // Démonstration des magasins : les examinateurs partagent un seul compte. Supprimé par l'un, l'autre lisait « demandez à
+  // un proche de vous inviter », puis restait devant « Votre prénom ». Il repasse par la connexion, où le code marche encore.
+  if (demo) {
+    await notice('Le compte de démonstration a été supprimé sur un autre téléphone. Reconnectez-vous avec la même adresse et le même code. Demo account deleted on another device: sign in again with the same e-mail and code.');
+    await menage;
+    await logOut().catch(() => {});
+    location.reload();
+    return;
+  }
   await notice(`Vous ne faites plus partie de la famille${nom ? ` ${deOuD(nom)}${nom}` : ''}. Si c'est une erreur, demandez à un proche de vous inviter de nouveau.`);
   // « OK » touché avant la fin du ménage : on l'attend (8 s au plus) ; s'il ne finit pas, Papote se recharge propre.
   const fini = await Promise.race([menage, new Promise((r) => setTimeout(() => r(false), 8000))]);

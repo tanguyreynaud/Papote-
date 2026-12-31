@@ -176,7 +176,12 @@ test('Examinateur : ouvert dans l\'admin, connexion sans e-mail, photo vue, appe
 
   // « Supprimer mon compte » (Apple l'essaie jusqu'au bout) : vraiment supprimé, sans « nommez d'abord un responsable » ;
   // le même code le refait à la connexion suivante.
+  // Un autre examinateur, avec le même compte, est connecté pendant ce temps (4e passe, 31/12).
+  const collegue = await banc.telephone('Autre examinateur');
+  await entrer(collegue, email, code);
+  await g.attendreVue(collegue, 'view-home', 30_000);
   await t.page.click('#btn-donnees');
+  assert.strictEqual(await t.page.locator('#view-donnees a', { hasText: 'Confidentialité' }).getAttribute('href'), 'https://mapapote.fr/confidentialite.html');
   assert.ok(!(await t.page.locator('#btn-supprimer-compte').evaluate((b) => b.classList.contains('grise-explique'))), 'pas grisé');
   await t.page.click('#btn-supprimer-compte');
   await t.page.locator('.dialog button', { hasText: 'Supprimer' }).last().waitFor();
@@ -185,7 +190,7 @@ test('Examinateur : ouvert dans l\'admin, connexion sans e-mail, photo vue, appe
   await t.context.route('**/supprimerMonCompte', async (r) => { const rep = await r.fetch(); await attendre(4_000); await r.fulfill({ response: rep }); });
   await t.page.evaluate(() => {
     window.__retire = false;
-    setInterval(() => { if (/ne faites plus partie/.test(document.body.innerText)) window.__retire = true; }, 50);
+    setInterval(() => { if (/ne faites plus partie|sur un autre téléphone/.test(document.body.innerText)) window.__retire = true; }, 50);
   });
   await t.page.locator('.dialog button', { hasText: 'Supprimer' }).last().click();
   await t.page.locator('.dialog', { hasText: 'Votre compte est supprimé' }).waitFor({ timeout: 40_000 });
@@ -194,6 +199,13 @@ test('Examinateur : ouvert dans l\'admin, connexion sans e-mail, photo vue, appe
   await capture(t, 'app-supprimer-fait');
   await assert.rejects(banc.admin.auth().getUser('demo-magasins-examinateur'), /no user record/i);
   assert.strictEqual((await s.db.doc('families/demo-magasins/members/demo-magasins-examinateur').get()).exists, false);
+  // L'autre est prévenu, en anglais aussi, et repasse par la connexion au lieu de rester devant « Votre prénom ».
+  const prevenu = collegue.page.locator('.dialog', { hasText: 'Demo account deleted on another device' });
+  await prevenu.waitFor({ timeout: 30_000 });
+  await capture(collegue, 'app-supprime-ailleurs');
+  await prevenu.locator('button', { hasText: 'OK' }).click();
+  await g.attendreVue(collegue, 'view-login', 30_000);
+  await collegue.page.goto('about:blank');
   const retour = await banc.telephone('Examinateur revenu');
   await s.db.doc('families/demo-magasins/members/demo-magasins-tablette').update({ lastOnline: s.Timestamp.fromMillis(Date.now() - 30 * 3600e3) }); // personne depuis la veille
   // Un autre examinateur en plein appel : chaque page joue sa tablette, celle-ci reste libre.
