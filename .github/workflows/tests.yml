@@ -10,7 +10,7 @@ name: Tests
 on:
   push:
     # vitrine/** et firebase.vitrine.json : l'essai des liens d'image et des durées de garde du site (stock.test.js).
-    paths: ['functions/**', 'outils/admin/**', 'vitrine/**', 'firebase.vitrine.json', 'outils/empreintes-images.js', 'outils/cgv-pdf/**', '.github/workflows/tests.yml']
+    paths: ['functions/**', '.github/ci/**', 'outils/admin/**', 'vitrine/**', 'firebase.vitrine.json', 'outils/empreintes-images.js', 'outils/cgv-pdf/**', '.github/workflows/tests.yml']
   workflow_dispatch:
 
 # Un nouveau push sur la même branche de travail annule l'exécution encore en cours du commit précédent (CI plus
@@ -26,12 +26,38 @@ env:
   TZ: Europe/Paris
 
 jobs:
+  # Au push, un commit déjà passé EN ENTIER et en vert dans cette même vérification (un lot essayé, puis avancé tel quel
+  # sur main) n'est pas rejoué (31/12 ; comme l'admin depuis le 21/12) : ces relances occupaient les 20 machines pendant que le
+  # lot suivant attendait. À la main (Run workflow) : tout tourne, toujours. Au moindre doute : tout tourne.
+  portee:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      deja: ${{ steps.deja.outputs.deja }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: deja
+        name: Déjà vérifié en entier sur ce commit ?
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = push ]; then d=$(.github/ci/deja-verifie.sh tests.yml 0000000000000001); else d=non; fi
+          echo "deja=$d" >> "$GITHUB_OUTPUT"
+      # Tout ce qui est essayé vient de ce commit : une empreinte fixe suffit (à changer si un essai lit autre chose).
+      - name: Empreinte 0000000000000001
+        run: echo "Lue par .github/ci/deja-verifie.sh d'une prochaine exécution sur ce commit."
+
   # Bulle du chat (vitrine/chat-support.js) dans Chrome et Safari d'iPhone (WebKit), en parallèle des autres tests :
   # jeton de l'appli envoyé, double clic, jeton lent ou absent, coupure, correction avant la réponse, conversation
   # retrouvée après rechargement ou fermeture (functions/chat-bulle.navigateur.js).
   # Image officielle de Playwright : navigateurs et bibliothèques déjà installés (l'installation à la main de WebKit
   # prenait plus de 10 min).
   bulle-chat:
+    needs: portee
+    if: needs.portee.outputs.deja != 'oui'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     container: mcr.microsoft.com/playwright:v1.63.0-noble
@@ -51,6 +77,8 @@ jobs:
         run: node --test chat-bulle.navigateur.js
 
   tests:
+    needs: portee
+    if: needs.portee.outputs.deja != 'oui'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     defaults:
@@ -76,6 +104,7 @@ jobs:
       - run: npm ci
       - name: Tests unitaires
         run: npm test
+      # 4 groupes en parallèle dans cette même machine (parcours/lancer.js, 31/12) : ~40 min d'un bloc, ~11 ainsi.
       - name: Parcours client (émulateurs)
         run: npm run parcours
       - name: Sauvegarde et restauration (émulateurs)

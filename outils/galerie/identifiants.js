@@ -104,7 +104,8 @@ async function admin({ browser, base, progression }) {
         if (etape === 'menu ⋮' && !/menu-points-item|« /.test(nom)) { /* tout bouton : le menu ouvert ajoute ses items */ }
         const appels = await toucher(mod, browser, base, scene, taille, nom, '15/12/2027');
         if (!appels) continue;
-        const vises = appels.filter((a) => ACTIONS_COMMANDE[a.nom] && !(a.nom === 'gestionStock' && (a.data || {}).action !== 'remplacer') && !(a.nom === 'gestionParcours' && !['envoi', 'recu'].includes((a.data || {}).type)));
+        // « reveil » : fonction réveillée à l'ouverture de l'admin, sans commande ni famille (aucune action).
+        const vises = appels.filter((a) => ACTIONS_COMMANDE[a.nom] && (a.data || {}).action !== 'reveil' && !(a.nom === 'gestionStock' && (a.data || {}).action !== 'remplacer') && !(a.nom === 'gestionParcours' && !['envoi', 'recu'].includes((a.data || {}).type)));
         if (!vises.length) continue;
         const problemes = jugerAdmin(vises, id, fid);
         resultats.push({ page: `${page.titre} (${id})`, etape, bouton: nom, appels: vises.map((a) => `${a.nom} ${JSON.stringify(a.data)}`), problemes });

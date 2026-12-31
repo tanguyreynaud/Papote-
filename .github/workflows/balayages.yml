@@ -29,7 +29,33 @@ env:
   TZ: Europe/Paris
 
 jobs:
+  # Au push, un commit déjà passé EN ENTIER et en vert dans cette même vérification (un lot essayé, puis avancé tel quel
+  # sur main) n'est pas rejoué (31/12 ; comme l'admin depuis le 21/12) : ces relances occupaient les 20 machines pendant que le
+  # lot suivant attendait. À la main (Run workflow) : tout tourne, toujours. Au moindre doute : tout tourne.
+  portee:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      deja: ${{ steps.deja.outputs.deja }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: deja
+        name: Déjà vérifié en entier sur ce commit ?
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = push ]; then d=$(.github/ci/deja-verifie.sh balayages.yml 0000000000000001); else d=non; fi
+          echo "deja=$d" >> "$GITHUB_OUTPUT"
+      # Tout ce qui est essayé vient de ce commit : une empreinte fixe suffit (à changer si un essai lit autre chose).
+      - name: Empreinte 0000000000000001
+        run: echo "Lue par .github/ci/deja-verifie.sh d'une prochaine exécution sur ce commit."
+
   balayage:
+    needs: portee
+    if: needs.portee.outputs.deja != 'oui'
     # Ubuntu 24.04 fixé : ubuntu-latest est passé en 26.04 le 06/11 et Playwright 1.56.1 (outils/galerie)
     # n'y installe pas Chromium (« Playwright does not support chromium on ubuntu26.04-x64 »).
     runs-on: ubuntu-24.04
@@ -96,6 +122,8 @@ jobs:
   # (audit du 11/11) : ils n'arrêtent pas la fusion.
   # Deux fois : Chromium (Chrome, Android) et WebKit (moteur de Safari, iPhone), Tanguy 17/11.
   commande-site:
+    needs: portee
+    if: needs.portee.outputs.deja != 'oui'
     runs-on: ubuntu-24.04
     # ~1 min de test, sans apt.
     timeout-minutes: 10
