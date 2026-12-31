@@ -3229,6 +3229,8 @@ exports.listeAttente = onRequest({ cors: [/mapapote\.fr$/, /papote\.web\.app$/],
 // seulement avec l'accord, sans paiement depuis et sans désinscription.
 async function relancesPaniers() {
   const maintenant = Date.now();
+  // Envoi raté ou stock revenu dans la nuit : on attend 8 h, jamais d'e-mail de relance à 3 h du matin.
+  if (!require('./heures').deJour(maintenant)) return;
   const depuis = new Date(maintenant - 9 * relances.JOUR);
   const paniers = await db.collection('paniers').where('creeLe', '>=', depuis).get();
   let enRupture;
@@ -4941,6 +4943,7 @@ exports.brevoWebhook = onRequest({ secrets: [BREVO_WEBHOOK_SECRET], maxInstances
 
 // Les autres tâches planifiées, regroupées dans une seule fonction lancée toutes les heures (taches.js : Cloud
 // Scheduler est gratuit jusqu'à 3 tâches). Chacune garde son heure : voir taches.PLANNING.
+const { toutesReussies } = require('./taches');
 exports.tachesHoraires = require('./taches').planifier({
   relancesPaniers, restitutions, relancesSepa,
   prevenirListeAttente: () => attente.passage(),
@@ -4955,12 +4958,9 @@ exports.tachesHoraires = require('./taches').planifier({
     // + l'e-mail « Papote, un mois après : votre avis ? » (avis-un-mois.js, Tanguy 16/12), une fois par famille.
     // + l'avis « vos photos seront effacées le … » (purge.js) : en journée, plus à 4 h du matin avec la purge.
     const [rappels, menage, photos, avis, effacements, retards] = await Promise.allSettled([rappelsJumelage(), require('./menage').menageQuotidien(), premieresPhotos(), require('./avis-un-mois').avisUnMois(), require('./purge').avisAvantEffacement(), envoisEnRetard()]);
-    if (effacements.status === 'rejected') logger.error('E-mails « vos photos seront effacées » en erreur', effacements.reason);
-    if (retards.status === 'rejected') logger.error('E-mails « part un peu plus tard » en erreur', retards.reason);
-    if (menage.status === 'rejected') logger.error('Ménage quotidien en erreur', menage.reason);
-    if (photos.status === 'rejected') logger.error('E-mails « première photo » en erreur', photos.reason);
-    if (avis.status === 'rejected') logger.error('E-mails « un mois après » en erreur', avis.reason);
-    if (rappels.status === 'rejected') throw rappels.reason;
+    // Une partie en erreur n'empêche pas les autres, mais la tâche est dite ratée (31/12 ; avant, seulement les rappels) :
+    // relancée à l'heure suivante (chaque partie note ce qu'elle a envoyé), et la surveillance prévient si ça dure.
+    toutesReussies({ rappels, menage, 'première photo': photos, 'un mois après': avis, 'vos photos seront effacées': effacements, 'part un peu plus tard': retards });
   },
   suivreChezPapote: () => gestion.suivreChezPapote(),
   gestionCourrier: gestion.gestionCourrier, gestionAutomatique: gestion.gestionAutomatique,
@@ -4971,12 +4971,14 @@ exports.tachesHoraires = require('./taches').planifier({
       db, stripe: stripe(), bucket: admin.storage().bucket(process.env.BUCKET_STORAGE || 'papote-famille-eu'), envoyerMail, mail,
       numero: require('./nova').NUMERO, logger,
     })]);
-    if (attestations.status === 'rejected') logger.error('Attestations fiscales en erreur', attestations.reason);
-    else if (attestations.value && (attestations.value.sansAdresse || []).length) {
+    if (attestations.value && (attestations.value.sansAdresse || []).length) {
       await prevenirPapote(`Attestations ${attestations.value.annee} : ${attestations.value.sansAdresse.length} client(s) sans adresse postale`, null,
         ['Complétez le nom et l\'adresse du client dans Stripe : l\'attestation part le lendemain matin.', attestations.value.sansAdresse.join(', ')]).catch(() => null);
     }
-    if (copie.status === 'rejected') throw copie.reason;
+    toutesReussies({ 'copie des factures': copie, attestations });
+    // Avant le 31 mars, c'est la loi : une attestation qui ne part pas se voit dès le 2e essai (surveillance).
+    const ratees = (attestations.value.erreurs || []).length;
+    if (ratees) throw new Error(`${ratees} attestation(s) fiscale(s) non envoyée(s)`);
   },
   // « Pas vue depuis N jours » (5 par défaut), chaque matin à 10 h, et « 3 envois pas vus » chaque heure (alertes.js).
   alerteMatin: require('./alertes').alerteMatin,
