@@ -17,13 +17,23 @@ final class CallAudio {
     private final Context context;
     private MediaPlayer ringer;
     private PowerManager.WakeLock wakeLock;
-    private boolean inCall;
-    private boolean ringing;
+    // Lus aussi hors du fil principal (photo de l'écran refusée pendant un appel).
+    private volatile boolean inCall;
+    private volatile boolean ringing;
     private final Handler handler = new Handler(Looper.getMainLooper());
 
     /** Sonnerie ou appel en cours (fil principal). */
     boolean busy() {
         return inCall || ringing;
+    }
+
+    /** Fin de l'appel vidéo (elapsedRealtime) : sa dernière image met un instant à quitter l'écran. */
+    private volatile long finiA = -FIN_MS;
+    private static final long FIN_MS = 2000;
+
+    /** Appel en cours, qui sonne, ou fini depuis moins de 2 s : pas de photo de l'écran. */
+    boolean aLEcran() {
+        return busy() || android.os.SystemClock.elapsedRealtime() - finiA < FIN_MS;
     }
 
     CallAudio(Context context) {
@@ -92,6 +102,7 @@ final class CallAudio {
 
     /** Pendant l'appel : mode communication (annulation d'écho) et haut-parleur. */
     void inCall(boolean on) {
+        if (inCall && !on) finiA = android.os.SystemClock.elapsedRealtime();
         inCall = on;
         AudioManager am = (AudioManager) context.getSystemService(Context.AUDIO_SERVICE);
         if (on) {

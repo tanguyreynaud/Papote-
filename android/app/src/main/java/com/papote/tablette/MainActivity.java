@@ -370,6 +370,19 @@ public class MainActivity extends Activity implements Sync.Listener {
         return Settings.Global.getInt(getContentResolver(), Settings.Global.ADB_ENABLED, 0) == 1;
     }
 
+    /** false : ordre d'atelier venu d'ailleurs que d'un câble, à ignorer (rien n'est fait, une ligne au journal). */
+    private boolean ordreAtelierPermis(Intent intent) {
+        String recu = null;
+        for (String o : Atelier.ORDRES) if (intent.hasExtra(o)) { recu = o; break; }
+        if (recu == null) return true;
+        boolean ecrite = intent.hasExtra(Intent.EXTRA_REFERRER) || intent.hasExtra(Intent.EXTRA_REFERRER_NAME);
+        android.net.Uri origine = ecrite ? null : getReferrer();
+        String appli = origine == null ? null : origine.getHost();
+        if (Atelier.permis(adbBranche(), ecrite, appli)) return true;
+        Journal.log(this, "Ordre d'atelier « " + recu + " » ignoré : pas venu par câble" + (appli == null ? "" : " (" + appli + ")"));
+        return false;
+    }
+
     private void handleIntent(Intent intent) {
         if (intent == null) return;
         // Remise à l'état usine (installation/remettre-a-zero.ps1), pour rendre la tablette au fournisseur.
@@ -384,7 +397,7 @@ public class MainActivity extends Activity implements Sync.Listener {
             if (!isDeviceOwner()) {
                 Journal.log(this, "Remise à l'état usine refusée : Papote n'est pas en mode kiosque");
             } else if (!autorise) {
-                Journal.log(this, "Remise à l'état usine refusée : code différent (n° de série lu : " + serie + ")");
+                Journal.log(this, "Remise à l'état usine refusée : code différent");
             } else {
                 Journal.log(this, "Remise à l'état usine demandée");
                 try {
@@ -401,6 +414,8 @@ public class MainActivity extends Activity implements Sync.Listener {
             }
             return;
         }
+        // Tout ce qui suit ne vient que des scripts d'installation, par câble (Atelier).
+        if (!ordreAtelierPermis(intent)) return;
         // Clé App Check de la tablette, posée par installer-tablette.ps1 (jamais écrite ailleurs).
         String appCheckKey = intent.getStringExtra("appCheckKey");
         if (appCheckKey != null && appCheckKey.matches("[A-Za-z0-9_-]{20,100}")) {
@@ -1208,13 +1223,20 @@ public class MainActivity extends Activity implements Sync.Listener {
         return b >= 0 && b < 0.05f;
     }
 
+    /** Appel (vidéo, téléphone, SOS) en cours ou qui sonne : l'écran n'est pas photographié. */
+    @Override public boolean enAppel() {
+        CallAudio audio = callAudio;
+        return (audio != null && audio.aLEcran()) || AppelGsm.enCours();
+    }
+
     /**
-     * Ordre « ecran » : photo de la fenêtre de Papote (PixelCopy : ce qui est vraiment à l'écran, vidéos et appel
-     * compris), réduite à 960 px de large au plus et en JPEG léger (≈ 60 à 120 Ko : carte SIM de 1 Go).
-     * Appelé hors du fil principal ; attend la photo 5 s au plus. null si Papote n'est pas devant.
+     * Ordre « ecran » : photo de la fenêtre de Papote (PixelCopy : ce qui est vraiment à l'écran, vidéos
+     * comprises, jamais pendant un appel), réduite à 960 px de large au plus et en JPEG léger (≈ 60 à 120 Ko : carte SIM de 1 Go).
+     * Appelé hors du fil principal ; attend la photo 5 s au plus. null si Papote n'est pas devant, ou si un appel
+     * commence pendant la photo (regardé avant et après : jamais l'image de Mamie ni d'un proche en vidéo).
      */
     @Override public byte[] onCaptureEcran() {
-        if (!aLEcran) return null;
+        if (!aLEcran || enAppel()) return null;
         final android.view.View vue = getWindow().getDecorView();
         final int w = vue.getWidth(), h = vue.getHeight();
         if (w <= 0 || h <= 0) return null;
@@ -1222,9 +1244,10 @@ public class MainActivity extends Activity implements Sync.Listener {
         final java.util.concurrent.CountDownLatch fini = new java.util.concurrent.CountDownLatch(1);
         final boolean[] reussi = { false };
         handler.post(() -> {
+            if (enAppel()) { fini.countDown(); return; }
             try {
                 android.view.PixelCopy.request(getWindow(), plein, (code) -> {
-                    reussi[0] = code == android.view.PixelCopy.SUCCESS;
+                    reussi[0] = code == android.view.PixelCopy.SUCCESS && !enAppel();
                     fini.countDown();
                 }, handler);
             } catch (Exception e) {

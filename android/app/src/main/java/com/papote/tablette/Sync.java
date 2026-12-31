@@ -59,6 +59,8 @@ final class Sync {
         default byte[] onCaptureEcran() { return null; }
         /** Vrai pendant la veille de nuit (écran noir) : la photo ne montrerait que du noir. */
         default boolean enVeilleDeNuit() { return false; }
+        /** Appel en cours ou qui sonne : l'ordre « ecran » est refusé. */
+        default boolean enAppel() { return false; }
     }
 
     private static final String TAG = "PapoteSync";
@@ -284,6 +286,10 @@ final class Sync {
             lastPostsJson = null;
             File[] files = imageDir.listFiles();
             if (files != null) for (File f : files) f.delete();
+            // Pas oublierFamille() : les numéros d'alerte (-Numeros) viennent d'arriver avec ce code.
+            Telephone.garderNumeros(context, null);
+            prefs.edit().remove(SmsEnvoi.A_REFAIRE).apply();
+            Journal.effacer(context);
         });
         start();
     }
@@ -398,6 +404,10 @@ final class Sync {
         File[] files = imageDir.listFiles();
         if (files != null) for (File f : files) f.delete();
         Telephone.garderNumeros(context, null);
+        // Numéros prévenus d'une coupure d'internet et SMS pas encore partis : ceux de l'ancienne famille aussi.
+        prefs.edit().remove("alertNumbers").remove("smsAlerted").remove(SmsEnvoi.A_REFAIRE).apply();
+        // Le journal part à la famille : la suivante ne doit pas y lire les prénoms de celle d'avant.
+        Journal.effacer(context);
     }
 
     private void dropCache() {
@@ -909,13 +919,13 @@ final class Sync {
             if ((e.code == 403 || e.code == 404) && familleVraimentPerdue(fid)) {
                 // Installation annulée, ou fiche refusée 72 h de suite alors que le serveur répond : la tablette
                 // revient d'elle-même sur l'écran d'attente, avec un nouveau code (l'ancien jumelage ne sert plus).
-                Journal.log(context, "Plus dans la famille : retour à l'écran d'attente");
                 prefs.edit().remove("fid").remove("pairing").remove("pairingExpires").remove("pairingFait")
                         .remove("installEnCours").remove("installPar").remove("installDepuis").apply();
                 oublierChezPapote();
                 posts.clear();
                 dropCache();
                 oublierFamille();
+                Journal.log(context, "Plus dans la famille : retour à l'écran d'attente");
                 subscription = "";
                 lastPostsJson = null;
                 lastStatusJson = null;
@@ -2348,7 +2358,6 @@ final class Sync {
      */
     void resetToWelcome() {
         handler.post(() -> {
-            Journal.log(context, "Remise sur l'écran Bienvenue");
             prefs.edit().remove("fid").remove("code").remove("pairing").remove("pairingExpires").remove("pairingFait")
                     .remove("tabletName").remove("wifiDone").apply();
             Meteo.forget(context);
@@ -2363,8 +2372,8 @@ final class Sync {
             lastPostsJson = null;
             lastStatusJson = null;
             lastRev = Long.MIN_VALUE;
-            File[] files = imageDir.listFiles();
-            if (files != null) for (File f : files) f.delete();
+            oublierFamille();
+            Journal.log(context, "Remise sur l'écran Bienvenue");
             poke();
         });
     }
@@ -3192,9 +3201,16 @@ final class Sync {
             if (listener.enVeilleDeNuit()) {
                 ok = false;
                 result = "veille";
+            } else if (listener.enAppel()) {
+                // Jamais l'image d'une conversation : l'appli dit qu'un appel est en cours.
+                ok = false;
+                result = "appel";
             } else {
                 byte[] jpeg = listener.onCaptureEcran();
-                if (jpeg == null || jpeg.length == 0 || jpeg.length > ECRAN_MAX_OCTETS) {
+                if ((jpeg == null || jpeg.length == 0) && listener.enAppel()) {
+                    ok = false;
+                    result = "appel";
+                } else if (jpeg == null || jpeg.length == 0 || jpeg.length > ECRAN_MAX_OCTETS) {
                     ok = false;
                     result = "pas-devant";
                 } else {
