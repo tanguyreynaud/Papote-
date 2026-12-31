@@ -49,7 +49,7 @@ async function avisUnMois({
 } = {}) {
   const mail = require('./mail');
   const { nomOuProche } = require('./nom-famille');
-  const pauses = await Promise.resolve().then(enPause).catch(() => new Set());
+  const pauses = await enPause(); // illisible : rien ne part (jamais à une famille en deuil), nouvel essai plus tard
   const familles = await db.collection('families').where('installation.etape', '==', 'fini').get();
   let envoyes = 0;
   for (const fam of familles.docs) {
