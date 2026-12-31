@@ -242,7 +242,7 @@ for (const nom of NAVIGATEURS) {
       });
       await p.locator('.ps-saisie textarea').fill('Bonjour');
       await p.locator('.ps-saisie textarea').press('Enter');
-      await p.getByText(/la connexion semble coupée/).waitFor();
+      await p.getByText(/La connexion semble coupée/).waitFor();
       assert.ok(!(await p.locator('.ps-saisie button[type=submit]').isDisabled()), 'Envoyer revient');
       coupe = false;
       await p.locator('.ps-saisie textarea').fill('Vous êtes là ?');
@@ -270,7 +270,7 @@ for (const nom of NAVIGATEURS) {
       assert.strictEqual(await p.getByText(/indisponible pour le moment|connexion semble coupée/).count(), 0, 'pas d\'abandon avant 65 s');
       assert.strictEqual(await p.locator('.ps-attente').count(), 1, 'les trois points sont encore là à 60 s');
       await p.clock.fastForward(6_000);
-      await p.getByText(/la connexion semble coupée/).waitFor({ timeout: 5000 });
+      await p.getByText(/La connexion semble coupée/).waitFor({ timeout: 5000 });
       assert.strictEqual(await p.locator('.ps-attente').count(), 0, 'plus de trois points');
       assert.ok(!(await p.locator('.ps-saisie button[type=submit]').isDisabled()), 'Envoyer revient');
       muet = false;
@@ -500,22 +500,22 @@ for (const nom of NAVIGATEURS) {
         repondre: (req, route) => (coupe ? route.abort('internetdisconnected') : json(route, { reponse: 'Revoilà la réponse.' })),
       });
       await envoyerQuestion(p, 'Faut-il une box internet ?');
-      await p.getByText(/la connexion semble coupée/).waitFor();
+      await p.getByText(/La connexion semble coupée/).waitFor();
       await p.locator('.ps-reessayer').waitFor();
       await p.reload();
       await bulle(p);
-      await p.getByText(/la connexion semble coupée/).waitFor();
+      await p.getByText(/La connexion semble coupée/).waitFor();
       assert.strictEqual(recues.length, 1, 'rien ne repart tout seul après une coupure');
       coupe = false;
       await p.locator('.ps-reessayer').click();
       await p.getByText('Revoilà la réponse.').waitFor();
-      assert.strictEqual(await p.getByText(/la connexion semble coupée/).count(), 0, 'le message de coupure s\'en va');
+      assert.strictEqual(await p.getByText(/La connexion semble coupée/).count(), 0, 'le message de coupure s\'en va');
       assert.strictEqual(await p.locator('.ps-moi').count(), 1);
       assert.deepStrictEqual(recues[1].corps.messages, [{ role: 'user', content: 'Faut-il une box internet ?' }]);
       // Autre façon : la personne retape au lieu de toucher « Réessayer ». L'assistant ne voit pas le message de coupure.
       coupe = true;
       await envoyerQuestion(p, 'Et sans Wi-Fi ?');
-      await p.getByText(/la connexion semble coupée/).waitFor();
+      await p.getByText(/La connexion semble coupée/).waitFor();
       coupe = false;
       await envoyerQuestion(p, 'Vous êtes là ?');
       await p.getByText('Revoilà la réponse.').nth(1).waitFor();
@@ -535,15 +535,15 @@ for (const nom of NAVIGATEURS) {
       });
       const derniere = () => p.locator('.ps-ia').last().innerText();
       await envoyerQuestion(p, 'La tablette est tombée');
-      await p.getByText(/la connexion semble coupée/).waitFor();
-      assert.match(await derniere(), /Réessayez dans un instant/);
+      await p.getByText(/La connexion semble coupée/).waitFor();
+      assert.strictEqual(await derniere(), 'La connexion semble coupée.');
       assert.strictEqual(await p.getByText(/le 15 ou le 112/).count(), 0, 'la tablette est tombée : pas de 15');
       await p.evaluate(() => localStorage.clear());
       await p.reload();
       await bulle(p);
       await envoyerQuestion(p, 'Papa est tombé, il a très mal');
       await p.getByText(/le 15 ou le 112/).waitFor();
-      assert.match(await derniere(), /^Je n'arrive pas à vous répondre, la connexion semble coupée\.\s+Si quelqu’un est en danger, appelez le 15 ou le 112 tout de suite\.$/);
+      assert.match(await derniere(), /^La connexion semble coupée\.\s+Si quelqu’un est en danger, appelez le 15 ou le 112 tout de suite\.$/);
       panne = true;
       await p.locator('.ps-reessayer').click();
       await p.getByText(/indisponible pour le moment/).waitFor();
@@ -585,7 +585,7 @@ for (const nom of NAVIGATEURS) {
       await p.locator('.ps-ecrire').waitFor();
       panne = false;
       await p.locator('.ps-reessayer').click();
-      await p.getByText(/la connexion semble coupée/).waitFor();
+      await p.getByText(/La connexion semble coupée/).waitFor();
       await p.locator('.ps-reessayer').waitFor();
       assert.strictEqual(await p.locator('.ps-ecrire').count(), 0, 'coupure de connexion : pas de « Nous écrire »');
       await contexte.close();
@@ -612,7 +612,7 @@ for (const nom of NAVIGATEURS) {
       const choix = p.waitForEvent('filechooser');
       await p.locator('.ps-joindre').click();
       await (await choix).setFiles(IMAGE);
-      await p.getByText('Image prête').waitFor();
+      await p.getByText('Et votre question ?').waitFor();
     };
 
     test('image : un mot ajouté avant la réponse ne la perd pas ; ensuite elle ne repart plus', async () => {
@@ -681,7 +681,7 @@ for (const nom of NAVIGATEURS) {
       await p.locator('.ps-rappel button[type=submit]').click();
       await p.getByText('Réessayer').waitFor();
       await p.locator('.ps-rappel button[type=submit]').click();
-      await p.getByText(/Votre demande est bien arrivée/).waitFor();
+      await p.getByText(/C’est envoyé/).waitFor();
       const cles = recues.filter((x) => x.corps.contact).map((x) => x.corps.contact.cle);
       assert.strictEqual(cles.length, 2);
       assert.match(cles[0], /^[0-9a-f]{24}$/);
@@ -693,11 +693,11 @@ for (const nom of NAVIGATEURS) {
       const { p, contexte, recues } = await ouvrir(navigateur, nom, { hote: 'mapapote.fr' });
       await joindre(p);
       await p.locator('.ps-saisie button[type=submit]').click();
-      await p.getByText('Il manque quelques mots.').waitFor();
+      await p.getByText('Écrivez votre question').waitFor();
       assert.strictEqual(recues.length, 0);
       assert.strictEqual(await p.locator('.ps-apercu .ps-vignette').count(), 1);
       await p.locator('.ps-saisie textarea').fill('L’écran est fissuré');
-      assert.strictEqual(await p.getByText('Il manque quelques mots.').count(), 0);
+      assert.strictEqual(await p.getByText('Écrivez votre question').count(), 0);
       await p.locator('.ps-saisie textarea').press('Enter');
       await p.getByText('Réponse 1').waitFor();
       assert.deepStrictEqual(recues[0].corps.messages, [{ role: 'user', content: '(image jointe) L’écran est fissuré' }]);
@@ -715,8 +715,50 @@ for (const nom of NAVIGATEURS) {
       const champs = p.locator('.ps-rappel input:not([type=checkbox])');
       for (const [i, v] of ['Odile', 'Martin', '06 12 34 56 78', 'odile@exemple.fr'].entries()) await champs.nth(i).fill(v);
       await p.locator('.ps-rappel button[type=submit]').click();
-      await p.locator('.ps-fin').waitFor();
+      await p.getByText(/C’est envoyé/).waitFor();
       assert.deepStrictEqual(recues.find((r) => r.corps.contact).corps.messages, [{ role: 'user', content: '(image jointe)' }]);
+      await contexte.close();
+    });
+
+    test('ouverture (31/12) : bonjour et questions proposées là tout de suite, sans fausse attente', async () => {
+      const { p, contexte } = await ouvrir(navigateur, nom, { hote: 'mapapote.fr' });
+      assert.strictEqual(await p.locator('.ps-attente').count(), 0);
+      assert.strictEqual(await p.locator('.ps-idees button').count(), 3);
+      await contexte.close();
+    });
+
+    test('réponse (31/12) : la bulle grandit avec le texte, puis redevient une bulle ordinaire ; rien ne saute', async () => {
+      const longue = Array(60).fill('Un mot de plus.').join(' ');
+      const { p, contexte } = await ouvrir(navigateur, nom, { hote: 'mapapote.fr', repondre: (x, route) => json(route, { reponse: longue }) });
+      await envoyerQuestion(p, 'Une question ?');
+      await p.locator('.ps-grandit').waitFor();
+      const debut = await p.locator('.ps-grandit').evaluate((b) => ({ boite: b.offsetHeight, reste: parseFloat(b.style.getPropertyValue('--ps-reste')) }));
+      assert.ok(debut.reste > 20, 'le fond ne couvre pas encore toute la réponse');
+      await p.waitForFunction(() => !document.querySelector('.ps-grandit'));
+      assert.strictEqual(await p.locator('.ps-ia').last().evaluate((b) => b.offsetHeight), debut.boite);
+      await contexte.close();
+    });
+
+    test('« Être rappelé » (31/12) : champ oublié, le message est sous ce champ et visible ; demande envoyée, le repère technique ne se voit jamais', async () => {
+      const { p, contexte, recues } = await ouvrir(navigateur, nom, { hote: 'mapapote.fr', repondre: (x, route) => json(route, x.corps && x.corps.messages && !x.corps.contact ? { reponse: 'L’équipe peut vous rappeler.', contact: true } : { ok: true, reponse: 'L’équipe peut vous rappeler.', contact: true }) });
+      await envoyerQuestion(p, 'Je veux être rappelé');
+      await p.locator('.ps-contacter').click();
+      await p.locator('.ps-rappel button[type=submit]').click();
+      await p.getByText('Indiquez votre prénom.').waitFor();
+      await p.waitForFunction(() => {
+        const m = document.querySelector('.ps-rappel .ps-erreur').getBoundingClientRect(), f = document.querySelector('.ps-fil').getBoundingClientRect();
+        return m.top >= f.top && m.bottom <= f.bottom && document.querySelector('.ps-r-duo').nextElementSibling.classList.contains('ps-erreur');
+      });
+      const champs = p.locator('.ps-rappel input:not([type=checkbox])');
+      for (const [i, v] of ['Léa', 'Martin', '06 12 34 56 78', 'lea@exemple.fr'].entries()) await champs.nth(i).fill(v);
+      await p.locator('.ps-rappel button[type=submit]').click();
+      await p.getByText(/C’est envoyé/).waitFor();
+      await p.reload();
+      await bulle(p);
+      await p.getByText(/C’est envoyé/).waitFor();
+      assert.strictEqual(await p.getByText(/Demande de rappel envoyée/).count(), 0);
+      assert.ok((await p.evaluate(() => localStorage.getItem('papote-support'))).includes('(Demande de rappel envoyée)'), 'gardé pour l’assistant');
+      assert.ok(recues.length);
       await contexte.close();
     });
 
@@ -977,6 +1019,49 @@ for (const nom of NAVIGATEURS) {
       assert.strictEqual(recues.length, avant, 'Entrée pendant un mot en cours : rien ne part');
       assert.strictEqual(await p.locator('.ps-saisie textarea').inputValue(), 'Bonjour');
       await contexte.close();
+    });
+
+    // L'appli en sombre (Tanguy, 31/12) : la bulle et la demande à l'équipe suivent, « Automatique » compris ; choisi
+    // « Clair », ou sur le site, elle reste claire. Tous les mots restent lisibles (contraste 4,5).
+    test('couleurs : sombre comme l\'appli, demande à l\'équipe comprise ; le site reste clair', async () => {
+      const contact = { hote: 'app.mapapote.fr', crochets: APPLI, repondre: (req, route) => json(route, { reponse: 'Voyez **l’équipe**, juste en dessous.', contact: true }) };
+      const fond = (p) => p.locator('.ps-panneau').evaluate((e) => getComputedStyle(e).backgroundColor);
+      const illisibles = (p) => p.evaluate(() => {
+        const rvb = (c) => (c.match(/[\d.]+/g) || []).map(Number);
+        const lum = (c) => { const [r, v, b] = c.map((x) => { const y = x / 255; return y <= 0.03928 ? y / 12.92 : ((y + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * v + 0.0722 * b; };
+        const fondDe = (e) => { for (let x = e; x; x = x.parentElement) { const c = rvb(getComputedStyle(x).backgroundColor); if (c.length && (c.length < 4 || c[3] > 0.99)) return c.slice(0, 3); } return [255, 255, 255]; };
+        return [...document.querySelectorAll('.ps-panneau *')].filter((e) => e.offsetHeight && [...e.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim())).map((e) => {
+          const a = lum(rvb(getComputedStyle(e).color).slice(0, 3)); const b = lum(fondDe(e));
+          return { mot: e.textContent.trim().slice(0, 30), c: (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05) };
+        }).filter((x) => x.c < 4.5);
+      });
+      const { p, contexte } = await ouvrir(navigateur, nom, contact);
+      assert.strictEqual(await fond(p), 'rgb(253, 250, 245)', 'téléphone en clair');
+      await p.emulateMedia({ colorScheme: 'dark' });
+      assert.strictEqual(await fond(p), 'rgb(18, 17, 16)', 'Automatique : comme le téléphone');
+      await p.evaluate(() => { document.documentElement.dataset.theme = 'light'; });
+      assert.strictEqual(await fond(p), 'rgb(253, 250, 245)', '« Clair » choisi dans l\'appli');
+      await p.emulateMedia({ colorScheme: 'light' });
+      await p.evaluate(() => { document.documentElement.dataset.theme = 'dark'; });
+      assert.strictEqual(await fond(p), 'rgb(18, 17, 16)', '« Sombre » choisi dans l\'appli');
+      await envoyerQuestion(p, 'Je veux parler à quelqu’un');
+      await p.locator('.ps-contacter').click();
+      await p.locator('.ps-decl .ps-d-motifs button').first().waitFor();
+      await p.waitForTimeout(600);
+      assert.deepStrictEqual(await illisibles(p), []);
+      await p.locator('.ps-d-motifs button', { hasText: 'La tablette' }).click();
+      await p.waitForTimeout(400);
+      await p.locator('.ps-d-motifs button').nth(1).click();
+      await p.locator('.ps-d-choix button').first().click();
+      await p.locator('.ps-d-envoyer').last().click(); // il manque des réponses : les mots en rouge
+      await p.waitForTimeout(600);
+      assert.deepStrictEqual(await illisibles(p), []);
+      await contexte.close();
+
+      const site = await ouvrir(navigateur, nom, { hote: 'mapapote.fr' });
+      await site.p.emulateMedia({ colorScheme: 'dark' });
+      assert.strictEqual(await fond(site.p), 'rgb(253, 250, 245)', 'le site reste clair');
+      await site.contexte.close();
     });
   });
 }
