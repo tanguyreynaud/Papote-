@@ -1221,8 +1221,8 @@ function afficherAccueil() {
       .map((c) => [1, c.restitution.recueLe
         ? `Matériel manquant pas payé (${euros(resteDuAuRetour(c))}) : ${c.nom || c.email || 'client'}, le contacter`
         : `Tablette pas rendue ni payée : réclamer l'argent à ${c.nom || c.email || 'client'}`, versReclamation(c), 'ko']),
-    ...cmd.filter((c) => (c.contestations || []).some((x) => Date.now() - x.le < 60 * 864e5))
-      .map((c) => [1, `Prélèvement contesté à la banque : ${c.nom || c.email || 'client'}, voir le litige dans Stripe`, versCommande(c), 'ko']),
+    // Paiement contesté : montré jusqu'à ce qu'il soit gagné ou noté réglé, sans limite de temps (functions/contestations.js).
+    ...donnees.commandes.filter((c) => c.contestationAFaire).map((c) => [1, c.contestationAFaire, versCommande(c), 'ko']),
     [simsAResilier, `${simsAResilier} ${simsAResilier > 1 ? 'forfaits SIM payés' : 'forfait SIM payé'} depuis 30 jours pour une tablette sans client : à résilier ou suspendre`, '#stock/sim', 'ko'],
     ...donnees.stock.filter((t) => t.etat === 'en-retour' && t.remplaceePour)
       .map((t) => [1, `${nomT(t)} remplacée, à récupérer chez le client`, versTablette(t), '']),
@@ -1788,15 +1788,9 @@ async function remplirCommande(id) {
         menuCommande(c, t && partie && ['active', 'en-route'].includes(etatCommande(c)) ? zoneRemplacement : null,
           partie && sansEtiquette && !c.offerte && (aRecuperer || (t && t.etat === 'en-retour')), raresCommande))),
     h('p', { class: 'sous-titre sous-fiche' }, `Commande ${codeCommande(c.code)}${c.offerte ? ' (offerte)' : ''} du ${jour(c.creeLe)} · ${formuleTexte(c)}`),
-    // Paiement douteux : avant la carte « À faire », dont « Préparer l'envoi » attend cette vérification.
-    paiementDouteux(c) ? h('div', { class: 'alerte-doublon grave', role: 'alert' },
-      h('strong', {}, c.envoyeeLe ? 'Paiement à vérifier' : 'Paiement à vérifier avant d\'envoyer la tablette'),
-      h('p', {}, `Pourquoi : ${c.alerteFraude.raisons.join(' ; ')}.`),
-      h('p', {}, `Appelez le client${c.telephone ? ` au ${telLisible(c.telephone)}` : ''} : est-ce bien lui qui a commandé, et pour qui ? Au moindre doute, annulez la commande, il est remboursé.`),
-      h('p', { class: 'geste' }, boutonAction('C\'est vérifié', async () => {
-        await appeler('gestionCommande', { commande: c.id, action: 'paiementVerifie' });
-        return 'Paiement vérifié. L\'alerte est retirée.';
-      }))) : null,
+    // Paiement douteux et paiement contesté (Tanguy 31/12 : « les adapter au nouvel admin ») : des cartes « À faire » rouges,
+    // avant les autres ; « Préparer l'envoi » attend la vérification. Mêmes textes et mêmes règles qu'avant.
+    ...cartesArgent(c),
     // La carte « À faire » (24/12) : la question et ses boutons, en haut ; l'impayé en est une, en rouge.
     ...cartesAFaire(c, impaye || carteAFaireCommande(c, t, { etape, aRecuperer, recueApres, zoneReception })),
     // Fiche « en gros » (Tanguy 29/12) : la tablette en grands chiffres, les lignes utiles, le rare dans les trois points.
@@ -1838,11 +1832,12 @@ async function remplirCommande(id) {
           ligne('Annulation possible', tabletteDansLaFamille(c) && annulableApresEnvoi(c) ? `jusqu'au ${jour(limiteAnnulation(c))}` : null),
           ligne('Pause', c.pause && c.pause.jusqua > Date.now() ? `hospitalisation jusqu'au ${jour(c.pause.jusqua)} (mois offert au-delà de 2 semaines)` : null),
           ligne('Mois remboursés', (c.moisRembourses || []).length ? c.moisRembourses.map((m) => `${euros(m.montant)} le ${jour(m.le)}${m.motif === 'hospitalisation' ? ' (hospitalisation)' : m.motif === 'panne' ? ` (panne, ${m.jours} jour${m.jours > 1 ? 's' : ''})` : ''}`).join(', ') : null),
-          ligne('Matériel non rendu remboursé', c.restitution && c.restitution.rembourse ? (c.restitution.rembourse.statut === 'fait' ? `oui (${euros(c.restitution.rembourse.montant)}, abonnement repris)` : 'à faire (pas encore passé, nouvel essai chaque matin)') : null),
+          ligne('Matériel non rendu remboursé', c.restitution && c.restitution.rembourse ? (!c.restitution.rembourse.statut ? (c.restitution.rembourse.conteste ? 'non, la banque a déjà repris cette somme' : c.restitution.rembourse.deja ? 'oui, déjà fait avant dans Stripe' : `oui (${euros(c.restitution.rembourse.montant)}, tablette revenue)`)
+            : c.restitution.rembourse.statut === 'fait' ? `oui (${euros(c.restitution.rembourse.montant)}, abonnement repris)` : 'à faire (pas encore passé, nouvel essai chaque matin)') : null),
           ligne('Dernier mois', c.dernierMois ? `${euros(c.dernierMois.montant)} ${DERNIER_MOIS[c.dernierMois.statut] || c.dernierMois.statut}${c.dernierMois.erreur ? ` : ${c.dernierMois.erreur}` : ''}` : null),
           ligne('Mois impayés', c.dette && c.dette.montant ? `${euros(c.dette.montant)} ${DETTES[c.dette.statut] || c.dette.statut}${c.dette.statut === 'due' ? ` (${c.dette.relances || 0} rappel${(c.dette.relances || 0) > 1 ? 's' : ''} sur 2)` : ''}` : null),
           ligne('Prélèvement non autorisé', c.restitution && c.restitution.statut === 'echec' ? `matériel non rendu${c.restitutionErreur ? ` : ${c.restitutionErreur}` : ''}` : null),
-          ligne('Contesté', (c.contestations || []).length ? c.contestations.map((x) => `${euros(x.montant)} le ${jour(x.le)}`).join(', ') : null))),
+          ligne('Contesté', (c.contestations || []).length ? c.contestations.map((x) => `${euros(x.montant)} le ${jour(x.le)}${x.regleeLe ? ' (réglé)' : x.issue === 'gagnee' ? ' (gagné)' : x.issue === 'perdue' ? ' (repris par la banque)' : ''}`).join(', ') : null))),
   ].filter(Boolean));
   $('dc-corps').classList.add('fiche-gros');
   // Commande payée devenue offerte : ses anciennes factures restent lisibles.
@@ -2655,6 +2650,28 @@ function carteAFaire({ rien = false, urgent = false, titre = null, texte = null,
     note ? h('p', { class: 'small muted a-faire-note' }, note) : null);
 }
 
+// Paiement à vérifier (fraude possible) et paiement repris par la banque (functions/contestations.js) : cartes « À faire »
+// rouges, un bouton « Appeler » et un bouton qui retire la carte. Le résultat s'affiche dans la fenêtre de confirmation.
+function cartesArgent(c) {
+  const appelerClient = c.telephone ? h('a', { class: 'secondary', href: `tel:${String(c.telephone).replace(/[^\d+]/g, '')}` }, `Appeler le ${telLisible(c.telephone)}`) : null;
+  const geste = (libelle, action, message) => h('button', { type: 'button', class: 'primary', onclick: () => lancerActionCommande(async () => {
+    await patienter('Enregistrement…', () => appeler('gestionCommande', { commande: c.id, action }));
+    return message;
+  }) }, libelle);
+  return [
+    paiementDouteux(c) ? carteAFaire({ urgent: true, titre: c.envoyeeLe ? 'Paiement à vérifier' : 'Paiement à vérifier avant d\'envoyer la tablette',
+      texte: `Pourquoi : ${c.alerteFraude.raisons.join(' ; ')}.`,
+      corps: [h('p', { class: 'a-faire-texte' }, 'Appelez le client : est-ce bien lui qui a commandé, et pour qui ? Au moindre doute, annulez la commande, il est remboursé.')],
+      actions: [appelerClient, geste('C\'est vérifié', 'paiementVerifie', 'Paiement vérifié. L\'alerte est retirée.')] }) : null,
+    c.contestationAFaire ? carteAFaire({ urgent: true, titre: 'Paiement contesté à la banque',
+      texte: `${c.contestationAFaire}.`,
+      actions: [appelerClient, h('button', { type: 'button', class: 'primary', onclick: () => lancerActionCommande(async () => {
+        if (!await demander('Ce paiement est réglé ?\n\nOui si le client a payé autrement, ou si vous ne le réclamez plus. La ligne quitte « À faire ».', { oui: 'C\'est réglé' })) throw 'non';
+        await patienter('Enregistrement…', () => appeler('gestionCommande', { commande: c.id, action: 'contestationReglee' }));
+        return 'Paiement noté réglé.';
+      }) }, 'C\'est réglé')] }) : null,
+  ].filter(Boolean);
+}
 // La carte du nouveau payeur attendue (« Changer le payeur ») passe avant une carte « rien pour l'instant », sinon après.
 function cartesAFaire(c, carte) {
   const autres = [c.carteAttendue ? carteDuPayeur(c) : null, ...(c.pannesProposees || []).map((p) => cartePanne(c, p))].filter(Boolean);

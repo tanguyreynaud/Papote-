@@ -34,7 +34,7 @@ test('paiement à vérifier : ligne « À faire », raisons sur la commande, « 
   await s.calme();
   await s.db.doc(`commandes/${abonnement}`).update({ alerteFraude: { raisons: ['Stripe juge ce paiement risqué'], le: s.Timestamp.now() } });
   const { page: p } = await ouvrirAdmin('admin-paiement', `#commande/${abonnement}`, { largeur: 390, hauteur: 844 });
-  const bloc = p.getByRole('alert').filter({ hasText: 'Paiement à vérifier avant d\'envoyer la tablette' });
+  const bloc = p.getByRole('region', { name: 'À faire' }).filter({ hasText: 'Paiement à vérifier avant d\'envoyer la tablette' });
   await bloc.getByText('Pourquoi : Stripe juge ce paiement risqué.').waitFor();
   await bloc.scrollIntoViewIfNeeded();
   await capture(p, '2-commande');
