@@ -3872,6 +3872,24 @@ body:not(.admin-body) :is(input, textarea)::placeholder { color: var(--exemple);
   .dialog-menu-croix:not(.dialog-menu-boutons) .dialog-buttons.stack .secondary { gap: 10px; padding-left: 9px; padding-right: 9px; font-size: 16px; }
 }
 
+/* ---------- Pas de vide inutile dans les fenêtres (Tanguy, 29/12) ---------- */
+/* Un lien en bas de fenêtre (« Fermer », « Chercher à nouveau »…) garde ses 44 px à toucher, mais sa marge invisible ne
+   s'ajoute plus à celle de la fenêtre. */
+body:not(.admin-body) .dialog-buttons.stack > .link:last-child { margin-bottom: -10px; }
+#post-retirer, #btn-wifi-scan { margin-bottom: -12px; }
+/* Dernier texte ou dernière ligne d'une feuille : la marge de la feuille suffit. */
+#wifi-scan-info { margin: 0 0 8px; }
+#wifi-scan-info:empty { display: none; }
+#sheet-zip .sheet-body > .zip-mois:has(+ #zip-tout[hidden]) { margin-bottom: 0; }
+#video-hint { margin-bottom: 0; }
+#post-status { margin: 10px 0 0; }
+/* La date d'un anniversaire n'est pas plus loin du champ du dessus que les autres lignes. */
+.bday-date label { margin-top: 4px; }
+/* Fenêtre sans dessin ni titre : la question se met à la hauteur de la croix, comme un titre (suite du 10/12). */
+body:not(.admin-body) .dialog:has(> .dialog-croix.ajoutee):has(> .dialog-msg):not(:has(> .dialog-icone)):not(:has(> .dialog-title:not(:empty))) { padding-top: 24px; }
+body:not(.admin-body) .dialog:has(> .dialog-croix.ajoutee):not(:has(> .dialog-icone)) > .dialog-msg > .dialog-q { box-sizing: border-box; padding: 0 28px; }
+body:not(.admin-body) .dialog:has(> .dialog-croix.ajoutee):not(:has(> .dialog-icone)) > .dialog-msg.seul { padding: 0 28px; }
+
 /* « Supprimer votre compte ? » : la case pour emporter aussi ses envois. */
 .case-effacer { display: flex; align-items: center; gap: 12px; margin: 4px 0 18px; padding: 13px 14px; border: 1.5px solid var(--line); border-radius: 16px; text-align: left; cursor: pointer; }
 .case-effacer input { flex: none; width: 24px; height: 24px; margin: 0; accent-color: var(--danger); }
