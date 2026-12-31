@@ -279,6 +279,7 @@
 @media (max-width: 340px) { .intro-back .intro-page { margin-left: 12px; margin-right: 12px; } .intro-choix { gap: 6px; } .intro-choix button { padding: 6px 1px; font-size: 15px; } }
 .intro-essai { margin: 12px 0 0; padding: 0; border: 0; }
 .intro-essai .setup-son-ctrl { justify-content: center; }
+.intro-essai .setup-essai { width: auto; height: auto; min-height: 44px; } /* texte agrandi : « Faire sonner » dépassait */
 .intro-essai .volume-aide { margin: 0 0 8px; }
 .intro-essai .volume-aide:empty { display: none; }
 .intro-page .sleep-hours label { margin: 0; text-align: center; }
