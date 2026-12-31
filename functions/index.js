@@ -4564,10 +4564,12 @@ async function rappelsJumelage() {
     }
     const numero = livraison.rappelDu(depart, c.rappels, maintenant);
     if (!numero || !c.email) continue;
+    const colis = livraison.colisAuRappel(c, maintenant);
+    if (colis === 'patienter') continue;
     try {
       await envoyerMail(c.email, mail.rappelJumelage({
         nom: c.nom, numero, code: c.code ? regles.afficherCode(c.code) : null, formule: c.formule,
-        lien: await lienDirectPayeur(c).catch(() => null), ou: livraison.ouLivree(c), recue: !!arrivee && arrivee.comment !== 'estimee',
+        lien: await lienDirectPayeur(c).catch(() => null), ou: livraison.ouLivree(c), recue: !!arrivee && arrivee.comment !== 'estimee', attend: colis === 'attend',
       }));
       await snap.ref.update({ rappels: numero, dernierRappelLe: FieldValue.serverTimestamp() });
     } catch (e) {

@@ -88,7 +88,7 @@ test('forfait presque épuisé : rien à une famille en pause, en deuil ou qui r
 
 test('rappel « pas encore branchée » : pas de « point relais » quand le colis est déjà retiré ou remis en main propre', () => {
   const mail = require('./mail');
-  assert.match(mail.rappelJumelage({ nom: 'Julie', numero: 1, code: 'ABCD-EFGH', preparee: true }).html, /arrivée au point relais/);
+  assert.match(mail.rappelJumelage({ nom: 'Julie', numero: 1, code: 'ABCD-EFGH', preparee: true }).html, /arrive au point relais/);
   assert.doesNotMatch(mail.rappelJumelage({ nom: 'Julie', numero: 1, code: 'ABCD-EFGH', preparee: true, recue: true }).html, /point relais/);
 });
 

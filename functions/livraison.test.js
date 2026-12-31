@@ -89,3 +89,17 @@ test('ouLivree : main propre, point relais ou adresse', () => {
   assert.equal(ouLivree({ livraison: { adresse: '12 rue des Lilas' } }), 'adresse');
   assert.equal(ouLivree(null), 'adresse');
 });
+
+test('rappel d\'installation : suit l\'étape du colis au point relais (Tanguy, 31/12)', () => {
+  const { colisAuRappel } = require('./livraison');
+  const J = 864e5; const T = Date.UTC(2027, 2, 20);
+  const c = (etape, jours = 5, plus = {}) => ({ envoyeeLe: T - jours * J, livraison: { transporteur: 'mondial-relay', id: '1', nom: 'Tabac', adresse: '4 rue', cp: '69003', ville: 'Lyon' }, etiquettes: { aller: { colis: 7, etape, ...(plus.aller || {}) } }, ...plus.commande });
+  assert.strictEqual(colisAuRappel(c('Awaiting customer pickup'), T), 'attend');
+  assert.strictEqual(colisAuRappel(c('Parcel en route'), T), 'patienter', 'encore en route : pas de rappel');
+  assert.strictEqual(colisAuRappel(c('Parcel en route', 12), T), null, 'suivi muet depuis 12 jours : le rappel part, sans rien affirmer');
+  assert.strictEqual(colisAuRappel(c('Returned to sender', 13, { aller: { retourExpediteur: true } }), T), 'patienter', 'reparti vers Papote');
+  assert.strictEqual(colisAuRappel(c(null), T), null, 'pas de suivi');
+  assert.strictEqual(colisAuRappel(c('Awaiting customer pickup', 5, { commande: { preparation: { recuLe: T - J } } }), T), null, 'déjà retiré');
+  const tard = { commande: { rappels: 1, dernierRappelLe: T - J } };
+  assert.strictEqual(colisAuRappel(c('Awaiting customer pickup', 12, tard), T), 'patienter', 'pas deux e-mails deux jours de suite');
+});

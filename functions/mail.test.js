@@ -571,8 +571,12 @@ test('alertes aux familles : e-mail de service, rien d\'une lettre d\'informatio
 
 test('rappel de jumelage : le point relais seulement pour un colis en point relais', () => {
   const texte = (ou) => mail.rappelJumelage({ nom: 'Julie', numero: 1, code: 'ABCD-1234', ou }).text;
-  assert.match(texte('relais'), /arrivée au point relais/);
-  assert.match(texte(undefined), /arrivée au point relais/);
+  assert.match(texte('relais'), /arrive au point relais ou vous y attend déjà : le suivi du colis vous le dit/);
+  assert.match(texte(undefined), /arrive au point relais/);
+  for (const numero of [1, 2]) {
+    assert.match(mail.rappelJumelage({ nom: 'Julie', numero, attend: true }).text, /branchée\. Elle vous attend au point relais\./);
+    assert.doesNotMatch(mail.rappelJumelage({ nom: 'Julie', numero, attend: true, recue: true }).text, /point relais/);
+  }
   assert.match(texte('adresse'), /Elle devrait être arrivée\. Trois gestes/);
   assert.doesNotMatch(texte('adresse'), /point relais/);
   assert.doesNotMatch(texte('main-propre'), /point relais|devrait être arrivée/);

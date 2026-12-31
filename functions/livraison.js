@@ -88,6 +88,25 @@ function rappelDu(envoyeeMs, dejaEnvoyes, maintenant) {
   return maintenant - envoyeeMs >= RAPPELS_JOURS[n] * JOUR ? n + 1 : null;
 }
 
+// Où en est le colis au moment d'un rappel (Tanguy, 31/12 : « pour le point relais on n'a pas l'info ? »). L'étape du
+// suivi Sendcloud est relevée chaque nuit (gestion.js, colisLivres). Pure, testée :
+//   'attend'    arrivé au point relais, pas encore retiré : l'e-mail le dit
+//   'patienter' encore en route, ou reparti vers Papote : pas de rappel aujourd'hui (en route : au plus jusqu'au 2e rappel)
+//   null        pas de suivi : l'e-mail n'affirme rien
+const RELAIS_ATTEND = /^awaiting customer pickup$/i;
+const ECART_RAPPELS_JOURS = 4; // un premier rappel parti tard n'est pas suivi du second dès le lendemain
+function colisAuRappel(c, maintenant) {
+  const ms = (v) => (v && typeof v.toMillis === 'function' ? v.toMillis() : v);
+  const dernier = ms(c.dernierRappelLe);
+  if (c.rappels && Number.isFinite(dernier) && maintenant - dernier < ECART_RAPPELS_JOURS * JOUR) return 'patienter';
+  const aller = c.etiquettes && c.etiquettes.aller;
+  if (!aller || !aller.colis || ouLivree(c) !== 'relais' || arriveeTablette(c)) return null;
+  if (aller.retourExpediteur) return 'patienter';
+  if (!aller.etape) return null;
+  if (RELAIS_ATTEND.test(aller.etape.trim())) return 'attend';
+  return maintenant - ms(c.envoyeeLe) < RAPPELS_JOURS[1] * JOUR ? 'patienter' : null;
+}
+
 // recuMs : colis retiré (preparation.recuLe, nombre ou Timestamp).
 function alerteConnexionDue(recuMs, maintenant) {
   const r = recuMs && typeof recuMs.toMillis === 'function' ? recuMs.toMillis() : recuMs;
@@ -144,5 +163,5 @@ module.exports = {
   RAPPELS_JOURS, ALERTE_JOURS, ALERTE_CONNEXION_JOURS, ACHEMINEMENT_ESTIME_JOURS, PAYS_RELAIS,
   arriveeTablette, alerteConnexion, delaiConnexion,
   relaisDepuisRequete, relaisVersMeta, relaisDepuisMeta,
-  normaliserSuivi, lienSuivi, ouLivree, rappelDu, alerteDue, alerteConnexionDue,
+  normaliserSuivi, lienSuivi, ouLivree, rappelDu, colisAuRappel, alerteDue, alerteConnexionDue,
 };
