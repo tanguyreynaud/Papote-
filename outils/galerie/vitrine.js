@@ -214,9 +214,16 @@ const SCENES = [
   ...[['?erreur=1', 'le paiement n’a pas pu s’ouvrir'], ['?trop=1', 'trop de paiements ouverts sans aboutir'], ['?refus=4g', 'la 4G n’a pas pu être revérifiée'], ['?refus=relais', 'le point relais n’a pas été retenu']]
     .map(([q, quoi]) => ({ groupe: 'Commande', titre: `Commande : renvoyée par le serveur, ${quoi}`, fichier: 'commande.html' + q, plein: true, session: SESSION_REMPLIE })),
   { groupe: 'Commande', titre: 'Commande : point relais et coordonnées remplis, « Payer » actif', fichier: 'commande.html', plein: true, faire: commandeRemplie },
+  { groupe: 'Commande', titre: 'Commande : « C’est bien votre e-mail ? » avant de payer', fichier: 'commande.html', faire: async (p) => {
+    await commandeRemplie(p); await p.locator('#payer').click(); await pause(p, 3000);
+  } },
+  { groupe: 'Commande', titre: 'Commande : « Vouliez-vous dire gmail.com ? » avant de payer', fichier: 'commande.html', faire: async (p) => {
+    await commandeRemplie(p); await p.fill('#email', 'mariechristine.dupontlefebvre@gmial.com'); await p.locator('#payer').click(); await pause(p, 3000);
+  } },
   { groupe: 'Commande', titre: 'Commande : « Payer » touché, « Un instant… »', fichier: 'commande.html', note: 'Le paiement s’ouvre chez Stripe (coupé ici) : la barre montre l’attente.', faire: async (p) => {
     await commandeRemplie(p);
     await p.locator('#payer').click({ noWaitAfter: true }).catch(() => {});
+    await p.locator('#mel-oui:not([aria-disabled])').click({ noWaitAfter: true }).catch(() => {});
     await pause(p, 400);
   } },
   { groupe: 'Commande', titre: 'Commande : « Payer » touché sans connexion internet', fichier: 'commande.html', note: 'Le navigateur se croit hors ligne : la page le dit au lieu d’ouvrir la page d’erreur du navigateur.', faire: async (p) => {
@@ -228,6 +235,7 @@ const SCENES = [
   { groupe: 'Commande', titre: 'Commande : retour depuis Stripe avec le bouton Retour', fichier: 'commande.html', note: 'La page revient telle quelle : le bouton doit être redevenu « Passer au paiement », le relais et le nom gardés.', faire: async (p) => {
     await commandeRemplie(p);
     await p.locator('#payer').click({ noWaitAfter: true }).catch(() => {});
+    await p.locator('#mel-oui:not([aria-disabled])').click({ noWaitAfter: true }).catch(() => {});
     await pause(p, 300);
     await p.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })));
     await pause(p, 300);

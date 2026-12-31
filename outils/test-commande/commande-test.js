@@ -103,7 +103,8 @@ async function remplirCommande(page, { nom, email }) {
   await page.waitForFunction(() => document.getElementById('payer').getAttribute('aria-disabled') === 'false');
   await Promise.all([
     page.waitForURL(/checkout\.stripe\.com/, { timeout: 30000 }),
-    page.locator('#payer').click(),
+    // « C'est bien votre e-mail ? » (31/12) : « Oui, payer » marche après 2,5 s.
+    page.locator('#payer').click().then(() => page.locator('#mel-oui:not([aria-disabled])').click()),
   ]);
   if (!/cs_test_/.test(page.url())) throw new Error('page de paiement qui n\'est pas en mode test : arrêt');
 }

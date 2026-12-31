@@ -540,6 +540,10 @@ exports.inviterParEmail = onCall({ secrets: [MAIL_MOT_DE_PASSE], maxInstances: 2
   });
   // Compte de démonstration des magasins, partagé avec des inconnus : l'invitation se voit dans l'appli, aucun e-mail ne part.
   if (fid === compteDemo.FID) return { ok: true };
+  // Cette personne attend déjà à la porte (venue par le code famille) : l'inviter, c'est l'accepter. Elle entre, et reçoit
+  // l'e-mail « acceptée » (membreAccepte) au lieu de l'invitation. Avant (31/12), sa demande restait en attente :
+  // l'invitation ne sert pas à qui a déjà une fiche, son bouton la ramenait sur « Il n'y a plus qu'à patienter ».
+  if (await accepterEnInvitant(famille.ref, email)) return { ok: true, acceptee: true };
   const code = String(fam.code).toUpperCase().replace(/[^A-Z0-9]/g, '');
   const lien = `${APPLI_FAMILLE}?code=${code.length === 8 ? regles.afficherCode(code) : code}`
     + (require('./nom-famille').nomDonne(fam) ? `&pour=${encodeURIComponent(fam.name)}` : '')
@@ -563,6 +567,22 @@ exports.inviterParEmail = onCall({ secrets: [MAIL_MOT_DE_PASSE], maxInstances: 2
   }));
   return { ok: true };
 });
+
+// Demande en attente à cette adresse (forcément celle de son compte, vérifiée : firestore.rules) : acceptée, et
+// l'invitation, devenue inutile, est effacée. Même limite que l'acceptation dans l'appli (30 proches). → true si acceptée.
+async function accepterEnInvitant(famRef, email) {
+  const attente = (await famRef.collection('members').where('email', '==', email).get()).docs
+    .filter((d) => d.get('role') === 'famille' && d.get('status') === 'pending');
+  if (!attente.length) return false;
+  return db.runTransaction(async (tx) => {
+    const fam = await tx.get(famRef);
+    const fiche = await tx.get(attente[0].ref);
+    if (!fam.exists || !fiche.exists || fiche.get('status') !== 'pending' || (fam.get('nbProches') || 0) >= 30) return false;
+    tx.update(fiche.ref, { status: 'active' });
+    tx.delete(famRef.collection('invitations').doc(email));
+    return true;
+  });
+}
 
 // Lien de connexion de l'appli famille, envoyé par Papote en français (connexion.js) au lieu de l'e-mail anglais de
 // Firebase. Envoi direct (mail.expedier) : compté pour le quota Brevo, mais jamais gardé pour un nouvel essai une
@@ -991,6 +1011,13 @@ exports.commander = onRequest({ secrets: [STRIPE_SECRET, MAIL_MOT_DE_PASSE] }, a
   // La page demande toujours l'e-mail : sans lui, c'est un programme qui appelle en direct pour échapper à la limite par e-mail.
   if (!email) {
     res.redirect(303, `${SITE_VITRINE.value()}/commande.html?formule=${formule}`);
+    return;
+  }
+  // Adresse qui ne peut rien recevoir (domaine inexistant) : dite avant de payer (Tanguy, 31/12). Pas dans les émulateurs,
+  // dont les fausses adresses n'existent pas.
+  if (process.env.FUNCTIONS_EMULATOR !== 'true' && !(await require('./domaine-email').recoitDesEmails(email, { logger }))) {
+    logger.info(`commander : ${email.split('@').pop()} ne reçoit pas d'e-mails`);
+    res.redirect(303, `${SITE_VITRINE.value()}/commande.html?formule=${formule}&refus=email`);
     return;
   }
   const accord = req.query.accord === '1';
@@ -3151,6 +3178,17 @@ async function prevenirPapote(titre, snap, detail) {
   }
 }
 
+// Ce que dit l'e-mail « commande confirmée » (au paiement, ou renvoyé à l'adresse corrigée).
+async function infosConfirmation(premier, code) {
+  const infos = { nom: premier.nom, code, relais: premier.livraison, proche: premier.proche || null, formule: premier.formule, delai: premier.delai,
+    dejaInstallee: !!(premier.preparation && premier.preparation.recuPar === 'déjà installée'), reprise: premier.reprise === true,
+    codePromo: premier.codePromo || null, payeAujourdhui: premier.payeAujourdhui };
+  // Famille préparée : le lien de l'e-mail ouvre l'appli avec le code famille (l'invitation à son e-mail suffit d'habitude).
+  const lien = await lienDirectPayeur(premier);
+  if (lien) infos.famille = lien;
+  return infos;
+}
+
 // E-mails « commande confirmée » au client et « nouvelle commande » à Papote, une seule fois
 // (Stripe peut renvoyer le même événement). Un échec d'envoi ne fait pas échouer le paiement.
 const EMAIL_PAPOTE = 'contact@mapapote.fr';
@@ -3163,12 +3201,7 @@ async function confirmerCommande(ref, email, code) {
   });
   if (!premier) return;
   await compterEtape('paye').catch((e) => logger.warn('Statistiques', e.message));
-  const infos = { nom: premier.nom, code, relais: premier.livraison, proche: premier.proche || null, formule: premier.formule, delai: premier.delai,
-    dejaInstallee: !!(premier.preparation && premier.preparation.recuPar === 'déjà installée'), reprise: premier.reprise === true,
-    codePromo: premier.codePromo || null, payeAujourdhui: premier.payeAujourdhui };
-  // Famille préparée : le lien de l'e-mail ouvre l'appli avec le code famille (l'invitation à son e-mail suffit d'habitude).
-  const lien = await lienDirectPayeur(premier);
-  if (lien) infos.famille = lien;
+  const infos = await infosConfirmation(premier, code);
   const envois = [envoyerMail(EMAIL_PAPOTE, mail.nouvelleCommande({ ...infos, email, telephone: premier.telephone, commande: ref.id }))];
   if (email) envois.push(envoyerMail(email, mail.commandeConfirmee(infos)));
   const resultats = await Promise.allSettled(envois);
@@ -4468,6 +4501,15 @@ async function adresseCorrigee(event, avant, apres) {
     if (apres.mailErreur) await event.data.after.ref.update({ mailErreur: FieldValue.delete(), mailErreurLe: FieldValue.delete() });
   } catch (e) {
     logger.warn(`Commande ${event.params.id} : e-mails perdus de l'ancienne adresse non réglés`, e.message);
+  }
+  // Corrigée dans l'admin (adresse-client.js) : la confirmation, jamais reçue, repart à la bonne adresse, avec son bouton.
+  const le = (c) => (c.emailCorrige && c.emailCorrige.le) || null;
+  if (!le(apres) || le(avant) === le(apres)) return;
+  try {
+    await envoyerMail(apres.email, mail.commandeConfirmee(await infosConfirmation(apres, apres.code ? regles.afficherCode(apres.code) : null)));
+  } catch (e) {
+    logger.error(`Commande ${event.params.id} : confirmation non partie à l'adresse corrigée`, e.message);
+    await event.data.after.ref.update({ mailErreur: e.message });
   }
 }
 

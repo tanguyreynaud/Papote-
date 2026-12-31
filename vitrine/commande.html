@@ -244,6 +244,37 @@ select.liste-native { position: absolute; width: 1px !important; min-width: 0 !i
 /* Animations douces (Tanguy, 24/11) : ce qui s'affiche après coup (vérification de la 4G, points relais, coche
    d'une étape faite, messages) arrive en fondu court au lieu de surgir. Rien si le téléphone demande moins d'animations. */
 @keyframes apparait { from { opacity: 0; } to { opacity: 1; } }
+/* « C'est bien votre e-mail ? » au toucher de « Payer » (Tanguy, 31/12) : une adresse fausse, et la confirmation, le suivi
+   du colis et l'entrée dans la famille sont perdus. « Oui, payer » se remplit pendant 2,5 s avant de marcher : le temps
+   de relire, sans avoir l'air bloqué. */
+.mel-fond { position: fixed; left: 0; right: 0; top: 0; height: 100%; z-index: 2147483500; display: flex; align-items: flex-end; justify-content: center; background: rgba(36, 33, 47, .5); }
+.mel-fond[hidden], .mel-boite [hidden] { display: none; }
+.mel-boite { box-sizing: border-box; width: 100%; max-width: 30rem; max-height: 100%; overflow: auto; background: #fff; border-radius: 28px 28px 0 0; padding: 1.6rem 1.25rem calc(1.3rem + env(safe-area-inset-bottom)); display: grid; grid-template-columns: minmax(0, 1fr); gap: .55rem; text-align: center; color: var(--text); }
+.mel-boite:focus { outline: none; }
+.mel-boite svg { width: 3.4rem; height: 3.4rem; padding: .8rem; box-sizing: border-box; border-radius: 50%; background: #e7e5fd; color: var(--accent); justify-self: center; }
+.mel-boite h2 { display: block; margin: .2rem 0 0; font-size: 1.5rem; line-height: 1.2; }
+.mel-boite p { margin: 0; color: var(--muted); overflow-wrap: anywhere; }
+.mel-boite .mel-adresse { margin: .35rem 0 .5rem; padding: .9rem .7rem; border: 2px solid var(--line); border-radius: 16px; background: #fdfaf5; color: var(--text); font-size: 1.3rem; font-weight: 700; line-height: 1.3; overflow-wrap: anywhere; }
+.mel-boite input { box-sizing: border-box; width: 100%; min-width: 0; margin: .35rem 0 .5rem; min-height: 3.7rem; padding: .5rem 1rem; border: 2px solid var(--accent); border-radius: 16px; background: #fff; color: var(--text); font: inherit; font-size: 1.2rem; }
+.mel-boite .mel-erreur { color: #b91c1c; font-weight: 700; }
+.mel-oui, .mel-non { font: inherit; font-size: 1.2rem; font-weight: 700; min-height: 3.4rem; border-radius: 999px; border: 2px solid var(--accent); cursor: pointer; }
+.mel-oui { position: relative; overflow: hidden; isolation: isolate; color: #fff; background: var(--accent); }
+.mel-oui[aria-disabled="true"] { background: #8781ec; border-color: transparent; background-clip: border-box; }
+.mel-oui::before { content: ""; position: absolute; inset: -2px; z-index: -1; background: var(--accent); }
+.mel-oui[aria-disabled="true"]::before { transform: scaleX(0); transform-origin: left; }
+.mel-non { background: #fff; color: var(--accent-strong); }
+.mel-garder { justify-self: center; min-height: 2.75rem; padding: .25rem 1rem; border: 0; background: none; font: inherit; color: var(--muted); cursor: pointer; overflow-wrap: anywhere; }
+.mel-lu { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+@keyframes mel-remplit { to { transform: scaleX(1); } }
+@keyframes mel-monte { from { transform: translateY(2.5rem); opacity: 0; } }
+@keyframes mel-relire { 40% { transform: scale(1.035); border-color: var(--accent); } }
+@media (prefers-reduced-motion: no-preference) {
+  .mel-fond { animation: apparait .2s ease-out; }
+  .mel-boite { animation: mel-monte .25s ease-out; }
+  .mel-oui[aria-disabled="true"]::before { animation: mel-remplit 2.5s linear forwards; }
+  .mel-adresse.relire { animation: mel-relire .45s ease-in-out; }
+}
+@media (min-width: 760px) { .mel-fond { align-items: center; } .mel-boite { border-radius: 28px; padding: 2rem; } }
 .vers-paiement { position: fixed; inset: 0; z-index: 2147483600; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .6rem; padding: 1.5rem; background: var(--bg, #fdfaf5); text-align: center; pointer-events: none; }
 .vers-paiement[hidden] { display: none; }
 .vers-paiement svg { width: 3.4rem; height: 3.4rem; padding: .8rem; border-radius: 50%; color: var(--accent); background: rgba(79, 70, 229, .12); background: color-mix(in srgb, var(--accent) 12%, transparent); }
@@ -554,6 +585,22 @@ body .ps-bouton { bottom: 6.5rem; }
   <b>Paiement sécurisé</b>
   <p>La page de paiement s'ouvre. Rien n'est débité avant votre accord.</p>
   <span class="vers-paiement-points" aria-hidden="true"><i></i><i></i><i></i></span>
+</div>
+
+<!-- « Payer » touché, avant la page de paiement (Tanguy, 31/12). -->
+<div class="mel-fond" id="mel-fond" hidden>
+  <div class="mel-boite" id="mel-boite" role="dialog" aria-modal="true" aria-labelledby="mel-titre" aria-describedby="mel-adresse" tabindex="-1">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="m4 7.5 8 6 8-6"/></svg>
+    <h2 id="mel-titre">C'est bien votre e-mail&nbsp;?</h2>
+    <p id="mel-aide">La confirmation et le suivi du colis y arrivent.</p>
+    <p class="mel-adresse" id="mel-adresse"></p>
+    <input id="mel-champ" type="email" autocomplete="email" enterkeyhint="done" maxlength="120" aria-labelledby="mel-titre" hidden>
+    <p class="mel-erreur" id="mel-erreur" role="alert" hidden>Cette adresse n'est pas complète.</p>
+    <button class="mel-oui" type="button" id="mel-oui">Oui, payer</button>
+    <button class="mel-non" type="button" id="mel-non">Modifier</button>
+    <button class="mel-garder" type="button" id="mel-garder" hidden></button>
+    <span class="mel-lu" id="mel-lu" role="status"></span>
+  </div>
 </div>
 
 <div class="barre">
@@ -1002,6 +1049,7 @@ body .ps-bouton { bottom: 6.5rem; }
   var destinataire = document.getElementById('destinataire');
   var champNomProche = document.getElementById('proche-nom');
   var champEmail = document.getElementById('email');
+  var melRefuse = ''; // adresse que le serveur a refusée (?refus=email) : « Payer » attend qu'elle change
   var accord = document.getElementById('accord');
   var ok = [1, 2, 3].map(function (i) { return document.getElementById('ok' + i); });
 
@@ -1024,7 +1072,7 @@ body .ps-bouton { bottom: 6.5rem; }
     manque.className = 'manque';
     var nom = destinataire.value.trim().replace(/\s+/g, ' ');
     var mel = champEmail.value.replace(/\s+/g, '').toLowerCase();
-    var melOk = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(mel);
+    var melOk = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(mel) && mel !== melRefuse;
     var nomOk = nom.split(' ').length >= 2;
     var nomProche = champNomProche.value.trim().replace(/\s+/g, ' ');
     var nomProcheOk = nomProcheValide(nomProche);
@@ -1039,7 +1087,7 @@ body .ps-bouton { bottom: 6.5rem; }
       manque.textContent = !procheOk() ? (proche && !proche.eligible ? 'La 4G ne passe pas assez bien chez votre proche (étape 1).' : (villeProche ? 'Il reste à indiquer l\'adresse de votre proche (étape 1).' : 'Il reste à indiquer la ville de votre proche (étape 1).'))
         : !nomProcheOk ? (nomProcheInterdit(nomProche) ? 'Le nom de votre proche ne peut pas contenir < > { } [ ] (étape 1).' : 'Il reste à indiquer comment vous appelez votre proche (étape 1).')
         : !relais ? 'Il reste à choisir un point relais (étape 2).'
-        : !nomOk ? 'Il reste à indiquer votre prénom et votre nom (étape 3).' : 'Il reste à indiquer votre e-mail (étape 3).';
+        : !nomOk ? 'Il reste à indiquer votre prénom et votre nom (étape 3).' : mel && mel === melRefuse ? 'Il reste à corriger votre e-mail (étape 3).' : 'Il reste à indiquer votre e-mail (étape 3).';
       manque.hidden = !(nom || mel || relais || proche || nomProche);
       cible = !procheOk() ? champAdresse : !nomProcheOk ? champNomProche : !relais ? document.getElementById('etape-relais') : !nomOk ? destinataire : champEmail;
       return;
@@ -1071,11 +1119,130 @@ body .ps-bouton { bottom: 6.5rem; }
     try { gardee = !!localStorage.getItem(CLE); } catch (_) {}
     if (e.persisted && !gardee && (relais || proche)) { location.reload(); return; }
     document.getElementById('vers-paiement').hidden = true;
+    fermerMel();
     if (!payer.classList.contains('attend')) return;
     payer.classList.remove('attend');
     payer.innerHTML = LIBELLE_PAYER;
   });
   window.addEventListener('online', lienPaiement);
+
+  // « C'est bien votre e-mail ? » (Tanguy, 31/12). Une adresse déjà confirmée n'est pas redemandée (retour depuis la page
+  // de paiement) ; une adresse corrigée dans la fenêtre vient d'être tapée : « Valider et payer », sans deuxième question.
+  // Fin d'adresse qui ressemble à une faute (« gmial.com », email-correcteur.js) : la bonne est proposée en gros.
+  // Faute sûre (« gmial », « hotmial », « .con ») : on ne passe pas sans la corriger (Tanguy, 31/12). S'il y a un doute
+  // (« grange.fr » ou « orange.fr » ?), le client peut garder la sienne, en petit : elle peut être vraie.
+  var MEL_ATTENTE = 2500;
+  var melFond = document.getElementById('mel-fond'), melBoite = document.getElementById('mel-boite');
+  var melTitre = document.getElementById('mel-titre'), melAdresse = document.getElementById('mel-adresse');
+  var melChamp = document.getElementById('mel-champ'), melErreur = document.getElementById('mel-erreur');
+  var melOui = document.getElementById('mel-oui'), melNon = document.getElementById('mel-non'), melLu = document.getElementById('mel-lu');
+  var melAide = document.getElementById('mel-aide'), melGarder = document.getElementById('mel-garder');
+  var MEL_AIDE = melAide.textContent, melProposee = null, melOuverteLe = 0;
+  var melConfirme = '', melMinuterie = null;
+  try { melConfirme = sessionStorage.getItem('papote-email-ok') || ''; } catch (_) {}
+  function melPropre(v) { return String(v || '').replace(/\s+/g, '').toLowerCase(); }
+  function melModifie() { return !melChamp.hidden; }
+  // Le clavier du téléphone ne doit pas cacher les boutons : la fenêtre se range dans la partie visible de l'écran.
+  function melPlace() {
+    var v = window.visualViewport;
+    if (!v || melFond.hidden) return;
+    melFond.style.top = v.offsetTop + 'px';
+    melFond.style.height = v.height + 'px';
+  }
+  if (window.visualViewport) { visualViewport.addEventListener('resize', melPlace); visualViewport.addEventListener('scroll', melPlace); }
+  function melQuestion() {
+    clearTimeout(melMinuterie);
+    var tapee = melPropre(champEmail.value);
+    melProposee = window.papoteEmail ? papoteEmail.suggestion(tapee) : null;
+    melTitre.textContent = melProposee ? 'Vouliez-vous dire ' + melProposee.split('@').pop() + '\u00a0?' : 'C\'est bien votre e-mail\u00a0?';
+    melAide.textContent = melProposee ? 'Vous avez tapé ' + tapee + '.' : MEL_AIDE;
+    // Adresse longue : coupée avant le « @ », jamais au milieu de « gmail.com ».
+    var morceaux = (melProposee || tapee).split('@');
+    melAdresse.replaceChildren(morceaux[0], document.createElement('wbr'), '@' + morceaux[1]);
+    melGarder.textContent = 'Garder ' + tapee.split('@').pop();
+    melGarder.hidden = !melProposee || Boolean(papoteEmail.sure && papoteEmail.sure(tapee));
+    melAdresse.hidden = false;
+    melChamp.hidden = true;
+    melErreur.hidden = true;
+    melOui.textContent = 'Oui, payer';
+    melNon.textContent = 'Modifier';
+    melLu.textContent = '';
+    melOui.setAttribute('aria-disabled', 'true');
+    melMinuterie = setTimeout(function () {
+      melOui.removeAttribute('aria-disabled');
+      melLu.textContent = 'Vous pouvez payer.';
+    }, MEL_ATTENTE);
+  }
+  function ouvrirMel() {
+    melOuverteLe = Date.now();
+    melFond.hidden = false;
+    melQuestion();
+    melPlace();
+    melBoite.focus({ preventScroll: true });
+  }
+  function fermerMel() {
+    if (melFond.hidden) return;
+    clearTimeout(melMinuterie);
+    melFond.hidden = true;
+  }
+  function melValider() {
+    if (melOui.getAttribute('aria-disabled') === 'true') {
+      // Touché trop tôt : l'adresse fait un petit mouvement, c'est elle qu'il faut relire.
+      melAdresse.classList.remove('relire');
+      void melAdresse.offsetWidth;
+      melAdresse.classList.add('relire');
+      return;
+    }
+    if (melModifie()) {
+      var mel = melPropre(melChamp.value);
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(mel)) { melErreur.hidden = false; melChamp.focus(); return; }
+      melEcrire(mel);
+      // La nouvelle adresse ressemble encore à une faute : la bonne est proposée.
+      if (window.papoteEmail && papoteEmail.suggestion(mel)) { melQuestion(); melBoite.focus({ preventScroll: true }); return; }
+    } else if (melProposee) melEcrire(melProposee);
+    melPayer();
+  }
+  function melEcrire(mel) {
+    champEmail.value = mel;
+    champEmail.dispatchEvent(new Event('input', { bubbles: true }));
+  }
+  function melPayer() {
+    melConfirme = melPropre(champEmail.value);
+    try { sessionStorage.setItem('papote-email-ok', melConfirme); } catch (_) {}
+    fermerMel();
+    payer.click();
+  }
+  // « Payer » touché deux fois de suite : le deuxième appui tombe sur la fenêtre qui vient de s'ouvrir, il ne compte pas.
+  melFond.addEventListener('click', function (e) { if (Date.now() - melOuverteLe < 500 && e.isTrusted) { e.stopPropagation(); e.preventDefault(); } }, true);
+  melGarder.addEventListener('click', melPayer);
+  melOui.addEventListener('click', melValider);
+  melNon.addEventListener('click', function () {
+    if (melModifie()) { melQuestion(); melBoite.focus({ preventScroll: true }); return; }
+    clearTimeout(melMinuterie);
+    melTitre.textContent = 'Votre bonne adresse e-mail';
+    melAide.textContent = MEL_AIDE;
+    melGarder.hidden = true;
+    melChamp.value = melProposee || melPropre(champEmail.value);
+    melAdresse.hidden = true;
+    melChamp.hidden = false;
+    melOui.removeAttribute('aria-disabled');
+    melOui.textContent = 'Valider et payer';
+    melNon.textContent = 'Annuler';
+    melLu.textContent = '';
+    melChamp.focus();
+  });
+  melChamp.addEventListener('input', function () { melErreur.hidden = true; });
+  melChamp.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); melValider(); } });
+  melFond.addEventListener('click', function (e) { if (e.target === melFond) { fermerMel(); payer.focus({ preventScroll: true }); } });
+  document.addEventListener('keydown', function (e) {
+    if (melFond.hidden) return;
+    if (e.key === 'Escape') { fermerMel(); payer.focus({ preventScroll: true }); return; }
+    if (e.key !== 'Tab') return;
+    // Le clavier reste dans la fenêtre.
+    var liste = [].filter.call(melBoite.querySelectorAll('input, button'), function (el) { return el.offsetParent !== null; });
+    var i = liste.indexOf(document.activeElement);
+    if (e.shiftKey ? i <= 0 : i === liste.length - 1) { e.preventDefault(); liste[e.shiftKey ? liste.length - 1 : 0].focus(); }
+  });
   payer.addEventListener('click', function (e) {
     if (payeeAilleurs()) { e.preventDefault(); repartirAZero(); return; }
     if (payer.getAttribute('aria-disabled') === 'false') {
@@ -1090,6 +1257,7 @@ body .ps-bouton { bottom: 6.5rem; }
         manque.hidden = false;
         return;
       }
+      if (melConfirme !== melPropre(champEmail.value)) { e.preventDefault(); ouvrirMel(); return; }
       // La fonction crée la session Stripe puis redirige : 2 à 4 secondes sans rien à l'écran, on le dit.
       payer.textContent = 'Un instant…';
       payer.classList.add('attend');
@@ -1508,7 +1676,8 @@ body .ps-bouton { bottom: 6.5rem; }
     trop: ['Plusieurs paiements ont été ouverts sans aboutir depuis cette connexion.', 'Par sécurité, attendez une heure avant de réessayer. Une question ? Le chat, en bas de la page, vous répond tout de suite.'],
     erreur: ['Le paiement n\'a pas pu s\'ouvrir.', 'Votre commande est toujours remplie : touchez à nouveau le bouton du paiement, en bas, pour réessayer. Si cela continue, posez votre question dans le chat, en bas de la page.'],
     '4g': ['Nous n\'avons pas pu vérifier la 4G chez votre proche.', 'Indiquez à nouveau sa ville, à l\'étape 1. Le reste de votre commande est gardé.'],
-    relais: ['Le point relais n\'a pas été retenu.', 'Choisissez-le à nouveau, à l\'étape 2. Le reste de votre commande est gardé.']
+    relais: ['Le point relais n\'a pas été retenu.', 'Choisissez-le à nouveau, à l\'étape 2. Le reste de votre commande est gardé.'],
+    email: ['Cette adresse ne peut pas recevoir d\'e-mails.', 'Corrigez votre e-mail, à l\'étape 3. Le reste de votre commande est gardé.']
   };
   var motif = q.get('trop') === '1' ? 'trop' : q.get('erreur') === '1' ? 'erreur' : q.get('refus');
   if (MOTIFS[motif]) {
@@ -1522,6 +1691,7 @@ body .ps-bouton { bottom: 6.5rem; }
     // L'étape refusée est à refaire : elle n'est plus cochée, « Payer » y ramène.
     if (motif === '4g') { proche = null; verdict.hidden = true; demanderRue(null); }
     if (motif === 'relais') { relais = null; document.getElementById('choisi').hidden = true; }
+    if (motif === 'email') melRefuse = champEmail.value.replace(/\s+/g, '').toLowerCase();
     if (motif === '4g' || motif === 'relais') retenir();
     // Le motif ne reste pas dans l'adresse : une page rechargée ne le répète pas.
     try { history.replaceState(null, '', location.pathname); } catch (_) {}
