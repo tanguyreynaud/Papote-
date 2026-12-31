@@ -6152,13 +6152,31 @@ function tablettesDepuis(seuil) {
     return true;
   });
 }
+// Question à propos d'un appel (« Appeler ? », « Rappeler ? », « Lui laisser un message vidéo ? »…) : si Mamie appelle
+// pendant qu'elle est ouverte, elle se ferme (réponse : non). On va se parler, elle n'a plus de sens après.
+let questionAppelOuverte = false;
+async function questionAppel(...question) {
+  questionAppelOuverte = true;
+  try { return await askConfirm(...question); } finally { questionAppelOuverte = false; }
+}
+// « Appel terminé », « Pas de réponse »… : l'écran de fin, sans bouton, se ferme tout seul. Un nouvel appel qui arrive
+// avant prend la place tout de suite : sinon il s'affichait sans « Raccrocher », ou l'écran se fermait en plein appel.
+let finEcran = 0;
+function apresFin(delai, suite) {
+  clearTimeout(finEcran);
+  finEcran = setTimeout(suite, delai);
+}
+function quitterFin() {
+  clearTimeout(finEcran);
+  if (!$('call').hidden && $('call-hangup').hidden && !currentCall) leaveCallScreen();
+}
 async function tabletteInjoignable() {
   stopTonalite();
   leaveCallScreen();
   tuileLibre();
   if (session && sansInternet()) { appelConfirme = true; appelSansReseau(); return; } // c'est ce téléphone, pas la tablette
   const nom = session?.family?.name || '';
-  const reessayer = await askConfirm(`La tablette ${deOuD(nom)}${nom} ne répond pas. Elle n'a peut-être plus de réseau.`, 'Réessayer', 'Fermer');
+  const reessayer = await questionAppel(`La tablette ${deOuD(nom)}${nom} ne répond pas. Elle n'a peut-être plus de réseau.`, 'Réessayer', 'Fermer');
   if (!reessayer || !session || currentCall || callStarting) return;
   appelConfirme = true; // « Réessayer » vaut confirmation : pas de 2e question « Appeler … en vidéo ? »
   $('tile-call').click();
@@ -6167,7 +6185,7 @@ async function tabletteInjoignable() {
 // Appel qui n'a pas pu démarrer (23/12) : « Fermer » ou « Réessayer », qui relance l'appel sans redemander
 // « Appeler … en vidéo ? ». Pas attendue par l'appel raté : la fenêtre s'ouvre quand il a fini de se ranger.
 async function relancerAppel() {
-  const reessayer = await askConfirm('L\'appel n\'a pas pu démarrer. Vérifiez la connexion internet de ce téléphone, puis touchez « Réessayer ».', 'Réessayer', 'Fermer');
+  const reessayer = await questionAppel('L\'appel n\'a pas pu démarrer. Vérifiez la connexion internet de ce téléphone, puis touchez « Réessayer ».', 'Réessayer', 'Fermer');
   if (!reessayer || !session || currentCall || callStarting) return;
   appelConfirme = true;
   $('tile-call').click();
@@ -6175,16 +6193,11 @@ async function relancerAppel() {
 
 // On se parlait, et le réseau a coupé pour de bon : « Rappeler » tout de suite, au lieu de l'accueil sans un mot
 // (Tanguy, 31/12). video : l'appel avait été lancé en vidéo ; sinon Mamie appelait, on la rappelle comme pour un SOS.
-let coupureOuverte = false;
 async function appelCoupe(video) {
   if (!session || currentCall || callStarting) return;
   leaveCallScreen({ garderNatif: true }); // appli Android : son écran d'appel reste le temps de la question
   if (!$('incoming').hidden) { finNatif(); return; } // Mamie rappelle déjà
-  coupureOuverte = true;
-  let rappeler = false;
-  try {
-    rappeler = await askConfirm(`L'appel avec ${session.family.name} a été coupé.${sansInternet() ? ' Il n\'y a plus de réseau sur ce téléphone.' : ''}`, 'Rappeler', 'Fermer');
-  } finally { coupureOuverte = false; }
+  const rappeler = await questionAppel(`L'appel avec ${session.family.name} a été coupé.${sansInternet() ? ' Il n\'y a plus de réseau sur ce téléphone.' : ''}`, 'Rappeler', 'Fermer');
   if (currentCall || callStarting) return;
   if (!rappeler || !session) { finNatif(); return; }
   await rappelerTablette(video);
@@ -6717,7 +6730,7 @@ function stopTonalite() {
 // Quand un appel arrive, ces fenêtres passent dessous (elles sont toujours là une fois l'appel fini) et une liste
 // ouverte se referme. Les fenêtres ouvertes ensuite par l'appel lui-même (« Autoriser le micro ») restent au-dessus.
 function fenetresSousAppel() {
-  if (coupureOuverte) fermerFenetre(); // Mamie rappelle d'elle-même : « Rappeler ? » n'a plus de sens après
+  if (questionAppelOuverte) { questionAppelOuverte = false; fermerFenetre(); }
   document.querySelectorAll('.dialog-back:not(.closing)').forEach((f) => f.classList.add('sous-appel'));
   fermerListeOuverte();
 }
@@ -6750,9 +6763,12 @@ function lacherChamp() {
 }
 
 function showIncoming(call) {
+  // « Appeler … ? » ou « Autoriser la caméra » encore à l'écran : rien n'est parti, l'appel de Mamie passe devant.
+  // Avant, il ne s'affichait pas et ne sonnait pas, même un SOS (la notification se tait, l'appli étant ouverte).
+  if (call && !currentCall) cederAppel?.();
   if (currentCall || callStarting) call = null; // déjà en communication
   if (call && incoming && incoming.id === call.id) return;
-  if (call) fenetresSousAppel();
+  if (call) { quitterFin(); fenetresSousAppel(); }
   // On écrivait (clavier ouvert) : le champ est lâché, le clavier se range et l'écran « vous appelle » a toute la
   // hauteur. Sinon il s'affichait dans la moitié d'écran au-dessus du clavier, en disposition « téléphone couché »
   // (09/12). Le texte tapé reste dans son champ.
@@ -6795,7 +6811,8 @@ async function answerFromTablet(microOuvert = null) {
   etatNatif('connexion', false);
   const caller = call.callerName || session.family.name;
   // Écran remis à neuf : un appel précédent passé en vidéo ne doit rien laisser derrière lui.
-  $('call-video').disabled = false;
+  // « Vidéo » arrive une fois l'appel pris : touché avant, il disparaissait pour tout l'appel.
+  $('call-video').disabled = true;
   $('call-remote').srcObject = null;
   $('call-local').srcObject = null;
   $('call').classList.add('audio');
@@ -6835,12 +6852,13 @@ async function answerFromTablet(microOuvert = null) {
         finDAppel(reason === 'failed' ? 'La connexion a été perdue' : 'Appel terminé');
         renderCallTile();
         const coupe = reason === 'failed' && relie;
-        setTimeout(() => {
+        apresFin(2000, () => {
           if (currentCall) return;
           if (coupe) appelCoupe(false); else leaveCallScreen();
-        }, 2000);
+        });
       },
     });
+    if (currentCall) $('call-video').disabled = false;
     majRetourner();
     // « Raccrocher » touché pendant « Connexion… » : l'appel pris est coupé aussitôt (sinon il continuait, micro
     // ouvert, écran fermé).
@@ -6859,7 +6877,7 @@ async function answerFromTablet(microOuvert = null) {
       finDAppel(err && err.name === 'TakenError' ? 'Un autre proche a déjà répondu.'
         : err && err.name === 'EndedError' ? (err.raccroche ? `${caller} a raccroché.` : `L'appel ${deOuD(caller)}${caller} ne sonne plus.`)
           : callErrorMessage(err));
-      setTimeout(() => { if (!currentCall) leaveCallScreen(); }, 3000);
+      apresFin(3000, () => { if (!currentCall) leaveCallScreen(); });
     }
   } finally {
     callStarting = false;
@@ -6889,11 +6907,19 @@ async function answerFromTablet(microOuvert = null) {
 // Appels de Mamie qui sonnent encore pour moi (watchIncomingCalls), et la fenêtre « Autoriser le micro » ouverte pour
 // l'un d'eux.
 let appelsQuiSonnent = new Set();
+let appelsVus = []; // les mêmes, en entier
 let attenteMicro = null;
 function appelsEntrants(list) {
   appelsQuiSonnent = new Set(list.map((c) => c.id));
+  appelsVus = list;
   if (attenteMicro && !appelsQuiSonnent.has(attenteMicro.id)) attenteMicro.fermer?.();
   showIncoming(list[list.length - 1] || null);
+}
+
+// Mon appel n'est pas parti (caméra refusée, tablette occupée…) : Mamie sonnait peut-être pendant ce temps.
+function reprendreSonnerie() {
+  const call = appelsVus[appelsVus.length - 1];
+  if (call && !incoming && !currentCall && !callStarting) showIncoming(call);
 }
 
 $('incoming-answer').addEventListener('click', () => answerFromTablet());
@@ -6924,12 +6950,14 @@ async function verifierAppelAttendu(cid) {
   if (answerPending !== cid || etat === 'ringing' || currentCall || callStarting) return;
   answerPending = null;
   finDAppel(etat === 'accepted' ? 'Un autre proche a déjà répondu.' : "L'appel est terminé");
-  setTimeout(() => { if (!currentCall && !callStarting) leaveCallScreen(); }, 2000);
+  apresFin(2000, () => { if (!currentCall && !callStarting) leaveCallScreen(); });
 }
 function answerOnArrival(cid) {
+  if (!currentCall) cederAppel?.();
   // Déjà en communication (notification touchée après avoir décroché dans l'appli) : l'appel continue, sans que son
   // écran repasse sur « Connexion… » avec l'image cachée et « Raccrocher » bloqué (30/12).
   if (currentCall || callStarting) return;
+  quitterFin();
   answerPending = cid;
   marquerPriseIci(cid); // la marque « je réponds » posée par l'autre écran ne doit pas cacher l'appel ici
   fenetresSousAppel();
@@ -6957,7 +6985,7 @@ function answerOnArrival(cid) {
     if (currentCall || callStarting) return;
     // Fini, verifierAppelAttendu l'aurait déjà dit : ici, le serveur n'a pas répondu et Mamie sonne peut-être encore (25/12).
     finDAppel(callErrorMessage(new Error('Appel attendu, sans réponse du serveur')));
-    setTimeout(() => { if (!currentCall && !callStarting) leaveCallScreen(); }, 3000);
+    apresFin(3000, () => { if (!currentCall && !callStarting) leaveCallScreen(); });
   }, 15000);
 }
 
@@ -7145,6 +7173,7 @@ $('incoming-decline').addEventListener('click', () => {
   const call = incoming;
   showIncoming(null);
   if (call) {
+    appelsVus = appelsVus.filter((c) => c.id !== call.id);
     closeCallNotification(call.id);
     declineIncoming(session.fid, call.id);
   }
@@ -7172,6 +7201,7 @@ async function appelSansReseau(relancer = null) {
 let callAbort = null; // annule un appel encore en train de démarrer
 let callStarting = false; // un seul démarrage à la fois, même annulé
 let appelConfirme = false; // « Rappeler » a déjà demandé confirmation
+let cederAppel = null; // une question précède encore mon appel : la ferme et laisse la place à Mamie qui appelle
 
 $('tile-call').addEventListener('click', async () => {
   if (currentCall || callStarting) return;
@@ -7204,13 +7234,23 @@ $('tile-call').addEventListener('click', async () => {
   }
   if (tabletteOccupee()) { appelConfirme = false; direOccupee(); return; }
   callStarting = true;
+  let cede = false;
+  const ceder = (fermer) => {
+    cederAppel = () => { cede = true; cederAppel = null; callStarting = false; fermer(); };
+  };
   // Pas d'appel par erreur : on confirme avant de faire sonner la tablette.
   const dejaConfirme = appelConfirme;
   appelConfirme = false;
   // Appli ouverte depuis plus de 30 min : le relais de l'appel est redemandé pendant qu'on lit « Appeler ? », pas après.
   warmUpCalls();
   const minutes = ligneMinutesAppel(); // ap04 : seulement quand il reste peu (Tanguy 19/12)
-  if (!dejaConfirme && !await askConfirm(`Appeler ${session.family.name} en vidéo ?${minutes ? `\n${minutes}` : ''}`, 'Appeler')) { callStarting = false; return; }
+  if (!dejaConfirme) {
+    ceder(() => {}); // fermée par fenetresSousAppel
+    const oui = await questionAppel(`Appeler ${session.family.name} en vidéo ?${minutes ? `\n${minutes}` : ''}`, 'Appeler');
+    if (cede) return;
+    cederAppel = null;
+    if (!oui) { callStarting = false; sosSuivre(); return; }
+  }
   if (appelDansApp(`/?appeler=video&famille=${session.fid}`)) { callStarting = false; return; }
   // Caméra et micro demandés tout de suite, pendant le toucher sur « Appeler » (Tanguy, 2/12) : le téléphone affiche
   // sa fenêtre « Autoriser ». Demandés plus tard (après la lecture de la base), l'iPhone répondait non sans rien montrer.
@@ -7225,6 +7265,7 @@ $('tile-call').addEventListener('click', async () => {
   // jamais d'écran noir avec une ligne de texte. Il s'affiche AVANT le plein écran et la rotation
   // (1,5 s d'écran noir couché sinon, relecture du 28/10).
   const ecranPreparation = () => {
+    quitterFin();
     etatNatif('connexion', true);
     $('call-remote').srcObject = null;
     $('call-local').srcObject = null;
@@ -7255,7 +7296,7 @@ $('tile-call').addEventListener('click', async () => {
       if (!autorisationManquante(err) || abort.signal.aborted) throw err;
       // Pas encore autorisé, ou bloqué : la fenêtre Papote, sur l'accueil ; autorisé, l'appel part.
       leaveCallScreen();
-      camera = await autoriserMedia(err, MEDIA_APPEL, 'appel');
+      camera = await autoriserMedia(err, MEDIA_APPEL, 'appel', null, ceder).finally(() => { if (!cede) cederAppel = null; });
       if (!camera || abort.signal.aborted) {
         if (camera) fermerFlux(camera);
         callAbort = null;
@@ -7294,13 +7335,13 @@ $('tile-call').addEventListener('click', async () => {
         // On se parlait déjà : la connexion « a été perdue », elle n'a pas « échoué » (même phrase que l'appel sans image).
         const coupe = reason === 'failed' && relie;
         finDAppel(coupe ? 'La connexion a été perdue' : END_MESSAGES[reason] || 'Appel terminé');
-        setTimeout(() => {
+        apresFin(2000, () => {
           if (currentCall) return;
           if (coupe) { tuileLibre(); appelCoupe(true); return; }
           leaveCallScreen();
           tuileLibre();
           if (reason === 'missed' || reason === 'declined') offerVideoMessage(reason);
-        }, 2000);
+        });
       },
     });
     // Raccroché pendant que l'appel s'écrivait : il est déjà fini. Gardé ici, il bloquait tout jusqu'au rechargement
@@ -7324,7 +7365,7 @@ $('tile-call').addEventListener('click', async () => {
     // avec « Besoin d'aide ? » (Tanguy, 20/11 : l'aide là où l'on bloque).
     if (err && err.name === 'BusyError') {
       finDAppel(callErrorMessage(err));
-      setTimeout(() => { if (!currentCall) leaveCallScreen(); }, 4000);
+      apresFin(4000, () => { if (!currentCall) leaveCallScreen(); });
     } else {
       leaveCallScreen();
       // Rien de précis (connexion, serveur, tablette muette au départ) : « Réessayer » relance l'appel (Tanguy 23/12).
@@ -7333,8 +7374,12 @@ $('tile-call').addEventListener('click', async () => {
       else relancerAppel();
     }
   } finally {
-    callStarting = false;
     attendreTuile(false);
+    if (!cede) {
+      callStarting = false;
+      reprendreSonnerie();
+      sosSuivre();
+    }
   }
 });
 
@@ -7384,7 +7429,7 @@ async function offerCallBack(sos = null, mot = 'Rappeler') {
     // Déjà en appel : on le dit tout de suite, sans demander « Rappeler ? » pour rien.
     if (tabletteOccupee()) { notice(`${session.family.name} est déjà en appel. Réessayez dans un moment.`); return; }
     if (numeroTablette() && !$('tile-phone').classList.contains('tile-off')) {
-      if (!await askConfirm(`${mot} ${session.family.name} par téléphone ?`, 'Appeler')) return;
+      if (!await questionAppel(`${mot} ${session.family.name} par téléphone ?`, 'Appeler')) return;
       $('tile-phone').click();
       return;
     }
@@ -7394,7 +7439,7 @@ async function offerCallBack(sos = null, mot = 'Rappeler') {
     if (!session) return;
     if (appelImpossible() && sansInternet()) { appelSansReseau(() => offerCallBack(null, mot)); return; }
     if (appelImpossible()) { notice(`La tablette ${deOuD(session.family.name)}${session.family.name} ne peut pas recevoir d'appel pour le moment.`); return; }
-    if (!await askConfirm(`${mot} ${session.family.name} en vidéo ?`, 'Appeler')) return;
+    if (!await questionAppel(`${mot} ${session.family.name} en vidéo ?`, 'Appeler')) return;
     appelConfirme = true;
     $('tile-call').click();
   } finally {
@@ -7414,9 +7459,9 @@ async function rappelerTablette(video = false) {
   // vient de se fermer, et rien ne bougeait pendant 15 s (31/12).
   const attendre = appelImpossible() || tabletteOccupee();
   if (attendre) toast(`On essaie de joindre ${nom}…`, 16_000);
-  for (let i = 0; i < 60 && !sansInternet() && (appelImpossible() || tabletteOccupee()); i++) await new Promise((r) => { setTimeout(r, 250); });
+  for (let i = 0; i < 60 && !sansInternet() && $('incoming').hidden && (appelImpossible() || tabletteOccupee()); i++) await new Promise((r) => { setTimeout(r, 250); });
   if (attendre) $('toast').hidden = true;
-  if (!session || currentCall || callStarting) return;
+  if (!session || currentCall || callStarting || !$('incoming').hidden) return; // Mamie rappelle d'elle-même
   if (sansInternet()) { sansReseau(); return; }
   if (appelImpossible()) { notice(`La tablette ${deOuD(nom)}${nom} ne peut pas recevoir d'appel pour le moment.`); finNatif(); return; }
   if (tabletteOccupee()) { notice(`${nom} est déjà en appel. Réessayez dans un moment.`); finNatif(); return; }
@@ -7571,18 +7616,19 @@ function sosContenu(s, notif) {
       { label: `Rappeler ${nom}`, value: 'rappeler', cls: 'primary' },
       { label: attente ? 'Un instant…' : 'Je m\'en occupe', cls: `secondary sos-prendre${attente ? ' en-cours' : ''}`, action: (b) => sosPrendre(s, b) },
       { label: 'Plus tard', value: false, cls: 'secondary' },
-    ].map((b) => ({ ...b, disabled: attente })),
+    ].map((b) => ({ ...b, disabled: attente && !!b.action })),
   };
 }
-// « Je m'en occupe » : une seule demande (boutons coupés dès le toucher), la fenêtre dit la réponse.
+// « Je m'en occupe » : une seule demande (bouton coupé dès le toucher), la fenêtre dit la réponse. « Rappeler » reste
+// touchable : sur un réseau lent, l'attente durait plus d'une minute, tous les boutons grisés.
 async function sosPrendre(s, bouton) {
   if (sosDemande && !sosDemande.erreur) return;
   sosDemande = { debut: s.debut, erreur: '' };
-  bouton.closest('.dialog-buttons')?.querySelectorAll('button').forEach((b) => { b.disabled = true; });
+  bouton.disabled = true;
   bouton.textContent = 'Un instant…';
   bouton.classList.add('en-cours');
   try {
-    const r = (await httpsCallable(getFunctions(getApp(), 'europe-west1'), 'sosJeMenOccupe')({ fid: session.fid, debut: s.debut })).data || {};
+    const r = (await httpsCallable(getFunctions(getApp(), 'europe-west1'), 'sosJeMenOccupe', { timeout: 20_000 })({ fid: session.fid, debut: s.debut })).data || {};
     if (r.ok) sosRetour = { debut: s.debut, fin: 'pris', uid: session.uid, nom: r.nom || '', message: '' };
     else if (r.raison === 'deja') sosRetour = { debut: s.debut, fin: 'pris', uid: r.uid || '', nom: r.nom || '', message: r.message || '' };
     else sosRetour = { debut: s.debut, fin: r.fin || 'termine', uid: r.uid || '', nom: r.nom || '', message: r.fin ? '' : (r.message || '') };
@@ -7753,7 +7799,7 @@ window.papoteOuvrir = (lien) => {
 async function offerVideoMessage(reason) {
   const name = session.family.name;
   const quoi = reason === 'declined' ? 'ne peut pas répondre pour le moment' : "n'a pas répondu";
-  if (!await askConfirm(`${name} ${quoi}. Lui laisser un message vidéo ?`, 'Filmer')) return;
+  if (!await questionAppel(`${name} ${quoi}. Lui laisser un message vidéo ?`, 'Filmer')) return;
   // La feuille d'envoi s'ouvre là où l'on était (l'accueil) : « Fermer » y ramène, au lieu d'une page Vidéos
   // jamais demandée (banc utilisateurs du 19/11).
   // Le titre dit pour qui et pourquoi : « Envoyer une vidéo » tout court faisait croire à une erreur d'écran juste
@@ -7794,6 +7840,7 @@ $('call-micro').addEventListener('click', () => {
 $('call-hangup').addEventListener('click', () => {
   // Réponse à Mamie encore en route (pas d'appel à annuler) : elle sera raccrochée dès qu'elle est prise.
   if (callStarting && !currentCall && !callAbort) reponseAbandonnee = true;
+  answerPending = null; // appel attendu depuis la notification : il ne se décroche plus tout seul en arrivant
   hangupCall();
   leaveCallScreen();
   tuileLibre();

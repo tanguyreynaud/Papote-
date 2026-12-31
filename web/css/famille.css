@@ -4324,3 +4324,10 @@ body:has(.dialog-back:not(.closing):not(.sous-appel)) .call-forfait { visibility
 /* Abonnement arrêté : le bouton gris ne laisse plus voir le texte dessous, et rien n'invite à le toucher. */
 body.abo-arrete #view-videos > .fab.fab-texte[data-add] { opacity: 1; filter: none; background: #6b6670; color: #fff; }
 body.abo-arrete #videos-empty:not(.charge) > p:not(.vide-titre) { display: none; }
+/* Appels et SOS, 2e passe (31/12). Petit téléphone et nom long : « Vidéo » se posait sur la durée de l'appel. */
+@media (max-width: 345px) { .call.audio:not(.sonne) .call-name { margin-top: 8px; font-size: 24px; } }
+/* Téléphone couché : les trois boutons cachaient le texte du SOS. */
+@media (orientation: landscape) and (max-height: 430px) {
+  .dialog-sos .dialog-buttons.stack { display: grid; grid-auto-flow: row; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .dialog-sos .dialog-buttons.stack > .primary { grid-column: 1 / -1; }
+}

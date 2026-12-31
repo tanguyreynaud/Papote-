@@ -358,10 +358,11 @@ export function messageMedia(media, usage, a = appareil(), telephone = false) {
       bouton: 'C\'est fait',
     };
   }
-  const reste = noms.filter((n) => media[n] !== 'autorise');
+  const manque = noms.filter((n) => media[n] !== 'autorise');
+  const reste = manque.length ? manque : noms; // tout est dit « autorisé » et ça ne marche pas : le titre finissait à « Autoriser »
   return {
     titre: `Autoriser ${reste.map((n) => NOMS[n]).join(' et ')}`,
-    texte: `Papote en a besoin pour ${USAGES[usage] || USAGES.appel}.${deja} Touchez « Autoriser », puis « Autoriser » dans la fenêtre du téléphone.`,
+    texte: `Papote en a besoin pour ${USAGES[usage] || USAGES.appel}.${manque.length ? deja : ''} Touchez « Autoriser », puis « Autoriser » dans la fenêtre du téléphone.`,
     etapes: null,
     bouton: 'Autoriser',
     // Petit dessin en haut de la fenêtre, comme les autres questions de l'appli.
