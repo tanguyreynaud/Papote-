@@ -3107,27 +3107,34 @@
 
   // Tonalité « ça sonne » pendant que Mamie appelle (comme un téléphone en France :
   // 440 Hz, 1,5 s puis 3,5 s de silence), douce, jusqu'à la réponse ou la fin de l'appel.
+  // Tanguy, 30/12 (« le bip a un très léger grésillement ») : « playback » garde une réserve de son plus grande, la
+  // tablette ouvre le micro pendant la première note et le son en manquait ; et la note est baissée en 30 ms avant la
+  // mise en veille. Coupée net, elle claquait, et son reste repartait par-dessus l'appel suivant.
   var ringbackCtx = null;
+  var ringbackSortie = null;
   var ringbackTimer = null;
   function startRingback() {
     if (ringbackTimer) return;
     try {
       var AC = window.AudioContext || window.webkitAudioContext;
       if (!AC) return;
-      if (!ringbackCtx) ringbackCtx = new AC();
+      if (!ringbackCtx) ringbackCtx = new AC({ latencyHint: 'playback' });
       if (ringbackCtx.resume) ringbackCtx.resume();
+      ringbackSortie = ringbackCtx.createGain();
+      ringbackSortie.connect(ringbackCtx.destination);
     } catch (e) { return; }
     var beep = function () {
       try {
-        var ctx = ringbackCtx, t = ctx.currentTime;
+        var ctx = ringbackCtx, t = ctx.currentTime + 0.05;
         var osc = ctx.createOscillator(), gain = ctx.createGain();
         osc.frequency.value = 440;
+        gain.gain.value = 0;
         gain.gain.setValueAtTime(0, t);
         gain.gain.linearRampToValueAtTime(0.06, t + 0.03);
         gain.gain.setValueAtTime(0.06, t + 1.47);
         gain.gain.linearRampToValueAtTime(0, t + 1.5);
         osc.connect(gain);
-        gain.connect(ctx.destination);
+        gain.connect(ringbackSortie);
         osc.start(t);
         osc.stop(t + 1.55);
       } catch (e) { }
@@ -3136,10 +3143,21 @@
     ringbackTimer = setInterval(beep, 5000);
   }
   function stopRingback() {
+    if (!ringbackTimer) return;
     clearInterval(ringbackTimer);
     ringbackTimer = null;
-    // Le moteur de son s'endort entre deux appels (startRingback le réveille) : sinon il tourne à vide.
-    try { if (ringbackCtx && ringbackCtx.suspend) ringbackCtx.suspend(); } catch (e) { }
+    var ctx = ringbackCtx, sortie = ringbackSortie;
+    ringbackSortie = null;
+    try {
+      var fin = ctx.currentTime + 0.05; // un peu plus tard : l'horloge lue ici retarde sur le son déjà préparé
+      sortie.gain.setValueAtTime(1, fin);
+      sortie.gain.linearRampToValueAtTime(0, fin + 0.03);
+    } catch (e) { }
+    setTimeout(function () {
+      try { sortie.disconnect(); } catch (e) { }
+      // Le moteur de son s'endort entre deux appels (startRingback le réveille) : sinon il tourne à vide.
+      try { if (!ringbackTimer && ctx && ctx.suspend) ctx.suspend(); } catch (e) { }
+    }, 200);
   }
 
   function closeCallScreen() {
