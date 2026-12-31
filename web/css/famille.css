@@ -4149,3 +4149,25 @@ body.abo-pause #view-home > #abo-banner:not([hidden]) { flex: 1 0 auto; }
 @media (max-width: 345px) { #badges-liste > .join-card.af { padding-right: 98px; } #badges-liste > .join-card.af .small { padding-right: 8px; } }
 /* Pas de connexion : le bandeau prend sa place en haut, l'accueil se mettait à défiler dans le vide. */
 body:has(#hors-ligne-bandeau:not([hidden])) #view-home:not([hidden]):has(> .tiles.souple:not(.serre)) { min-height: calc(100dvh - 64px); }
+
+/* ---------- Réglages « La tablette », passe du 31/12 ---------- */
+/* Mode sombre : « Heure en grand » et « Proches à appeler » étaient écrits en blanc sur leur carte blanche. */
+.ac-texte strong { color: #24212f; }
+/* « Hors ligne, vue hier à 8 h » sur deux lignes : le point reste devant la première. */
+#tablette-etat { align-items: baseline; }
+#tablette-etat::before { position: relative; top: -1px; }
+.qualite-visio-aide { color: var(--muted); }
+/* Petit téléphone : trois choix l'un sous l'autre comme ailleurs, le texte ne touche plus le bord. */
+:root .choice-ligne.qualite-visio:not(.choice-deux) { grid-template-columns: minmax(0, 1fr); }
+:root .choice-ligne.qualite-visio:not(.choice-deux) label { padding: 10px 16px; font-size: 16px; }
+/* « L'écran s'éteint à » sur deux lignes : les deux heures restent à la même hauteur. */
+#sleep-hours { align-items: end; }
+/* Petit téléphone : une bande blanche vide cachait le bas de la fenêtre (« Annuler » et « Enregistrer » coupés en deux). */
+:root .dialog.dialog-reglage > .dialog-buttons:empty { display: none; }
+/* « Enregistrer vos changements ? » : la fenêtre descend jusqu'au bout, les boutons ne collent plus au bord. */
+.dialog-reglage .setting-actions { scroll-margin-bottom: 18px; }
+/* Écran court : « Enregistrer » reste sous les yeux dans les volumes et les sonneries, comme dans les autres fenêtres.
+   Pas quand quelque chose s'écrit juste au-dessus (« Enregistrer vos changements ? », enregistrement raté). */
+@media (max-height: 700px) and (min-height: 480px) {
+  .dialog-reglage :is(#form-volume, #form-sons):not(.quitter):not(:has(> .reglage-rate:not([hidden]))) .setting-actions { position: sticky; bottom: -18px; z-index: 1; margin-bottom: -18px; padding: 10px 0 18px; background: var(--surface); }
+}

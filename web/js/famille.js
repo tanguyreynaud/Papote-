@@ -10059,7 +10059,7 @@ async function verifierCamera() {
   f = fenetreCamera({
     titre: 'Vérifier la caméra',
     // Dit en gros que ça se passe chez Mamie (Tanguy, 14/12 : le petit texte n'est jamais lu).
-    texte: `La caméra de la tablette ${deQuiRaccrocher()} va s'allumer chez elle, et son écran montrera l'image avec un rond. Installez ${nom} à sa place habituelle : le rond devient vert quand son visage est bien vu.`,
+    texte: `La caméra de la tablette va s'allumer chez elle. Installez ${nom} à sa place habituelle : à l'écran de la tablette, le rond devient vert quand son visage est bien vu.`,
     boutons: [{ label: 'Allumer la caméra', cls: 'primary', action: () => lancer() }, { label: 'Annuler', value: false, cls: 'secondary' }],
   });
   await f.fin;
@@ -10504,6 +10504,10 @@ function renderRemote() {
   renderWifi();
   $('group-tablet').hidden = !admin;
   $('group-connexion').hidden = !tablet;
+  // Le nom que porte le bouton sur SA tablette (« Loisirs » depuis l'APK 2.99.149, « Jeux » avant).
+  const loisirs = tabletteALoisirs();
+  $('opt-jeux-titre').textContent = loisirs ? 'Loisirs' : 'Jeux';
+  $('opt-jeux-sous').textContent = loisirs ? 'Jeux, quiz, journal' : 'Paires et mots mêlés';
   const vue = tablet?.lastOnline ? toDate(tablet.lastOnline) : null;
   const joignable = !!tablet && tabletteJoignable();
   $('tablette-etat').className = `rg-etat${joignable ? ' en-ligne' : ''}`;
@@ -10511,7 +10515,7 @@ function renderRemote() {
     : joignable ? `En ligne${vue ? ` ${ago(vue.getTime())}` : ''}`
       : tabletteEnLigne() ? 'Ne répond pas pour le moment'
         : membresDuCache ? 'Mise à jour…' // pas « Hors ligne » sur une vieille copie (25/12)
-        : `Hors ligne${vue ? `, vue ${ago(vue.getTime())}` : ''}`;
+        : `Hors ligne${vue ? `, vue ${vueCourt(vue.getTime())}` : ''}`;
   // Tablette pas connectée ou muette : redémarrer n'a pas de sens, seul « Vérifier » (ou « Réessayer ») reste.
   const redemarrer = document.querySelector('#remote-card [data-cmd="restart"]');
   redemarrer.hidden = !joignable;
@@ -10580,6 +10584,7 @@ async function enregistrerReglage(card) {
     (err?.code === 'pas-de-reseau' ? console.warn : console.error)(err);
     rate.textContent = REGLAGE_RATE;
     rate.hidden = false;
+    form.querySelector('.setting-actions').scrollIntoView({ block: 'nearest' });
     return false;
   } finally {
     clearTimeout(lent);
@@ -11284,7 +11289,7 @@ async function ouvrirAccueil() {
   accueilOuvert = true;
   try {
     const avant = accueilChoisi(optionsActuelles());
-    const choix = await choisirAccueil(avant);
+    const choix = await choisirAccueil(avant, tabletteALoisirs());
     if (!choix || choix === avant) return;
     await enregistrerOuReessayer(() => saveOptions({ accueil: choix }, 'Écran d\'accueil envoyé à la tablette'),
       'L\'écran d\'accueil n\'a pas pu être enregistré. Vérifiez la connexion de ce téléphone, puis touchez « Réessayer ».');
@@ -11304,12 +11309,13 @@ $('opt-jeux').addEventListener('change', async () => {
   const el = $('opt-jeux');
   const on = el.checked;
   const jeux = Object.fromEntries(JEUX.map(([id]) => [id, on]));
+  const nom = tabletteALoisirs() ? 'Loisirs' : 'Jeux';
   if (!on) {
-    await couper(el, 'Enlever les jeux de la tablette ? Le bouton « Jeux » disparaîtra de son accueil.', () => saveOptions({ jeux }, 'Jeux enlevés de la tablette', true));
+    await couper(el, `Enlever les ${nom.toLowerCase()} de la tablette ? Le bouton « ${nom} » disparaîtra de son accueil.`, () => saveOptions({ jeux }, `${nom} enlevés de la tablette`, true));
     return;
   }
   el.disabled = true;
-  if (!await enregistrerOuReessayer(() => saveOptions({ jeux }, 'Jeux ajoutés sur la tablette'))) el.checked = false;
+  if (!await enregistrerOuReessayer(() => saveOptions({ jeux }, `${nom} ajoutés sur la tablette`))) el.checked = false;
   el.disabled = false;
 });
 // Durée d'un envoi à l'écran et luminosité du jour : plus réglables (Tanguy, 14/12). La tablette garde 5 minutes
@@ -11518,6 +11524,16 @@ $('sos-ordre-defaut').addEventListener('click', () => {
   $('sos-ordre-annonce').textContent = 'Ordre par défaut remis';
 });
 
+// Sous « Qui la tablette appelle en premier » : bouton SOS coupé (enregistré, ou à l'instant dans la fenêtre), on ne
+// raconte plus ce que fait un SOS ; l'ordre sert toujours à « Appeler ».
+function majTexteSos() {
+  const box = surBox(session.family.abonnement);
+  const actif = fenetresReglage.has($('sos-ordre-card')) ? $('opt-sos').checked : !!optionsActuelles().sos;
+  $('sos-ordre-aide').textContent = actif ? textesSos(box).ordre : '« Appeler » suit cet ordre sur la tablette.';
+  $('sos-ordre-fin').hidden = box || !actif; // box : les proches sont déjà tous appelés en même temps
+}
+$('opt-sos').addEventListener('change', () => { majTexteSos(); cadrerSosOrdre(); });
+
 SETTINGS['sos-ordre-card'] = {
   // L'ordre en cours de modification n'est pas dans un champ : il compte aussi pour « quelque chose a changé ».
   etat: () => sosOrdreEdit.join(','),
@@ -11536,6 +11552,7 @@ SETTINGS['sos-ordre-card'] = {
       ? `Sans numéro de portable, pas appelé${sans.length > 1 ? 's' : ''} par la tablette : ${sans.map((m) => m.name || 'Proche').join(', ')}. Chacun ajoute son numéro dans Réglages, « Mon profil ».`
       : '';
     $('sos-ordre-defaut').hidden = proches.length < 2;
+    majTexteSos();
     dessinerSosOrdre();
   },
   ouvert: cadrerSosOrdre,
@@ -11572,6 +11589,7 @@ function majEcouter() {
   // Les sonneries s'écoutent sur le téléphone (09/12) : seuls les essais de volume attendent la tablette.
   document.querySelectorAll('.volume-essai').forEach((b) => { b.disabled = sans; });
   document.querySelectorAll('.ecouter-plus-tard').forEach((p) => { p.hidden = !sans; });
+  $('volumes-ou').hidden = sans; // une seule des deux phrases
 }
 // L'essai d'un volume (Tanguy, 29/12 : « il y a un décalage », « il y a pas de stop », puis « on est dans une fenêtre
 // qui ouvre une fenêtre ») : tout se passe sur la ligne du volume. Le bouton « Faire sonner » devient « Arrêter », et le
@@ -12065,10 +12083,8 @@ function renderPreparee() {
   $('tablette-en-route').hidden = !reparation;
   $('tablette-en-route').textContent = reparation || '';
   renderAttente(enRoute && !reparation, fam);
-  const sos = textesSos(surBox(fam.abonnement));
-  $('sos-ordre-aide').textContent = sos.ordre;
-  $('sos-ordre-fin').hidden = surBox(session.family.abonnement); // box : les proches sont déjà tous appelés en même temps
-  $('aide-sos').textContent = sos.aide;
+  majTexteSos();
+  $('aide-sos').textContent = textesSos(surBox(fam.abonnement)).aide;
 }
 // Avant l'arrivée de la tablette (Tanguy, 29/12) : « je veux juste qu'elle puisse envoyer des photos ou inviter ».
 // Restent aussi un problème de paiement, un envoi pas parti et une demande à accepter. La barre du bas ne change pas.
@@ -12354,6 +12370,16 @@ function dureeCourte(ms) {
   return j > 1 ? `${j} jours` : '1 jour';
 }
 const ilYACourt = (ms) => (dureeCourte(ms) ? `il y a ${dureeCourte(ms)}` : "à l'instant");
+// À côté du nom de la tablette, la place d'une ligne ou deux : « hier à 8 h », « dimanche à 8 h », puis « le 25 octobre ».
+function vueCourt(ms) {
+  if (heureServeur() - ms < 86_400_000) return ago(ms);
+  const d = new Date(ms);
+  const minuit = (x) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+  const jours = Math.round((minuit(new Date(heureServeur())) - minuit(d)) / 86_400_000);
+  if (jours <= 1) return `hier à ${heureFr(d)}`;
+  if (jours < 7) return `${d.toLocaleDateString('fr-FR', { weekday: 'long' })} à ${heureFr(d)}`;
+  return `le ${d.toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' }).replace(/^1 /, '1er ')}`;
+}
 function ago(ms) {
   const min = Math.round((heureServeur() - ms) / 60000);
   if (min < 2) return "à l'instant";

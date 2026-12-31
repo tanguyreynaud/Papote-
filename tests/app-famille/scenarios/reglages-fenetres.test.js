@@ -51,3 +51,54 @@ test('Chaque réglage s\'ouvre dans sa fenêtre, la page derrière ne bouge pas'
   await g.attendreVue(julie, 'view-profile');
   await ouvrirChacun(julie, PROFIL);
 });
+
+// Passe du 31/12 : ce que disent les réglages suit la tablette et ce qu'on vient de toucher.
+test('Loisirs ou Jeux selon la tablette, SOS coupé sans promesse de SMS, dernière fois vue en court, petit écran', async () => {
+  const julie = await banc.telephone('Julie');
+  const { page } = julie;
+  const { fid, tab } = await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie' });
+  const fiche = s.db.doc(`families/${fid}/members/${tab.tabletUid}`);
+  await fiche.update({ appVersion: '2.99.140' });
+  await g.ouvrirTuile(julie, 'settings');
+  await page.locator('#opt-jeux-ligne', { hasText: 'Jeux' }).filter({ hasText: 'Paires et mots mêlés' }).waitFor();
+  await fiche.update({ appVersion: '2.99.153' });
+  await page.locator('#opt-jeux-ligne', { hasText: 'Loisirs' }).filter({ hasText: 'Jeux, quiz, journal' }).waitFor();
+  await page.click('#opt-jeux-ligne .toggle-text');
+  await g.toast(julie, 'Loisirs ajoutés sur la tablette');
+  await g.attendreBase(async () => (await g.lire(`families/${fid}`)).options.jeux?.paires === true, 'loisirs allumés');
+
+  await page.click('#sos-ordre-card .setting-modify');
+  await fenetre(julie).waitFor();
+  const promesse = page.locator('#sos-ordre-aide', { hasText: 'un SMS part aux 5 premiers' });
+  if (!await page.isChecked('#opt-sos')) await page.click('#form-sos-ordre .toggle-row');
+  await promesse.waitFor();
+  await page.click('#form-sos-ordre .toggle-row');
+  await promesse.waitFor({ state: 'detached' });
+  await page.locator('#sos-ordre-fin').waitFor({ state: 'hidden' });
+  await page.click('#form-sos-ordre .setting-cancel');
+  await fenetre(julie).waitFor({ state: 'detached' });
+
+  // Écran court : « Enregistrer » se voit tout de suite, et la question « Enregistrer vos changements ? » aussi.
+  const taille = page.viewportSize();
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.click('#volume-card .setting-modify');
+  await fenetre(julie).waitFor();
+  const visible = (sel) => page.locator(sel).evaluate((e) => {
+    const r = e.getBoundingClientRect();
+    const b = e.closest('.dialog').getBoundingClientRect();
+    return r.height > 0 && r.top >= b.top && r.bottom <= b.bottom && e.contains(document.elementFromPoint(r.x + 5, r.y + r.height / 2));
+  });
+  await page.waitForFunction(() => document.querySelector('.dialog-reglage').getAnimations().length === 0);
+  assert.ok(await visible('#form-volume button[type=submit]'), '« Enregistrer » à l\'écran');
+  await page.locator('#volume-sonnerie').fill('50');
+  await fenetre(julie).locator('.dialog-croix').click();
+  assert.ok(await visible('#form-volume .quitter-mot'), 'la question à l\'écran');
+  assert.ok(await visible('#form-volume button[type=submit]'), 'et ses boutons');
+  await page.click('#form-volume .setting-cancel');
+  await fenetre(julie).waitFor({ state: 'detached' });
+  await page.setViewportSize(taille);
+
+  const vue = new Date(Date.now() - 10 * 86_400_000);
+  await fiche.update({ lastOnline: s.Timestamp.fromDate(vue) });
+  await page.locator('#tablette-etat', { hasText: /^Hors ligne, vue le \d+(er)? \S+$/ }).waitFor();
+});
