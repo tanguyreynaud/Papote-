@@ -890,6 +890,23 @@ document.addEventListener('visibilitychange', () => {
   if (introAFaire()) accueilPremiereFois();
 });
 
+// La tablette vient d'arriver, appli ouverte sur l'attente : tout l'accueil change d'un coup, un petit mot dit pourquoi.
+// Installée pendant que le téléphone dormait, elle n'est connue qu'une ou deux secondes après le retour : trop tard pour
+// l'écouteur ci-dessus, « La tablette est arrivée » attendait encore le retour suivant (31/12). Rien touché depuis : la voilà.
+let attenduePour = null; // famille dont l'accueil montrait l'attente
+function tabletteVientDArriver() {
+  if (membresDuCache || !tabletMembers.length || attenduePour !== session?.fid) return;
+  attenduePour = null;
+  const { fid } = session;
+  setTimeout(() => {
+    if (session?.fid !== fid) return;
+    const depuisRetour = Date.now() - revenuLe;
+    if (depuisRetour < 15_000 && dernierGeste < performance.now() - depuisRetour && introAFaire()
+      && accueilLibre() && !document.querySelector('.sheet:not([hidden])')) { accueilPremiereFois(); return; }
+    if (!$('view-home').hidden && $('call').hidden && $('incoming').hidden) toast('La tablette est arrivée', 4000);
+  }, 0);
+}
+
 function montrerGuide() {
   if (!session || guideDejaVu() || document.querySelector('.guide-back') || !$('sheet-post').hidden) return;
   // Le petit guide est pour un nouveau venu. Quelqu'un qui est dans la famille depuis plus d'un jour l'a déjà vu : sur
@@ -923,7 +940,7 @@ function montrerGuide() {
 // Rien d'autre à l'écran que l'accueil (pas d'appel, de feuille, de fenêtre ni de guide).
 function accueilLibre() {
   return !$('view-home').hidden && $('call').hidden && $('incoming').hidden && $('sheet-post').hidden
-    && $('sheet-reminder').hidden && !document.querySelector('.dialog-back:not(.closing), .guide-back');
+    && $('sheet-reminder').hidden && !document.querySelector('.dialog-back:not(.closing), .guide-back, #configurer:not(.configurer-sort)');
 }
 
 // Famille préparée à la commande dont la tablette n'est vraiment pas encore entrée : seulement d'après les fiches
@@ -939,7 +956,10 @@ function tabletteEnRoute() {
   if (fam?.abonnement?.statut === 'resilie' || fam?.colis?.etape === 'annulee') return false;
   // Déjà réglée (reglee, écrit une fois la tablette là) puis sortie de la famille (remise à zéro, perte) : elle n'est plus
   // « en route ». installation.etape ne le dit pas : une famille préparée est « fini » dès la commande.
-  return !!((fam?.installation?.preparee && !fam.reglee) || fam?.chezPapote) && !membresDuCache && !tabletMembers.length;
+  // Retour sur l'appli après une minute : les fiches sont redemandées. Le serveur a déjà dit « pas encore là » : l'attente
+  // reste, elle laissait place à l'accueil entier un instant (31/12).
+  return !!((fam?.installation?.preparee && !fam.reglee) || fam?.chezPapote)
+    && (!membresDuCache || attenduePour === session.fid) && !tabletMembers.length;
 }
 // Tablette encore chez Papote (préparation du colis, réparation ; Tanguy, 23/12) : dans la famille, mais pour les proches
 // elle n'est pas arrivée (jamais « en ligne », pas d'appel). Statut écrit par le serveur (functions/chez-papote.js).
@@ -3062,10 +3082,14 @@ const INTRO_PAUSE_MS = 400;
 // d'une famille réglée depuis des jours (vrai essai de Tanguy, 10/12). Deux souvenirs qui suivent la famille partout :
 // families/{fid}.reglee, écrit dès qu'un responsable a fini ou passé ce guide (plus personne ne le revoit), et, pour
 // les familles d'avant ce champ, la tablette entrée dans la famille depuis plus d'un jour.
+// Depuis le 24/12, la tablette entre dans la famille chez Papote, des jours avant d'arriver : sa date d'entrée ne dit plus
+// rien, et « La tablette est arrivée » ne s'ouvrait plus pour personne (31/12). Seul reglee compte alors.
+const ENTREE_CHEZ_PAPOTE_DEPUIS = Date.UTC(2026, 11, 24);
 function tabletteDejaReglee() {
   if (session.family.reglee) return true;
   const entrees = tabletMembers.map((m) => m.joinedAt?.toMillis?.()).filter((t) => typeof t === 'number');
-  return entrees.length > 0 && Date.now() - Math.min(...entrees) > UN_JOUR_MS;
+  const entree = Math.min(...entrees);
+  return entrees.length > 0 && entree < ENTREE_CHEZ_PAPOTE_DEPUIS && Date.now() - entree > UN_JOUR_MS;
 }
 
 function introAFaire({ sansTablette = false } = {}) {
@@ -3243,9 +3267,11 @@ function showIntroTablette() {
     const volumes = Object.fromEntries(Object.entries(NIVEAUX_SON[reponses.son] || {}).filter(([c, v]) => v !== sons[c]));
     // Une écriture par réglage : chaque règle n'accepte qu'un champ (avec rev) à la fois.
     const ecrire = (data) => updateDoc(doc(db, 'families', session.fid), { ...data, rev: increment(1) });
-    await ecrire({ veille: veilleChoisie(de, a) });
-    if (Object.keys(volumes).length) await ecrire(volumes);
-    await ecrire({ options });
+    // Sans réseau, l'écriture n'échoue pas, elle attend : « Continuer » restait gris sans un mot (31/12). Réseau perdu en
+    // route : gardé, dit après 15 s, comme les réglages.
+    if (horsReseau()) throw new PasDeReseauError();
+    await ecrireReglage(Promise.all([ecrire({ veille: veilleChoisie(de, a) }),
+      ...(Object.keys(volumes).length ? [ecrire(volumes)] : []), ecrire({ options })]));
   }
 
   $i('.pas-retour').addEventListener('click', () => aller(i - 1));
@@ -3268,7 +3294,7 @@ function showIntroTablette() {
       try {
         await enregistrer();
       } catch (err) {
-        console.error(err);
+        (err?.code === 'pas-de-reseau' ? console.warn : console.error)(err);
         showError($i('.intro-error'), "L'enregistrement a échoué. Vérifiez la connexion et réessayez.");
         return;
       } finally {
@@ -3278,6 +3304,7 @@ function showIntroTablette() {
     }
     aller(i + 1);
   });
+  effacerToast(); // « La tablette est arrivée » cachait « Commencer »
   document.body.append(back); // d'abord dans la page : la scène se mesure
   render();
   changeeLe = -Infinity; // la première page répond tout de suite
@@ -12486,6 +12513,7 @@ function renderPreparee() {
   $('tablette-en-route').hidden = !reparation;
   $('tablette-en-route').textContent = reparation || '';
   renderAttente(enRoute && !reparation, fam);
+  if (enRoute && !reparation) attenduePour = session.fid; else tabletteVientDArriver();
   majTexteSos();
   $('aide-sos').textContent = textesSos(surBox(fam.abonnement)).aide;
 }
