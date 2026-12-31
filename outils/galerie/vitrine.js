@@ -111,8 +111,8 @@ async function bulle(p) {
   await p.locator('.ps-bouton').click();
 }
 
-// Chat (1/12) : le bonjour puis chaque réponse s'écrivent mot après mot ; la capture attend la fin de l'écriture.
-const BONJOUR = 2400; // « en train d'écrire » 0,7 s, puis une vingtaine de mots
+// Chat (1/12) : chaque réponse s'écrit mot après mot ; la capture attend la fin de l'écriture.
+const BONJOUR = 800; // la fenêtre monte, le bonjour et les questions sont là
 const REPONSE = 3200; // une réponse : 1,6 s d'écriture au plus, puis ses boutons en fondu
 // « Être rappelé » n'est plus sous chaque réponse (Tanguy, 04/12) ; quand l'assistant passe la main, un bouton
 // « Contacter l’équipe » ouvre le formulaire (Tanguy, 17/12 : jamais ouvert tout seul).
@@ -141,13 +141,13 @@ const SCENES = [
   { groupe: 'Accueil', titre: 'Chat : demande de rappel, champ manquant', fichier: 'accueil.html', routes: passeLaMain, faire: async (p) => {
     await bulle(p); await pause(p, BONJOUR); await p.locator('.ps-idees button').first().click(); await pause(p, REPONSE);
     await p.locator('.ps-contacter').click(); await pause(p, 500);
-    await p.getByRole('button', { name: 'Être rappelé', exact: true }).click(); await pause(p, 500);
+    await p.locator('.ps-rappel button[type=submit]').click(); await pause(p, 500);
   } },
   { groupe: 'Accueil', titre: 'Chat : demande de rappel envoyée', fichier: 'accueil.html', routes: passeLaMain, faire: async (p) => {
     await bulle(p); await pause(p, BONJOUR); await p.locator('.ps-idees button').first().click(); await pause(p, REPONSE);
     await p.locator('.ps-contacter').click(); await pause(p, 500);
-    for (const [label, v] of [['Votre prénom', 'Marie'], ['Votre nom', 'Dupont'], ['Votre téléphone', '06 12 34 56 78'], ['Votre e-mail', 'marie@exemple.fr']]) await p.getByLabel(label).fill(v);
-    await p.getByRole('button', { name: 'Être rappelé', exact: true }).click(); await pause(p, 1000);
+    for (const [label, v] of [['Prénom', 'Marie'], ['Nom', 'Dupont'], ['Téléphone', '06 12 34 56 78'], ['E-mail', 'marie@exemple.fr']]) await p.locator('.ps-rappel').getByLabel(label, { exact: true }).fill(v);
+    await p.locator('.ps-rappel button[type=submit]').click(); await pause(p, 1000);
   } },
   { groupe: 'Accueil', titre: 'Accueil : menu ☰ ouvert (téléphone)', fichier: 'accueil.html', faire: async (p) => {
     if (await p.locator('#menu-bouton').isVisible()) { await p.click('#menu-bouton'); await pause(p, 400); }
