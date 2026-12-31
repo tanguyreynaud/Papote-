@@ -132,13 +132,11 @@ body.night .jx-apercu rect.p { fill: #6d66c9; }
 body.night .view.jeux { background: #1a1828; }
 body.night .jx-titre, body.night .jx-nom, body.night .jx-mot-a-trouver, body.night .jx-case { color: #e6e3f0; }
 body.night .jx-aide, body.night .jx-theme { color: #aaa4c2; }
-body.night .jx-btn:not(.plein), body.night .jx-tuile, body.night .jx-grille { background: #252238; color: #c7c2f0; border-color: #3a3556; }
+body.night .jx-btn:not(.plein), body.night .jx-tuile:not([data-jeu]), body.night .jx-grille { background: #252238; color: #c7c2f0; border-color: #3a3556; }
 body.night .jx-mot-a-trouver.trouve { color: #4ade80; }
 body.night .jx-case.trouve { color: #1a1828; }
 body.night .jx-carte .jx-face, body.night .jx-mini-cartes i { opacity: .82; }
 body.night .jx-carte .jx-dos, body.night .jx-mini-cartes i.jx-mini-dos { background: #3730a3; }
-body.night .jx-mini-grille i { color: #e6e3f0; }
-body.night .jx-mini-grille i.t { background: #3a3556; color: #c7c2f0; }
 
 /* ---------- Bouton « Jeux » de l'accueil : à côté d'« Appeler » ---------- */
 
@@ -344,8 +342,6 @@ body.night .jx-mini-grille i.t { background: #3a3556; color: #c7c2f0; }
 
 body.night .jx-rami .jx-table, body.night .jx-tapis { background: #1f4a39; border-color: #18392c; }
 body.night .jeux.jx-jetons .jx-table { background: #5d4029; border-color: #473020; }
-body.night .jx-tuile[data-jeu] { background: #252238; border-color: #3a3556; }
-body.night .jx-t-mots .jx-mini-grille i { color: #e6e3f0; }
 body.night .an-bravo { background: #252238; color: #e6e3f0; }
 
 /* ---------- Puzzle (24/12) ---------- */
@@ -592,9 +588,8 @@ body.night .jeux.jx-jetons .jx-table { background: #5d4029; }
 .jx-t-mots { background: #1878b4; background: -webkit-linear-gradient(-45deg, #0b6aa8, #1f86c4); background: linear-gradient(135deg, #0b6aa8, #1f86c4); }
 .jx-t-mots .jx-mini-grille { box-sizing: content-box; padding: 1vmin 1.6vmin; border-radius: 2vmin; background: #fff; }
 .jx-reprendre { position: absolute; top: 0; right: 0; padding: .9vmin 2.2vmin 1vmin; border-radius: 0 5vmin 0 3vmin; background: #fbbf24; color: #22201d; font-family: 'Atkinson Hyperlegible', sans-serif; font-weight: 700; font-size: 3.6vmin; line-height: 1.2; }
-body.night .jx-tuiles .jx-tuile[data-jeu] { background: #252238; color: #c7c2f0; }
-body.night .jx-tuile[data-jeu] .jx-nom { color: #c7c2f0; }
-body.night .jx-t-mots .jx-mini-grille { background: none; }
+/* Le soir, les jeux gardent leurs couleurs, adoucies comme dans Loisirs (Tanguy, 31/12). */
+body.night .jx-tuiles .jx-tuile[data-jeu] { box-shadow: none; -webkit-filter: brightness(.78); filter: brightness(.78); }
 body.night .jx-reprendre { background: #b98a1a; }
 .jx-tuile.commencee .jx-dessin { -webkit-transform: translateY(2.6vmin) scale(.76); transform: translateY(2.6vmin) scale(.76); }
 .jx-t-mots .jx-mini-grille i.t { background: #fde68a; }

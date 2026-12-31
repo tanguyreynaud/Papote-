@@ -169,7 +169,7 @@ test('Le 1er essai a sonné, puis internet se coupe : « Personne n’a encore r
   } finally { await b.fermer(); }
 });
 
-test('Téléphone oui, internet non, personne ne décroche en deux tours : « La famille a reçu votre SOS », pas 3 min de silence', async () => {
+test('Téléphone oui, internet non, personne ne décroche en deux tours : « Votre SOS est parti », pas 3 min de silence', async () => {
   const b = await tablette({ telephone: true, reseau: reseau(false, true) });
   try {
     for (let i = 0; i < 4; i++) {
@@ -178,7 +178,7 @@ test('Téléphone oui, internet non, personne ne décroche en deux tours : « La
     }
     assert.deepStrictEqual(await departs(b), [2], 'après les deux tours, l’appel par internet');
     await b.avancer(16000);
-    assert.match(await ecran(b), /La famille a reçu votre SOS/);
+    assert.match(await ecran(b), /Votre SOS est parti/);
     await b.avancer(60000);
     assert.strictEqual((await tel(b)).length, 4, 'les deux tours ne recommencent pas');
     await sansErreur(b);
@@ -411,7 +411,7 @@ for (const smsKo of [false, true]) {
         assert.match(await ecran(b), /Décrocher/);
         await raccrocheSeule(b);
         await b.avancer(9000);
-        const attendu = smsKo ? /Personne n’a encore répondu.*Appeler le 15/ : /La famille a reçu votre SOS.*Appeler le 15/;
+        const attendu = smsKo ? /Personne n’a encore répondu.*Appeler le 15/ : /Votre SOS est parti.*Appeler le 15/;
         assert.match(await ecran(b), attendu);
         await b.avancer(60000);
         assert.match(await ecran(b), attendu, 'elle reste');
@@ -534,7 +534,7 @@ test('Ligne bloquée, puis le SMS finit par partir : l’écran le dit, et la fa
       if (apres) await b.avancer(10 * 60000);
       await b.etat({ smsEtat: 'parti' });
       await b.avancer(4000);
-      if (!apres) assert.match(await ecran(b), /La famille a reçu votre SOS/);
+      if (!apres) assert.match(await ecran(b), /Votre SOS est parti/);
       await b.etat({ reseau: reseau(true, true) });
       await b.avancer(12000);
       assert.strictEqual(await retard(b), null);

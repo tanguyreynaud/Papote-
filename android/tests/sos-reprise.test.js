@@ -145,7 +145,7 @@ test('A47-1 : l’appel de Paul s’est fini pendant la relance : Julie est appe
     assert.strictEqual((await b.appels('sendSms')).length, 0);
     assert.deepStrictEqual(await appelsTel(b), ['0612345678']);
     assert.match(await ecran(b), /SOS : on appelle Julie/);
-    assert.match(await ecran(b), /reçu votre SOS par SMS/, 'le SMS parti avant la relance compte toujours');
+    assert.match(await ecran(b), /Votre SOS est parti par SMS/, 'le SMS parti avant la relance compte toujours');
     // Julie et Marc ne répondent pas : un 2e tour des trois proches 5 s plus tard (Tanguy, 11/12 : avant, l'appel
     // par internet partait dès la fin du 1er tour), puis l'appel par internet (2e essai, alerte du serveur).
     const MARC = { sortant: true, numero: '0611111111', uid: 'marc', name: 'Marc' };
@@ -241,7 +241,7 @@ test('A47-2 : deuxième SOS 2 min après le premier (et après une relance) : pa
     await b.avancer(5500);
     assert.strictEqual((await b.appels('sendSms')).length, 0, 'pas de 2e SMS');
     assert.deepStrictEqual(await appelsTel(b), ['0700000000'], 'Paul rappelé quand même');
-    assert.match(await ecran(b), /reçu votre SOS par SMS/, 'la famille a bien le SMS d’il y a 2 min');
+    assert.match(await ecran(b), /Votre SOS est parti par SMS/, 'la famille a bien le SMS d’il y a 2 min');
     // Relance de Papote : l'heure du dernier SMS est gardée.
     await b.avancer(6000);
     await b.android('onGsm', { etat: 'enLigne', ...PAUL });

@@ -298,7 +298,7 @@ test('SOS par téléphone : un SMS aux proches de l’ordre, Paul (responsable) 
     assert.deepStrictEqual((await b.appels('phoneCall')).map((a) => a.args[0]), ['0700000000']);
     // Un écran SOS clair, pas « Appel vers Paul… » (galerie du 29/10).
     assert.match(await b.texte('.call-out .call-title'), /SOS : on appelle Paul/);
-    assert.match(await b.texte('.call-out'), /La famille a reçu votre SOS par SMS/);
+    assert.match(await b.texte('.call-out'), /Votre SOS est parti par SMS/);
     assert.ok(await b.page.evaluate(() => /\bsos\b/.test(document.querySelector('.call-out').className)), 'classe sos');
     await b.android('onGsm', { etat: 'appel', sortant: true, numero: '0700000000', uid: 'paul', name: 'Paul' });
     assert.match(await b.texte('.call-out .call-title'), /SOS : on appelle Paul/);
@@ -337,7 +337,7 @@ test('SOS par téléphone : personne ne décroche, pas d’appel internet → l�
     assert.strictEqual((await b.appels('phoneCall')).length, 2);
     // appels.js ne charge pas (appelsKo) : pas de 2e essai par internet. Le SMS du SOS est parti (banc) :
     // l'écran le dit, sans promettre de rappel (audits Fable et promesses, 05/11).
-    assert.match(await b.texte('.call-out'), /La famille a reçu votre SOS/);
+    assert.match(await b.texte('.call-out'), /Votre SOS est parti/);
     assert.doesNotMatch(await b.texte('.call-out'), /va vous rappeler/);
     await sansErreur(b);
   } finally { await b.fermer(); }
@@ -408,7 +408,7 @@ test('« Appel vers Julie… » sans aucun état d’Android : fermé au bout de
   } finally { await b.fermer(); }
 });
 
-test('la photo du proche a un cadre indigo fin, coins carrés, sans ombre ni animation ; vert en ligne', async () => {
+test('la photo du proche a les coins arrondis, sans cadre ni animation ; contour vert en ligne', async () => {
   const b = await tablette();
   try {
     const cadre = () => b.page.evaluate(() => {
@@ -419,15 +419,14 @@ test('la photo du proche a un cadre indigo fin, coins carrés, sans ombre ni ani
     await b.android('onFamily', { ...PROCHES, faces: { julie: PHOTO } });
     await b.android('onGsm', { etat: 'sonne', sortant: false, uid: 'julie', name: 'Julie' });
     let c = await cadre();
-    assert.ok(c.largeur >= 5 && c.largeur <= 10, `cadre fin : ${c.largeur}px`);
-    assert.strictEqual(c.couleur, 'rgb(79, 70, 229)');
-    assert.strictEqual(c.rayon, '0px', 'coins carrés');
+    // Coins arrondis choisis par Tanguy le 25/12 : ils remplacent le cadre indigo à coins carrés du 02/11.
+    assert.strictEqual(c.largeur, 0, 'plus de cadre indigo');
+    assert.ok(parseFloat(c.rayon) >= 15, `coins arrondis : ${c.rayon}`);
     assert.strictEqual(c.ombre, 'none');
     assert.strictEqual(c.animation, 'none');
     await b.android('onGsm', { etat: 'enLigne', sortant: false, uid: 'julie', name: 'Julie' });
     c = await cadre();
-    assert.strictEqual(c.couleur, 'rgb(22, 163, 74)', 'vert en ligne');
-    assert.strictEqual(c.ombre, 'none');
+    assert.match(c.ombre, /^rgb\(22, 163, 74\) 0px 0px 0px [5-9]/, 'contour vert en ligne');
     await sansErreur(b);
   } finally { await b.fermer(); }
 });

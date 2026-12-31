@@ -282,7 +282,9 @@ public class MainActivity extends Activity implements Sync.Listener {
         prepareTts();
         wifi = new Wifi(this, admin());
         smsAlert = new SmsAlert(this, prefs, wifi);
-        handleIntent(getIntent());
+        // Écran refait (page arrêtée, Android manque de mémoire) : l'ordre d'ouverture a déjà été suivi, jamais deux fois.
+        if (savedInstanceState == null) handleIntent(getIntent());
+        ordreSuivi();
         setupDeviceOwner();
         setVolumes();
         registerReceiver(screenOff, new IntentFilter(Intent.ACTION_SCREEN_OFF));
@@ -346,6 +348,13 @@ public class MainActivity extends Activity implements Sync.Listener {
         }
     };
 
+    /** Appel vidéo ou téléphone en cours ou qui sonne (sans le SOS) : une vidéo reçue attend la fin (Sync, ap06). */
+    static boolean enAppel() {
+        MainActivity a = courante;
+        CallAudio audio = a == null ? null : a.callAudio;
+        return (audio != null && audio.busy()) || AppelGsm.enCours();
+    }
+
     /** Pour Charge : ni fenêtre de relance ni redémarrage pendant un appel (vidéo ou téléphone) ou un SOS. */
     static boolean occupee() {
         MainActivity a = courante;
@@ -361,13 +370,31 @@ public class MainActivity extends Activity implements Sync.Listener {
     @Override
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
-        setIntent(intent);
         handleIntent(intent);
+        ordreSuivi();
+    }
+
+    /** L'ordre reçu par câble est suivi une seule fois : l'écran refait plus tard ne doit pas requitter la famille. */
+    private void ordreSuivi() {
+        setIntent(new Intent(Intent.ACTION_MAIN));
     }
 
     /** Débogage USB allumé (l'activité est ouverte aux autres applis, un essai ne doit pas se lancer tout seul). */
     private boolean adbBranche() {
         return Settings.Global.getInt(getContentResolver(), Settings.Global.ADB_ENABLED, 0) == 1;
+    }
+
+    /** false : ordre d'atelier venu d'ailleurs que d'un câble, à ignorer (rien n'est fait, une ligne au journal). */
+    private boolean ordreAtelierPermis(Intent intent) {
+        String recu = null;
+        for (String o : Atelier.ORDRES) if (intent.hasExtra(o)) { recu = o; break; }
+        if (recu == null) return true;
+        boolean ecrite = intent.hasExtra(Intent.EXTRA_REFERRER) || intent.hasExtra(Intent.EXTRA_REFERRER_NAME);
+        android.net.Uri origine = ecrite ? null : getReferrer();
+        String appli = origine == null ? null : origine.getHost();
+        if (Atelier.permis(adbBranche(), ecrite, appli)) return true;
+        Journal.log(this, "Ordre d'atelier « " + recu + " » ignoré : pas venu par câble" + (appli == null ? "" : " (" + appli + ")"));
+        return false;
     }
 
     private void handleIntent(Intent intent) {
@@ -384,7 +411,7 @@ public class MainActivity extends Activity implements Sync.Listener {
             if (!isDeviceOwner()) {
                 Journal.log(this, "Remise à l'état usine refusée : Papote n'est pas en mode kiosque");
             } else if (!autorise) {
-                Journal.log(this, "Remise à l'état usine refusée : code différent (n° de série lu : " + serie + ")");
+                Journal.log(this, "Remise à l'état usine refusée : code différent");
             } else {
                 Journal.log(this, "Remise à l'état usine demandée");
                 try {
@@ -401,6 +428,8 @@ public class MainActivity extends Activity implements Sync.Listener {
             }
             return;
         }
+        // Tout ce qui suit ne vient que des scripts d'installation, par câble (Atelier).
+        if (!ordreAtelierPermis(intent)) return;
         // Clé App Check de la tablette, posée par installer-tablette.ps1 (jamais écrite ailleurs).
         String appCheckKey = intent.getStringExtra("appCheckKey");
         if (appCheckKey != null && appCheckKey.matches("[A-Za-z0-9_-]{20,100}")) {
@@ -416,7 +445,9 @@ public class MainActivity extends Activity implements Sync.Listener {
         // Remise sur l'écran Bienvenue (test du parcours client) : quitte la famille, sans rien effacer d'autre.
         if (intent.getBooleanExtra("bienvenue", false) && sync != null) {
             sync.resetToWelcome();
-            callPage("onLeave", new JSONObject());
+            JSONObject bienvenue = new JSONObject();
+            try { bienvenue.put("bienvenue", true); } catch (org.json.JSONException ignored) { }
+            callPage("onLeave", bienvenue);
             // La page repart de zéro (appels compris) : plus rien de l'ancienne famille en mémoire.
             handler.postDelayed(() -> {
                 android.webkit.WebStorage.getInstance().deleteAllData();
@@ -924,12 +955,19 @@ public class MainActivity extends Activity implements Sync.Listener {
 
         /**
          * Test du son demandé par le téléphone du proche (commande « son », lue par appels.js) :
-         * « sonnerie » = 3 s de la sonnerie d'appel, « voix » ou « appel » = une phrase, au volume demandé
+         * « sonnerie » = 6 s de la sonnerie d'appel, « voix » ou « appel » = une phrase, au volume demandé
          * (10-100). Chaque essai coupe le son de l'essai d'avant (EssaiSon).
+         * id : l'ordre du téléphone ; la page reçoit onEssaiSon { id, etat } au vrai début et à la vraie fin du son.
          */
         @JavascriptInterface
-        public void testSon(String quoi, int volume, String texte) {
-            handler.post(() -> playSoundTest(quoi, volume, texte));
+        public void testSon(String quoi, int volume, String texte, String id) {
+            handler.post(() -> playSoundTest(quoi, volume, texte, id));
+        }
+
+        /** « Arrêter » sur le téléphone du proche : cet essai se tait, la tablette reprend ses volumes. */
+        @JavascriptInterface
+        public void arreterSon(String id) {
+            handler.post(() -> { if (essai.arreter(id)) reprendreVolumes(0); });
         }
 
         /** Code d'appairage en cours (pour l'inscription du compte des appels), ou null. */
@@ -943,7 +981,12 @@ public class MainActivity extends Activity implements Sync.Listener {
             // Papote en pause (abonnement) : pas de sonnerie.
             if (on && enPause()) return;
             // Un vrai appel pendant un essai de la sonnerie : la fin programmée de l'essai ne le coupe pas.
-            handler.post(() -> { essai.appelReel(); callAudio.ring(on); });
+            // « Plus de sonnerie » alors qu'aucun appel ne sonne : l'essai va jusqu'au bout.
+            handler.post(() -> {
+                if (on) essai.appelReel();
+                else if (essai.sonne()) return;
+                callAudio.ring(on);
+            });
         }
 
         // ----- Redémarrage à la main (volume bas tenu 10 s) -----
@@ -1218,13 +1261,20 @@ public class MainActivity extends Activity implements Sync.Listener {
         return b >= 0 && b < 0.05f;
     }
 
+    /** Appel (vidéo, téléphone, SOS) en cours ou qui sonne : l'écran n'est pas photographié. */
+    @Override public boolean ecranEnAppel() {
+        CallAudio audio = callAudio;
+        return (audio != null && audio.aLEcran()) || AppelGsm.enCours();
+    }
+
     /**
-     * Ordre « ecran » : photo de la fenêtre de Papote (PixelCopy : ce qui est vraiment à l'écran, vidéos et appel
-     * compris), réduite à 960 px de large au plus et en JPEG léger (≈ 60 à 120 Ko : carte SIM de 1 Go).
-     * Appelé hors du fil principal ; attend la photo 5 s au plus. null si Papote n'est pas devant.
+     * Ordre « ecran » : photo de la fenêtre de Papote (PixelCopy : ce qui est vraiment à l'écran, vidéos
+     * comprises, jamais pendant un appel), réduite à 960 px de large au plus et en JPEG léger (≈ 60 à 120 Ko : carte SIM de 1 Go).
+     * Appelé hors du fil principal ; attend la photo 5 s au plus. null si Papote n'est pas devant, ou si un appel
+     * commence pendant la photo (regardé avant et après : jamais l'image de Mamie ni d'un proche en vidéo).
      */
     @Override public byte[] onCaptureEcran() {
-        if (!aLEcran) return null;
+        if (!aLEcran || ecranEnAppel()) return null;
         final android.view.View vue = getWindow().getDecorView();
         final int w = vue.getWidth(), h = vue.getHeight();
         if (w <= 0 || h <= 0) return null;
@@ -1232,9 +1282,10 @@ public class MainActivity extends Activity implements Sync.Listener {
         final java.util.concurrent.CountDownLatch fini = new java.util.concurrent.CountDownLatch(1);
         final boolean[] reussi = { false };
         handler.post(() -> {
+            if (ecranEnAppel()) { fini.countDown(); return; }
             try {
                 android.view.PixelCopy.request(getWindow(), plein, (code) -> {
-                    reussi[0] = code == android.view.PixelCopy.SUCCESS;
+                    reussi[0] = code == android.view.PixelCopy.SUCCESS && !ecranEnAppel();
                     fini.countDown();
                 }, handler);
             } catch (Exception e) {
@@ -1580,7 +1631,13 @@ public class MainActivity extends Activity implements Sync.Listener {
     // Après un essai, la tablette reprend les volumes enregistrés : un essai suivi d'« Annuler » dans
     // l'app laissait la sonnerie ou les médias au niveau essayé jusqu'au prochain démarrage.
     private boolean essaiSon;
+    // Repris à la vraie fin du son (29/12 ; avant, 12 s après la demande : une phrase dite tard changeait de niveau en route).
     private final Runnable volumesEnregistres = () -> { essaiSon = false; setVolumes(); };
+
+    private void reprendreVolumes(long dans) {
+        handler.removeCallbacks(volumesEnregistres);
+        handler.postDelayed(volumesEnregistres, dans);
+    }
 
     // Un seul son à la fois : chaque essai coupe le précédent (EssaiSon, Tanguy 19/11).
     private final EssaiSon essai = new EssaiSon(new EssaiSon.Sortie() {
@@ -1591,14 +1648,14 @@ public class MainActivity extends Activity implements Sync.Listener {
             int flux = "sonnerie".equals(quoi) ? AudioManager.STREAM_RING : AudioManager.STREAM_MUSIC;
             am.setStreamVolume(flux, am.getStreamMaxVolume(flux) * pourcent / 100, 0);
         }
-        @Override public void sonnerie(boolean on) { callAudio.ring(on); }
-        @Override public void parler(String texte) {
+        @Override public boolean sonnerie(boolean on) { return callAudio.ring(on); }
+        @Override public void parler(String texte, String id) {
             // Voix Google (fichier préparé par le serveur, gardé par Sync) si elle dit exactement cette phrase ;
             // sinon, ou fichier illisible : la voix d'Android (hors ligne, tablette pas encore synchronisée).
             java.io.File voix = sync == null ? null : sync.voixEssai(texte);
-            if (voix != null && jouerVoixEssai(voix, texte)) return;
+            if (voix != null && jouerVoixEssai(voix, texte, id)) return;
             ttsPendingGuide = false;
-            speakNow(texte);
+            speakNow(texte, VOIX_ESSAI + id);
         }
         @Override public void taire() {
             stopVoixEssai();
@@ -1607,12 +1664,29 @@ public class MainActivity extends Activity implements Sync.Listener {
         }
         @Override public void plusTard(Runnable r, long ms) { handler.postDelayed(r, ms); }
         @Override public void annuler(Runnable r) { handler.removeCallbacks(r); }
+        @Override public void etat(String id, String etat) {
+            // Un vrai appel sonne tout de suite à son niveau ; sinon un souffle, le temps que les derniers sons sortent.
+            if (EssaiSon.APPEL.equals(etat)) reprendreVolumes(0);
+            else if (EssaiSon.FIN.equals(etat) || EssaiSon.ECHEC.equals(etat)) reprendreVolumes(400);
+            try {
+                callPage("onEssaiSon", new JSONObject().put("id", id).put("etat", etat));
+            } catch (Exception ignored) { }
+        }
     });
+    /** Phrase de l'essai du son dite par la voix d'Android : son nom chez le moteur de voix, suivi de l'ordre. */
+    private static final String VOIX_ESSAI = "essai:";
+
+    /** Le moteur de voix (autre fil) a commencé ou fini la phrase d'un essai. */
+    private void voixDEssai(String nom, boolean debut, boolean ok) {
+        if (nom == null || !nom.startsWith(VOIX_ESSAI)) return;
+        String id = nom.substring(VOIX_ESSAI.length());
+        handler.post(() -> { if (debut) essai.voixCommence(id); else essai.voixFinie(id, ok); });
+    }
 
     /** Phrase de l'essai du son dite par la voix Google (fichier local), sur le flux des médias comme la voix d'Android. */
     private android.media.MediaPlayer voixEssai;
 
-    private boolean jouerVoixEssai(java.io.File fichier, String texte) {
+    private boolean jouerVoixEssai(java.io.File fichier, String texte, String id) {
         stopVoixEssai();
         android.media.MediaPlayer mp = new android.media.MediaPlayer();
         try {
@@ -1620,18 +1694,19 @@ public class MainActivity extends Activity implements Sync.Listener {
                     .setUsage(android.media.AudioAttributes.USAGE_MEDIA)
                     .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SPEECH).build());
             mp.setDataSource(fichier.getAbsolutePath());
-            mp.setOnCompletionListener(m -> { if (voixEssai == m) voixEssai = null; m.release(); });
+            mp.setOnCompletionListener(m -> { boolean courant = voixEssai == m; if (courant) voixEssai = null; m.release(); if (courant) essai.voixFinie(id, true); });
             // Fichier abîmé en cours de lecture : la phrase est dite par la voix d'Android (si c'est toujours cet essai).
             mp.setOnErrorListener((m, quoi, extra) -> {
                 boolean courant = voixEssai == m;
                 if (courant) voixEssai = null;
                 m.release();
-                if (courant) { ttsPendingGuide = false; speakNow(texte); }
+                if (courant) { ttsPendingGuide = false; speakNow(texte, VOIX_ESSAI + id); }
                 return true;
             });
             mp.prepare();
             voixEssai = mp;
             mp.start();
+            essai.voixCommence(id);
             return true;
         } catch (Exception e) {
             Log.w(TAG, "Voix de l'essai du son", e);
@@ -1649,14 +1724,14 @@ public class MainActivity extends Activity implements Sync.Listener {
         mp.release();
     }
 
-    private void playSoundTest(String quoi, int volume, String texte) {
+    private void playSoundTest(String quoi, int volume, String texte, String id) {
         essaiSon = true;
-        handler.removeCallbacks(volumesEnregistres);
-        handler.postDelayed(volumesEnregistres, 12_000);
+        reprendreVolumes(40_000); // au plus tard ; d'habitude à la fin du son
         try {
-            essai.jouer(quoi, volume, texte);
+            essai.jouer(quoi, volume, texte, id);
         } catch (Exception e) {
             Log.w(TAG, "Test du son", e);
+            essai.voixFinie(id, false);
         }
     }
 
@@ -1667,6 +1742,7 @@ public class MainActivity extends Activity implements Sync.Listener {
     private boolean ttsReady;
     private boolean ttsFailed;
     private String ttsPending;
+    private String ttsPendingNom = "papote";
     private boolean ttsPendingGuide;
     private volatile boolean lectureEnCours;
 
@@ -1682,7 +1758,7 @@ public class MainActivity extends Activity implements Sync.Listener {
             if (!ttsReady) {
                 ttsFailed = true;
                 Journal.log(this, "Lecture à voix haute indisponible");
-                if (ttsPending != null) { ttsPending = null; speechState("done"); }
+                if (ttsPending != null) { ttsPending = null; voixDEssai(ttsPendingNom, false, false); speechState("done"); }
                 return;
             }
             tts.setLanguage(java.util.Locale.FRANCE);
@@ -1704,12 +1780,12 @@ public class MainActivity extends Activity implements Sync.Listener {
             }
             tts.setSpeechRate(0.85f); // un peu plus lent, plus facile à suivre
             tts.setOnUtteranceProgressListener(new android.speech.tts.UtteranceProgressListener() {
-                @Override public void onStart(String id) { if (!"prechauffage".equals(id)) speechState("speaking"); }
-                @Override public void onDone(String id) { if (!"prechauffage".equals(id)) { lectureEnCours = false; speechState("done"); } }
-                @Override public void onError(String id) { if (!"prechauffage".equals(id)) { lectureEnCours = false; speechState("done"); } }
-                @Override public void onStop(String id, boolean interrupted) { if (!"prechauffage".equals(id)) { lectureEnCours = false; speechState("done"); } }
+                @Override public void onStart(String id) { if (!"prechauffage".equals(id)) speechState("speaking"); voixDEssai(id, true, true); }
+                @Override public void onDone(String id) { if (!"prechauffage".equals(id)) { lectureEnCours = false; speechState("done"); } voixDEssai(id, false, true); }
+                @Override public void onError(String id) { if (!"prechauffage".equals(id)) { lectureEnCours = false; speechState("done"); } voixDEssai(id, false, false); }
+                @Override public void onStop(String id, boolean interrupted) { if (!"prechauffage".equals(id)) { lectureEnCours = false; speechState("done"); } voixDEssai(id, false, true); }
             });
-            if (ttsPending != null) { String t = ttsPending; ttsPending = null; ttsPendingGuide = false; speakNow(t); }
+            if (ttsPending != null) { String t = ttsPending; ttsPending = null; ttsPendingGuide = false; speakNow(t, ttsPendingNom); }
             else if (!prechauffeFait) {
                 // Une seule fois par démarrage de l'app : l'écran peut être recréé (langue, mise à jour)
                 // et le « bonjour » tout bas s'entendait deux fois (Tab 60 Pro, 23/10).
@@ -1731,14 +1807,16 @@ public class MainActivity extends Activity implements Sync.Listener {
         } catch (Exception ignored) { }
     }
 
-    private void speakNow(String text) {
+    private void speakNow(String text) { speakNow(text, "papote"); }
+
+    /** nom : « papote », ou VOIX_ESSAI suivi de l'ordre pour un essai du son (voixDEssai). */
+    private void speakNow(String text, String nom) {
         text = Emojis.sans(text); // affichés à l'écran, jamais lus
-        if (text == null || text.trim().isEmpty()) { speechState("done"); return; }
-        if (ttsFailed) { speechState("done"); return; }
-        if (tts == null || !ttsReady) { ttsPending = text; prepareTts(); return; }
+        if (text == null || text.trim().isEmpty() || ttsFailed) { voixDEssai(nom, false, false); speechState("done"); return; }
+        if (tts == null || !ttsReady) { ttsPending = text; ttsPendingNom = nom; prepareTts(); return; }
         ttsPendingGuide = false;
         lectureEnCours = true;
-        tts.speak(text, android.speech.tts.TextToSpeech.QUEUE_FLUSH, null, "papote");
+        if (tts.speak(text, android.speech.tts.TextToSpeech.QUEUE_FLUSH, null, nom) != android.speech.tts.TextToSpeech.SUCCESS) voixDEssai(nom, false, false);
     }
 
     /** Chargeur branché ou débranché : la famille est prévenue tout de suite (fiche de la tablette). */
@@ -2199,15 +2277,16 @@ public class MainActivity extends Activity implements Sync.Listener {
                 Log.w(TAG, "Masquage de " + pkg, e);
             }
         }
-        // Conso SIM (Tanguy 15/12, chaque Mo compte) : l'appli Blackview « artorial » (fonds d'écran et contenus
-        // du fabricant) a pris 4 à 10 Mo par jour sur la carte SIM de T-003 (11-12/12). Papote n'en a pas besoin :
-        // masquée comme les autres écrans d'accueil (remise par removeDeviceOwner), quel que soit son nom exact.
+        // Conso SIM (Tanguy 15/12, chaque Mo compte) : applis du fabricant sans usage chez Mamie, trouvées par un
+        // morceau de leur nom (Installation.A_CACHER_PAR_NOM : « artorial » de Blackview, « cplog » journaux du modem
+        // Unisoc, 23/12). Masquées comme les autres écrans d'accueil (remises par removeDeviceOwner), quel que soit
+        // leur nom exact ; jamais une appli persistante d'Android (téléphone, modem).
         for (android.content.pm.ApplicationInfo ai : getPackageManager().getInstalledApplications(0)) {
-            if (!ai.packageName.toLowerCase(java.util.Locale.ROOT).contains("artorial")) continue;
+            if (!Installation.aCacherParNom(ai.packageName, ai.flags, getPackageName())) continue;
             try {
                 if (dpm.setApplicationHidden(admin, ai.packageName, true)) {
                     hidden.add(ai.packageName);
-                    Journal.log(this, "Appli Blackview masquée (carte SIM) : " + ai.packageName);
+                    Journal.log(this, "Appli du fabricant masquée (carte SIM) : " + ai.packageName);
                 }
             } catch (Exception e) {
                 Log.w(TAG, "Masquage de " + ai.packageName, e);

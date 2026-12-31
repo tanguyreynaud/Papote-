@@ -28,7 +28,29 @@ final class Journal {
 
     private Journal() { }
 
-    static void log(Context context, String message) {
+    /** Numéro de téléphone français, écrit d'une traite ou par paires (« 06 12 34 56 78 », « +33612345678 »). */
+    private static final java.util.regex.Pattern NUMERO = java.util.regex.Pattern.compile(
+            "(?<!\\d)(?:(?:\\+|00|%2B)33[ .-]?0?|0)[1-9](?:[ .-]?\\d{2}){4}(?!\\d)");
+
+    /** Le journal est lu par la famille et par Papote : jamais un numéro entier, seulement ses 4 derniers chiffres. */
+    static String sansNumeros(String texte) {
+        if (texte == null || texte.isEmpty()) return texte;
+        java.util.regex.Matcher m = NUMERO.matcher(texte);
+        StringBuffer sb = new StringBuffer();
+        while (m.find()) m.appendReplacement(sb, Telephone.masquer(m.group().replaceAll("[^0-9]", "")));
+        return m.appendTail(sb).toString();
+    }
+
+    /** Tablette sortie de sa famille : son journal ne la suit pas dans la suivante. */
+    static void effacer(Context context) {
+        synchronized (LOCK) {
+            File f = new File(context.getFilesDir(), FILE);
+            if (f.exists() && !f.delete()) Log.w("PapoteJournal", "Journal pas effacé");
+        }
+    }
+
+    static void log(Context context, String brut) {
+        String message = sansNumeros(brut);
         String line = new SimpleDateFormat("dd/MM HH:mm:ss", Locale.FRANCE).format(new Date()) + "  " + message;
         Log.i("PapoteJournal", message);
         synchronized (LOCK) {
@@ -87,7 +109,8 @@ final class Journal {
                 if (!f.exists()) return "";
                 String[] lines = new String(Files.readAllBytes(f.toPath()), StandardCharsets.UTF_8).split("\n");
                 int from = Math.max(0, lines.length - max);
-                return String.join("\n", Arrays.copyOfRange(lines, from, lines.length));
+                // Masqués aussi à la lecture : lignes écrites par une version d'avant.
+                return sansNumeros(String.join("\n", Arrays.copyOfRange(lines, from, lines.length)));
             } catch (Exception e) {
                 return "";
             }

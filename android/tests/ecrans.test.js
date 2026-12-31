@@ -5,7 +5,7 @@ const assert = require('node:assert');
 const { ouvrir, envoi, lot, ORIGIN } = require('./banc');
 
 // Chaque essai vérifie aussi qu'aucune erreur JavaScript n'est passée.
-// attendus : notes voulues dans le journal (logError) que l'essai vérifie lui-même (ex. « Papote est prévenu »).
+// attendus : notes voulues dans le journal (logError) que l'essai vérifie lui-même (ex. « tablette pas reliée »).
 async function sansErreur(b, attendus = []) {
   const erreurs = (await b.appels('erreurJS')).concat((await b.appels('logError'))
     .filter((a) => !attendus.some((m) => m.test(String(a.args && a.args[0])))));
@@ -1568,6 +1568,9 @@ test('date sur 2 lignes + appel manqué + 2 anniversaires + étiquettes : tout t
       { uid: 'mc', name: 'Marie-Christine', tel: '0612345678', responsable: true },
       { uid: 'jb', name: 'Jean-Baptiste', tel: '0700000000', responsable: false }],
     birthdays: [{ id: 'b1', name: 'Marie-Christine', day: 1, month: 9, year: 1950 }, { id: 'b2', name: 'Jean-Baptiste', day: 1, month: 9, year: 1950 }] });
+    // Avec les chiffres de l'heure (25/12), la date la plus longue tient tout juste sur une ligne : on la serre ici, pour
+    // garder l'essai du cas le plus haut (police de secours, texte agrandi).
+    await b.page.addStyleTag({ content: '#date { max-width: 7em; }' });
     await b.avancer(90000);
     for (let k = 0; k < 4 && await b.visible('#bday-ok'); k++) { await b.toucher('#bday-ok'); await b.avancer(3000); }
     assert.ok(await b.visible('#essai-appel'));
@@ -1629,5 +1632,46 @@ test('« Qui voulez-vous appeler ? » : un prénom ne se coupe jamais au milieu,
     m = await noms(['Abcdefghijklmnopqrstuvwxyzabcdefghijklmn', 'Léa']);
     assert.ok(m[0].coupe && m[0].dedans && m[0].lignes <= 2, JSON.stringify(m));
     assert.ok(m[1].taille > m[0].taille * 2, '« Léa » ne rapetisse pas à cause du prénom démesuré : ' + JSON.stringify(m));
+  } finally { await b.fermer(); }
+});
+
+// 31/12 (Tanguy) : sur un message écrit, « Écouter » se lit en toutes lettres et les boutons sont au milieu de la carte ;
+// à côté d'une photo, le haut-parleur reste seul. Le SOS n'a plus le cœur de « J'adore ».
+test('message : « Écouter » écrit, boutons au milieu ; photo : haut-parleur seul ; SOS sans cœur', async () => {
+  const { ouvrir, envoi, lot } = require('./banc');
+  for (const photo of [false, true]) {
+    const b = await ouvrir();
+    try {
+      await b.android('onPosts', lot([photo ? envoi({ text: 'La plage' }) : envoi({ type: 'message', image: null, text: 'Coucou Mamie, on pense fort à toi !' })]));
+      await b.avancer(1500);
+      for (const etat of ['idle', 'loading', 'speaking']) {
+        if (etat !== 'idle') { await b.android('onSpeech', etat); await b.avancer(300); }
+        const r = await b.page.evaluate(() => {
+          const l = [...document.querySelectorAll('#overlay-actions .ln-btn')].map((e) => e.getBoundingClientRect()).filter((x) => x.width);
+          const mot = document.querySelector('#overlay-listen span');
+          return { mot: getComputedStyle(mot).display !== 'none', texte: mot.textContent, g: Math.min(...l.map((x) => x.left)), d: Math.max(...l.map((x) => x.right)), n: l.length, large: innerWidth,
+            chevauche: l.some((x, i) => l.some((y, j) => j > i && x.left < y.right && y.left < x.right)) };
+        });
+        assert.strictEqual(r.mot, !photo, `${etat} : ${r.texte}`);
+        assert.ok(!r.chevauche && r.g > 0 && r.d < r.large, JSON.stringify(r));
+        if (!photo) assert.ok(Math.abs((r.g + r.d) / 2 - r.large / 2) < 4, 'au milieu : ' + JSON.stringify(r));
+      }
+      const dessins = await b.page.evaluate(() => ['#sos-btn svg path', '#overlay-coeur svg path'].map((s) => document.querySelector(s).getAttribute('d')));
+      assert.notStrictEqual(dessins[0], dessins[1]);
+    } finally { await b.fermer(); }
+  }
+});
+
+// 31/12 : quand les proches étaient relus pendant un message vocal, son prénom s'ajoutait en double (en noir sur noir le soir).
+test('message vocal : les proches relus pendant son affichage n’ajoutent pas un deuxième prénom', async () => {
+  const b = await ouvrir('2026-12-31T20:30:00');
+  try {
+    await b.android('onStatus', { state: 'ok' });
+    await b.android('onPosts', lot([envoi({ authorName: 'Julie', type: 'voice', image: null, createdAt: Date.parse('2026-12-31T20:20:00+01:00'), audio: 'https://appassets.androidplatform.net/photos/v.mp3', duration: 12 })]));
+    await b.avancer(1000);
+    assert.match(await b.texte('#overlay-text'), /message vocal de Julie/);
+    await b.android('onFamily', { faces: {}, birthdays: [], people: [{ uid: 'julie', name: 'Julie', tel: '0612345678' }] });
+    await b.avancer(500);
+    assert.strictEqual(await b.texte('#overlay-head'), '');
   } finally { await b.fermer(); }
 });

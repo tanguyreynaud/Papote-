@@ -53,7 +53,7 @@ test('SOS sans réponse : « Appeler le 15 » au-dessus de « Fermer », l’éc
   const b = await tablette();
   try {
     await sosSansReponse(b);
-    assert.match(await ecran(b), /La famille a reçu votre SOS/);
+    assert.match(await ecran(b), /Votre SOS est parti/);
     assert.doesNotMatch(await ecran(b), /Si c’est grave/, 'le bouton remplace la phrase');
     const p = await positions(b);
     assert.ok(p.quinze && p.fermer, 'les deux boutons');
@@ -134,6 +134,25 @@ test('Tablette sans carte SIM : pas de bouton du 15, la phrase « Si c’est gra
     assert.match(await ecran(b), /Si c’est grave, appelez le 15 avec un téléphone\./);
     assert.ok(!(await b.visible('.urgence-15')), 'pas de bouton');
     assert.ok(await b.visible('.urgence-fermer'));
+    await sansErreur(b);
+  } finally { await b.fermer(); }
+});
+
+test('Bouton du 15 enlevé par la famille : le SOS marche pareil, la phrase remplace le bouton, remis il revient', async () => {
+  const b = await tablette();
+  try {
+    await b.android('onPosts', lot([], { options: { sos: true, quinze: false } }));
+    await sosSansReponse(b);
+    assert.match(await ecran(b), /Votre SOS est parti/);
+    assert.match(await ecran(b), /Si c’est grave, appelez le 15/);
+    assert.ok(!(await b.visible('.urgence-15')), 'pas de bouton');
+    await b.avancer(1000);
+    await b.toucher('.urgence-fermer');
+    assert.ok(!(await b.visible('.call-out')), 'Fermer : l’accueil');
+    assert.deepStrictEqual(await b.appels('phoneEmergency'), []);
+    await b.android('onPosts', lot([], { options: { sos: true, quinze: true } }));
+    await sosSansReponse(b);
+    assert.ok(await b.visible('.urgence-15'), 'remis : il revient');
     await sansErreur(b);
   } finally { await b.fermer(); }
 });

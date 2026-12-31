@@ -59,13 +59,20 @@ final class Sync {
         default byte[] onCaptureEcran() { return null; }
         /** Vrai pendant la veille de nuit (écran noir) : la photo ne montrerait que du noir. */
         default boolean enVeilleDeNuit() { return false; }
+        /** Appel en cours ou qui sonne : l'ordre « ecran » est refusé. */
+        default boolean ecranEnAppel() { return false; }
     }
 
     private static final String TAG = "PapoteSync";
     // Sans écoute en direct (page des appels en panne), la tablette interroge le serveur elle-même :
     // 2 min au plus serré (avant le 28/10 : 20 s, soit ≈ 780 Mo par mois sur la carte SIM).
     private static final long POLL_MS = 2 * 60_000;
-    private static final long FULL_REFRESH_MS = 6 * 3600_000; // relecture complète de sécurité
+    // Relecture complète de sécurité des 60 derniers envois, même si rien n'a changé dans la famille : une fois par jour
+    // (Tanguy 23/12, forfait SIM ; 6 h avant, ≈ 6 Mo par mois de plus). Un envoi, un rappel, un proche ou une suppression
+    // changent « rev » : relus au premier tour qui suit (réveil par le serveur, ou tour de 45 min si le réveil s'est
+    // perdu), comme avant. Ne dépendent plus que d'elle : les changements sans « rev » (« vu », cœurs). Un fichier abandonné
+    // après 3 ratés a une nouvelle chance toutes les 6 h (PARDON_MEDIA_MS).
+    static final long FULL_REFRESH_MS = 24 * 3600_000L;
     // Quand la page reçoit les changements en direct, ce tour ne sert qu'au signal « en ligne » (heartbeat) :
     // 20 min, pour que le serveur voie la tablette au moins toutes les 45 min (alerte « ne répond plus »)
     // même si un tour manque.
@@ -161,10 +168,19 @@ final class Sync {
     // Accès uniquement depuis le fil de synchronisation.
     private final Map<String, Post> posts = new LinkedHashMap<>();
     /** Téléchargements ratés par envoi (vocal, vidéo) : au-delà de MAX_ESSAIS_MEDIA, on n'insiste plus
-     *  avant la relecture complète (6 h) ou un redémarrage. Sinon un vocal dont le fichier n'existe plus
+     *  avant 6 h (PARDON_MEDIA_MS), le prochain envoi ou un redémarrage. Sinon un vocal dont le fichier n'existe plus
      *  coûterait deux requêtes à chaque tour, et une vidéo qui rate toujours serait reprise sur la SIM. */
     private final Map<String, Integer> essaisMedia = new HashMap<>();
     private static final int MAX_ESSAIS_MEDIA = 3;
+    /** Fichiers abandonnés : nouvelle chance au plus tard toutes les 6 h, comme avant le passage de la relecture complète
+     *  à 24 h (23/12). Rien n'est relu dans la base : une photo envoyée pendant 15 min de mauvais réseau ne doit pas
+     *  attendre le lendemain. */
+    static final long PARDON_MEDIA_MS = 6 * 3600_000L;
+    private long dernierPardon;
+
+    static boolean pardonner(boolean rates, long dernier, long now) {
+        return rates && (now < dernier || now - dernier >= PARDON_MEDIA_MS);
+    }
     private String familyName;
     /** « Bonjour Emma » dit par la voix Google (functions/voix.js, voixBonjour, 11/12) : adresse et texte écrits par le
      *  serveur sur la famille, fichier gardé sur la tablette. Sans fichier, la page le fait dire par la voix d'Android. */
@@ -276,6 +292,7 @@ final class Sync {
             // Tablette encore sur un ancien compte anonyme : elle passe à son compte e-mail
             // et rejoint la famille avec le nouveau code.
             firebase.forgetAnonymous();
+            boolean autreFamille = prefs.getString("fid", null) != null;
             prefs.edit().remove("fid").apply();
             posts.clear();
             dropCache();
@@ -284,6 +301,18 @@ final class Sync {
             lastPostsJson = null;
             File[] files = imageDir.listFiles();
             if (files != null) for (File f : files) f.delete();
+            // Pas oublierFamille() : les numéros d'alerte (-Numeros) viennent d'arriver avec ce code.
+            Telephone.garderNumeros(context, null);
+            prefs.edit().remove(SmsEnvoi.A_REFAIRE).apply();
+            Journal.effacer(context);
+            // Nouveau code sur une tablette qui avait déjà une famille : rien d'elle ne suit, et la page repart à neuf
+            // (sinon ses appels vidéo restaient dans l'ancienne famille). Tablette neuve : rien à oublier.
+            if (autreFamille) {
+                // Son jumelage aussi : le compte des appels s'en sert avant le code, il rentrait dans l'ancienne famille.
+                prefs.edit().remove("pairing").remove("pairingExpires").remove("pairingFait").apply();
+                oublierRestes();
+                listener.onFamilyLost();
+            }
         });
         start();
     }
@@ -296,7 +325,8 @@ final class Sync {
             }
             restoreCache();
             lastPostsJson = null;
-            if (loadedOnce || !posts.isEmpty()) publishPosts(); // jamais une liste vide avant la 1re lecture
+            // Jamais une liste vide avant la 1re lecture. Verrouillée : l'écran de verrou passe par là, même sans famille.
+            if (loadedOnce || !posts.isEmpty() || perdue()) publishPosts();
             // Rappels, visages et proches connus : renvoyés tout de suite (sinon rien pendant 10 min
             // après un rechargement de la page), puis relus au prochain tour.
             try {
@@ -398,7 +428,62 @@ final class Sync {
         File[] files = imageDir.listFiles();
         if (files != null) for (File f : files) f.delete();
         Telephone.garderNumeros(context, null);
+        // Numéros prévenus d'une coupure d'internet et SMS pas encore partis : ceux de l'ancienne famille aussi.
+        prefs.edit().remove("alertNumbers").remove("smsAlerted").remove(SmsEnvoi.A_REFAIRE).apply();
+        // Le journal part à la famille : la suivante ne doit pas y lire les prénoms de celle d'avant.
+        Journal.effacer(context);
+        oublierRestes();
     }
+
+    /**
+     * Le reste de l'ancienne famille : son nom (réponse aux SMS), sa ville et sa météo, ses proches déjà prévenus par
+     * SMS, ses réponses en attente, et tout ce que Sync garde en mémoire jusqu'au prochain redémarrage. L'heure d'un appel
+     * du 15 reste : le SAMU doit pouvoir rappeler dans l'heure.
+     */
+    private void oublierRestes() {
+        android.content.SharedPreferences.Editor e = prefs.edit();
+        for (String cle : prefs.getAll().keySet()) if (resteDeFamille(cle)) e.remove(cle);
+        e.apply();
+        Meteo.forget(context);
+        new File(context.getFilesDir(), "dernier-etat.json.tmp").delete();
+        essaisMedia.clear();
+        familyName = null;
+        familyCode = null;
+        textSize = null;
+        subscription = "";
+        options = new JSONObject();
+        sosOrdre = null;
+        sosPris = null;
+        reglagesAppel = null;
+        createdBy = null;
+        admins.clear();
+        alerteNonVusDepuis = 0;
+        bonjourUrl = null;
+        bonjourTexte = null;
+        bonjourUrlLocal = null;
+        bonjourPath = null;
+        essaiUrl = null;
+        essaiTexte = null;
+        essaiUrlLocal = null;
+        essaiFichier = null; // rangé avec les photos, déjà effacé
+        photoLimit = 6;
+        loadedOnce = false; // la première lecture de la famille suivante n'est pas une arrivée de nouveaux envois
+        lastRev = Long.MIN_VALUE;
+        lastFullRefresh = 0;
+        lastWifiReported = null;
+        lastReminders = 0;
+        lastFamilyExtras = 0;
+        meteoReported = false;
+    }
+
+    /** Réglage gardé sur la tablette qui parle d'une famille précise, à effacer quand elle la quitte (oublierRestes). */
+    static boolean resteDeFamille(String cle) {
+        return cle.startsWith("smsReponse_") || cle.startsWith("essaisJour:") || RESTES.contains(cle);
+    }
+
+    private static final java.util.Set<String> RESTES = new java.util.HashSet<>(java.util.Arrays.asList("nomFamille",
+            "tabletName", "meteoDerniere", "meteoDerniereA", "wifiReponse", "ordreRedemarrage", "ordreRedemarrageLe",
+            "ordreRedemarrageTexte", "bonjourADire"));
 
     private void dropCache() {
         cacheFile().delete();
@@ -479,6 +564,7 @@ final class Sync {
             } catch (Exception ignored) { }
         }
         thread.quit();
+        filSos.shutdown(); // un signal déjà demandé part quand même
     }
 
     private final Runnable loop = new Runnable() {
@@ -542,6 +628,10 @@ final class Sync {
                 try { attente = mediaEnAttente(true); } catch (Exception ignored) { }
                 delai = delaiAvecMedia(delai, attente);
             }
+            if (!rappelsRates && !prochesRates) relectureRateeDepuis = 0;
+            else if (relectureRateeDepuis == 0) relectureRateeDepuis = android.os.SystemClock.elapsedRealtime();
+            delai = delaiRelectureRatee(delai, relectureRateeDepuis > 0 && !offline && !pairingActive(),
+                    android.os.SystemClock.elapsedRealtime() - relectureRateeDepuis);
             synchronized (verrouTour) {
                 handler.removeCallbacks(this);
                 if (tourToutDeSuite(reveilsVus, reveils)) handler.post(this);
@@ -781,7 +871,7 @@ final class Sync {
         try {
             // Une seule lecture : le marqueur « rev » ne bouge que si la famille a envoyé ou supprimé
             // quelque chose (ou modifié les rappels). Sinon, rien d'autre à lire.
-            JSONObject family = firebase.get("families/" + fid, "name", "rev", "code", "textSize", "abonnement", "veille", "luminosite", "volume", "volumeSonnerie", "volumeAppel", "sonAppel", "sonArrivee", "meteoVille", "options", "installation", "createdBy", "admins", "forfaitSim", "sosOrdre", "sosPris", "reglagesAppel", "alerteNonVus", "voixBonjour", "voixEssai", "sansRaccrocher", "naissance", "chezPapote");
+            JSONObject family = firebase.get("families/" + fid, "name", "rev", "code", "textSize", "abonnement", "veille", "luminosite", "volume", "volumeSonnerie", "volumeAppel", "sonAppel", "sonArrivee", "meteoVille", "options", "installation", "createdBy", "admins", "forfaitSim", "sosOrdre", "sosPris", "reglagesAppel", "alerteNonVus", "voixBonjour", "voixEssai", "sansRaccrocher", "refuserAppel", "naissance", "chezPapote");
             long rev = 0;
             JSONObject ff = family == null ? null : family.optJSONObject("fields");
             if (ff != null) {
@@ -872,9 +962,13 @@ final class Sync {
             if (rev == lastRev && now - lastFullRefresh < FULL_REFRESH_MS) {
                 status("ok", null);
                 flushPending();
+                if (pardonner(!essaisMedia.isEmpty(), dernierPardon, now)) {
+                    essaisMedia.clear();
+                    dernierPardon = now;
+                }
                 telechargerVoixEssai(); // écrite par le serveur sans toucher « rev » : prise dès qu'elle est là
                 // Une vidéo (ou un vocal) dont le téléchargement a raté au tour précédent (réseau, 4G) :
-                // nouvel essai à chaque tour, sans attendre un nouvel envoi ni la relecture complète (6 h).
+                // nouvel essai à chaque tour, sans attendre un nouvel envoi ni la relecture complète (24 h).
                 // Vu le 28/10 : vidéo envoyée à 18h54, jamais montrée sur T-003.
                 if (mediaEnAttente()) {
                     downloadMedia(fid);
@@ -901,16 +995,20 @@ final class Sync {
         } catch (Firebase.ApiException e) {
             // On n'oublie la famille que si la fiche de la tablette a vraiment disparu (famille
             // supprimée ou tablette retirée), jamais parce que le code famille a changé.
-            if ((e.code == 403 || e.code == 404) && familleVraimentPerdue(fid)) {
+            // Tablette volée ou perdue : l'admin l'a sortie de la famille juste après son ordre. Il se lit encore.
+            boolean refusee = e.code == 403 || e.code == 404;
+            boolean coupee = refusee && ordresHorsFamille(fid);
+            if (coupee || (refusee && familleVraimentPerdue(fid))) {
                 // Installation annulée, ou fiche refusée 72 h de suite alors que le serveur répond : la tablette
                 // revient d'elle-même sur l'écran d'attente, avec un nouveau code (l'ancien jumelage ne sert plus).
-                Journal.log(context, "Plus dans la famille : retour à l'écran d'attente");
                 prefs.edit().remove("fid").remove("pairing").remove("pairingExpires").remove("pairingFait")
                         .remove("installEnCours").remove("installPar").remove("installDepuis").apply();
                 oublierChezPapote();
                 posts.clear();
                 dropCache();
                 oublierFamille();
+                Journal.log(context, coupee ? "Tablette coupée par Papote : verrouillée, famille effacée"
+                        : "Plus dans la famille : retour à l'écran d'attente");
                 subscription = "";
                 lastPostsJson = null;
                 lastStatusJson = null;
@@ -947,11 +1045,12 @@ final class Sync {
             lus++;
             if (p.createdAt > 0) plusVieuxLu = Math.min(plusVieuxLu, p.createdAt);
             if (p.seenAt == 0 && ChezPapote.auDiaporama(p.type, p.createdAt, prefs.getLong(ChezPapote.ARRIVEE, 0))) p.diaporama = true;
+            Post old = posts.get(p.id);
+            if (old != null) garderVu(p, old);
             // Non gardé, déjà vu : absent de seenIds, donc oublié avec ses fichiers au prochain tour complet (et
             // jamais retéléchargé).
             if (nonGardeExpire(p.garder, p.seenAt, now)) continue;
             seenIds.add(p.id);
-            Post old = posts.get(p.id);
             if (old == null) nouveaux++;
             // Un envoi récent effacé fait revenir un ancien dans la relecture : jamais en grand, il reste au diaporama.
             if (old != null && old.ancien) p.diaporama = true;
@@ -972,6 +1071,7 @@ final class Sync {
         if (full) {
             lastFullRefresh = now;
             essaisMedia.clear(); // nouvelle chance pour les fichiers abandonnés
+            dernierPardon = now;
             List<String> gone = new ArrayList<>();
             for (String id : posts.keySet()) if (!seenIds.contains(id)) gone.add(id);
             for (String id : gone) {
@@ -1578,7 +1678,8 @@ final class Sync {
      * forfait presque épuisé, ou qui a eu ses 3 essais du jour, attend sans faire tourner la tablette plus souvent.
      */
     private boolean mediaEnAttente(boolean bientot) {
-        if (bientot && Forfait.economie(context, Forfait.PALIER_SERRE)) return false;
+        // Carte au ralenti (ap06, 21/12) : les vidéos ne sont plus retenues, le tour de 5 minutes continue de les faire avancer.
+        if (bientot && Forfait.economie(context, Forfait.PALIER_SERRE) && Forfait.videosRetenues(context)) return false;
         // Vidéo retenue par le forfait (95 % ou enveloppe vidéo) : rien à faire avant le Wi-Fi ou le forfait suivant.
         boolean retenues = Forfait.videosRetenues(context);
         for (Post p : posts.values()) {
@@ -1589,7 +1690,7 @@ final class Sync {
             if ("voice".equals(p.type) && p.audioPath == null) return true;
         }
         // Une photo aussi (nuit du 02/12) : un téléchargement coupé (4G faible) n'était repris qu'au prochain envoi
-        // de la famille ou à la relecture complète (6 h), et la photo n'est pas montrée tant qu'elle n'est pas là.
+        // de la famille ou à la relecture complète (24 h), et la photo n'est pas montrée tant qu'elle n'est pas là.
         Set<String> permises = null;
         for (Post p : posts.values()) {
             if (!"photo".equals(p.type) || p.imageUrl == null || abandonne(p)) continue;
@@ -1622,16 +1723,22 @@ final class Sync {
         essaisMedia.put(p.id, apres);
         if (apres >= MAX_ESSAIS_MEDIA) {
             Journal.log(context, "Envoi " + p.id + " (" + p.type + ") : " + apres
-                    + " téléchargements ratés, on n'insiste plus avant la relecture complète");
+                    + " téléchargements ratés, nouvel essai au prochain envoi, ou dans 6 h au plus");
         }
     }
 
     /** Vidéos : le base64 est découpé en posts/{id}/media/video0, video1… */
     private void downloadVideos(String fid) {
         if (!Forfait.videosRetenues(context)) { retenueAnnoncee = false; retenueADire = false; }
+        // Jamais pendant un appel (Tanguy, 15/12) : la vidéo prendrait le peu de réseau de l'appel, surtout au ralenti.
+        // Le tour suivant (5 minutes au plus, mediaEnAttente) la reprend là où elle en était. Au ralenti, une vidéo peut
+        // prendre longtemps : 4 minutes au plus par tour (videoJusqua), pour que photos, messages et signal « en ligne »
+        // ne l'attendent pas ; la suite au tour suivant.
+        videoJusqua = android.os.SystemClock.elapsedRealtime() + VIDEO_TOUR_MS;
         for (Post p : posts.values()) {
             if (!"video".equals(p.type) || p.videoPath != null || abandonne(p)) continue;
             if (p.chunks <= 0 && p.videoUrl == null) continue;
+            if (videoArret()) return;
             // Forfait SIM presque épuisé (95 %) ou enveloppe des vidéos du mois atteinte : la vidéo (3 à 30 Mo) attend le
             // Wi-Fi ou la recharge ; l'envoi n'est pas montré tant qu'elle n'est pas là (tablette.js), rien n'est perdu.
             if (existing(p.id) == null && Forfait.videosRetenues(context)) {
@@ -1649,6 +1756,10 @@ final class Sync {
                 // Nouveau format : jusqu'à ~30 Mo, écrit directement dans un fichier.
                 try {
                     file = downloadToFile(p.videoUrl, p.id, p.mime != null && p.mime.contains("webm") ? "webm" : "mp4");
+                } catch (Reprise.Interrompu e) {
+                    Journal.log(context, "Vidéo " + p.id + " : téléchargement mis en pause"
+                            + (MainActivity.enAppel() ? " pendant l'appel" : " (connexion lente)") + ", la suite au tour suivant");
+                    return;
                 } catch (Exception e) {
                     Log.w(TAG, "Vidéo " + p.id, e);
                     echecMedia(p);
@@ -1662,6 +1773,7 @@ final class Sync {
                 try {
                     StringBuilder b64 = new StringBuilder();
                     for (int i = 0; i < p.chunks; i++) {
+                        if (MainActivity.enAppel()) return; // ancien format : on reprendra après l'appel
                         JSONObject part = firebase.get("families/" + fid + "/posts/" + p.id + "/media/video" + i);
                         if (part == null || part.optJSONObject("fields") == null) { b64 = null; break; }
                         b64.append(Firebase.str(part.getJSONObject("fields"), "data"));
@@ -1690,6 +1802,15 @@ final class Sync {
             essaisMedia.remove(p.id);
             p.videoPath = LocalContent.mediaUrl(file.getName());
         }
+    }
+
+    /** Temps donné aux vidéos à chaque tour de synchro (ap06, carte au ralenti). */
+    static final long VIDEO_TOUR_MS = 4 * 60_000L;
+    private volatile long videoJusqua = Long.MAX_VALUE;
+
+    /** La vidéo en cours s'arrête : un appel commence, ou le temps du tour est passé (la suite au tour suivant). */
+    private boolean videoArret() {
+        return MainActivity.enAppel() || android.os.SystemClock.elapsedRealtime() > videoJusqua;
     }
 
     /** Télécharge une adresse https dans photos/{id}.{ext}, sans tout garder en mémoire. */
@@ -1738,18 +1859,29 @@ final class Sync {
         // là où le précédent s'est arrêté (Reprise : Range, taille et empreinte vérifiées avant l'usage).
         boolean video = !"jpg".equals(ext) && !"mp3".equals(ext);
         String cle = "essaisJour:" + id;
+        String essaisAvant = prefs.getString(cle, null);
         if (video) {
             if (!videoPermise(id)) throw new IOException("3 essais aujourd'hui, nouvel essai demain");
-            prefs.edit().putString(cle, Reprise.noterEssai(prefs.getString(cle, null), aujourdhui())).apply();
+            prefs.edit().putString(cle, Reprise.noterEssai(essaisAvant, aujourdhui())).apply();
         }
         File cible = new File(imageDir, id + "." + ext);
-        Reprise.Resultat r = Reprise.telecharger(url, cible, max, (adresse) -> {
-            javax.net.ssl.HttpsURLConnection c = (javax.net.ssl.HttpsURLConnection) adresse.openConnection();
-            c.setConnectTimeout(20_000);
-            c.setReadTimeout(60_000);
-            AppCheck.addHeader(context, c, url);
-            return c;
-        });
+        Reprise.Resultat r;
+        try {
+            // Une vidéo s'arrête si un appel commence (ap06) : la partie reçue reste, la suite après l'appel.
+            r = Reprise.telecharger(url, cible, max, (adresse) -> {
+                javax.net.ssl.HttpsURLConnection c = (javax.net.ssl.HttpsURLConnection) adresse.openConnection();
+                c.setConnectTimeout(20_000);
+                c.setReadTimeout(60_000);
+                AppCheck.addHeader(context, c, url);
+                return c;
+            }, video ? this::videoArret : null);
+        } catch (Reprise.Interrompu e) {
+            // Pas un essai raté : l'essai du jour est rendu.
+            SharedPreferences.Editor ed = prefs.edit();
+            if (essaisAvant == null) ed.remove(cle); else ed.putString(cle, essaisAvant);
+            ed.apply();
+            throw e;
+        }
         if (video) prefs.edit().remove(cle).apply();
         if (r.repris) Journal.log(context, "Envoi " + id + " : téléchargement repris là où il s'était arrêté");
         return r.fichier;
@@ -1963,7 +2095,7 @@ final class Sync {
 
     private boolean pageMorteNotee;
 
-    /** Champ sim.videosRetenuesDepuis : début de la retenue des vidéos (95 % ou enveloppe vidéo atteinte), ou null. */
+    /** Champ sim.videosRetenuesDepuis : début de la retenue des vidéos (Forfait.videosRetenues), ou null. */
     private JSONObject videosRetenuesDepuis() throws JSONException {
         if (!Forfait.videosRetenues(context)) {
             if (prefs.contains("videosRetenuesDepuis")) prefs.edit().remove("videosRetenuesDepuis").apply();
@@ -2094,7 +2226,7 @@ final class Sync {
     }
 
     /** Réglages de la famille que l'appli des proches change et que la tablette applique à la lecture. */
-    static final String[] REGLAGES = {"luminosite", "volume", "volumeSonnerie", "volumeAppel", "sonAppel", "sonArrivee", "textSize", "veille", "options", "meteoVille", "reglagesAppel", "sansRaccrocher"};
+    static final String[] REGLAGES = {"luminosite", "volume", "volumeSonnerie", "volumeAppel", "sonAppel", "sonArrivee", "textSize", "veille", "options", "meteoVille", "reglagesAppel", "sansRaccrocher", "refuserAppel"};
 
     /** Les réglages tels que lus, en un texte : il change dès qu'un réglage change. */
     static String signatureReglages(JSONObject ff) {
@@ -2314,8 +2446,10 @@ final class Sync {
 
     /** Retire la tablette de la famille (maintenance, avant désinstallation). */
     void leave() {
+        // Oubliée tout de suite (jumelage compris) : la page, qui repart à neuf, ne doit pas y rentrer de nouveau.
+        String fid = prefs.getString("fid", null);
+        prefs.edit().remove("fid").remove("code").remove("pairing").remove("pairingExpires").remove("pairingFait").apply();
         handler.post(() -> {
-            String fid = prefs.getString("fid", null);
             try {
                 if (fid != null && firebase.uid() != null) {
                     JSONObject write = new JSONObject().put("delete",
@@ -2325,7 +2459,6 @@ final class Sync {
             } catch (Exception e) {
                 Log.w(TAG, "Départ de la famille", e);
             }
-            prefs.edit().remove("fid").remove("code").apply();
             oublierChezPapote();
             posts.clear();
             dropCache();
@@ -2342,7 +2475,6 @@ final class Sync {
      */
     void resetToWelcome() {
         handler.post(() -> {
-            Journal.log(context, "Remise sur l'écran Bienvenue");
             prefs.edit().remove("fid").remove("code").remove("pairing").remove("pairingExpires").remove("pairingFait")
                     .remove("tabletName").remove("wifiDone").apply();
             Meteo.forget(context);
@@ -2357,8 +2489,8 @@ final class Sync {
             lastPostsJson = null;
             lastStatusJson = null;
             lastRev = Long.MIN_VALUE;
-            File[] files = imageDir.listFiles();
-            if (files != null) for (File f : files) f.delete();
+            oublierFamille();
+            Journal.log(context, "Remise sur l'écran Bienvenue");
             poke();
         });
     }
@@ -2391,14 +2523,20 @@ final class Sync {
         });
     }
 
+    /** Fil du seul signal de SOS (voir signalerSos). */
+    private final java.util.concurrent.ExecutorService filSos = java.util.concurrent.Executors.newSingleThreadExecutor();
+
     /**
      * Où en est le SOS, sur la fiche de la tablette (members/{uid}.sos = { debut, fin, uid, nom }) : l'app
      * famille peut afficher « SOS en cours » avec « Je m'en occupe », puis comment il s'est terminé
      * (fin : repondu, arrete, pris ; vide tant qu'il court). Un refus (règles pas encore à jour, pas
      * d'internet) est seulement noté : le SOS, lui, passe par la carte SIM et n'attend rien d'ici.
+     * Sur son propre fil (31/12) : la famille ne doit pas attendre la fin du téléchargement d'une vidéo. Un seul fil,
+     * donc le début est toujours écrit avant la fin.
      */
     void signalerSos(long debut, String fin, String uid, String nom) {
-        handler.post(() -> {
+        if (filSos.isShutdown()) return;
+        filSos.execute(() -> {
             String fid = prefs.getString("fid", null);
             if (fid == null || debut <= 0) return;
             try {
@@ -2554,6 +2692,16 @@ final class Sync {
         }
     }
 
+    /**
+     * « Vu » et cœur donnés sans internet : les envois sont lus AVANT que ces écritures partent (flushPending), donc le
+     * serveur les dit encore pas vus. Avant (31/12), la tablette l'oubliait jusqu'à la relecture suivante (6 h) et, si la
+     * page se rechargeait entre-temps, la photo déjà vue revenait en grand. Rien ne remet un envoi à « pas vu ».
+     */
+    static void garderVu(Post lu, Post connu) {
+        if (lu.seenAt == 0) lu.seenAt = connu.seenAt;
+        lu.hearts = Math.max(lu.hearts, connu.hearts);
+    }
+
     // ---------- Actions de la tablette ----------
 
     void markSeen(final String id, final boolean heart) {
@@ -2646,11 +2794,34 @@ final class Sync {
 
     // ---------- Rappels ----------
 
+    /**
+     * La nuit, la relecture périodique des rappels et des proches attend le matin (0 Mo sur la carte SIM). Mais pas un
+     * changement que la famille vient de faire (derniereLecture remise à 0 dans syncPosts) : avec une veille qui commence
+     * à 20 h, un médicament ajouté à 20 h 30 pour 21 h ne sonnait pas, et un rappel supprimé sonnait quand même (31/12).
+     */
+    static boolean attendreLeMatin(boolean nuit, boolean dejaConnus, long derniereLecture) {
+        return nuit && dejaConnus && derniereLecture != 0;
+    }
+
+    /** Dernière lecture des rappels, ou des proches, ratée (réseau) ; et depuis quand (elapsedRealtime, 0 : pas ratée). */
+    private boolean rappelsRates, prochesRates;
+    private long relectureRateeDepuis;
+
+    /**
+     * Rappels ou proches pas lus alors que les envois, eux, l'ont été : nouvel essai dans la minute pendant 10 minutes, puis
+     * toutes les 5 minutes pendant 2 heures. Avant (31/12), le tour suivant n'arrivait que 45 minutes plus tard (2 h la
+     * nuit) : un rappel tout juste ajouté pouvait être manqué.
+     */
+    static long delaiRelectureRatee(long delai, boolean ratee, long depuisMs) {
+        if (!ratee || depuisMs > 2 * 3600_000L) return delai;
+        return Math.min(delai, delaiHorsLigne(depuisMs));
+    }
+
     private void syncReminders() {
         String fid = prefs.getString("fid", null);
         long now = System.currentTimeMillis();
         if (fid == null || now - lastReminders < REMINDERS_MS) return;
-        if (nuit() && lastRemindersJson != null) return; // la nuit, relus au matin (le tour du jour les reprend)
+        if (attendreLeMatin(nuit(), lastRemindersJson != null, lastReminders)) return;
         try {
             JSONArray docs = firebase.list("families/" + fid + "/reminders");
             JSONArray out = new JSONArray();
@@ -2695,6 +2866,7 @@ final class Sync {
               }
             }
             lastReminders = now;
+            rappelsRates = false;
             JSONObject payload = new JSONObject().put("reminders", out);
             String json = payload.toString();
             if (json.equals(lastRemindersJson)) return;
@@ -2702,6 +2874,7 @@ final class Sync {
             rappelsPourLaPage(payload);
             saveCache();
         } catch (Exception e) {
+            rappelsRates = true;
             Log.w(TAG, "Rappels", e);
         }
     }
@@ -2764,7 +2937,7 @@ final class Sync {
         String fid = prefs.getString("fid", null);
         long now = System.currentTimeMillis();
         if (fid == null || now - lastFamilyExtras < REMINDERS_MS) return;
-        if (nuit() && lastFamilyJson != null) return; // la nuit, relus au matin
+        if (attendreLeMatin(nuit(), lastFamilyJson != null, lastFamilyExtras)) return;
         if (lastFamilyJson != null && Forfait.economie(context, Forfait.PALIER_SERRE)) return; // forfait SIM presque épuisé : visages gardés
         lastFamilyExtras = now;
         try {
@@ -2802,12 +2975,14 @@ final class Sync {
                     if (face != null && face.startsWith("data:image")) faces.put(uid, face);
                 }
                 Telephone.garderNumeros(context, numeros);
+                prochesRates = false;
             } catch (Exception e) {
                 // Lecture ratée (réseau faible, serveur occupé) : on garde les proches déjà connus et on
                 // relit au tour suivant. Avant (audit réseau du 11/11), une liste VIDE partait à l'écran
                 // et dans la copie gardée : plus personne dans « Appeler » ni pour le SOS pendant 6 h.
                 Log.w(TAG, "Proches", e);
                 lastFamilyExtras = 0;
+                prochesRates = true;
                 return;
             }
             JSONArray birthdays = new JSONArray();
@@ -3109,7 +3284,9 @@ final class Sync {
                             .put("filters", new JSONArray()
                                     .put(eq("target", firebase.uid()))
                                     .put(eq("state", "pending")))))
-                    .put("limit", 5);
+                    // 30 (5 avant le 29/12) : les essais du son écrits aussi pour ce compte, et que personne ne lit ici,
+                    // remplissaient la liste, et « Redémarrer » ou « Vérifier » n'étaient plus vus.
+                    .put("limit", 30);
             JSONArray rows;
             try {
                 rows = firebase.runQuery("families/" + fid, q);
@@ -3127,6 +3304,49 @@ final class Sync {
             Log.w(TAG, "Ordres de la famille", e);
         }
         if (reseauPerdu != null) throw reseauPerdu; // rien n'a été exécuté
+    }
+
+    /** Les seuls ordres suivis hors de la famille : ceux d'une tablette perdue ou volée (ils nomment son n° de série). */
+    static boolean ordreHorsFamille(String type) {
+        return "verrouiller".equals(type) || "deverrouiller".equals(type) || "usine".equals(type);
+    }
+
+    /**
+     * « Tablette volée : tout couper » et « Colis perdu » écrivent l'ordre, puis sortent aussitôt la tablette de la
+     * famille : sa lecture est refusée, et l'ordre n'était jamais lu (31/12). Les règles le laissent lire à la tablette
+     * visée, membre ou non. Vrai : verrouillée pour de bon (revoquer), photos et numéros sont à effacer tout de suite.
+     */
+    private boolean ordresHorsFamille(String fid) {
+        boolean coupee = false;
+        try {
+            JSONObject q = new JSONObject()
+                    .put("from", new JSONArray().put(new JSONObject().put("collectionId", "commands")))
+                    .put("where", new JSONObject().put("compositeFilter", new JSONObject()
+                            .put("op", "AND")
+                            .put("filters", new JSONArray()
+                                    .put(eq("target", firebase.uid()))
+                                    .put(eq("state", "pending")))))
+                    .put("limit", 20);
+            JSONArray rows = firebase.runQuery("families/" + fid, q);
+            for (int i = 0; i < rows.length(); i++) {
+                JSONObject doc = rows.getJSONObject(i).optJSONObject("document");
+                JSONObject f = doc == null ? null : doc.optJSONObject("fields");
+                if (f == null || !ordreHorsFamille(nz(Firebase.str(f, "type")))) continue;
+                runCommand(doc);
+                if (coupeTout(f, serialNumber())) coupee = true;
+            }
+        } catch (Exception e) {
+            Log.w(TAG, "Ordres hors de la famille", e); // pas de réseau, ou refusé : relu au prochain tour
+        }
+        return coupee;
+    }
+
+    /** L'ordre de « tout couper » verrouille bien cette tablette-ci (l'ordre « usine » efface déjà tout). */
+    static boolean coupeTout(JSONObject f, String serie) {
+        JSONObject r = f.optJSONObject("revoquer");
+        String visee = nz(Firebase.str(f, "serie"));
+        return r != null && r.optBoolean("booleanValue") && "verrouiller".equals(Firebase.str(f, "type"))
+                && !visee.isEmpty() && visee.equals(serie);
     }
 
     private static JSONObject eq(String field, String value) throws JSONException {
@@ -3197,9 +3417,16 @@ final class Sync {
             if (listener.enVeilleDeNuit()) {
                 ok = false;
                 result = "veille";
+            } else if (listener.ecranEnAppel()) {
+                // Jamais l'image d'une conversation : l'appli dit qu'un appel est en cours.
+                ok = false;
+                result = "appel";
             } else {
                 byte[] jpeg = listener.onCaptureEcran();
-                if (jpeg == null || jpeg.length == 0 || jpeg.length > ECRAN_MAX_OCTETS) {
+                if ((jpeg == null || jpeg.length == 0) && listener.ecranEnAppel()) {
+                    ok = false;
+                    result = "appel";
+                } else if (jpeg == null || jpeg.length == 0 || jpeg.length > ECRAN_MAX_OCTETS) {
                     ok = false;
                     result = "pas-devant";
                 } else {
@@ -3661,7 +3888,9 @@ final class Sync {
                     debut = d.has("timestampValue") ? d.optString("timestampValue").substring(0, 10) : d.optString("stringValue", "");
                 }
             }
-            Forfait.regler(context, mo, jour, debut);
+            // finForfait : « bloque » (internet coupé au bout du forfait) ou « reduit » (au ralenti, défaut).
+            String fin = f != null && f.has("finForfait") ? f.getJSONObject("finForfait").optString("stringValue", "reduit") : "reduit";
+            Forfait.regler(context, mo, jour, debut, fin);
             Forfait.reglerVisio(context, reception, envoi);
         } catch (Exception e) {
             Log.w(TAG, "Forfait de la famille", e);
@@ -3738,6 +3967,7 @@ final class Sync {
      * sos (bouton « SOS famille »), jeux { paires, mots }. Absentes : tout est désactivé.
      * Sauf lecture, meteo et rappelsAccueil (voix haute, météo et prochain rappel de l'accueil) : actifs sauf si false.
      * raccrocher : false = plus de bouton « Raccrocher » sur la tablette (families/{fid}.sansRaccrocher, réglé dans l'admin, 13/12).
+     * refuser : true = bouton « Refuser » quand un appel sonne (families/{fid}.refuserAppel, 31/12).
      * dureeAffichage : minutes d'affichage d'un envoi ou d'un rappel pas vu (1 à 5, 5 sans réglage : Tanguy, 27/11).
      * diaporama : "lent" ou "rapide", vitesse des photos de l'accueil et du diaporama (absent : normal, 21/12).
      */
@@ -3753,6 +3983,8 @@ final class Sync {
                 // Lecture à voix haute : activée sauf si la famille l'a enlevée (choix de Tanguy).
                 out.put("lecture", !f.has("lecture") || bool(f, "lecture"));
                 out.put("sos", bool(f, "sos"));
+                // « Appeler le 15 » après un SOS sans réponse : affiché sauf si la famille l'a enlevé (Tanguy, 28/12).
+                out.put("quinze", !f.has("quinze") || bool(f, "quinze"));
                 out.put("meteo", !f.has("meteo") || bool(f, "meteo"));
                 out.put("rappelsAccueil", !f.has("rappelsAccueil") || bool(f, "rappelsAccueil"));
                 // Durée d'affichage d'un envoi ou d'un rappel pas encore vu, caméra allumée : 1 à 5 minutes, 3 sans réglage.
@@ -3784,6 +4016,9 @@ final class Sync {
             // part que seule l'admin écrit (la famille réécrit « options » en entier, il s'y perdrait). La page le
             // reçoit avec les options : raccrocher = false. Absent ou faux : rien ne change.
             if (bool(ff, "sansRaccrocher")) out.put("raccrocher", false);
+            // « Refuser » un appel qui sonne (Tanguy, 31/12) : families/{fid}.refuserAppel = true, mis par un responsable
+            // (guide « à l'aise ? » ou Réglages). Absent ou faux : seulement « Décrocher ».
+            if (bool(ff, "refuserAppel")) out.put("refuser", true);
         } catch (JSONException e) {
             Log.w(TAG, "Options", e);
         }

@@ -6,6 +6,11 @@
 (function () {
   'use strict';
 
+  // Dessin du SOS : une bouée. C'était un cœur, mais le même cœur rouge veut dire « J'adore » à côté de « OK » (Tanguy, 31/12).
+  // Déclaré ici : l'écran « verrouillée » peut le dessiner dès le démarrage.
+  var BOUEE = '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="5.2">' +
+    '<path d="M8.4 5.5a7.4 7.4 0 0 1 7.2 0M18.5 8.4a7.4 7.4 0 0 1 0 7.2M15.6 18.5a7.4 7.4 0 0 1-7.2 0M5.5 15.6a7.4 7.4 0 0 1 0-7.2"/></g></svg>';
+
   // « de » ou « d' » devant un prénom ou une ville : « d'Anne », « de Julie » (audit du 26/11, Tanguy 27/11).
   function deOuD(nom) { return /^[aeiouyhàâäéèêëîïôöùûü]/i.test(String(nom || '').replace(/^\s+/, '')) ? 'd’' : 'de '; }
 
@@ -317,7 +322,7 @@
         '<p class="pause-text">' + TEXTES_PAUSE[cle][1] + '</p></div>';
       // Le SOS reste possible pendant la pause (audit F-a, 5/11).
       var sos = el2('button', 'big-btn pause-sos', '');
-      sos.innerHTML = '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54z"/></svg><span>SOS</span>';
+      sos.innerHTML = BOUEE + '<span>SOS</span>';
       on(sos, 'click', showSosCountdown);
       pauseScreen.firstChild.appendChild(sos);
       showSosButton();
@@ -371,7 +376,7 @@
         '<p class="pause-text">Elle appartient à une famille.<br>Merci de nous écrire : contact@mapapote.fr</p></div>';
       // Le SOS reste possible (Tanguy, 05/11) : verrouillée pour un impayé, Mamie a toujours la tablette.
       var sos = el2('button', 'big-btn sos-btn perdue-sos', '');
-      sos.innerHTML = '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54z"/></svg>' +
+      sos.innerHTML = BOUEE +
         '<span>SOS</span>';
       on(sos, 'click', function (e) {
         e.stopPropagation();
@@ -576,6 +581,8 @@
   function setCaption(p) {
     var quand = dayLabel(p.createdAt);
     signWithFace($('frame-caption'), p, p.authorName + (quand ? ', ' + quand.replace(/ /g, ' ') : ''));
+    var cap = $('frame-caption');
+    cap.classList.toggle('court', cap.textContent.length <= 24);
   }
 
   // Sans photo : un QR code pour que la famille rejoigne Papote depuis son téléphone.
@@ -720,6 +727,8 @@
     var caption = legende(p.text);
     $('photo-text').textContent = caption;
     show($('photo-text'), !!caption);
+    var qui = $('photo-who').textContent;
+    $('photo-who').parentNode.classList.toggle('court', qui.length <= 24 && caption.length <= 40);
     // En boucle : les flèches marchent toujours (sauf s'il n'y a qu'une photo).
     if (slides.length < 2) { $('photo-prev').setAttribute('disabled', ''); $('photo-next').setAttribute('disabled', ''); }
     else { $('photo-prev').removeAttribute('disabled'); $('photo-next').removeAttribute('disabled'); }
@@ -1370,8 +1379,8 @@
     passes[p.id] = true;
     if (p.garder === false) rebatirDiaporama(); // « Non » raté en grand : il attend dans le diaporama
     if (!aRevoir[p.id]) { aRevoir[p.id] = { a: Date.now() + RETOUR_APRES_MS }; garderARevoir(); return; }
+    delete aRevoir[p.id]; // d'abord : tant qu'il y est, noterFerme le croit déjà noté et il revenait après une relance (31/12)
     noterFerme(p.id);
-    delete aRevoir[p.id];
     garderARevoir();
   }
   // Regardé toutes les 2 secondes : un envoi dont l'heure de retour est passée, rien d'autre à l'écran.
@@ -1380,7 +1389,7 @@
     var now = Date.now(), change = false;
     for (var id in aRevoir) {
       var r = aRevoir[id];
-      if (r.fait) { if (now - r.a > RETOUR_MAX_MS) { noterFerme(id); delete aRevoir[id]; change = true; } continue; }
+      if (r.fait) { if (now - r.a > RETOUR_MAX_MS) { delete aRevoir[id]; noterFerme(id); change = true; } continue; }
       if (now < r.a) continue;
       var p = null;
       for (var i = 0; i < posts.length; i++) if (posts[i].id === id) { p = posts[i]; break; }
@@ -1509,7 +1518,8 @@
     fillHead(media ? null : p);
     // Photo : pas de petit mot seul en bout de ligne (« Je » / « t’embrasse »), il reste avec le suivant.
     // Ponctuation française (« ! », « ? », « : ») jamais seule en début de ligne.
-    $('overlay-text').textContent = papier ? text.replace(/(^|\s)(\S{1,2})\s/g, '$1$2 ').replace(/\s+([!?:;»])/g, ' $1') : text;
+    // « week-end » d'un bloc, jamais « week- » puis « end » (un signe invisible, U+2060, après le trait d'union).
+    $('overlay-text').textContent = papier ? text.replace(/(\S{2,8}-)(?=[^\s-]{2,8}(?:[\s.,!?]|$))/g, '$1\u2060').replace(/(^|\s)(\S{1,2})\s/g, '$1$2 ').replace(/\s+([!?:;»])/g, ' $1') : text;
     $('overlay-text').className = 'ln-text ' + (mode === 'photo' ? 'size-m' + (text.length > 40 ? ' long' : '') + (text.length > 65 ? ' tres-long' : '')
       : mode === 'message' ? 'msg-' + (text.length <= 60 ? 'court' : text.length <= 110 ? 'moyen' : 'long') : sizeClass(text));
     show($('overlay-text'), !!text);
@@ -3567,7 +3577,7 @@
   // Vrai seulement si Android a bien envoyé le SMS du SOS (pas de carte SIM, pas de réseau : faux).
   var sosSmsParti = false;
   function renderSos(state, title, uid, name) {
-    renderCall(state, title, sosSmsParti ? 'La famille a reçu votre SOS par SMS.' : '', uid, name);
+    renderCall(state, title, sosSmsParti ? 'Votre SOS est parti par SMS.' : '', uid, name);
     callScreen.className += ' sos';
   }
 
@@ -3628,9 +3638,11 @@
         gsmVisageGuetter(yes); // le visage aussi a droit à un autre essai (relecture du 24/12)
       }, pris ? 5000 : 1500);
     });
-    // Plus de « Pas maintenant » (Tanguy, 20/11) : un seul bouton, Mamie ne refuse pas l'appel par erreur.
+    // Un seul bouton (Tanguy, 20/11), Mamie ne refuse pas l'appel par erreur ; sauf si la famille a mis « Refuser » (31/12).
     // Un appel qu'elle ne prend pas finit en carte « … a essayé de vous appeler ».
     callScreen.appendChild(yes);
+    if (gsm) gsm.refus = !gsm.rappel && !gsm.dessus && refusPossible();
+    if (gsm && gsm.refus) { callScreen.classList.add('avec-refus'); callScreen.appendChild(boutonRefuser()); }
     if (android() && android().ring) android().ring(true);
     // Décrocher en regardant l'écran, comme pour un appel vidéo (Tanguy, 11/12 : appel par téléphone de 22 h 23, il
     // était devant la tablette, 20 s de sonnerie, pas décroché). La sonnerie d'un appel par téléphone ne regardait
@@ -3639,6 +3651,26 @@
     // sans détecteur : le bouton, comme avant. Une ligne au journal de la tablette à la fin (« Visage (sonnerie
     // téléphone) : … »).
     gsmVisageGuetter(yes);
+  }
+  // « Refuser » un appel qui sonne (Tanguy, 31/12), mis par la famille : options.refuser. Jamais autour d'un SOS (un proche
+  // qui rappelle est la réponse au SOS) ni pour le rappel possible du 15 (gsm.rappel).
+  function refusPossible() {
+    return options.refuser === true && !sosEtat && !sosARelancer;
+  }
+  // Le même bouton que #ring-refuse (tablette.html).
+  function boutonRefuser() {
+    var non = el2('button', 'call-refus', '');
+    non.innerHTML = '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 9c-1.6 0-3.15.25-4.6.72v3.1c0 .39-.23.74-.56.9-.98.49-1.87 1.12-2.66 1.85-.18.18-.43.28-.7.28-.28 0-.53-.11-.71-.29L.29 13.08a.956.956 0 0 1-.29-.7c0-.28.11-.53.29-.71C3.34 8.78 7.46 7 12 7s8.66 1.78 11.71 4.67c.18.18.29.43.29.71 0 .28-.11.53-.29.71l-2.48 2.48c-.18.18-.43.29-.71.29-.27 0-.52-.11-.7-.28a11.27 11.27 0 0 0-2.67-1.85.996.996 0 0 1-.56-.9v-3.1C15.15 9.25 13.6 9 12 9z"/></svg><span>Refuser</span>';
+    var depuis = Date.now();
+    on(non, 'click', function () {
+      if (Date.now() - depuis < 1000) return; // un doigt déjà parti ailleurs ne refuse pas l'appel qui vient d'arriver
+      noterAppel('Appel de ' + (gsm ? gsm.who : 'un proche') + ' : « Refuser » touché');
+      non.disabled = true;
+      raccrochage = 0;
+      gsmHangup(); // Android refuse l'appel et le dit (« fin ») : l'écran se ferme comme pour un appel manqué
+      setTimeout(function () { non.disabled = false; }, 1500);
+    });
+    return non;
   }
   function quitterInternet() {
     noterAppel('Rappel possible du 15 : l’appel par internet est arrêté');
@@ -3747,7 +3779,7 @@
   // tablette, son visage aurait raccroché le premier sans qu'elle ait rien choisi. Le SAMU, lui, garde le visage.
   function gsmVisageGuetter(yes) {
     gsmVisageStop();
-    if (gsm && gsm.auDoigt) return;
+    if (gsm && (gsm.auDoigt || gsm.refus)) return; // « Refuser » à l'écran : c'est elle qui choisit, au doigt
     if (typeof window.papoteWatchPresence === 'function') {
       try {
         gsmVisage = window.papoteWatchPresence(function () {
@@ -3964,7 +3996,13 @@
           } else if (state === 'ended') {
             finish('Appel terminé', '');
           } else if (state === 'missed') {
-            finish(uid ? who + ' n’a pas pu répondre' : 'Personne n’a répondu', 'Un message lui dit que vous avez appelé.', true);
+            finish(uid ? who + ' n’a pas pu répondre' : 'Personne n’a répondu', '', true);
+            // « Un message lui dit… » seulement quand le serveur a bien reçu l'appel (Tanguy, 25/12). Sans confirmation
+            // (réseau coupé pendant la sonnerie), rien n'est promis à Mamie. Refusé par le proche : déjà reçu (pas de note).
+            var fini = outCall;
+            (info.note || Promise.resolve(true)).then(function (recu) {
+              if (recu && outCall === fini && /state-ended/.test(callScreen.className)) callScreen.appendChild(el2('p', 'call-sub', 'Un message lui dit que vous avez appelé.'));
+            });
           } else if (state === 'busy') {
             finish(uid ? who + ' est déjà en ligne' : 'Occupé', 'Réessayez dans un moment.', true);
           } else if (state === 'failed') {
@@ -4109,7 +4147,7 @@
     var b = el2('button', 'big-btn sos-btn');
     b.id = 'sos-btn';
     b.setAttribute('hidden', '');
-    b.innerHTML = '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54z"/></svg>' +
+    b.innerHTML = BOUEE +
       '<span>SOS</span>';
     on(b, 'click', showSosCountdown);
     // En haut, au milieu : loin d'« Appeler », et pas sous les doigts qui attrapent la tablette par le bord.
@@ -4177,9 +4215,11 @@
     // Un proche rappelle : son « Décrocher » (ou « En ligne ») reste, cet écran attend la fin de l'appel (gsmFinish).
     if (gsm && !gsm.sortant) return;
     if (!attente) urgenceTimer = setTimeout(urgenceSeFerme, URGENCE_DUREE_MS);
-    var sim = simPresente() && !!(android() && android().phoneEmergency);
+    var carte = simPresente() && !!(android() && android().phoneEmergency);
+    // Bouton du 15 enlevé par la famille (options.quinze === false, Tanguy, 28/12) : comme sans carte SIM, la phrase reste.
+    var sim = options.quinze !== false && carte;
     // Rien ne part, et pas de carte SIM (tablette sur la box) : quoi faire d'abord, la panne ensuite.
-    var box = !sim && sansInternet;
+    var box = !carte && sansInternet;
     renderCall('ended', box && box.titre ? box.titre : title, sim ? sub : box ? SOS_BOX_FAIRE : sub + ' ' + SOS_SI_GRAVE);
     callScreen.className += ' sos-urgence';
     if (box) {
@@ -4372,7 +4412,7 @@
   function smsSosEtat() {
     try { return (android() && android().smsSosEtat) ? String(android().smsSosEtat()) : 'parti'; } catch (e) { return 'attente'; }
   }
-  // Attend l'accusé du réseau (2 min au plus) : « La famille a reçu votre SOS » seulement une fois le SMS parti. Les
+  // Attend l'accusé du réseau (2 min au plus) : « Votre SOS est parti » seulement une fois le SMS parti. Les
   // nouveaux essais (10 s, puis chaque minute) sont faits par la tablette ; s'il part plus tard, l'écran le dira.
   // Un seul SMS parti suffit (Tanguy, 18/12 : « si une personne l'a reçu ») ; les autres sont retentés par la tablette.
   var sosSmsSuivi = null;
@@ -4386,7 +4426,7 @@
     // Écran du SOS déjà affiché : la phrase arrive sous le titre, sans tout redessiner.
     if (callScreen && /\bsos\b/.test(callScreen.className) && !callScreen.querySelector('.call-sub')) {
       var titre = callScreen.querySelector('.call-title');
-      if (titre) titre.insertAdjacentElement('afterend', el2('p', 'call-sub', 'La famille a reçu votre SOS par SMS.'));
+      if (titre) titre.insertAdjacentElement('afterend', el2('p', 'call-sub', 'Votre SOS est parti par SMS.'));
     }
     return true;
   }
@@ -4751,7 +4791,7 @@
     if (sosEtat.telFait && (sosEtat.sms || sosSmsVu())) {
       sosRetardOublier(); // noté quand le SMS n'était pas encore parti
       sosFini();
-      sosEcranUrgence('La famille a reçu votre SOS', 'Elle a reçu un message.');
+      sosEcranUrgence('Votre SOS est parti', 'Un SMS a été envoyé à votre famille.');
       return;
     }
     var deja = sosASonne(sosEtat); // les téléphones ont sonné avant la coupure
@@ -4897,7 +4937,7 @@
     var appeles = liste.slice(0, SOS_APPELS_MAX);
     var tels = [];
     for (var k = 0; k < appeles.length; k++) if (appeles[k].tel && tels.indexOf(appeles[k].tel) < 0) tels.push(appeles[k].tel);
-    // Ne jamais dire « la famille a reçu votre SOS » si le SMS n'est pas parti (audit Fable, 5/11).
+    // Ne jamais dire « votre SOS est parti » si le SMS n'est pas parti (audit Fable, 5/11).
     // Un SMS de SOS déjà parti il y a moins de 10 min (appuis répétés) : pas de deuxième, la famille l'a.
     // 18/12 : « parti » seulement quand le réseau l'a pris (accusé d'envoi d'Android, SmsEnvoi.java), pas quand il
     // est confié au téléphone. Pas parti : les appels partent quand même, la tablette refait l'envoi toute seule.
@@ -4987,8 +5027,8 @@
         if (callApiReady()) { startSos(2); return; }
         if (sosEtat && !sosSmsParti && !sosASonne(sosEtat)) { sosPasParti(); return; } // rien n'est parti : elle réessaie
         sosFini();
-        sosEcranUrgence(sosSmsParti ? 'La famille a reçu votre SOS' : 'Personne n’a pu répondre',
-          sosSmsParti ? 'Elle a reçu un message.' : 'Réessayez dans un moment.');
+        sosEcranUrgence(sosSmsParti ? 'Votre SOS est parti' : 'Personne n’a pu répondre',
+          sosSmsParti ? 'Un SMS a été envoyé à votre famille.' : 'Réessayez dans un moment.');
         return;
       }
       sosNoter({ phase: 'tel', index: n, enLigneDepuis: 0, depart: 0 });
@@ -5081,7 +5121,7 @@
   }
 
   // ---------- Options réglées par la famille : Écouter, Jeux ----------
-  // families/{fid}.options = { lecture, sos, meteo, rappelsAccueil, dureeAffichage, jeux, raccrocher, accueil, diaporama } ; la radio a été retirée le 07/12 (lu par Sync.java).
+  // families/{fid}.options = { lecture, sos, quinze, meteo, rappelsAccueil, dureeAffichage, jeux, raccrocher, refuser, accueil, diaporama } ; la radio a été retirée le 07/12 (lu par Sync.java).
 
   var options = {};
 
@@ -5778,8 +5818,9 @@
     prochesLus = true;
     bonjourMontre(false);
     showSosButton(); // SOS caché tant que la famille n'a aucun proche, montré dès le premier
-    // Les photos de profil arrivent parfois après l'envoi affiché : on le met à jour.
-    if (overlayPost) fillHead(overlayPost);
+    // Les photos de profil arrivent parfois après l'envoi affiché : on le met à jour. Pas pour un vocal ni une vidéo,
+    // sans en-tête (31/12 : le prénom s'ajoutait au-dessus de « Un message vocal de … », en noir sur noir le soir).
+    if (overlayPost && (overlayPost.image || (overlayPost.type !== 'voice' && overlayPost.type !== 'video'))) fillHead(overlayPost);
     if (photos.length) renderFrame();
     birthdays = payload.birthdays || [];
     checkBirthdays();
@@ -5973,6 +6014,24 @@
   }
   setInterval(filetAccueil, 15000);
 
+  // ---------- La tablette quitte sa famille ----------
+  // Ce que la page gardait d'elle (SOS, envois refermés, rappels faits, carnets de jeux…) est effacé, et la page repart à
+  // neuf : la famille suivante ne trouve rien de l'ancienne. Restent les réglages de la tablette elle-même (GARDES). Un
+  // SOS ou un appel en cours passe avant : l'oubli attend qu'il soit fini.
+  var GARDES = ['papote.angleVisage', 'papote.heureVue', 'papote.filetRecharge'];
+  var oubliPrevu = null;
+  function oublierLaFamille() {
+    clearTimeout(oubliPrevu);
+    if (sosActif() || sosDecompteEnCours() || ecranAppelOuvert()) { oubliPrevu = setTimeout(oublierLaFamille, 30000); return; }
+    try {
+      for (var i = localStorage.length - 1; i >= 0; i--) {
+        var k = localStorage.key(i);
+        if (k && /^(papote\.|bday-)/.test(k) && GARDES.indexOf(k) < 0) localStorage.removeItem(k);
+      }
+    } catch (e) { }
+    location.reload();
+  }
+
   window.Papote = {
     onStatus: onStatus,
     onPosts: onPosts,
@@ -5982,13 +6041,28 @@
     onFamily: onFamily,
     onVoiceEnded: voiceEnded,
     onSpeech: onSpeech,
-    onLeave: function () { sosRetardOublier(); if (window.papoteAppelsLeave) window.papoteAppelsLeave(); },
+    // Essai du son demandé par un proche : il commence, il finit (EssaiSon.java), appels.js répond à son téléphone.
+    onEssaiSon: function (e) { if (window.papoteEssaiSon) window.papoteEssaiSon(e || {}); },
+    onLeave: function (p) {
+      sosRetardOublier();
+      // Remise sur « Bienvenue » : Android efface toute la page et la recharge lui-même, une seconde plus tard.
+      if (p && p.bienvenue) { if (window.papoteAppelsLeave) window.papoteAppelsLeave(); return; }
+      // Sans internet, le départ du compte des appels n'aboutit pas : 8 s au plus, puis la page oublie quand même.
+      var fait = false;
+      function suite() { if (!fait) { fait = true; oublierLaFamille(); } }
+      setTimeout(suite, 8000);
+      if (window.papoteAppelsLeave) window.papoteAppelsLeave().then(suite, suite);
+    },
     // Famille supprimée ou installation annulée : le compte des appels oublie l'ancienne famille et
     // attendra le prochain jumelage (sa fiche a déjà disparu avec la famille).
     chezPapote: function () { return !!chezPapote; },
     // Bouton « Éteindre pour le colis » de l'écran « Prête pour… » (bienvenue.js) : le même cadre que l'appui de 5 s.
     eteindreColis: function () { ouvrirIdentite(); extinctionColis($('identite')); },
-    onFamilyLost: function () { sosRetardOublier(); if (window.papoteAppelsForget) window.papoteAppelsForget(); },
+    onFamilyLost: function () {
+      sosRetardOublier();
+      if (window.papoteAppelsForget) window.papoteAppelsForget();
+      oublierLaFamille();
+    },
     // Réveil par le serveur (Push.java) : un proche appelle, un ordre, la famille a changé.
     onPush: function (p) { if (window.papoteReveil) window.papoteReveil(p && p.type, p && p.id); },
     // Jeton App Check : Android a fini de chercher un jeton neuf (réussi ou non), appels.js le relit.
@@ -6002,6 +6076,7 @@
     closeOverlayForCall: closeOverlayForCall,
     connexionFermee: connexionFermee,
     verifCamera: verifCamera,
+    refusPossible: refusPossible,
     essaiAppel: essaiAppel,
     appelEcarte: appelEcarte,
     appelAbouti: appelAbouti,
@@ -6565,7 +6640,55 @@
       }
     }).observe(ecran, { childList: true });
   }
+  // Un mot à tiret ne se coupe jamais après son tiret : « Marie- / Claude », « T- / 004 », « Wi- / Fi » (Tanguy, 29/12). Une
+  // seule règle pour tous les textes, posés maintenant ou plus tard : le mot va dans un <mot-entier> (tablette.css). Le texte
+  // lu ne change pas. Exceptions : les tuiles de « Qui voulez-vous appeler ? », trop étroites (le prénom y reste écrit
+  // en grand, sur deux lignes), et les mots de plus de 17 caractères (12 dans la signature d'un envoi).
+  var A_TIRET = /([^\s\-\/@.,;:!?()«»"'’]+(?:-[^\s\-\/@.,;:!?()«»"'’]+)+)/;
+  function motEntier(m, max) { return m.length <= max && /^[A-ZÀ-Þ]/.test(m); }
+  function garderEntier(noeud) {
+    var parent = noeud.parentNode, p, i, trouve = false, max = 17;
+    if (!parent || noeud.data.indexOf('-') < 0) return;
+    for (p = parent; p && p !== document.body; p = p.parentNode) {
+      if (p.id === 'view-jeux') return; // Loisirs : textes mis en page à la ligne près, sans nom de la famille (« Franche-Comté » débordait)
+      if (/^(mot-entier|script|style|textarea|option|svg)$/i.test(p.nodeName) || /\b(call-person-name|nom-entier)\b/.test(p.className)) return;
+      if (/\bln-sign\b/.test(p.className)) max = 12; // signature à côté d'une photo : colonne étroite
+    }
+    var morceaux = noeud.data.split(A_TIRET);
+    for (i = 1; i < morceaux.length; i += 2) if (motEntier(morceaux[i], max)) trouve = true;
+    if (!trouve) return;
+    var bouts = document.createDocumentFragment();
+    for (i = 0; i < morceaux.length; i++) {
+      if (!morceaux[i]) continue;
+      if (i % 2 && motEntier(morceaux[i], max)) {
+        var e = document.createElement('mot-entier');
+        e.appendChild(document.createTextNode(morceaux[i]));
+        bouts.appendChild(e);
+      } else bouts.appendChild(document.createTextNode(morceaux[i]));
+    }
+    // Rangée (flex) : chaque bout y deviendrait une case à part, le texte reste donc d'un seul tenant.
+    if (bouts.childNodes.length > 1 && /flex|grid/.test(getComputedStyle(parent).display)) {
+      var tout = document.createElement('texte-entier');
+      tout.appendChild(bouts);
+      bouts = tout;
+    }
+    parent.replaceChild(bouts, noeud);
+  }
+  function garderEntiers(racine) {
+    if (racine.nodeType === 3) { garderEntier(racine); return; }
+    if (racine.nodeType !== 1 || racine.textContent.indexOf('-') < 0) return;
+    var noeuds = [], i, marche = document.createTreeWalker(racine, NodeFilter.SHOW_TEXT, null, false);
+    while (marche.nextNode()) if (marche.currentNode.data.indexOf('-') >= 0) noeuds.push(marche.currentNode);
+    for (i = 0; i < noeuds.length; i++) garderEntier(noeuds[i]);
+  }
   if (window.MutationObserver) {
+    garderEntiers(document.body);
+    new MutationObserver(function (recs) {
+      for (var i = 0; i < recs.length; i++) {
+        if (recs[i].type === 'characterData') { garderEntier(recs[i].target); continue; }
+        for (var j = 0; j < recs[i].addedNodes.length; j++) if (document.body.contains(recs[i].addedNodes[j])) garderEntiers(recs[i].addedNodes[j]);
+      }
+    }).observe(document.body, { subtree: true, childList: true, characterData: true });
     new MutationObserver(douxCouches).observe(document.body, { attributes: true, attributeFilter: ['hidden'], subtree: true });
   }
 

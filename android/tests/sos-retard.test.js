@@ -151,7 +151,12 @@ test('Tablette retirée de la famille pendant la coupure : rien n’est dit à l
       await appuyer(b);
       await b.avancer(14 * MIN);
       assert.ok(await note(b));
-      await b.android(depart, {});
+      // La page oublie la famille, puis se recharge (onLeave : 8 s au plus sans internet).
+      const rechargee = b.page.waitForEvent('load');
+      await b.android(depart, {}).catch(() => {});
+      await b.avancer(9000).catch(() => {});
+      await rechargee;
+      assert.strictEqual(await note(b), null, depart);
       await b.etat({ reseau: reseau(true, false) });
       await b.avancer(MIN);
       assert.deepStrictEqual(await dits(b), [], depart);

@@ -1923,6 +1923,19 @@ html .call-out.sos-countdown .call-face { display: none; }
 html .call-out.sos-countdown .sos-cancel { grid-column: 1; grid-row: 6; z-index: 1; justify-self: center; margin: 0 0 8vmin; }
 html .call-out .call-title + .call-sub:empty { display: none; }
 
+/* « Refuser » un appel qui sonne (Tanguy, 31/12 ; le rond rouge à croix en haut de la carte : « horrible ») : plus petit que
+   « Décrocher », juste dessous, blanc à contour rouge. Vidéo (#ring-refuse) et carte SIM (.call-out) : une seule règle. */
+html .call-ring.avec-refus, html .call-out.gsm-ring.avec-refus { grid-template-rows: 1fr auto auto auto 1fr auto auto; }
+html .call-ring.avec-refus .call-btn.answer, html .call-out.avec-refus .call-btn.answer { margin-bottom: 5vmin; }
+html .call-refus {
+  grid-column: 1; grid-row: 7; z-index: 1; justify-self: center; margin: 0 0 7vmin; min-height: 11.5vmin; padding: 0 7vmin;
+  border: .5vmin solid #dc2626; border-radius: 99vmin; background: #fff; color: #b91c1c; white-space: nowrap;
+  font-family: 'Atkinson Hyperlegible', sans-serif; font-size: 5.6vmin; font-weight: 700;
+}
+html .call-refus[hidden] { display: none; }
+html .call-refus .icon { width: 1.15em; height: 1.15em; margin-right: 2vmin; vertical-align: -.28em; }
+html .call-refus:active, html .call-refus:disabled { background: #fee2e2; }
+
 /* Appel qui arrive : le même écran que quand Mamie appelle, la photo de la personne en grand à droite.
    Mamie ne se voit pas (ça la perturbait, Tanguy 26/10) : la caméra regarde quand même, en tout petit
    et invisible, pour décrocher quand elle regarde l'écran ; le cadre passe au vert quand son visage est vu. */
@@ -2551,3 +2564,54 @@ html .overlay.papier.wide #overlay-actions .ln-btn.coeur, html .overlay.papier.w
 }
 html .overlay.papier .ln-sign.coeur { color: #be123c; }
 .ln-sign.coeur svg { width: 1em; height: 1em; vertical-align: -.14em; }
+/* ---------- Passe beauté (Tanguy, 25/12 : « T'as pas fait de passe sur l'UI ? ») ----------
+   Accueil, envois, photos, appels : mêmes boutons et mêmes marges partout. Aucun texte ni comportement ne change. */
+/* Les chiffres viennent de la police de l'heure : le zéro barré d'Atkinson (« 11hØØ », « 1ØhØ5 ») faisait ordinateur. */
+@font-face { font-family: 'Atkinson Hyperlegible'; font-weight: 400; src: url(fonts/bricolage.ttf); unicode-range: U+30-39; }
+@font-face { font-family: 'Atkinson Hyperlegible'; font-weight: 700; src: url(fonts/bricolage.ttf); unicode-range: U+30-39; }
+/* « Accueil » : la même pastille ronde dans les photos, « Qui voulez-vous appeler ? » et Loisirs. */
+html .photos .ln-btn.photo-home, html .call-out.picker .call-back { border-radius: 99vmin; }
+html .sans-connexion .sc-fermer { border-radius: 99vmin; }
+/* « Raccrocher », « Décrocher » : de l'air entre le bouton et le bord de la carte (il la touchait presque). */
+html .call-out .call-hangup, html .call-ring .call-btn.answer, html .call-out .call-btn.answer { padding: 0 7.5vmin; }
+/* « Appeler » et « Loisirs » ensemble : ils ne touchent plus le bord de l'écran ni la photo. */
+html .home-left .home-actions.avec-radio .big-btn, html .home-left .home-actions.avec-radio .radio-btn { padding: 0 3vmin !important; font-size: 5vmin; }
+html .home-left .home-actions.avec-radio .big-btn .icon, html .home-left .home-actions.avec-radio .radio-btn .icon { width: 4.8vmin; height: 4.8vmin; margin-right: 1.3vmin !important; }
+/* Message : le haut-parleur et « OK » au milieu de la carte. Une règle des photos très hautes (09/12) les avait
+   repoussés à gauche, sous le visage. */
+html .overlay.papier.seul:not(.wide) #overlay-actions { width: calc(100vw - 6vmin); }
+/* « Regarder », « Écouter » : au milieu de la carte (décalé vers le bord droit avant). */
+html .overlay.papier.wide .ln-playzone { right: 3vmin; }
+/* Rappel au texte long : la carte ne touche plus le haut de l'écran. */
+html .overlay.reminder .ln-text.size-m { font-size: calc(7.4vmin * var(--ts, 1)); }
+/* AU CHOIX DE TANGUY (25/12) : photos, vidéos et visages aux coins arrondis, comme les cartes à côté (coins carrés et
+   cadre indigo choisis le 02/11). L'appel en cours garde son contour vert. */
+html .call-out:not(.picker) .call-face, html .call-ring .caller-face { border: 0; border-radius: 3vmin; overflow: hidden; }
+html .call-out.state-connected .call-face { box-shadow: 0 0 0 .9vmin #16a34a; }
+html .overlay.papier .ln-media img { border-radius: 3vmin; }
+/* Message écrit : « Écouter » en toutes lettres, comme sur les rappels (Tanguy, 31/12). Le haut-parleur seul reste à côté
+   des photos, où la carte est étroite. */
+html .overlay.papier.seul:not(.wide) #overlay-actions .ln-btn.listen { width: auto; padding: 0 6vmin; border-radius: 99vmin; }
+html .overlay.papier.seul:not(.wide) #overlay-actions .ln-btn.listen span { display: inline; font-size: 6vmin; }
+/* « Marie-Claude », « T-004 », « Wi-Fi » : jamais coupés après le tiret (garderEntiers, tablette.js, 29/12). */
+mot-entier { white-space: nowrap; }
+
+/* ---------- Tanguy, 31/12 ---------- */
+/* Le soir, messages, photos, rappels et « Qui appeler » prennent les tons de l'accueil du soir. Les écrans d'appel en cours
+   restent clairs exprès : leur lumière éclaire son visage. */
+html body.night .overlay.ln, html body.night .call-out.picker { background: #1a1828; } html body.night .overlay.ln .ln-wood { background: #1a1828 !important; } /* comme le fond du jour, plus haut */
+html body.night .overlay.ln .ln-note { background: #252238; box-shadow: none; }
+html body.night .overlay.ln .ln-text, html body.night .overlay.bday .ln-text { color: #f0eef8; }
+html body.night .overlay.ln .ln-sign, html body.night .overlay.papier.seul .ln-sign .sign-quand { color: #cfc9e2; }
+html body.night .overlay.reminder .ln-when { background: #3a3556; color: #e0dcf7; }
+html body.night .overlay.ln .ln-btn.listen, html body.night .overlay.ln .ln-btn.replay, html body.night .overlay.ln .ln-btn.coeur:not(.mis) { background: #3a3556; color: #e6e3f0; border-color: #4b4670; box-shadow: none; }
+html body.night .overlay.papier #overlay-actions .ln-btn.coeur:not(.mis) { background: #3a3556; color: #fb7185; box-shadow: none; }
+html body.night .overlay.ln .ln-btn.ok { box-shadow: none; }
+html body.night .call-out.picker .call-title, html body.night .call-out.picker p, html body.night .call-out.picker h2 { color: #f0eef8; }
+html body.night .call-out.picker .call-person { background: #252238; box-shadow: none; }
+html body.night .call-out.picker .call-person, html body.night .call-out.picker .call-person * { color: #f0eef8; }
+html body.night .call-out.picker .call-back, html body.night .call-out.picker .call-page { background: #3a3556; color: #e6e3f0; box-shadow: none; }
+/* Prénom et mot des photos : plus grands quand ils sont courts (.court, tablette.js), sinon la taille du 11/12, pour ne
+   rien couper ni cacher la photo. */
+html .photos .photo-caption.court .photo-who, html .photos .photo-caption.court .photo-text { font-size: calc(6vmin * var(--ts, 1)); }
+html #view-home:not(.visages) .frame-caption.court { font-size: calc(6vmin * var(--ts, 1)); }

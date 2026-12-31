@@ -17,13 +17,23 @@ final class CallAudio {
     private final Context context;
     private MediaPlayer ringer;
     private PowerManager.WakeLock wakeLock;
-    private boolean inCall;
-    private boolean ringing;
+    // volatile : lus aussi hors du fil principal (une vidéo attend la fin de l'appel, l'écran n'est pas photographié).
+    private volatile boolean inCall;
+    private volatile boolean ringing;
     private final Handler handler = new Handler(Looper.getMainLooper());
 
     /** Sonnerie ou appel en cours (fil principal). */
     boolean busy() {
         return inCall || ringing;
+    }
+
+    /** Fin de l'appel vidéo (elapsedRealtime) : sa dernière image met un instant à quitter l'écran. */
+    private volatile long finiA = -FIN_MS;
+    private static final long FIN_MS = 2000;
+
+    /** Appel en cours, qui sonne, ou fini depuis moins de 2 s : pas de photo de l'écran. */
+    boolean aLEcran() {
+        return busy() || android.os.SystemClock.elapsedRealtime() - finiA < FIN_MS;
     }
 
     CallAudio(Context context) {
@@ -33,17 +43,17 @@ final class CallAudio {
     /**
      * La sonnerie choisie par la famille dans l'appli (préférence sonAppel, Sons) ; « tablette » ou rien : la
      * sonnerie d'origine de la tablette, comme avant. L'essai du volume « Sonnerie » passe par ici aussi : Mamie
-     * entend la vraie sonnerie, au vrai niveau. Choisir un son s'écoute sur le téléphone du proche (Tanguy, 09/12).
+     * entend la vraie sonnerie, au vrai niveau. Faux : aucun son n'a pu être lancé. Choisir un son s'écoute sur le téléphone du proche (Tanguy, 09/12).
      */
-    void ring(boolean on) {
+    boolean ring(boolean on) {
         // Déjà en train de sonner : on ne relance pas (le réveil par notification et la relecture des
         // appels peuvent demander la sonnerie deux fois : elle repartait du début, « buguée au départ »).
         if (on && ringing && ringer != null) {
-            try { if (ringer.isPlaying()) return; } catch (IllegalStateException ignored) { }
+            try { if (ringer.isPlaying()) return true; } catch (IllegalStateException ignored) { }
         }
         stopRinging();
         ringing = on; // même si la sonnerie du téléphone ne se lance pas
-        if (!on) return;
+        if (!on) return true;
         try {
             PowerManager pm = (PowerManager) context.getSystemService(Context.POWER_SERVICE);
             wakeLock = pm.newWakeLock(PowerManager.SCREEN_BRIGHT_WAKE_LOCK
@@ -54,9 +64,11 @@ final class CallAudio {
         }
         String choisi = context.getSharedPreferences("papote", Context.MODE_PRIVATE).getString("sonAppel", null);
         int fichier = Sons.fichierAppel(choisi);
-        if (fichier != 0 && jouer(Uri.parse("android.resource://" + context.getPackageName() + "/" + fichier))) return;
+        if (fichier != 0 && jouer(Uri.parse("android.resource://" + context.getPackageName() + "/" + fichier))) return true;
         // Secours : la sonnerie du système, si le son de Papote ne se lance pas.
-        if (!jouer(RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE))) stopRinging();
+        if (jouer(RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE))) return true;
+        stopRinging();
+        return false;
     }
 
     /** La sonnerie en boucle, sur le flux de la sonnerie (volume « Sonnerie » de la famille). */
@@ -92,6 +104,7 @@ final class CallAudio {
 
     /** Pendant l'appel : mode communication (annulation d'écho) et haut-parleur. */
     void inCall(boolean on) {
+        if (inCall && !on) finiA = android.os.SystemClock.elapsedRealtime();
         inCall = on;
         AudioManager am = (AudioManager) context.getSystemService(Context.AUDIO_SERVICE);
         if (on) {

@@ -552,7 +552,7 @@
       wifiTimer = setInterval(function () { if (!aInternet(wifiState())) showWaiting(s); }, 3000);
     }
     muet = true;
-    // Code écrit, la famille ne l'a pas encore pris : au bout d'une minute, on le dit (et Papote est prévenu).
+    // Code écrit, la famille ne l'a pas encore pris : au bout d'une minute, on le dit.
     var attendFamille = s.step === 'pair' && !horsLigne;
     if (attendFamille && !pairSince) pairSince = Date.now();
     var longtemps = attendFamille && Date.now() - pairSince >= ATTENTE_MS;

@@ -79,7 +79,7 @@ function imitation(etat) {
     // « Bonjour » à l'entrée dans la famille (etat.bonjour) ; bonjourDit l'oublie, comme Android.
     bonjourADire: () => !!window.__etat.bonjour,
     bonjourDit: () => { window.__appels.push({ nom: 'bonjourDit', args: [] }); window.__etat.bonjour = false; },
-    testSon: note('testSon'), getPairing: () => null, ring: note('ring'), inCall: note('inCall'),
+    testSon: note('testSon'), arreterSon: note('arreterSon'), getPairing: () => null, ring: note('ring'), inCall: note('inCall'),
     // Appels par la carte SIM (etat.telephone : la tablette sait téléphoner) ; phoneCall renvoie false avec etat.telephoneKo,
     // phoneHangup avec etat.raccrocherKo (plus d'appel côté Android) ; phoneState lit etat.appelGsm.
     phoneReady: () => !!window.__etat.telephone,
