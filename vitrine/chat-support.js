@@ -212,6 +212,19 @@
     // resserrés, la mention sous le champ s'efface le temps de la saisie (07/12). Le titre garde sa taille : il ne
     // rétrécit plus d'un coup quand le clavier s'ouvre (7e passe clavier, 10/12).
     '.ps-note.ps-plein{color:var(--ps-texte);font-weight:700}.ps-panneau.ps-serre .ps-note:not(.ps-plein){display:none}.ps-panneau.ps-serre .ps-tete{padding:.15rem .5rem .15rem 1rem}' +
+    // 2e passe (Tanguy, 31/12). Croix dessinée, bande « Une remarque » d'un bord à l'autre.
+    '.ps-tete button,.ps-r-tete button{display:flex;align-items:center;justify-content:center;margin:0;box-shadow:none}' +
+    '.ps-panneau .ps-remarque{border-radius:0;justify-content:center}' +
+    // Une demande ou une remarque se remplit : elle a toute la fenêtre, un seul endroit où écrire (ps-remplit).
+    '.ps-panneau.ps-remplit .ps-saisie,.ps-panneau.ps-remplit .ps-apercu,.ps-panneau.ps-remplit .ps-note,.ps-panneau.ps-remplit .ps-remarque{display:none}' +
+    '@media (min-width:601px){.ps-panneau{transition:height .22s ease-out}.ps-panneau.ps-remplit{height:min(720px,calc(100vh - ' + (bas + 24) + 'px))}}' +
+    // Étapes et puces : le numéro à gauche, le texte aligné.
+    '.ps-l{display:flex;gap:.5rem;margin:.4rem 0 0}.ps-l>span{flex:none;min-width:1.1rem;font-weight:700;color:var(--ps-clair,var(--ps-indigo-fonce))}.ps-l>div{flex:1;min-width:0}.ps-l+.ps-p{margin-top:.6rem}.ps-p+.ps-p{margin-top:.6rem}' +
+    // Envoyé : une coche verte.
+    '.ps-ia.ps-fait{position:relative;padding-left:3.3rem}.ps-fait::before,.ps-fait::after{content:"";position:absolute;left:.9rem;top:.8rem;width:1.7rem;height:1.7rem;border-radius:50%;background:#15803d}' +
+    '.ps-fait::after{background:#fff;-webkit-mask:url("data:image/svg+xml,%3Csvg xmlns=\'http://www.w3.org/2000/svg\' viewBox=\'0 0 24 24\' fill=\'none\' stroke=\'black\' stroke-width=\'3\' stroke-linecap=\'round\' stroke-linejoin=\'round\'%3E%3Cpath d=\'M6.5 12.5l4 4 7.5-8\'/%3E%3C/svg%3E") center/contain no-repeat;mask:url("data:image/svg+xml,%3Csvg xmlns=\'http://www.w3.org/2000/svg\' viewBox=\'0 0 24 24\' fill=\'none\' stroke=\'black\' stroke-width=\'3\' stroke-linecap=\'round\' stroke-linejoin=\'round\'%3E%3Cpath d=\'M6.5 12.5l4 4 7.5-8\'/%3E%3C/svg%3E") center/contain no-repeat}' +
+    '@keyframes ps-pose{0%{scale:.4;opacity:0}70%{scale:1.12}100%{scale:1;opacity:1}}@media (prefers-reduced-motion:no-preference){.ps-fait::before,.ps-fait::after{animation:ps-pose .35s .1s ease-out both}}' +
+    '.ps-note.ps-demande{font-size:.95rem;color:var(--ps-texte)}.ps-demande .ps-ia-dit{display:none}.ps-demande .ps-neuf::before{content:none}.ps-demande .ps-neuf button{padding:.3rem .7rem}' +
     '.ps-panneau.ps-serre .ps-saisie{padding:.5rem}.ps-panneau.ps-serre .ps-fil{padding:.7rem 1rem}';
 
   // L'appli en sombre (Tanguy, 31/12) : la bulle suit, demande à l'équipe comprise (chat-declaration.js prend les mêmes
@@ -343,6 +356,8 @@
     }
   }
 
+  // Croix dessinée : le signe « × » changeait de taille et de graisse selon la page.
+  var CROIX = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>';
   function el(tag, cls, texte) {
     var n = document.createElement(tag);
     if (cls) n.className = cls;
@@ -404,7 +419,8 @@
     panneau.setAttribute('aria-label', 'Assistance Papote');
     var tete = el('div', 'ps-tete');
     tete.appendChild(el('strong', '', PAGE === 'appli' ? 'Assistant Papote' : 'Une question sur Papote ?'));
-    var fermer = el('button', '', '×');
+    var fermer = el('button');
+    fermer.innerHTML = CROIX;
     fermer.type = 'button';
     fermer.setAttribute('aria-label', 'Fermer');
     tete.appendChild(fermer);
@@ -433,7 +449,8 @@
     var apercu = el('div', 'ps-apercu');
     apercu.hidden = true;
     var NOTE = 'Réponses données par une IA';
-    var note = el('div', 'ps-note', NOTE);
+    var note = el('div', 'ps-note');
+    note.appendChild(el('span', 'ps-ia-dit', NOTE));
     var ligneRemarque = el('button', 'ps-remarque');
     ligneRemarque.type = 'button';
     ligneRemarque.hidden = true;
@@ -453,10 +470,11 @@
     function lienNote(texte, cls, faire) { var b = el('button', cls, texte); b.type = 'button'; b.onclick = faire; return b; }
     function majNeuf(demande) {
       neuf.textContent = '';
+      note.classList.toggle('ps-demande', !!demande && !!historique.length);
       neuf.hidden = !historique.length;
       if (neuf.hidden) return;
       if (!demande) { neuf.appendChild(lienNote('Nouvelle conversation', '', function () { majNeuf(true); neuf.querySelector('.ps-oui').focus(); })); return; }
-      neuf.appendChild(document.createTextNode('Tout effacer ? '));
+      neuf.appendChild(document.createTextNode('Effacer la conversation ? '));
       neuf.appendChild(lienNote('Oui', 'ps-oui', function () {
         numero++; // la réponse d'une demande encore en route ne s'affichera pas
         if (enAttente) { enAttente.attente.remove(); if (enAttente.controle) enAttente.controle.abort(); enAttente = null; }
@@ -485,6 +503,7 @@
       fil.scrollTop = haut;
     }
     function enBas() { allerA(fil.scrollHeight); }
+    function allerSur(n) { allerA(n.getBoundingClientRect().top - fil.getBoundingClientRect().top + fil.scrollTop - 10); }
     // Une réponse vient d'arriver : si elle tient à l'écran avec ce qui la suit, on va en bas ; sinon on s'arrête sur
     // sa première ligne (avant, on arrivait à la fin d'une longue réponse et il fallait remonter pour la lire, 07/12).
     function montrer(bulle) {
@@ -522,28 +541,69 @@
           if (!m) return;
           if (/^\s+$/.test(m)) { parent.appendChild(document.createTextNode(m)); return; }
           var mot = el('span', 'ps-mot', m);
-          mot.style.animationDelay = Math.round(150 + pas * n++) + 'ms';
+          mot.style.animationDelay = Math.round(30 + pas * n++) + 'ms';
           parent.appendChild(mot);
         });
       };
-      (role === 'user' ? [texte] : texte.split(MORCEAUX)).forEach(function (morceau, i) {
+      var enLigne = function (parent, t) {
+      (role === 'user' ? [t] : t.split(MORCEAUX)).forEach(function (morceau, i) {
         if (!morceau) return;
-        if (i % 2 === 0) { poser(bulle, morceau); return; }
-        if (morceau.slice(0, 2) === '**') { poser(bulle.appendChild(el('strong')), morceau.slice(2, -2)); return; }
+        if (i % 2 === 0) { poser(parent, morceau); return; }
+        if (morceau.slice(0, 2) === '**') { poser(parent.appendChild(el('strong')), morceau.slice(2, -2)); return; }
         // Adresse : la ponctuation de fin de phrase n'en fait pas partie.
         var fin = morceau === EMAIL ? null : /[.,;:!?)»]+$/.exec(morceau);
         var adresse = fin ? morceau.slice(0, fin.index) : morceau;
         var a = el('a', ecrit ? 'ps-mot' : '', adresse.replace(/^https?:\/\/(www\.)?/, '').replace(/\/$/, ''));
         a.href = morceau === EMAIL ? 'mailto:' + EMAIL : adresse;
         if (morceau !== EMAIL) { a.target = '_blank'; a.rel = 'noopener'; }
-        if (ecrit) a.style.animationDelay = Math.round(150 + pas * n++) + 'ms';
-        bulle.appendChild(a);
-        if (fin) poser(bulle, fin[0]);
+        if (ecrit) a.style.animationDelay = Math.round(30 + pas * n++) + 'ms';
+        parent.appendChild(a);
+        if (fin) poser(parent, fin[0]);
       });
-      bulle.psFin = ecrit ? Math.round(150 + pas * n) : 0;
+      };
+      if (role === 'user' || !/^(?:•|\d{1,2}[.)]) /m.test(texte)) enLigne(bulle, texte);
+      else {
+        var para = null;
+        texte.split('\n').forEach(function (l) {
+          var m = /^(•|\d{1,2}[.)]) +(.*)$/.exec(l);
+          if (m) {
+            para = null;
+            var rang = bulle.appendChild(el('div', 'ps-l'));
+            poser(rang.appendChild(el('span')), m[1]);
+            rang.appendChild(document.createTextNode(' ')); // texte copié ou lu : « 1. Ouvrez », pas « 1.Ouvrez »
+            enLigne(rang.appendChild(el('div')), m[2]);
+            return;
+          }
+          if (!l.trim()) { para = null; return; }
+          if (para) para.appendChild(document.createTextNode('\n')); else para = bulle.appendChild(el('div', 'ps-p'));
+          enLigne(para, l);
+        });
+      }
+      bulle.psFin = ecrit ? Math.round(30 + pas * n) : 0;
       fil.appendChild(bulle);
       enBas();
       return bulle;
+    }
+
+    // Repère technique d'une demande envoyée (lu par le serveur, jamais montré), et les phrases qui la confirment.
+    var REPERE = /^\((?:Déclaration « .* » envoyée|Demande de rappel envoyée)\)$/;
+    var FAIT = /^(?:C’est envoyé !|Merci ! Votre message est bien arrivé)/;
+    var REMPLISSEZ = /^Remplissez la petite demande juste en dessous/;
+    function ajouterFait(t) { return ajouter('assistant', t.replace(/^([^!]+!) /, '**$1**\n'), 'ps-fait'); }
+    // Demande ou remarque envoyée : la carte s'efface en fondu, la coche verte prend sa place. dit : le mot de la
+    // personne, montré avant. Fenêtre redessinée entre-temps (carte déjà retirée) : tout y est déjà.
+    function confirmer(carte, merci, dit) {
+      var finir = function () {
+        if (!carte.parentNode) return;
+        carte.remove();
+        Array.prototype.forEach.call(fil.querySelectorAll('.ps-aller-remarque'), function (b) { b.remove(); });
+        Array.prototype.forEach.call(fil.querySelectorAll('.ps-ia'), function (b) { if (REMPLISSEZ.test(b.textContent)) b.remove(); });
+        if (dit) ajouter('user', dit);
+        ajouterFait(merci);
+      };
+      if (calme() || !carte.animate) { finir(); return; }
+      carte.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 160, easing: 'ease-out', fill: 'forwards' });
+      setTimeout(finir, 160);
     }
 
     // La bulle grandit ligne par ligne avec le texte. Sa vraie taille est posée dès le départ (rien ne saute) : seul son
@@ -670,10 +730,10 @@
       var cle = '';
       try { cle = Array.prototype.map.call(crypto.getRandomValues(new Uint8Array(12)), function (x) { return ('0' + x.toString(16)).slice(-2); }).join(''); } catch (e) { /* vieux navigateur : sans clé */ }
       var c = contact || {};
-      var prenom = champ('Votre prénom', 'text', 'given-name', 60, c.prenom);
-      var nom = champ('Votre nom', 'text', 'family-name', 60, c.nom);
-      var tel = champ('Votre téléphone', 'tel', 'tel', 30, c.telephone);
-      var mel = champ('Votre e-mail', 'email', 'email', 120, c.email);
+      var prenom = champ('Prénom', 'text', 'given-name', 60, c.prenom);
+      var nom = champ('Nom', 'text', 'family-name', 60, c.nom);
+      var tel = champ('Téléphone', 'tel', 'tel', 30, c.telephone);
+      var mel = champ('E-mail', 'email', 'email', 120, c.email);
       var lCase = el('label', 'ps-case');
       var accord = el('input');
       accord.type = 'checkbox';
@@ -691,18 +751,19 @@
       lien.style.textDecoration = 'underline';
       mention.appendChild(lien);
       var erreur = el('div', 'ps-erreur');
-      var go = el('button', '', 'Être rappelé');
+      var go = el('button', '', 'Envoyer');
       go.type = 'submit';
-      // Croix ou Retour partout (Tanguy) : le formulaire se replie en un bouton « Être rappelé », sous la réponse qui
+      // Croix ou Retour partout (Tanguy) : le formulaire se replie en un bouton « Contacter l'équipe », sous la réponse qui
       // le proposait ; un toucher le rouvre. Prénom et nom côte à côte : le formulaire tient sur un écran (07/12).
       var teteR = el('div', 'ps-r-tete');
-      teteR.appendChild(el('strong', '', 'Être rappelé'));
-      var croix = el('button', '', '×');
+      teteR.appendChild(el('strong', '', 'Contacter l’équipe'));
+      var croix = el('button');
+      croix.innerHTML = CROIX;
       croix.type = 'button';
       croix.setAttribute('aria-label', 'Fermer le formulaire');
       croix.onclick = function () {
         form.remove();
-        var b = el('button', 'ps-aller ps-rouvrir', 'Être rappelé');
+        var b = el('button', 'ps-aller ps-rouvrir', 'Contacter l’équipe');
         b.type = 'button';
         b.onclick = function () { b.remove(); proposerRappel(true); };
         fil.appendChild(b);
@@ -752,12 +813,11 @@
             return poster({ messages: conversation, contact: { nom: v.prenom + ' ' + v.nom, telephone: v.telephone, email: v.email, cle: cle } });
           })
           .then(function () {
-            form.remove();
             var merci = 'C’est envoyé ! Nous vous répondons sous 48 h, par téléphone ou par e-mail.';
             historique.push({ role: 'user', content: '(Demande de rappel envoyée)' });
             historique.push({ role: 'assistant', content: merci });
             sauver();
-            ajouter('assistant', merci);
+            confirmer(form, merci);
           })
           .catch(function (d) {
             go.disabled = false;
@@ -810,10 +870,14 @@
       // novembre »…), puis « Aujourd'hui » si elle continue. Une conversation du jour n'a aucune ligne.
       var jourVu = null;
       var autreJour = historique.some(function (m) { return m.t && jourDe(m.t) !== jourDe(Date.now()); });
-      historique.forEach(function (m) {
+      historique.forEach(function (m, i) {
         if (autreJour && m.t && jourDe(m.t) !== jourVu) { jourVu = jourDe(m.t); fil.appendChild(el('div', 'ps-jour', nomJour(m.t))); }
-        if (m.role === 'user' && /^\((?:Déclaration « .* » envoyée|Demande de rappel envoyée)\)$/.test(m.content)) return; // repère pour l'assistant, pas pour la personne
-        ajouter(m.role, m.content, '', false, m.image);
+        if (m.role === 'user' && REPERE.test(m.content)) return; // repère pour l'assistant, pas pour la personne
+        var suivant = historique[i + 1];
+        var partie = !!(suivant && REPERE.test(suivant.content));
+        if (partie && REMPLISSEZ.test(m.content)) return;
+        if (m.role === 'assistant' && FAIT.test(m.content)) { ajouterFait(m.content); return; }
+        ajouter(m.role, m.contact && (m.contactOuvert || partie) ? sansRenvoi(m.content) : m.content, '', false, m.image);
       });
       majNeuf(false);
       var dernier = historique[historique.length - 1];
@@ -860,14 +924,24 @@
       contenu(true);
       return true;
     }
+    // « Touchez « Contacter l'équipe » juste en dessous » n'a plus de sens une fois le bouton touché : la phrase
+    // s'efface à l'écran (l'historique la garde, le serveur la lit).
+    function sansRenvoi(t) {
+      var c = String(t).replace(/\s*[^.!?\n]*« ?Contacter l.équipe ?» juste en dessous[^.!?\n]*[.!?]/, '').trim();
+      return c || t;
+    }
     function ouvrirContact(m) {
+      var bulles = fil.querySelectorAll('.ps-ia');
+      var vieille = bulles[bulles.length - 1];
+      if (vieille && /juste en dessous/.test(vieille.textContent) && sansRenvoi(m.content) !== m.content) vieille.replaceWith(ajouter('assistant', sansRenvoi(m.content), 'ps-sur-place'));
       // motifForce (sujet choisi tout droit dans l'appli) ne joue qu'une fois : ensuite, la demande en cours, même
       // passée à un autre sujet par « Changer », est retrouvée telle quelle.
       var force = !!m.motifForce;
       if (force) { delete m.motifForce; sauver(); }
       if (declarationPossible()) proposerDeclaration(m.motif, force); else proposerRappel(true);
       var c = fil.querySelector('.ps-decl,.ps-rappel');
-      if (c) { c.classList.add('ps-suite'); c.style.animationDelay = '0ms'; allerA(c.getBoundingClientRect().top - fil.getBoundingClientRect().top + fil.scrollTop - 10); }
+      majLigneRemarque();
+      if (c) { c.classList.add('ps-suite'); c.style.animationDelay = '0ms'; allerSur(c); }
     }
 
     // Même règle que functions/etat-frais.js (danger) : la question, tout ce qui est resté sans réponse, parle peut-être
@@ -925,7 +999,7 @@
     function declarationPossible() { return PAGE === 'appli' && window.PapoteDeclaration && window.papoteJeton; }
     function proposerDeclaration(motif, force) {
       window.PapoteDeclaration.proposer({
-        fil: fil, ajouter: ajouter, sauver: sauver,
+        fil: fil, ajouter: ajouter, sauver: sauver, fermer: fermerContact, confirmer: confirmer,
         historique: function () { return historique; },
       }, motif, force);
     }
@@ -933,11 +1007,15 @@
     // « Votre remarque ou idée » (chat-declaration.js) : appli à jour et connectée seulement.
     function remarquePossible() { return !!(declarationPossible() && window.PapoteDeclaration.remarque); }
     function outilsRemarque() {
-      return { fil: fil, ajouter: ajouter, sauver: sauver, historique: function () { return historique; } };
+      return { fil: fil, ajouter: ajouter, confirmer: confirmer, sauver: sauver, historique: function () { return historique; } };
     }
     function ouvrirRemarque(texte, origine) {
       if (!remarquePossible()) return false;
-      return window.PapoteDeclaration.remarque(outilsRemarque(), { texte: texte || '', origine: origine || 'chat' });
+      var ok = window.PapoteDeclaration.remarque(outilsRemarque(), { texte: texte || '', origine: origine || 'chat' });
+      majLigneRemarque(); // la fenêtre prend sa taille avant qu'on amène la carte en haut
+      var carte = fil.querySelector('.ps-decl');
+      if (carte) allerSur(carte);
+      return ok;
     }
     ligneRemarque.onclick = function () { ouvrirRemarque('', 'chat'); };
     // Tanguy, 17/12 : la ligne « Une remarque ou une idée ? » s'efface pendant qu'une demande à l'équipe (ou une
@@ -947,6 +1025,12 @@
       // Tanguy, 23/12 : avec le bouton « Envoyer ma remarque à l'équipe » sous la dernière réponse, la ligne ferait
       // doublon ; elle revient au message suivant (les boutons de la réponse précédente sont alors retirés).
       var cacher = !remarquePossible() || !!carte || !!fil.querySelector('.ps-aller-remarque');
+      var remplissait = panneau.classList.contains('ps-remplit');
+      panneau.classList.toggle('ps-remplit', !!carte);
+      // Ordinateur : la fenêtre reprend sa taille en 0,22 s ; la fin de la conversation reste visible.
+      if (remplissait && !carte) setTimeout(enBas, 240);
+      var boutonRemarque = fil.querySelector('.ps-aller-remarque');
+      if (boutonRemarque) boutonRemarque.style.display = carte ? 'none' : '';
       if (ligneRemarque.hidden !== cacher) ligneRemarque.hidden = cacher;
     }
     if (window.MutationObserver) new MutationObserver(majLigneRemarque).observe(fil, { childList: true });
@@ -1480,7 +1564,7 @@
     function hauteurZone() {
       // Texte collé plus long que la zone : le navigateur coupe la fin sans rien dire, la bulle le dit.
       var plein = zone.value.length >= zone.maxLength;
-      note.firstChild.nodeValue = plein ? 'Message trop long : la fin a été coupée. Envoyez-le en deux fois.' : NOTE;
+      note.firstChild.textContent = plein ? 'Message trop long : la fin a été coupée. Envoyez-le en deux fois.' : NOTE;
       note.classList.toggle('ps-plein', plein);
       zone.style.height = 'auto';
       if (zone.value) zone.style.height = Math.min(zone.scrollHeight + 2, 132) + 'px';

@@ -15,6 +15,7 @@
 
   var API = 'https://europe-west1-papote-famille.cloudfunctions.net/declarationChat';
   var MAX_PHOTOS = 3;
+  var DELAI = 'Nous vous répondons sous 48\u00a0h, par téléphone ou par e\u2011mail.';
   var COTE_MAX = 1600; // px : assez pour voir une fissure, léger à envoyer (≈ 200 à 400 Ko)
 
   // q : questions à toucher (multi = plusieurs réponses possibles, seul = la réponse qui ne se cumule pas) ; t : champ texte facultatif ;
@@ -164,7 +165,7 @@
     // Carte « Votre remarque ou idée » : croix en haut à droite, « Annuler » et « Envoyer à l'équipe » côte à côte,
     // de la même taille (règle des boutons de Tanguy).
     '.ps-decl .ps-d-fermer{flex:none;width:44px;height:44px;border:0;background:none;padding:0;display:flex;align-items:center;justify-content:center;color:var(--ps-gris);border-radius:10px}' +
-    '.ps-decl .ps-d-fermer:active{background:var(--ps-doux)}' +
+    '.ps-decl .ps-d-fermer:disabled{opacity:.4;cursor:default}.ps-decl .ps-d-fermer:active{background:var(--ps-doux)}' +
     '.ps-decl .ps-d-deux{display:grid;grid-template-columns:1fr 1fr;gap:.5rem}' +
     '.ps-decl .ps-d-annuler{border:1px solid var(--ps-ligne);border-radius:12px;background:var(--ps-fond);color:var(--ps-texte);font-weight:700;padding:.7rem .4rem;min-height:46px}' +
     '.ps-decl .ps-d-annuler:disabled{opacity:.5;cursor:default}' +
@@ -172,6 +173,8 @@
     '.ps-decl .ps-erreur{font-size:.95rem;line-height:1.4}' +
     '.ps-decl .ps-erreur small{display:block;margin-top:.15rem;font-size:.95rem;font-weight:400;color:var(--ps-texte)}' +
     '.ps-decl .ps-erreur:empty{display:none}' +
+    // Marges posées ici : celles des champs et boutons de l'appli s'y ajoutaient.
+    '.ps-decl .ps-d-tete .ps-d-fermer{margin:0 -.5rem 0 -.4rem;box-shadow:none}.ps-decl label.ps-d-champ,.ps-decl textarea,.ps-decl button.ps-d-envoyer,.ps-decl button.ps-d-annuler{margin:0}.ps-decl button.ps-d-autre{margin:0 auto}' +
     // Rien de brusque : le cadre arrive en fondu, et son contenu aussi quand on change d'étape.
     '@media (prefers-reduced-motion:no-preference){.ps-decl.ps-d-change>*{animation:ps-fondu .22s ease-out}.ps-decl .ps-d-vignette,.ps-decl .ps-erreur{animation:ps-fondu .2s ease-out}}' +
     '@media (prefers-reduced-motion:reduce){.ps-decl .ps-d-vignette.ps-d-prepa::before{animation:none}}';
@@ -362,11 +365,24 @@
     return f;
   }
 
+  // Croix de la demande : la conversation revient, avec « Contacter l'équipe » ; ce qui est rempli est gardé.
+  function croixDe(f) {
+    var x = f.croix = bouton('ps-d-fermer', '', function () {
+      if (f.envoi) return;
+      if (!(f.outils.fermer && f.outils.fermer()) && f.carte.parentNode) f.carte.parentNode.removeChild(f.carte);
+    });
+    x.innerHTML = IMG.croix.replace(/width="14" height="14"/, 'width="18" height="18"');
+    x.setAttribute('aria-label', 'Fermer la demande');
+    return x;
+  }
   function choisirMotif(f) {
     var deja = f.carte.childNodes.length > 0;
     f.carte.textContent = '';
     f.erreur = f.bas = null;
-    f.carte.appendChild(el('h3', '', 'Que se passe-t-il ?'));
+    var tete = el('div', 'ps-d-tete');
+    tete.appendChild(el('div')).appendChild(el('h3', '', 'Que se passe-t-il ?'));
+    tete.appendChild(croixDe(f));
+    f.carte.appendChild(tete);
     var liste = el('div', 'ps-d-motifs');
     CATEGORIES.forEach(function (c) {
       liste.appendChild(bouton('', c.libelle, function () { choisirDetail(f, c); }));
@@ -393,6 +409,7 @@
     retour.appendChild(el('span', '', 'Retour'));
     retour.setAttribute('aria-label', 'Revenir aux catégories');
     tete.appendChild(retour);
+    tete.appendChild(croixDe(f));
     f.carte.appendChild(tete);
     var liste = el('div', 'ps-d-motifs');
     c.motifs.forEach(function (id) {
@@ -441,6 +458,7 @@
     changer.setAttribute('aria-label', 'Changer de sujet');
     f.boutonChanger = changer;
     tete.appendChild(changer);
+    tete.appendChild(croixDe(f));
     carte.appendChild(tete);
     f.groupes = [];
 
@@ -527,7 +545,7 @@
     f.bas.appendChild(f.erreur);
     f.boutonEnvoyer = bouton('ps-d-envoyer', 'Envoyer la demande', function () { envoyer(f); });
     f.bas.appendChild(f.boutonEnvoyer);
-    f.attente = f.bas.appendChild(el('p', 'ps-d-petit ps-d-fin', 'Nous vous répondons sous 48 h, par téléphone ou par e-mail.'));
+    f.attente = f.bas.appendChild(el('p', 'ps-d-petit ps-d-fin', DELAI));
     f.attente.setAttribute('aria-live', 'polite');
     carte.appendChild(f.bas);
     fondu(f);
@@ -644,7 +662,7 @@
     var m = motifDe(f);
     f.envoi = true;
     dire(f, '');
-    if (f.boutonChanger) f.boutonChanger.disabled = true;
+    if (f.boutonChanger) f.boutonChanger.disabled = f.croix.disabled = true;
     f.boutonEnvoyer.classList.add('ps-envoi');
     f.boutonEnvoyer.setAttribute('aria-disabled', 'true');
     f.boutonEnvoyer.textContent = 'Envoi…';
@@ -665,7 +683,7 @@
     var patience = setTimeout(function () {
       if (f.envoi && f.attente) f.attente.textContent = corps.photos.length ? 'L’envoi des photos peut prendre une minute si la connexion est faible. Gardez cette page ouverte.' : 'La connexion est lente, l’envoi continue. Gardez cette page ouverte.';
     }, 8000);
-    var finAttente = function () { clearTimeout(patience); if (f.attente) f.attente.textContent = 'Nous vous répondons sous 48 h, par téléphone ou par e-mail.'; };
+    var finAttente = function () { clearTimeout(patience); if (f.attente) f.attente.textContent = DELAI; };
     var controle = window.AbortController ? new AbortController() : null;
     Promise.resolve(window.papoteJeton ? window.papoteJeton() : null)
       .then(function (jeton) {
@@ -693,7 +711,7 @@
         f.boutonEnvoyer.classList.remove('ps-envoi');
         f.boutonEnvoyer.removeAttribute('aria-disabled');
         f.boutonEnvoyer.textContent = 'Réessayer';
-        if (f.boutonChanger) f.boutonChanger.disabled = false;
+        if (f.boutonChanger) f.boutonChanger.disabled = f.croix.disabled = false;
         dire(f, (d && d.erreur) || ('Envoi impossible. Vérifiez la connexion internet, puis touchez « Réessayer ». Rien n’est perdu.'));
         dessinerPhotos(f);
       });
@@ -702,8 +720,7 @@
   function reussi(f, m) {
     f.fini = true;
     garder(f);
-    f.carte.remove();
-    f.photos.forEach(function (p) { URL.revokeObjectURL(p.url); });
+    setTimeout(function () { f.photos.forEach(function (p) { URL.revokeObjectURL(p.url); }); }, 1000);
     var o = f.outils;
     var merci = 'C’est envoyé ! Nous vous répondons sous 48 h, par téléphone ou par e-mail.';
     var h = o.historique();
@@ -711,8 +728,7 @@
     h.push({ role: 'user', content: '(Déclaration « ' + m.libelle.replace(/\s*\([^)]*\)/g, '') + ' » envoyée)' });
     h.push({ role: 'assistant', content: merci });
     o.sauver();
-    o.ajouter('assistant', merci);
-    o.fil.scrollTop = o.fil.scrollHeight;
+    o.confirmer(f.carte, merci);
   }
 
   // ---------- « Votre remarque ou idée » (Tanguy, 15-16/12) ----------
@@ -811,7 +827,7 @@
     r.bas.appendChild(r.erreur);
     var deux = el('div', 'ps-d-deux');
     r.annuler = bouton('ps-d-annuler', 'Annuler', function () { jeter(r); });
-    r.boutonEnvoyer = bouton('ps-d-envoyer', 'Envoyer à l’équipe', function () { envoyerRemarque(r); });
+    r.boutonEnvoyer = bouton('ps-d-envoyer', 'Envoyer', function () { envoyerRemarque(r); });
     deux.appendChild(r.annuler);
     deux.appendChild(r.boutonEnvoyer);
     r.bas.appendChild(deux);
@@ -884,16 +900,13 @@
   function remarqueEnvoyee(r, texte) {
     r.fini = true;
     garderRemarque(r);
-    if (r.carte.parentNode) r.carte.parentNode.removeChild(r.carte);
     var o = r.outils;
     var merci = 'Merci ! Votre message est bien arrivé chez l’équipe Papote. Si besoin, nous vous répondrons par e-mail.';
     var h = o.historique();
     h.push({ role: 'user', content: texte.slice(0, 1000) });
     h.push({ role: 'assistant', content: merci });
     o.sauver();
-    o.ajouter('user', texte.slice(0, 1000));
-    o.ajouter('assistant', merci);
-    o.fil.scrollTop = o.fil.scrollHeight;
+    o.confirmer(r.carte, merci, texte.slice(0, 1000));
   }
 
   // Déconnexion (papoteChat.oublier) : le texte en cours quitte ce téléphone.

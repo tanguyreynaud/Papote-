@@ -141,13 +141,13 @@ const SCENES = [
   { groupe: 'Accueil', titre: 'Chat : demande de rappel, champ manquant', fichier: 'accueil.html', routes: passeLaMain, faire: async (p) => {
     await bulle(p); await pause(p, BONJOUR); await p.locator('.ps-idees button').first().click(); await pause(p, REPONSE);
     await p.locator('.ps-contacter').click(); await pause(p, 500);
-    await p.getByRole('button', { name: 'Être rappelé', exact: true }).click(); await pause(p, 500);
+    await p.locator('.ps-rappel button[type=submit]').click(); await pause(p, 500);
   } },
   { groupe: 'Accueil', titre: 'Chat : demande de rappel envoyée', fichier: 'accueil.html', routes: passeLaMain, faire: async (p) => {
     await bulle(p); await pause(p, BONJOUR); await p.locator('.ps-idees button').first().click(); await pause(p, REPONSE);
     await p.locator('.ps-contacter').click(); await pause(p, 500);
-    for (const [label, v] of [['Votre prénom', 'Marie'], ['Votre nom', 'Dupont'], ['Votre téléphone', '06 12 34 56 78'], ['Votre e-mail', 'marie@exemple.fr']]) await p.getByLabel(label).fill(v);
-    await p.getByRole('button', { name: 'Être rappelé', exact: true }).click(); await pause(p, 1000);
+    for (const [label, v] of [['Prénom', 'Marie'], ['Nom', 'Dupont'], ['Téléphone', '06 12 34 56 78'], ['E-mail', 'marie@exemple.fr']]) await p.locator('.ps-rappel').getByLabel(label, { exact: true }).fill(v);
+    await p.locator('.ps-rappel button[type=submit]').click(); await pause(p, 1000);
   } },
   { groupe: 'Accueil', titre: 'Accueil : menu ☰ ouvert (téléphone)', fichier: 'accueil.html', faire: async (p) => {
     if (await p.locator('#menu-bouton').isVisible()) { await p.click('#menu-bouton'); await pause(p, 400); }

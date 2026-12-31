@@ -485,7 +485,7 @@ for (const nom of NAVIGATEURS) {
       assert.strictEqual(await p.locator('.ps-rappel').count(), 0, 'toujours pas ouvert après rechargement');
       await p.locator('.ps-contacter').click();
       await p.locator('.ps-rappel').waitFor();
-      assert.strictEqual(await p.getByRole('button', { name: 'Être rappelé', exact: true }).count(), 1, 'le formulaire vient au toucher');
+      assert.strictEqual(await p.locator('.ps-rappel').getByRole('button', { name: 'Envoyer', exact: true }).count(), 1, 'le formulaire vient au toucher');
       assert.strictEqual(await p.locator('.ps-contacter').count(), 0, 'le bouton laisse sa place');
       await p.reload();
       await bulle(p);
@@ -1012,12 +1012,84 @@ for (const nom of NAVIGATEURS) {
       await p.locator('.ps-rappel').waitFor();
       const consignes = await p.locator('.ps-rappel input[autocomplete$="-name"]').evaluateAll((l) => l.map((i) => [i.autocomplete, i.getAttribute('autocapitalize'), i.getAttribute('autocorrect'), i.spellcheck]));
       assert.deepStrictEqual(consignes, [['given-name', 'words', 'off', false], ['family-name', 'words', 'off', false]]);
+      await p.locator('.ps-r-tete button').click(); // le formulaire a toute la fenêtre : on revient au chat pour écrire
       const avant = recues.length;
       await p.locator('.ps-saisie textarea').fill('Bonjour');
       await p.locator('.ps-saisie textarea').evaluate((z) => z.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', keyCode: 229, isComposing: true, bubbles: true, cancelable: true })));
       await p.waitForTimeout(300);
       assert.strictEqual(recues.length, avant, 'Entrée pendant un mot en cours : rien ne part');
       assert.strictEqual(await p.locator('.ps-saisie textarea').inputValue(), 'Bonjour');
+      await contexte.close();
+    });
+
+    // 2e passe d'apparence (Tanguy, 31/12) : la demande a toute la fenêtre, une croix en sort, la phrase « juste en
+    // dessous » s'en va avec le bouton, une coche verte confirme, au retour aussi.
+    test('demande à l\'équipe : toute la fenêtre, la croix ramène au chat, puis coche verte sans phrase ni bouton en trop', async () => {
+      const phrase = 'Un écran cassé ne se répare pas à distance. Si vous voulez que l’équipe s’en occupe, touchez « Contacter l’équipe » juste en dessous : elle vous répond sous 48 h, par téléphone ou par e-mail.';
+      const { p, contexte } = await ouvrir(navigateur, nom, { crochets: APPLI, repondre: (req, route) => json(route, { reponse: phrase, contact: true, motif: 'arreter' }) });
+      await contexte.route(API.replace('supportChat', 'declarationChat'), (r) => (r.request().method() === 'OPTIONS'
+        ? r.fulfill({ status: 204, headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' } }) : json(r, { ok: true })));
+      await envoyerQuestion(p, 'Mon écran est cassé');
+      await p.locator('.ps-contacter').click();
+      await p.locator('.ps-decl').waitFor();
+      assert.strictEqual(await p.locator('.ps-saisie').isVisible(), false, 'un seul endroit où écrire');
+      assert.strictEqual(await p.getByText('juste en dessous').count(), 0, 'le bouton est parti, la phrase aussi');
+      await p.locator('.ps-d-choix button').first().click();
+      await p.locator('.ps-d-fermer').click();
+      await p.locator('.ps-contacter').waitFor();
+      assert.ok(await p.locator('.ps-saisie').isVisible());
+      assert.strictEqual(await p.getByText('juste en dessous').count(), 1, 'le bouton est revenu, la phrase aussi');
+      await p.waitForTimeout(700);
+      assert.ok(await p.evaluate(() => { const f = document.querySelector('.ps-fil').getBoundingClientRect(); return document.querySelector('.ps-contacter').getBoundingClientRect().bottom <= f.bottom + 1; }), 'le bouton revenu se voit en entier');
+      await p.locator('.ps-contacter').click();
+      assert.strictEqual(await p.locator('.ps-d-choix button[aria-pressed=true]').count(), 1, 'ce qui était rempli est gardé');
+      await p.locator('.ps-d-envoyer').click();
+      await p.locator('.ps-fait').waitFor();
+      assert.strictEqual(await p.locator('.ps-decl').count(), 0);
+      const verifier = async (quand) => {
+        assert.match(await p.locator('.ps-fait').textContent(), /^C’est envoyé\s!\s*Nous\svous répondons/, quand);
+        assert.strictEqual(await p.locator('.ps-fait').count(), 1, quand);
+        assert.strictEqual(await p.getByText('juste en dessous').count(), 0, quand);
+        assert.strictEqual(await p.getByText('ne se répare pas à distance').count(), 1, quand);
+        assert.ok(await p.locator('.ps-saisie').isVisible(), quand);
+      };
+      await verifier('à l\'envoi');
+      const gardee = await p.evaluate(() => JSON.parse(localStorage.getItem('papote-support')).m.map((m) => m.content));
+      assert.ok(gardee.some((c) => c.includes('juste en dessous')) && gardee.some((c) => /^\(Déclaration .* envoyée\)$/.test(c)), 'le serveur retrouve ses repères');
+      await p.reload();
+      await bulle(p);
+      await verifier('au retour');
+      await contexte.close();
+    });
+
+    test('remarque : le bouton « Envoyer ma remarque » s\'en va une fois envoyée, il revient si on annule', async () => {
+      const { p, contexte } = await ouvrir(navigateur, nom, { crochets: APPLI, repondre: (req, route) => json(route, { reponse: 'Bonne idée.', actions: ['remarque'], remarque: 'Une horloge plus grosse.' }) });
+      await contexte.route(API.replace('supportChat', 'declarationChat'), (r) => (r.request().method() === 'OPTIONS'
+        ? r.fulfill({ status: 204, headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' } }) : json(r, { ok: true })));
+      await envoyerQuestion(p, 'Une horloge plus grosse');
+      const b = p.locator('.ps-aller-remarque');
+      await b.click();
+      await p.locator('.ps-remarque-carte').waitFor();
+      assert.strictEqual(await b.isVisible(), false);
+      await p.getByRole('button', { name: 'Annuler', exact: true }).click();
+      await b.waitFor();
+      await b.click();
+      await p.locator('.ps-remarque-carte .ps-d-envoyer').click();
+      await p.locator('.ps-fait').waitFor();
+      assert.strictEqual(await b.count(), 0, 'pas de deuxième envoi');
+      assert.match(await p.locator('.ps-fait').textContent(), /^Merci\s!/);
+      await contexte.close();
+    });
+
+    test('étapes numérotées : une ligne par étape, le texte aligné, le gras gardé', async () => {
+      const { p, contexte } = await ouvrir(navigateur, nom, { hote: 'mapapote.fr', repondre: (req, route) => json(route, { reponse: 'Voici comment faire :\n\n1. Ouvrez **Réglages** sur votre téléphone, tout en bas à droite de l’écran\n2. Touchez « Inviter »\n\nC’est tout.' }) });
+      await envoyerQuestion(p, 'Comment inviter ?');
+      await p.locator('.ps-l').nth(1).waitFor();
+      assert.deepStrictEqual(await p.locator('.ps-l > span').allTextContents(), ['1.', '2.']);
+      assert.strictEqual(await p.locator('.ps-l strong').textContent(), 'Réglages');
+      assert.deepStrictEqual(await p.locator('.ps-p').allTextContents(), ['Voici comment faire\u00a0:', 'C’est tout.']);
+      const x = await p.locator('.ps-l > div').evaluateAll((l) => l.map((d) => Math.round(d.getBoundingClientRect().left)));
+      assert.strictEqual(x[0], x[1]);
       await contexte.close();
     });
 
