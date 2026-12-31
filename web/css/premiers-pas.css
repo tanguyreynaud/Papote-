@@ -242,11 +242,11 @@
 .pas .genre-btn { min-height: 50px; border: 2px solid var(--line); border-radius: 14px; background: var(--surface); color: var(--lueur-texte); font-weight: 700; }
 .pas .genre-btn[aria-checked="true"] { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 9%, var(--surface)); color: var(--accent); box-shadow: none; }
 /* Plusieurs familles invitent : une carte chacune. */
-.pas-invitation { display: flex; align-items: center; gap: 12px; text-align: left; }
-.pas-invitation > div { flex: 1; min-width: 0; }
+.pas .pas-invitation { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; text-align: left; }
+.pas-invitation > div { flex: 1 1 8.5em; min-width: 0; }
 .pas-invitation strong, .pas-invitation span { display: block; overflow-wrap: anywhere; }
 .pas-invitation span { color: var(--muted); font-size: 15px; }
-.pas-invitation .primary { flex: none; width: auto; min-height: 46px; margin: 0; padding: 0 16px; }
+.pas-invitation .primary { flex: 0 1 auto; width: auto; min-height: 46px; margin: 0; padding: 0 16px; }
 
 /* Pages pleines posées sur l'accueil : « Configurer votre téléphone », petit guide, « Réglons la tablette ». */
 .pas-plein { position: fixed; inset: 0; z-index: 35; min-height: 0; overflow: hidden auto; animation: fade-in .22s ease-out; }

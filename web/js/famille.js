@@ -618,7 +618,7 @@ tenirLaMain({
 let dernierCodeRefuse = null;
 const CODE_INCONNU = 'Ce n’est pas le bon code. Vérifiez-le, ou demandez à la personne de vous inviter.';
 // 2e refus du même code : ton calme, et quoi vérifier (tests du 21/11 : « Toujours refusé » en rouge était vécu comme un échec).
-const CODE_ENCORE_INCONNU = 'Ce code n’est toujours pas reconnu. Comparez-le lettre par lettre, ou demandez à la personne de vous inviter par e-mail.';
+const CODE_ENCORE_INCONNU = 'Ce code n’est toujours pas reconnu. Comparez‑le lettre par lettre, ou demandez à la personne de vous inviter par e‑mail.';
 $('form-join').addEventListener('submit', async (e) => {
   e.preventDefault();
   const button = e.target.querySelector('button[type=submit]');
@@ -633,6 +633,7 @@ $('form-join').addEventListener('submit', async (e) => {
   try {
     const suite = { profil: profilPourLaFiche() };
     const fidRejoint = await joinFamily(code, savedPrenom(), 'famille', suite);
+    if (suite.status === 'pending') noterAttente(fidRejoint, pour);
     // Invité aussi par e-mail : l'invitation est remplie, on l'efface.
     if (myEmail()) deleteDoc(doc(db, 'families', fidRejoint, 'invitations', myEmail())).catch(() => {});
     forgetInviteCode();
@@ -12336,7 +12337,9 @@ function renderAttente(oui, fam) {
   if (!oui) return;
   const colis = fam.colis || {};
   const etape = ATTENTE[colis.etape] ? colis.etape : 'en-route';
-  const { titre, phrase, scene, etat } = ATTENTE[etape];
+  const { titre, scene, etat } = ATTENTE[etape];
+  // Un simple proche n'a ni la tablette ni la banque entre les mains : pas de geste à faire ni de paiement à lui dire.
+  const phrase = (!amFamilyAdmin() && PHRASE_PROCHE[etape]) || ATTENTE[etape].phrase;
   const prenom = (session.member?.name || savedPrenom() || '').trim().split(' ')[0];
   if (titre) poserTitre($('attente-titre'), titre); else poserTitre($('attente-titre'), prenom ? `Bienvenue ${prenom}` : 'Bienvenue sur Papote', prenom || 'Papote');
   $('attente-phrase').textContent = typeof phrase === 'function' ? phrase(surBox(fam.abonnement)) : phrase;
@@ -12364,6 +12367,7 @@ const ATTENTE = {
   'en-route': { titre: 'La tablette est en route', phrase: '', scene: 'route', etat: 'Tablette en route' },
   arrivee: { titre: 'La tablette est arrivée', phrase: (box) => gesteArrivee(box).replace(/^b/, 'B'), scene: 'boite', etat: 'Tablette à brancher' },
 };
+const PHRASE_PROCHE = { paiement: ATTENTE.preparation.phrase, arrivee: 'Il reste à la brancher. Envoyez déjà vos photos.' };
 // En réparation chez Papote, ou une autre part à sa place : le colis d'origine (fam.colis) ne parle plus de celle-ci.
 function texteReparation(fam) {
   const e = Object.values(fam.chezPapote || {}).find((x) => x.motif === 'reparation' || x.motif === 'remplacement');
@@ -13857,7 +13861,7 @@ function oublierCompte() {
   oublierChat();
   zipOublier();
   for (const cle of [PRENOM_KEY, GENRE_KEY, VISAGE_KEY, ANNIV_KEY, TEL_KEY, MOI_A_ECRIRE_KEY, MOI_DE_KEY,
-    'papote.codeCommande', 'papote.retourPaiement', 'papote.notifsLues', INVITE_CODE_KEY, `${INVITE_CODE_KEY}.pour`, ZIP_FAITS_KEY]) {
+    'papote.codeCommande', 'papote.retourPaiement', 'papote.notifsLues', INVITE_CODE_KEY, `${INVITE_CODE_KEY}.pour`, ATTENTE_KEY, ZIP_FAITS_KEY]) {
     try { localStorage.removeItem(cle); } catch (e) { /* rien */ }
   }
   // Ce qui était commencé (message, « Vos informations », photo choisie, rappel) ne reste pas pour le compte suivant.
@@ -14349,6 +14353,37 @@ function invitePour() {
 function inviteCode() {
   try { return localStorage.getItem(INVITE_CODE_KEY); } catch (e) { return null; }
 }
+// Demande en attente gardée sur ce téléphone : la famille se dit pendant l'attente (« Ce n'est pas la bonne famille ? »
+// sans dire laquelle), et une demande refusée appli fermée se dit à la réouverture (aucun e-mail ne part pour un refus).
+const ATTENTE_KEY = 'papote.attente'; // { uid, fid, pour }
+let refusADire = false;
+function noterAttente(fid, pour) {
+  const avant = attenteNotee();
+  try { localStorage.setItem(ATTENTE_KEY, JSON.stringify({ uid: authUser?.uid, fid, pour: pour || (avant?.fid === fid && avant.pour) || '' })); } catch (e) { /* rien */ }
+}
+function attenteNotee() {
+  try { const a = JSON.parse(localStorage.getItem(ATTENTE_KEY) || 'null'); return a && a.uid === authUser?.uid ? a : null; } catch (e) { return null; }
+}
+function oublierAttente() { try { localStorage.removeItem(ATTENTE_KEY); } catch (e) { /* rien */ } }
+async function verifierAttente(memberships) {
+  refusADire = false;
+  const a = attenteNotee();
+  const m = a && memberships.find((x) => x.fid === a.fid);
+  if (!a || m?.status === 'pending') return;
+  // Fiche absente : un refus seulement si le serveur le dit, jamais sur une copie du téléphone ou une coupure.
+  if (!m) {
+    const snap = await avantTropTard(getDocFromServer(doc(db, 'families', a.fid, 'members', a.uid))).catch(() => null);
+    if (!snap || snap.exists()) return;
+    refusADire = true;
+  }
+  oublierAttente();
+}
+function direRefus() {
+  if (!refusADire) return;
+  refusADire = false;
+  notice(DEMANDE_REFUSEE);
+}
+const DEMANDE_REFUSEE = 'Votre demande n\'a pas été acceptée pour le moment.';
 function forgetInviteCode() {
   try { localStorage.removeItem(INVITE_CODE_KEY); localStorage.removeItem(`${INVITE_CODE_KEY}.pour`); localStorage.removeItem(`${INVITE_CODE_KEY}.de`); } catch (e) { /* rien */ }
 }
@@ -14907,7 +14942,7 @@ document.querySelectorAll('[data-action=other-family]').forEach((btn) => btn.add
 // Retour relançait tout le démarrage de l'appli : écran de chargement, relecture des familles, puis l'accueil.
 function revenirDeRejoindre() {
   // Venu de « Il n'y a plus qu'à patienter » : la demande court toujours, on y revient.
-  if (attenteLaissee) { attenteLaissee = false; if (stopPending) { show('view-pending'); return undefined; } return enterApp(); }
+  if (attenteLaissee) { attenteLaissee = false; forgetInviteCode(); if (stopPending) { show('view-pending'); return undefined; } return enterApp(); }
   if (invitationLaissee) { invitationLaissee = false; skipInvites = false; return enterApp(); }
   forgetInviteCode();
   const d = rejoindreDepuis;
@@ -15116,7 +15151,8 @@ function showPending(fid) {
       stopPending = null;
       // Dit calmement (24/12) : le proche retombait sur « Rejoindre une famille » sans un mot.
       const reponse = vue && !snap.metadata.fromCache;
-      enterApp().then(() => { if (reponse) notice('Votre demande n\'a pas été acceptée pour le moment.'); });
+      if (reponse) oublierAttente();
+      enterApp().then(() => { if (reponse) notice(DEMANDE_REFUSEE); });
       return;
     }
     vue = true;
@@ -15127,6 +15163,11 @@ function showPending(fid) {
       enterApp();
     }
   }, () => {});
+  const note = attenteNotee();
+  const nom = note?.fid === fid ? note.pour : '';
+  const fort = document.createElement('strong');
+  fort.textContent = nom;
+  $('pending-phrase').replaceChildren('Un responsable de la famille ', ...(nom ? [deOuD(nom), fort, ' '] : []), 'doit vous accepter. Vous recevrez un e‑mail dès que c\'est fait.');
   show('view-pending');
 }
 
@@ -15190,6 +15231,7 @@ async function entrerDansLAppli() {
     ]);
     // Fiche d'avant tout juste complétée (uid ajouté) : elle n'était pas encore dans la liste.
     const memberships = completee ? await myMemberships() : lues;
+    await verifierAttente(memberships);
     await retrouverAnniv(memberships);
     // Celui qui a payé a donné le nom à la commande : le sien aussi, sauf le nom d'attente (functions/famille-preparee.js).
     nomInvitationMoi = invitationsLues.find((inv) => inv.familyName && !(inv.preparee && inv.familyName === 'Votre proche'))?.familyName || '';
@@ -15227,8 +15269,16 @@ async function entrerDansLAppli() {
       // Deux demandes (mauvaise famille d'abord) : la dernière faite, c'est sa réponse qu'on attend.
       const quand = (m) => m.member?.joinedAt?.toMillis?.() ?? Infinity;
       const pending = memberships.filter((m) => m.status === 'pending').sort((a, b) => quand(b) - quand(a))[0];
-      if (pending) showPending(pending.fid);
+      // Lien d'une autre famille ouvert pendant l'attente (mauvais code d'abord, puis le bon lien) : il était oublié
+      // sans un mot. La flèche ramène à l'attente.
+      const lien = pending && inviteCode();
+      const fidLien = lien ? await familleDuCode(lien) : null;
+      const deja = fidLien && memberships.find((m) => m.fid === fidLien);
+      if (lien && !deja) { showJoin(false, { lienInconnu: fidLien === null, attente: true }); return; }
+      if (deja) { noterAttente(fidLien, invitePour()); forgetInviteCode(); }
+      if (pending) showPending((deja || pending).fid);
       else showJoin(false, { laissee: invitations.length > 0 });
+      direRefus();
       return;
     }
     // Lien ou QR code d'invitation ouvert par un proche qui a déjà sa famille (Tanguy, 18/11) : avant, il était
@@ -15415,6 +15465,7 @@ async function reprendreEcran(messageRecent) {
 }
 
 function annoncerDemande() {
+  direRefus();
   const demande = demandeEnvoyee;
   demandeEnvoyee = null;
   if (!demande || demande.fid === session?.fid) return;
