@@ -287,7 +287,7 @@
 .attente-suivi { align-self: center; margin-top: 6px; padding: 10px 16px; color: var(--accent); font-size: 18px; font-weight: 700; text-decoration: none; }
 .attente-suivi[hidden] { display: none; }
 /* Réglages de la tablette, avant son arrivée : montrés en grisé. */
-.rg-avant-arrivee { display: flex; align-items: center; justify-content: center; gap: 10px; margin: 14px 0 0; padding: 14px 16px; border-radius: 16px; background: color-mix(in srgb, var(--accent) 12%, var(--surface)); color: var(--accent); font-weight: 700; text-align: center; }
+.rg-avant-arrivee { display: flex; align-items: center; justify-content: center; gap: 10px; margin: 14px 0; padding: 14px 16px; border-radius: 16px; background: color-mix(in srgb, var(--accent) 12%, var(--surface)); color: var(--accent); font-weight: 700; text-align: center; }
 .rg-avant-arrivee[hidden] { display: none; }
 .rg-avant-arrivee svg { flex: none; width: 22px; height: 22px; }
 .rg-avant-arrivee:not([hidden]) ~ * { opacity: .5; filter: grayscale(1); pointer-events: none; }

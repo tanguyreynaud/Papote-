@@ -5283,6 +5283,7 @@ function renderFace() {
   const face = photoEnAttente.has('my-name-card') ? photoEnAttente.get('my-name-card').face : myFace;
   $('face-img').hidden = !face;
   $('face-empty').hidden = !!face;
+  if (!face && !$('face-apercu').hidden) fonduDepuis($('face-vide'), performance.now()); // photo retirée : le rond vide arrive en fondu
   $('face-apercu').hidden = !face;
   if (face) $('face-apercu').src = face;
   $('face-remove').hidden = !face;
@@ -5359,6 +5360,7 @@ function renderTabletFace() {
   $('tface-img').hidden = !face;
   if (face) $('tface-img').src = face;
   $('tface-empty').hidden = !!face;
+  if (!face && !$('tface-apercu').hidden) fonduDepuis($('tface-vide'), performance.now()); // photo retirée : le rond vide arrive en fondu
   $('tface-apercu').hidden = !face;
   if (face) $('tface-apercu').src = face;
   $('tface-remove').hidden = !face;
@@ -13829,10 +13831,13 @@ function montrerLienParti(email, coller) {
 }
 // La même page dans ses deux états : se connecter, ou « Regardez vos e-mails ».
 function lienParti(oui) {
+  const change = !$('view-login').hidden && $('view-login').classList.contains('envoye') !== oui;
   $('view-login').classList.toggle('envoye', oui);
   for (const id of ['login-choix', 'login-phrase']) $(id).hidden = oui;
   for (const id of ['email-sent', 'email-sent-texte']) $(id).hidden = !oui;
   if (!$('view-login').hidden) { dessinerPas('view-login'); window.scrollTo(0, 0); }
+  // Ce qui change arrive en fondu, l'image aussi (déjà vue, elle ne se rejoue pas : elle apparaissait d'un coup).
+  if (change) for (const e of [$('login-choix'), $('login-phrase'), $('email-sent'), $('email-sent-texte'), $('view-login').querySelector('.pas-scene')]) if (!e.hidden) fonduDepuis(e, performance.now());
 }
 // Un lien renvoyé à la même adresse au plus toutes les 60 s (Tanguy, 17/12) : le bouton dit « Renvoyer dans 42 s » et
 // compte à rebours, puis redevient lui-même. L'heure du dernier envoi est gardée sur le téléphone : la page rechargée
