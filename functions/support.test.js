@@ -534,6 +534,8 @@ test('limite du jour ou panne : la panne d\'abord, puis le 15 si la personne par
   assert.strictEqual(dit('Papa est tombé, il a très mal'), 'Je suis indisponible pour le moment.\n\nSi quelqu’un est en danger, appelez le 15 ou le 112 tout de suite.');
   assert.strictEqual(dit('La tablette est tombée'), texte);
   assert.strictEqual(dit('Combien ça coûte ?'), texte);
+  // Phrase courte du 31/12 : un seul point, pas deux.
+  assert.strictEqual(avecLe15('Je suis indisponible pour le moment.', [{ role: 'user', content: 'Papa est tombé, il a très mal' }]), 'Je suis indisponible pour le moment.\n\nSi quelqu’un est en danger, appelez le 15 ou le 112 tout de suite.');
 });
 
 // Deux boutons quand la demande peut vouloir dire deux choses (Tanguy, 30/12 : « je veux appeler »).
