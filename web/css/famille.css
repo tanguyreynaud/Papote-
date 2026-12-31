@@ -4134,3 +4134,18 @@ body.abo-pause #view-home > #abo-banner:not([hidden]) { flex: 1 0 auto; }
 .faq details.se-replie { padding-bottom: 0; }
 .faq details.se-replie > summary::after { transform: rotate(45deg); margin-top: -6px; }
 @media (prefers-reduced-motion: reduce) { .voir-autres { animation: none; } }
+
+/* ---------- Accueil, passe du 31/12 ---------- */
+/* Deux familles, nom long : « · Changer ▾ » suit le dernier mot, il ne part plus seul au bord droit de l'écran. */
+.family-switch { display: block; }
+.family-switch[hidden] { display: none; }
+.family-switch::after { content: " · Changer ▾"; }
+/* « Envoyer une photo » : la phrase tient serrée, sur des lignes égales, même avec un nom long. */
+.photo-cta > span:last-child { line-height: 1.35; text-wrap: balance; }
+/* Une alerte qui passe sur deux lignes ne laisse plus un mot seul (« 50 / min »). */
+.activity:is(.une-ligne, .calme) { text-wrap: balance; }
+/* « Lucas veut nous rejoindre » ne touche plus la photo ; sur un écran très étroit, « Accepter ou refuser » non plus. */
+@media (min-width: 346px) { #badges-liste > .join-card.af { padding-right: 132px; } }
+@media (max-width: 345px) { #badges-liste > .join-card.af { padding-right: 98px; } #badges-liste > .join-card.af .small { padding-right: 8px; } }
+/* Pas de connexion : le bandeau prend sa place en haut, l'accueil se mettait à défiler dans le vide. */
+body:has(#hors-ligne-bandeau:not([hidden])) #view-home:not([hidden]):has(> .tiles.souple:not(.serre)) { min-height: calc(100dvh - 64px); }

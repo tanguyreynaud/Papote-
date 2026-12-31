@@ -8652,6 +8652,8 @@ const enDeuil = () => session?.family?.fin?.etat === 'deces';
 
 // Abonnement arrêté : la famille l'a voulu, jamais « doit être réglé » (lu par une famille en deuil).
 const TEXTE_ARRETE = "L'abonnement Papote est arrêté : la tablette ne reçoit plus de photos ni d'appels. Les photos, les vidéos et les messages restent ici quelque temps : vous pouvez tout télécharger depuis la page Photos.";
+// Le même en court, sur l'accueil : les cases grisées disent déjà ce qui ne marche plus (31/12).
+const BANDEAU_ARRETE = "L'abonnement Papote est arrêté. Photos, vidéos et messages restent ici quelque temps : téléchargez-les depuis la page Photos.";
 
 // Commande annulée avant que la tablette arrive (families/{fid}.colis « annulee », functions/colis-famille.js) :
 // aucune tablette n'a jamais rien reçu, on ne parle ni d'elle ni de photos à télécharger.
@@ -9810,7 +9812,7 @@ function renderAbonnement() {
     // Dessiné par renderRetard ; ce texte ne reste que pour une famille sans abonnement Stripe.
     text = `Paiement refusé. La tablette se mettra en pause ${abo.graceJusqua ? `le ${dateLongue(abo.graceJusqua)}` : 'très bientôt'}.`;
   } else if (statut === 'resilie') {
-    text = texteArrete();
+    text = session.family.colis?.etape === 'annulee' ? TEXTE_ANNULEE : BANDEAU_ARRETE;
   } else if (!abonnementOk(session.family)) {
     text = admin
       ? "Papote est en pause. Réglez l'abonnement : tout revient tout seul."
@@ -9822,7 +9824,7 @@ function renderAbonnement() {
   if (statut === 'aucun' && admin) text = "Aucune commande n'est reliée à cette tablette. Pas encore commandé ? Choisissez un abonnement dans Réglages, « Mon profil ».";
   // Installation finie sans commande reliée (B3) : tout fonctionne 48 h, le temps d'entrer le code.
   if (statut === 'installation' && admin) {
-    text = `Reliez votre commande à cette tablette.${abo.toleranceJusqua ? ` Papote fonctionne en attendant, jusqu'au ${dateLongue(abo.toleranceJusqua)}.` : ''}`;
+    text = `Reliez votre commande à cette tablette.${abo.toleranceJusqua ? ` Tout fonctionne jusqu'au ${sansAnnee(dateLongue(abo.toleranceJusqua))}.` : ''}`;
   }
   const retard = !!retardAffiche();
   $('abo-banner').hidden = !text && !retard;
@@ -13230,13 +13232,13 @@ function texteFin(eteinte) {
   if (etat === 'panne') {
     // 6e passe (10/12) : l'étiquette part à l'adresse de la commande seulement. Un simple proche, ou un responsable qui
     // n'a pas commandé, lisait « Renvoyez-la avec l'étiquette reçue par e-mail » sans avoir rien reçu.
-    return eteinte ? 'Tablette déclarée en panne. Le bon de retour est parti par e-mail à la personne qui a commandé (retour offert) : la nouvelle tablette part dès que l\'ancienne nous arrive.' : null;
+    return eteinte ? 'Tablette déclarée en panne. Le bon de retour offert est dans l\'e-mail de la personne qui a commandé. La nouvelle part dès que nous recevons l\'ancienne.' : null;
   }
   // Pause hospitalisation notée par Papote, tant que sa date n'est pas passée (4e passe, 10/12) : l'accueil disait
   // « Aucun signe de Mamie depuis 5 jours. Un petit appel ? » ou « demandez à Mamie de la brancher » pendant qu'elle
   // était à l'hôpital. Allumée : rien à dire ; éteinte : on ne s'en inquiète pas.
   if (etat === 'hospitalisation' && Number(fam.fin.jusqua) > Date.now()) {
-    return eteinte ? `Pause hospitalisation jusqu'au ${dateLongue(new Date(Number(fam.fin.jusqua)))}. Pas d'inquiétude si la tablette reste éteinte.` : '';
+    return eteinte ? `Pause hospitalisation jusqu'au ${sansAnnee(dateLongue(new Date(Number(fam.fin.jusqua))))}. Pas d'inquiétude si la tablette reste éteinte.` : '';
   }
   if (etat === 'deces' || etat === 'retour' || fam?.abonnement?.statut === 'resilie') {
     // Tablette encore allumée : on n'en dit rien (ni batterie ni forfait). Rangée : on ne s'en inquiète pas.
