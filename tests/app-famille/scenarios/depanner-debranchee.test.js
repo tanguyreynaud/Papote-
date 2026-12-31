@@ -194,6 +194,7 @@ test('Wi-Fi, tablette débranchée : la recherche tourne 15 s au plus, une fenê
   await ligne.locator('.wifi-statut strong', { hasText: 'La tablette ne répond pas' }).waitFor({ timeout: 20_000 });
   assert.match(await ligne.locator('.wifi-statut').innerText(), /Rien n'a changé\. Vérifiez sur place qu'elle est allumée et branchée\./);
   assert.ok(await ligne.locator('button[type=submit]').isEnabled(), 'on peut réessayer');
+  assert.strictEqual(await ligne.locator('input.mdp-wifi').inputValue(), 'bon-mot-de-passe', 'pas à retaper pour réessayer');
   // L'ordre et le mot de passe sont retirés : la tablette ne changera pas de réseau plus tard.
   await g.attendreBase(async () => !(await s.db.doc(`families/${fid}/commands/${cmd.id}`).get()).exists, 'ordre retiré');
   await g.attendreBase(async () => !(await s.db.doc(`families/${fid}/commands/${cmd.id}/secret/wifi`).get()).exists, 'mot de passe retiré');
