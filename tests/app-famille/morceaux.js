@@ -107,6 +107,7 @@ const MORCEAUX = [
   [
     'sos.test.js',
     'listes-reessayer.test.js', // 31/12 (cinq lignes par liste, « Réessayer » partout)
+    'reseau-muet.test.js', // 31/12 (3e passe : pas chargé n'est jamais dit vide, chaque « Réessayer » en vrai)
     'visionneuse-bout.test.js',
     'acces.test.js',
     'badge-stockage.test.js',

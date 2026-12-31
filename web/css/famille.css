@@ -2872,7 +2872,8 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 .tiles.serre .tile { min-width: 0; flex-direction: column; align-items: flex-start; justify-content: flex-start; gap: 6px; overflow-wrap: anywhere; }
 .tiles.serre .tile-icon { width: 34px; height: 34px; padding: 5px; border-radius: 11px; }
 /* Barre du bas et choix en haut des Réglages : parts égales, le mot ne pousse plus rien hors de l'écran. */
-@media (max-width: 300px) { :root .nav-item { min-width: 0; overflow-wrap: anywhere; } }
+/* Affichage agrandi (page de 277 px) : « Réglages » se coupait en « Réglage / s » (relevé le 24/12). */
+@media (max-width: 300px) { :root .nav-item { min-width: 0; overflow-wrap: anywhere; padding-inline: 0; font-size: min(13.5px, 4.7vw); } }
 /* « La tablette / La famille / Mon profil » : côte à côte tant qu'ils tiennent, sinon l'un sous l'autre (ils se chevauchaient). */
 @media (max-width: 300px) { :root .segmented { flex-wrap: wrap; } }
 @media (max-width: 300px) { :root .seg { flex: 1 1 auto; } }
@@ -3345,6 +3346,14 @@ body.abo-arrete #message-text { pointer-events: none; }
   #view-home > .tiles.souple:not(.serre).cases-moyennes .tile-icon { width: 40px; height: 40px; padding: 6px; border-radius: 13px; }
   #view-home > .tiles.souple:not(.serre).cases-hautes > .tile { padding: 10px 14px; border-radius: 22px; font-size: 18px; }
   #view-home > .tiles.souple:not(.serre).cases-hautes .tile-icon { width: 44px; height: 44px; padding: 7px; border-radius: 14px; }
+}
+/* Affichage agrandi (page de 277 px) : « Appel vidéo » sur deux lignes sortait de sa case (31/12) ; la case grandit. */
+@media (max-height: 960px) and (max-width: 300px) {
+  #view-home > .tiles.souple:not(.serre) { flex: 1 0 auto; min-height: 360px; max-height: none; grid-auto-rows: minmax(min-content, 1fr); }
+  #view-home > .tiles.souple:not(.serre) > .tile > span { line-height: 1.2; }
+  /* Le grand dessin d'emblée (celui de .cases-hautes) : posé après la mesure, il changeait la hauteur et la remesure. */
+  #view-home > .tiles.souple:not(.serre) > .tile { padding: 10px 14px; border-radius: 22px; font-size: 18px; }
+  #view-home > .tiles.souple:not(.serre) .tile-icon { width: 44px; height: 44px; padding: 7px; border-radius: 14px; }
 }
 
 /* Accueil avec une alerte ou une carte « à faire » (Tanguy, 09/12 : « ça ressemble un peu à rien que ça s'emboîte

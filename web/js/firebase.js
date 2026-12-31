@@ -6,7 +6,7 @@ import {
 } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-auth.js';
 import {
   initializeFirestore, getFirestore, persistentLocalCache, persistentMultipleTabManager, terminate, clearIndexedDbPersistence,
-  doc, getDoc, getDocFromServer, setDoc, updateDoc, deleteDoc, collection, query, orderBy, limit,
+  doc, getDoc, getDocFromServer, getDocsFromServer, setDoc, updateDoc, deleteDoc, collection, query, orderBy, limit,
   onSnapshot, addDoc, serverTimestamp, writeBatch, increment, deleteField, runTransaction,
 } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-firestore.js';
 import { ecouteDurable } from './ecoute.js';
@@ -180,6 +180,22 @@ export const horsReseau = () => navigator.onLine === false;
 export class PasDeReseauError extends Error {
   constructor(message = 'Pas de réseau') { super(message); this.name = 'PasDeReseauError'; this.code = 'pas-de-reseau'; }
 }
+/**
+ * Lecture sur le serveur, jamais sur la copie du téléphone. Le réseau à peine revenu, la base se croit encore coupée et
+ * refuse tout de suite : « Réessayer » échouait plusieurs fois de suite (31/12). On redemande pendant « delai ».
+ */
+export async function lireAuServeur(q, delai = 15_000) {
+  const fin = Date.now() + delai;
+  for (;;) {
+    if (horsReseau()) throw new PasDeReseauError();
+    let minuterie;
+    const tard = new Promise((_, rate) => { minuterie = setTimeout(() => rate(new PasDeReseauError('Pas de réponse')), Math.max(0, fin - Date.now())); });
+    try { return await Promise.race([getDocsFromServer(q), tard]); } catch (err) {
+      if (err?.code !== 'unavailable' || Date.now() + 1_500 > fin) throw err;
+    } finally { clearTimeout(minuterie); }
+    await new Promise((r) => { setTimeout(r, 1_500); });
+  }
+}
 const DIRECT_MS = 10_000;
 /**
  * ecrire(tx) : les écritures (tx.set, tx.update, tx.delete), sans lecture. Lève une erreur si rien n'a pu être écrit en
@@ -188,7 +204,7 @@ const DIRECT_MS = 10_000;
  * l'écrit pas une 2e fois (un appel déjà décroché repasserait à « sonne »).
  * siTard : l'écriture est finalement passée après qu'on a dit « ça n'est pas parti » : de quoi la défaire.
  */
-export async function ecrireMaintenant(ecrire, { repere = null, siTard = null, delai = DIRECT_MS } = {}) {
+export async function ecrireMaintenant(ecrire, { repere = null, fait = (d) => d.exists(), siTard = null, delai = DIRECT_MS } = {}) {
   if (horsReseau()) throw new PasDeReseauError();
   // L'heure est relue à chaque essai : appli endormie par le téléphone en plein envoi, elle ne reprend pas au réveil.
   const debut = Date.now();
@@ -199,14 +215,14 @@ export async function ecrireMaintenant(ecrire, { repere = null, siTard = null, d
     essais++;
     if (essais > 1 && repere) {
       const deja = await tx.get(repere).catch((err) => { if (err?.code === 'permission-denied') return null; throw err; });
-      if (deja?.exists()) return;
+      if (deja && fait(deja)) return;
     }
     ecrire(tx);
   }).catch(async (err) => {
     // Écriture arrivée deux fois (réponse perdue, demande renvoyée par le téléphone ou retouchée) : la 2e est refusée
     // parce que la 1re est faite. Le document est là : c'est réussi, pas un échec à montrer (24/12).
     if (repere && err?.code === 'permission-denied'
-      && (await getDocFromServer(repere).catch(() => null))?.exists()) return;
+      && await getDocFromServer(repere).then(fait, () => false)) return;
     throw err;
   });
   let minuterie;

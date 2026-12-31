@@ -1,9 +1,9 @@
 // Page « Notifications » : les derniers événements de la famille, racontés en phrases.
 import {
-  query, orderBy, limit, startAfter, getDocsFromServer,
+  query, orderBy, limit, startAfter,
 } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-firestore.js';
 import {
-  db, collection, ecouter, toDate, doc, updateDoc, serverTimestamp,
+  db, collection, ecouter, lireAuServeur, toDate, doc, updateDoc, serverTimestamp,
 } from './firebase.js';
 import { heureFr, deOuD, poserSansCoupure } from './ui.js';
 import { signeSuite } from './suite.js';
@@ -315,7 +315,7 @@ async function lireAnciens(nom) {
   const source = sources[nom];
   const q = query(collection(db, 'families', session.fid, nom), orderBy('createdAt', 'desc'), startAfter(source.dernier), limit(PAGE_ANCIENS));
   // Le serveur, jamais la copie du téléphone : sans réseau, elle ferait croire que l'historique s'arrête là.
-  const snap = await getDocsFromServer(q);
+  const snap = await lireAuServeur(q);
   for (const d of snap.docs) source.anciens.set(d.id, { id: d.id, ...d.data() });
   source.plus = snap.docs.length === PAGE_ANCIENS;
   if (snap.docs.length) source.dernier = dernierDe(snap.docs);

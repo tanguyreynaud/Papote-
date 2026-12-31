@@ -24,7 +24,7 @@ import {
 } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-storage.js';
 import {
   db, doc, getDoc, setDoc, updateDoc, deleteDoc, collection, onSnapshot, ecouter, writeBatch, serverTimestamp, bumpRev, increment, deleteField,
-  ecrireMaintenant, horsReseau, PasDeReseauError, loadMembership, joinFamily, familleDuCode, leaveFamily, watchMembers, currentUser, savedFamilyId, saveFamilyId,
+  ecrireMaintenant, lireAuServeur, horsReseau, PasDeReseauError, loadMembership, joinFamily, familleDuCode, leaveFamily, watchMembers, currentUser, savedFamilyId, saveFamilyId,
   addPost, deletePost, loadMedia, formatCode, normalizeCode, toDate, CodeInconnuError,
   MAX_VIDEO_CHUNKS, VIDEO_CHUNK,
   choisirBase, bucketUrl, auth, viderCacheLocal, suivreConnexion,
@@ -693,6 +693,8 @@ function imageDouce(img, cle) {
 // Réseau lent : la page restait blanche plusieurs secondes, on pouvait croire qu'il n'y avait rien. Après une
 // demi-seconde sans réponse, l'icône de la page vide et « Chargement… » (Tanguy, 29/11). Jamais « Aucune photo »
 // avant la vraie réponse, et rien du tout si la liste est déjà là (page rouverte).
+const ATTENTE_MAX_MS = window.__papoteChargementMs || 15_000; // au-delà : « pas pu être chargé », avec « Réessayer » ; une réponse tardive s'affiche quand même
+const avantTropTard = (promesse) => Promise.race([promesse, new Promise((_, rate) => { setTimeout(() => rate(new Error('Pas de réponse')), ATTENTE_MAX_MS); })]);
 function pageQuiCharge(nom, mot, rendre, ouvrir) {
   const bloc = $(`${nom}-empty`);
   const titre = bloc.querySelector('.vide-titre');
@@ -723,11 +725,13 @@ function pageQuiCharge(nom, mot, rendre, ouvrir) {
       titre.textContent = mot;
       bloc.hidden = false;
       // Toujours rien (31/12) : on le dit, avec « Réessayer ». La liste s'affiche quand même si elle finit par venir.
+      // Écrire et envoyer redeviennent possibles : l'envoi attend le réseau tout seul.
       tropLong = setTimeout(() => {
+        page.classList.remove('liste-attend');
         bloc.classList.add('rate');
-        titre.textContent = `Les ${nom} n'ont pas pu être chargé${nom === 'messages' ? 's' : 'es'}.`;
+        titre.textContent = `Les ${nom === 'videos' ? 'vidéos' : nom} n'ont pas pu être chargé${nom === 'messages' ? 's' : 'es'}.`;
         bloc.append(boutonReessayer(() => { fin(); stop?.(); essayer(); }));
-      }, window.__papoteChargementMs || 15_000);
+      }, horsReseau() ? 0 : ATTENTE_MAX_MS);
     }, 500);
     stop = ouvrir((...a) => { fin(); rendre(...a); });
   };
@@ -1667,6 +1671,9 @@ function watchType(types, max, rendre, reponse) {
   // serveurSeul : la lecture de secours (sans index) compte toujours comme une réponse du serveur.
   const suivre = (rendre, serveurSeul) => (snap) => {
     // Avec les métadonnées, pour savoir quand un envoi est arrivé ; rien n'est redessiné si rien n'a changé à l'écran.
+    // Rien dans le téléphone et pas de réponse du serveur : on ne sait pas s'il y a des envois. Jamais « Aucune photo »
+    // pour autant (31/12 : réseau coupé, la page le disait à tort) ; pageQuiCharge dit que ce n'est pas chargé.
+    if (!serveurSeul && dernier === '' && snap.empty && snap.metadata.fromCache) { reponse?.(false); return; }
     const cle = snap.docs.filter((d) => d.metadata.hasPendingWrites && !d.data().createdAt).map((d) => d.id).join();
     const pareil = dernier !== '' && !snap.docChanges().length && dernier === `:${cle}`;
     dernier = `:${cle}`;
@@ -3474,10 +3481,12 @@ function zipEnregistrer(m) {
   r?.();
 }
 
+let ratesZip = 0;
 async function zipMois(m) {
   const tour = zip$.tour;
   const stop = () => tour !== zip$.tour || session?.fid !== zip$.fid;
-  const { creerZip } = await import('./zip.js');
+  // Chrome garde l'échec d'un module : au nouvel essai, une autre adresse.
+  const { creerZip } = await import(`./zip.js${ratesZip ? `?essai=${ratesZip}` : ''}`).catch((err) => { ratesZip += 1; throw err; });
   const total = m.sources.length;
   if (!m.zip) {
     m.zip = creerZip();
@@ -4733,8 +4742,9 @@ async function rouvrirEnvoiCommence() {
   const b = charges.filter((c) => c.ouverte).sort((x, y) => y.le - x.le)[0];
   if (!b) return false;
   const aDesMedias = b.photos.length > 0 || !!b.video;
-  // Fenêtre restée vide (rien de choisi) : elle ne revient que dans l'heure.
-  if (!aDesMedias && !brouillonRecent(b)) { oublierCommence(b); return false; }
+  // Fenêtre restée vide (ni photo, ni légende) : elle ne revient que si le téléphone a fermé Papote pendant qu'on était à
+  // l'appareil photo. Sinon elle se rouvrait toute seule par-dessus l'accueil (relevé le 24/12). Une légende : dans l'heure.
+  if (!aDesMedias && !(b.text ? brouillonRecent(b) : filmPartiSansRetour(b.kind))) { oublierCommence(b); return false; }
   // Abonnement en pause ou arrêté : rien ne se rouvre, en silence (paused() montrerait sa fenêtre à l'ouverture).
   if (!$('sheet-post').hidden || !abonnementOk(session?.family) || sansAbonnement() || $('view-home').hidden) return false;
   if (document.querySelector('.dialog-back:not(.closing), .guide-back') || !$('call').hidden || !$('incoming').hidden) return false;
@@ -8908,22 +8918,28 @@ async function renderFactures() {
   $('factures-chargement').hidden = false;
   $('abo-page-error').hidden = true;
   let factures = [];
+  const ratees = () => {
+    if (lecture !== lectureFactures) return;
+    $('factures-chargement').hidden = true;
+    $('factures-vide').hidden = false;
+    $('factures-reessayer').hidden = false;
+    direFinRatee();
+  };
+  // Réseau qui ne répond pas : la fonction attend plus d'une minute. On le dit avant ; une réponse tardive s'affiche.
+  const tropLong = setTimeout(ratees, ATTENTE_MAX_MS);
   try {
     factures = await facturesFamille(fid);
   } catch (err) {
     console.warn('Factures illisibles', err);
-    if (lecture !== lectureFactures) return;
-    $('factures-chargement').hidden = true;
-    $('factures-vide').textContent = 'Les factures n\'ont pas pu être chargées.';
-    $('factures-vide').hidden = false;
-    $('factures-reessayer').hidden = false;
+    ratees();
     return;
-  }
+  } finally { clearTimeout(tropLong); }
   if (lecture !== lectureFactures || session?.fid !== fid) return;
   // Les factures arrivent (01/12) : la carte grandit en douceur et les lignes viennent en fondu, au lieu de pousser
   // d'un coup « Résilier » vers le bas.
   hauteurDouce(liste.closest('.card') || liste, () => {
   $('factures-chargement').hidden = true;
+  $('factures-reessayer').hidden = true;
   $('factures-vide').textContent = 'Aucune facture pour l\u2019instant.';
   $('factures-vide').hidden = factures.length > 0;
   for (const f of factures) {
@@ -8947,10 +8963,11 @@ async function renderFactures() {
     liste.append(li);
   }
   listeCourte(liste, { dernier: 'Voir la dernière' });
+  direFinRatee();
   });
   renderAttestations(liste);
 }
-$('factures-reessayer')?.addEventListener('click', () => renderFactures());
+$('factures-reessayer')?.addEventListener('click', () => { if (finRatee) relireFin(); renderFactures(); });
 // Attestations fiscales (NOVA, functions/attestations.js) : en tête des factures, au payeur seulement. Rien tant que
 // Papote n'a pas de numéro : la liste du serveur est vide. Une erreur ne cache pas les factures.
 async function renderAttestations(liste) {
@@ -9437,6 +9454,20 @@ let finFamille = null;
 const FIN_RELIRE_MS = 5 * 60_000;
 // Retour de la tablette, remboursement : calculés par le serveur, sans écoute en direct. Relus en ouvrant les Réglages
 // ou « Abonnement et paiement » quand la réponse a plus de 5 minutes, ou n'est pas venue ; l'écran ne montre rien.
+let finMuette = false; // ce qui manque concerne ce proche (responsable, avec un abonnement)
+// Même panne pour les factures : une seule phrase et un seul « Réessayer » pour tout (31/12). essai : on vient de toucher.
+function direFinRatee(essai = false) {
+  const abo = session?.family?.abonnement;
+  const factures = !$('factures-reessayer').hidden;
+  if (factures) $('factures-vide').textContent = `Les factures${finMuette ? ' et la suite de votre commande' : ''} n'ont pas pu être chargées.`;
+  $('fin-ratee').hidden = !finMuette || factures;
+  $('fin-ratee-profil').hidden = !finMuette || !(abo?.resiliationLe || abo?.statut === 'resilie');
+  for (const id of ['fin-ratee', 'fin-ratee-profil']) {
+    const b = $(id).querySelector('.reessayer');
+    b.disabled = essai;
+    b.textContent = essai ? 'Un instant…' : 'Réessayer';
+  }
+}
 function relireFin() {
   if (!session?.family?.abonnement || !(finRatee || Date.now() - finLuLe > FIN_RELIRE_MS)) return;
   finCle = null;
@@ -9444,8 +9475,7 @@ function relireFin() {
 }
 for (const id of ['fin-ratee', 'fin-ratee-profil']) {
   $(id)?.querySelector('.reessayer').addEventListener('click', () => {
-    $('fin-ratee').hidden = true;
-    $('fin-ratee-profil').hidden = true;
+    direFinRatee(true);
     relireFin();
   });
 }
@@ -9505,16 +9535,26 @@ async function renderFinDeContrat(abo) {
     const { fid } = session;
     let lu;
     // Pas de réponse : ce qu'on savait de cette famille reste affiché.
-    try { lu = await finDeContrat(fid); } catch (err) { console.warn('Fin de contrat illisible', err); }
+    const demande = finDeContrat(fid);
+    try { lu = await avantTropTard(demande); } catch (err) { console.warn('Fin de contrat illisible', err); }
+    // La réponse arrive après qu'on a dit « pas chargé » : elle s'affiche quand même.
+    if (lu === undefined) {
+      demande.then((tard) => {
+        if (cle !== finCle || !finRatee || session?.fid !== fid) return;
+        finRatee = false;
+        finInfo = tard;
+        finFamille = fid;
+        renderFinDeContrat(session.family.abonnement);
+      }, () => {});
+    }
     if (cle !== finCle) return;
     finRatee = lu === undefined;
     finInfo = finRatee ? (finFamille === fid ? finInfo : null) : lu;
     finFamille = fid;
   }
   // Pas de réponse : ce qui manque (annuler la commande, renvoyer la tablette) ne se devine pas, on le dit (31/12).
-  const finMuette = finRatee && !!abo && amFamilyAdmin();
-  $('fin-ratee').hidden = !finMuette;
-  $('fin-ratee-profil').hidden = !finMuette || !(abo.resiliationLe || abo.statut === 'resilie');
+  finMuette = finRatee && !!abo && amFamilyAdmin();
+  direFinRatee();
   if (finInfo?.restitution) $('btn-garder').hidden = true;
   renderRetard();
   direTablette(abo);
@@ -9707,7 +9747,8 @@ function renderAbonnement() {
     // « Offert » faisait croire à un prélèvement.
     // Pareil avec un code promo qui rend tout gratuit : un vrai abonnement, mais ni prix ni prochain prélèvement.
     if (statut === 'offert' || abo.gratuit) details.push(surBox(abo) ? 'Tout compris, sur la box de la maison : rien à régler' : 'Tout compris, carte SIM incluse : rien à régler');
-    else if (abo.formule) details.push(libelleFormule(abo.formule), ...(abo.tablette === 'achetee' ? ['Tablette achetée'] : []));
+    // Résilié : plus de prix, il faisait croire que ça continue ; il est sur « Reprendre un abonnement ».
+    else if (abo.formule && statut !== 'resilie') details.push(libelleFormule(abo.formule), ...(abo.tablette === 'achetee' ? ['Tablette achetée'] : []));
     const futur = (t) => t && toDate(t) > new Date();
     // Une seule phrase par date (sans engagement : plus de date d'engagement).
     if (arretPourImpaye(abo)) details.push(`Arrêt prévu le ${dateLongue(abo.resiliationLe)}. Réglez avant : l'abonnement continue`);
@@ -10154,7 +10195,8 @@ async function lireJournal() {
   $('logs-info').textContent = 'Chargement…';
   $('logs').textContent = '';
   try {
-    const snap = await getDocs(collection(db, 'families', session.fid, 'logs'));
+    // Lu sur le serveur : la copie du téléphone, vide, faisait dire « aucun journal » quand le réseau manquait (31/12).
+    const snap = await lireAuServeur(collection(db, 'families', session.fid, 'logs'), ATTENTE_MAX_MS);
     const latest = snap.docs.map((d) => d.data())
       .sort((a, b) => (toDate(b.updatedAt)?.getTime() || 0) - (toDate(a.updatedAt)?.getTime() || 0))[0];
     if (!latest) { $('logs-info').textContent = "La tablette n'a encore envoyé aucun journal."; return; }

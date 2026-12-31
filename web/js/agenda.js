@@ -1,7 +1,7 @@
 // Agenda côté famille : rappels (créer, lister, supprimer, voir quand Mamie a confirmé)
 // et anniversaires de la famille, que la tablette rappelle le jour J.
 import {
-  db, doc, getDoc, collection, ecouter, serverTimestamp, writeBatch, bumpRev, deleteField, updateDoc, increment,
+  db, doc, getDoc, collection, ecouter, horsReseau, serverTimestamp, writeBatch, bumpRev, deleteField, updateDoc, increment,
 } from './firebase.js';
 import { notice, askConfirm, chooseAction, fonduNouveaux, glisserDebut, listeCourte, boutonDeListe, hauteurDouce, partir, heureFr, deOuD, questionFaire, Rate, GARDE } from './ui.js';
 import { ajouterAMonAgenda, noteAgenda, premierJour } from './mon-agenda.js';
@@ -483,6 +483,12 @@ $('anniv-soi-ajouter').addEventListener('click', ouvrirSoi);
 // rappel d'anniversaire »). Chaque onglet a sa liste, son « rien pour l'instant » et son « Ajouter ».
 let onglet = 'agenda'; // 'agenda' (Rappels) ou 'anniversaires'
 const rates = { reminders: false, birthdays: false }; // lecture ratée ; effacé dès que la liste arrive
+const recus = { reminders: false, birthdays: false }; // le serveur a répondu, ou le téléphone avait déjà la liste
+const ATTENTE_MAX_MS = window.__papoteChargementMs || 15_000;
+const ESSAI_MS = 800; // « Chargement… » se voit au moins ce temps après « Réessayer »
+let demandeLe = 0;
+let finEssai = null;
+let tropLong = null;
 function syncEmpty() {
   const annivs = onglet === 'anniversaires';
   $('reminders').hidden = annivs;
@@ -491,14 +497,24 @@ function syncEmpty() {
   boutonDeListe($('birthdays'), !annivs);
   $('birthdays').hidden = !annivs;
   $('add-birthday').hidden = !annivs;
-  $('reminders-empty').hidden = annivs || reminders.length > 0 || !!rates.reminders;
+  // Pas encore de réponse : « Chargement… », jamais « Aucun rappel » (31/12 : réseau coupé, la page le disait à tort).
+  const nom = annivs ? 'birthdays' : 'reminders';
+  const vide = !(annivs ? birthdays : reminders).length;
+  const attend = vide && !recus[nom] && !rates[nom];
+  const depuis = Date.now() - demandeLe;
+  const ratee = vide && (rates[nom] || (attend && depuis > (horsReseau() ? ESSAI_MS : ATTENTE_MAX_MS)));
+  for (const [id, quoi] of [['reminders', 'rappel'], ['birthdays', 'anniversaire']]) {
+    const charge = attend && !ratee && id === nom;
+    $(`${id}-empty`).classList.toggle('charge', charge);
+    $(`${id}-empty`).querySelector('.vide-titre').textContent = charge ? `Chargement des ${quoi}s…` : `Aucun ${quoi} pour l'instant.`;
+  }
+  $('reminders-empty').hidden = annivs || !vide || ratee;
   // Son anniversaire pas encore donné : la carte « Anniversaire de Mamie Emma » (responsables, qui peuvent l'ajouter).
   const sansDate = !naissanceSoi() && responsable() && !!session?.family?.name;
   $('anniv-soi-vide').hidden = !annivs || !sansDate;
   if (sansDate) $('anniv-soi-de').textContent = `${deOuD(session.family.name)}${session.family.name}`;
-  $('birthdays-empty').hidden = !annivs || birthdays.length > 0 || !!naissanceSoi() || sansDate || !!rates.birthdays;
+  $('birthdays-empty').hidden = !annivs || !vide || ratee || (!attend && (!!naissanceSoi() || sansDate));
   // Liste refusée ou sans réponse : jamais « Aucun rappel » à sa place, mais le dire, avec « Réessayer ».
-  const ratee = annivs ? rates.birthdays && !birthdays.length : rates.reminders && !reminders.length;
   $('agenda-rate').hidden = !ratee;
   $('agenda-rate-texte').textContent = `Les ${annivs ? 'anniversaires' : 'rappels'} n'ont pas pu être chargés.`;
 }
@@ -991,21 +1007,41 @@ $('form-reminder').addEventListener('submit', async (e) => {
 
 let relancerAgenda = null; // « Réessayer » : rouvre les deux écoutes
 $('agenda-reessayer')?.addEventListener('click', () => {
-  rates.reminders = false;
-  rates.birthdays = false;
-  $('agenda-rate').hidden = true;
   relancerAgenda?.();
+  syncEmpty();
 });
+for (const e of ['online', 'offline']) addEventListener(e, () => { if (stops.length) syncEmpty(); });
+/** Une réponse vide de la seule copie du téléphone ne dit rien : on attend celle du serveur. */
+function recue(nom, snap) {
+  const ratee = rates[nom];
+  rates[nom] = false;
+  const deja = recus[nom];
+  if (!snap.empty || !snap.metadata.fromCache) recus[nom] = true;
+  if (deja && !snap.docChanges().length) { if (ratee) syncEmpty(); return false; } // rien n'a changé dans la liste
+  if (recus[nom]) return true;
+  syncEmpty();
+  return false;
+}
 export function startAgenda(current, onChange, preparer = null, onAnniversaires = null) {
   relancerAgenda = () => { if (session === current) startAgenda(current, onChange, preparer, onAnniversaires); };
   preparerPhoto = preparer;
+  if (session !== current) { // autre famille : rien de la précédente, même si le serveur tarde
+    reminders = [];
+    birthdays = [];
+    $('reminders').replaceChildren();
+    $('birthdays').replaceChildren();
+  }
   session = current;
   $('rem-date').min = todayKey();
   $('rem-date').value = todayKey();
   syncRepeatFields();
   stopAgenda();
-  stops.push(ecouter(collection(db, 'families', session.fid, 'reminders'), {}, (snap) => {
-    rates.reminders = false;
+  for (const nom of ['reminders', 'birthdays']) { rates[nom] = false; recus[nom] = false; }
+  demandeLe = Date.now();
+  finEssai = setTimeout(syncEmpty, ESSAI_MS + 50);
+  tropLong = setTimeout(syncEmpty, ATTENTE_MAX_MS + 50);
+  stops.push(ecouter(collection(db, 'families', session.fid, 'reminders'), { includeMetadataChanges: true }, (snap) => {
+    if (!recue('reminders', snap)) return;
     const all = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
     // Rappels « une seule fois » dont le jour est passé : effacés automatiquement (un rappel arrivé à sa date de fin est gardé).
     const today = todayKey();
@@ -1022,8 +1058,8 @@ export function startAgenda(current, onChange, preparer = null, onAnniversaires 
     renderReminders();
     onChange?.(reminders);
   }, (err) => { (err?.code === 'permission-denied' ? console.warn : console.error)('Rappels illisibles', err); rates.reminders = true; syncEmpty(); }));
-  stops.push(ecouter(collection(db, 'families', session.fid, 'birthdays'), {}, (snap) => {
-    rates.birthdays = false;
+  stops.push(ecouter(collection(db, 'families', session.fid, 'birthdays'), { includeMetadataChanges: true }, (snap) => {
+    if (!recue('birthdays', snap)) return;
     birthdays = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
     renderBirthdays();
     onAnniversaires?.(birthdays); // la cloche : « Paul a ajouté l'anniversaire de Léo »
@@ -1033,6 +1069,8 @@ export function startAgenda(current, onChange, preparer = null, onAnniversaires 
 }
 
 export function stopAgenda() {
+  clearTimeout(finEssai);
+  clearTimeout(tropLong);
   stops.forEach((stop) => stop());
   stops = [];
 }
