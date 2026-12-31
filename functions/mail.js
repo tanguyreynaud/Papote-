@@ -1224,6 +1224,8 @@ function etiquetteRetour({ nom, formule, lien, qr, avant, fin, retractation, mon
     ? `Dès que la tablette nous parvient, nous vous remboursons les <b>${euros(preleve)}</b> prélevés pour le matériel non rendu.`
     : fin && retractation != null && retractation > 0
       ? `Dès que la tablette nous parvient, ${remboursons(compte)} <b>${euros(retractation)}</b> ${surRendu(compte)}.` : '';
+  // Ce qui arrive sans retour, dit aussi quand un remboursement est attendu (Tanguy, 31/12 : « 200 € doit être en gras »).
+  const sansRetour = fin && montant ? ` Sans retour à cette date, <b>${euros(montant)}</b> seront prélevés${rembourse ? '' : ` ${surAVenir(compte)}`}.` : '';
   if (qr) {
     return message('Votre QR code pour nous rendre la tablette', [
       bonjour(nom),
@@ -1234,7 +1236,7 @@ function etiquetteRetour({ nom, formule, lien, qr, avant, fin, retractation, mon
       ] },
       'Vous préférez un papier ? Au même endroit de l\'appli, touchez « Imprimer le bon de retour ».',
       avant && !preleve ? { encadre: deces ? `Vous avez jusqu'au <b>${dateEnClair(avant)}</b>. ${RETOUR_DECES}`
-        : `Date limite : <b>${dateEnClair(avant)}</b>.${rembourse ? ` ${rembourse}` : ''}` } : (rembourse || null),
+        : `Date limite : <b>${dateEnClair(avant)}</b>.${rembourse ? ` ${rembourse}` : ''}${sansRetour}` } : (rembourse || null),
     ], { texte: 'Afficher le QR code', lien });
   }
   if (demande) {
@@ -1248,7 +1250,7 @@ function etiquetteRetour({ nom, formule, lien, qr, avant, fin, retractation, mon
         'Déposez le colis dans un point relais Mondial Relay.',
       ] },
       avant && !preleve ? { encadre: deces ? `Vous avez jusqu'au <b>${dateEnClair(avant)}</b>. ${RETOUR_DECES}`
-        : `Date limite : <b>${dateEnClair(avant)}</b>.${rembourse ? ` ${rembourse}` : ''}` } : (rembourse || null),
+        : `Date limite : <b>${dateEnClair(avant)}</b>.${rembourse ? ` ${rembourse}` : ''}${sansRetour}` } : (rembourse || null),
     ], { texte: 'Imprimer le bon de retour', lien });
   }
   return message(fin ? 'Comment nous rendre la tablette Papote' : 'Votre bon de retour Papote', [
@@ -1273,7 +1275,7 @@ function etiquetteRetour({ nom, formule, lien, qr, avant, fin, retractation, mon
       'Déposez le colis dans un point relais Mondial Relay.',
       'Gardez la tablette : elle continue de fonctionner.',
     ] },
-    fin && avant && !preleve ? { encadre: deces ? `Vous avez jusqu'au <b>${dateEnClair(avant)}</b>. ${RETOUR_DECES}` : `Date limite : <b>${dateEnClair(avant)}</b>.${rembourse ? ` ${rembourse}` : (montant ? ` Sans retour à cette date, ${euros(montant)} seront prélevés ${surAVenir(compte)}.` : '')}` } : (rembourse || null),
+    fin && avant && !preleve ? { encadre: deces ? `Vous avez jusqu'au <b>${dateEnClair(avant)}</b>. ${RETOUR_DECES}` : `Date limite : <b>${dateEnClair(avant)}</b>.${rembourse ? ` ${rembourse}` : ''}${sansRetour}` } : (rembourse || null),
     fin && !rembourse && montant ? (deces ? { petit: `Sans retour à cette date, le matériel prêté (${euros(montant)}) serait facturé. ${manquantsDits(formule)}` } : manquantsDits(formule)) : null,
   ], { texte: 'Imprimer le bon de retour', lien });
 }
