@@ -20,8 +20,9 @@
 // Carte SIM bloquée par un code (tablette 2bfc17b : sim = { bloquee: 'pin' | 'puk' | 'verrouillee', service: 'code …',
 // vuLe } au lieu de null) : au premier rapport, le blocage est seulement noté (état simBloquee = { code, depuis } sur la
 // fiche) ; Tanguy est prévenu s'il est encore là au rapport suivant (CONFIRMATION_MS), une fois par blocage (alerteLe),
-// puis un mot quand sim.bloquee disparaît. Une tablette qui démarre peut signaler « code PIN » quelques minutes sans que
-// personne n'ait rien à faire (T-004, 31/12 : signalé à 15 h 18, réseau revenu à 15 h 24) : levé sans e-mail ni ligne.
+// puis un mot quand sim.bloquee disparaît. But : pas d'e-mail pour un blocage déjà réglé avant le rapport suivant
+// (T-004, 31/12 : carte verrouillée au démarrage à 15 h 18, lue sans verrou à 15 h 23). Prix : une vraie alerte part un
+// rapport plus tard (30 min, 1 h la nuit).
 // Elle prime sur l'alerte 2 h : une panne « hors service » en cours est oubliée sans e-mail, sa ligne « À faire » est
 // remplacée par celle du blocage, et rien n'est compté tant que la carte reste bloquée.
 // La tablette redémarre seule après 20 min hors service (GardeReseau, cmnwxy 539360e) : 2 h, c'est que ça n'a pas suffi.
