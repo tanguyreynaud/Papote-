@@ -49,7 +49,10 @@ test('à faire : stock bas de tablettes et de cartes SIM sous le seuil', () => {
   const reglages = { seuilTablettes: 2, seuilSim: 2 };
   const liste = g.aFaire({ ...base, stock, sims, reglages });
   assert.ok(liste.includes('Stock bas : il reste 2 tablettes libres, à commander'));
-  assert.ok(liste.includes('Stock bas : il reste 1 carte SIM en stock, à commander'));
+  // La carte active et libre compte : elle resservira avant d'en acheter une neuve (Tanguy, 31/12).
+  assert.ok(liste.includes('Stock bas : il reste 2 cartes SIM en stock, à commander'), liste.join('\n'));
+  const dort = [{ statut: 'active', numero: '0745', aSortirDe: { ref: 'T-009', le: maintenant - 31 * 86400000 } }];
+  assert.ok(g.aFaire({ ...base, commandes: [], stock, sims: dort }).includes('Carte SIM payée sans servir depuis 30 jours : 0745 (à sortir de T-009), à réutiliser ou résilier'));
   // Au-dessus du seuil, ou seuil à 0 : rien.
   assert.ok(!g.aFaire({ ...base, stock, sims, reglages: { seuilTablettes: 1, seuilSim: 0 } }).some((l) => l.startsWith('Stock bas')));
   // Sans réglages (anciens appels) : rien non plus.
