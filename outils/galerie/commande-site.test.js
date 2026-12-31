@@ -1527,4 +1527,5 @@ test('Petits textes : aucun dans le formulaire, sauf celui de la pièce d\'ident
   const petits = [...form.matchAll(/<small(?![^>]*hidden)[^>]*>([^<]+)<\/small>/g)].map((m) => m[1]).filter((t) => t !== 'par mois');
   assert.deepEqual(petits, ['Tapez votre code postal.', 'Comme sur la pièce d\'identité.'], 'le premier est dans une erreur cachée');
   assert.match(html, /dire\(true, 'La 4G passe bien chez votre proche\.'\);/);
+  assert.match(html, /id="reprise" hidden>Votre commande vous attend\.<\/p>/);
 });
