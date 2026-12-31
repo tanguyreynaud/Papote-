@@ -2305,6 +2305,7 @@ details.card.rg > p:last-child { margin-bottom: 16px; }
 .empty.vide { padding: 18vh 32px 0; }
 .empty.vide[hidden] { display: none; }
 .vide-icone { display: inline-flex; align-items: center; justify-content: center; width: 76px; height: 76px; margin-bottom: 16px; border-radius: 24px; color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, transparent); }
+.vide-icone[hidden] { display: none; }
 .vide-icone svg { width: 36px; height: 36px; }
 .empty.vide p { margin: 0; font-size: 16px; }
 /* Premier chargement lent : seulement l'icône et « Chargement… », pas « Touchez + ». */
@@ -2642,11 +2643,11 @@ button:focus-visible, a:focus-visible, summary:focus-visible, select:focus-visib
 .sheet[hidden] .sheet-body { transform: translateY(40px); opacity: 0; }
 details.rg[open] > :not(summary), .faq details[open] > :not(summary) { animation: fade-in .2s ease-out; }
 /* Onglets Rappels / Anniversaires : la liste de l'onglet choisi arrive en fondu, pas d'un coup (balayage fluide, 22/12). */
-#view-agenda :is(#reminders, #reminders-empty, #add-reminder, #anniv-soi-vide, #birthdays, #birthdays-empty, #add-birthday):not([hidden]) { animation: fade-in .18s ease-out; }
+#view-agenda :is(#reminders, #reminders-empty, #agenda-rate, #add-reminder, #anniv-soi-vide, #birthdays, #birthdays-empty, #add-birthday):not([hidden]) { animation: fade-in .18s ease-out; }
 @media (prefers-reduced-motion: reduce) {
   .toast, .sheet, .sheet-body { transition: none; }
   details.rg[open] > :not(summary), .faq details[open] > :not(summary) { animation: none; }
-  #view-agenda :is(#reminders, #reminders-empty, #add-reminder, #anniv-soi-vide, #birthdays, #birthdays-empty, #add-birthday) { animation: none; }
+  #view-agenda :is(#reminders, #reminders-empty, #agenda-rate, #add-reminder, #anniv-soi-vide, #birthdays, #birthdays-empty, #add-birthday) { animation: none; }
 }
 
 /* Lot 1 validé par Tanguy le 23/11 : croix des petits menus, date des envois sur une ligne */
@@ -4103,10 +4104,7 @@ body.abo-pause #view-home > #abo-banner:not([hidden]) { flex: 1 0 auto; }
 .anniv-bientot { color: var(--accent); font-weight: 600; }
 /* « Réessayer », sous ce qui n'a pas pu se charger. */
 .reessayer { min-height: 46px; }
-.rate-chargement { display: grid; justify-items: center; gap: 14px; }
-.rate-chargement[hidden] { display: none; }
-.rate-chargement p { margin: 0; }
-.rate-chargement .reessayer, .empty.vide > .reessayer { padding: 0 28px; }
+.empty.vide > .reessayer { padding: 0 28px; }
 .empty.vide > .reessayer { margin-top: 14px; }
 .empty.vide.charge.rate .vide-icone { animation: none; }
 #factures-reessayer { margin-top: 12px; }

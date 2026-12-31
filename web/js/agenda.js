@@ -516,6 +516,8 @@ function syncEmpty() {
   $('birthdays-empty').hidden = !annivs || !vide || ratee || (!attend && (!!naissanceSoi() || sansDate));
   // Liste refusée ou sans réponse : jamais « Aucun rappel » à sa place, mais le dire, avec « Réessayer ».
   $('agenda-rate').hidden = !ratee;
+  $('agenda-rate-rappels').hidden = annivs;
+  $('agenda-rate-annivs').hidden = !annivs;
   $('agenda-rate-texte').textContent = `Les ${annivs ? 'anniversaires' : 'rappels'} n'ont pas pu être chargés.`;
 }
 /** Montre l'onglet « agenda » (Rappels) ou « anniversaires » de la page Rappels. */
