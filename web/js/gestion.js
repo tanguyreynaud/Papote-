@@ -3362,6 +3362,8 @@ function prochainRenouvellement(l, maintenant = Date.now()) {
 const dansJ = (j) => (j > 1 ? `dans ${j} jours` : j === 1 ? 'demain' : j === 0 ? 'aujourd\'hui' : `il y a ${-j} j`);
 const STATUT_CLASSE = { commandee: 'neutre etat-commandee', active: 'ok etat-active', stock: 'info etat-en-stock', suspendue: 'ko etat-suspendue', resiliee: 'neutre etat-resiliee' };
 const fin4 = (iccid) => (iccid ? `…${String(iccid).slice(-4)}` : '');
+// Les 4 derniers chiffres gravés sur la carte : ce qui la fait reconnaître dans la main (Tanguy 31/12).
+const grave = (l) => (l && l.iccid ? `gravée ${fin4(l.iccid)}` : null);
 
 function afficherSim() {
   const aResilier = new Set(lignesSim().filter((x) => x.aResilier).map((x) => x.t.id));
@@ -3403,7 +3405,7 @@ function afficherSim() {
     ...lignes.map(({ l, t, c, alertes }) => ({
       onclick: () => ouvrirSim(l.id),
       cellules: [
-        nomEtDetail(l.numero || `ICCID\u00a0${fin4(l.iccid)}` || 'Carte SIM', l.operateur, t ? `dans ${nomTab(t)}` : null, c ? c.nom || c.email : null,
+        nomEtDetail(l.numero || `ICCID\u00a0${fin4(l.iccid)}` || 'Carte SIM', [l.operateur, l.numero ? grave(l) : null].filter(Boolean).join(', '), t ? `dans ${nomTab(t)}` : null, c ? c.nom || c.email : null,
           alertes.length ? h('span', { class: 'texte-ko' }, alertes[0]) : null),
         badge(l.statut === 'stock' ? 'À activer' : donnees.statutsSim[l.statut] || l.statut, STATUT_CLASSE[l.statut]),
         l.operateur || '', t ? nomTab(t) : h('span', { class: 'muted' }, '—'), euros(coutLigne(l)),
@@ -3535,12 +3537,13 @@ function remplirPageSim(id) {
   const champsModifier = nonActivee ? [
     modif('Opérateur', l.operateur, 'operateur', { valeur: l.operateur }),
     modif('Numéro de ligne', l.numero, 'numero', { valeur: l.numero, mode: 'tel' }),
-    modif('ICCID', l.iccid, 'iccid', { valeur: l.iccid, mode: 'numeric' }),
+    modif('Gravé sur la carte (ICCID)', l.iccid, 'iccid', { valeur: l.iccid, mode: 'numeric' }),
     ...champsForfait,
     ...(l.statut === 'stock' ? [modif('À activer avant', null, 'activerAvant', { valeur: dateChamp(l.activerAvant), type: 'date', convertir: (v) => (v ? dateSaisie(v) : null) })] : []),
     modif('Achat', null, 'depense', { valeur: l.depense || '', liste: listeAchats(), convertir: (v) => v || null }),
     ...facultatives.filter(([, x]) => x[1]._modif.libelle !== 'Fin de la promo').map(([, x]) => x),
   ] : [...champsForfait,
+    ...(!l.iccid ? [modif('Gravé sur la carte (ICCID)', null, 'iccid', { valeur: '', mode: 'numeric' })] : []),
     ...(l.cb || l.cbExp ? [champ('Carte bancaire'), champ('Expiration de la carte')] : [])].filter(Boolean);
   const ddDe = (champs) => champs.map((c) => c[1]);
   const ouvrirModif = (titreFenetre, champs) => () => modifierCarte(titreFenetre, ddDe(champs));
@@ -3552,15 +3555,19 @@ function remplirPageSim(id) {
   ];
   const lienTab = t ? h('a', { href: `#tablette/${encodeURIComponent(t.id)}` }, t.ref || t.numero || t.modele || 'tablette') : null;
   const lienClient = c && c.email ? h('a', { href: `#client/${encodeURIComponent(c.email.toLowerCase())}` }, c.nom || c.email) : null;
+  // Pas noté : la tablette qui a la carte le lit déjà (relevé, ou installation par QR).
+  const iccidLu = !l.iccid ? String((vue && vue.sim.iccid) || (t && t.iccid) || '').replace(/\D/g, '') || null : null;
   const lignesFiche = [
     ['Tablette', lienTab || h('span', { class: 'muted' }, 'aucune'), t ? `#tablette/${encodeURIComponent(t.id)}` : null],
     lienClient ? ['Client', lienClient, `#client/${encodeURIComponent(c.email.toLowerCase())}`] : null,
+    ['Gravé sur la carte', l.iccid ? fin4(l.iccid) : iccidLu ? `${fin4(iccidLu)}, lu par la tablette` : 'à noter'],
     ['Forfait', `${String(go).replace('.', ',')} Go par mois`],
     ['Go épuisé', fin],
     vue && vue.sim.reseau ? ['Réseau', `${vue.sim.reseau}${vue.sim.signal >= 0 ? `, signal ${vue.sim.signal} sur 4` : ''}`] : null,
     l.statut === 'stock' && l.activerAvant ? ['À activer avant', jour(l.activerAvant)] : null,
   ].filter(Boolean);
-  const principal = actions.find((a) => a && ['Je l\'ai reçue…', 'Activer la ligne', 'Réactiver la ligne'].includes(a.libelle));
+  const principal = actions.find((a) => a && ['Je l\'ai reçue…', 'Activer la ligne', 'Réactiver la ligne'].includes(a.libelle))
+    || (iccidLu ? { libelle: 'Noter le numéro gravé', faire: () => modifierChampsSim(l.id, { iccid: iccidLu }, 'Numéro gravé noté', 'Enregistrement…') } : null);
   const boutons = h('div', { class: 'fg-boutons no-print' },
     principal ? h('button', { type: 'button', class: 'primary fg-bouton', onclick: principal.faire }, principal.libelle.replace('…', '')) : null,
     l.statut !== 'resiliee' ? h('button', { type: 'button', class: 'secondary fg-bouton', 'data-modifier-forfait': '',
@@ -7171,7 +7178,7 @@ function rechercher(q) {
   for (const l of donnees.sims) {
     if (trouve(l.numero, l.iccid, l.operateur, l.client, l.note)) {
       const t = l.tablette && donnees.stock.find((x) => x.id === l.tablette);
-      res.push({ texte: `Carte SIM ${l.numero || fin4(l.iccid)}`, detail: [donnees.statutsSim[l.statut], t ? `tablette ${t.numero || t.modele || ''}` : null].filter(Boolean).join(' · '), ouvrir: () => ouvrirSim(l.id) });
+      res.push({ texte: `Carte SIM ${l.numero || fin4(l.iccid)}`, detail: [donnees.statutsSim[l.statut], l.numero ? grave(l) : null, t ? `tablette ${t.numero || t.modele || ''}` : null].filter(Boolean).join(' · '), ouvrir: () => ouvrirSim(l.id) });
     }
   }
   for (const a of donnees.accessoires) {

@@ -485,6 +485,8 @@ function etapesEnvoi(c, { stock = [], sims = [], accessoires: tous = [] }) {
           if (internet && ligneSim && !ligneSim.tablette && ligneSim.aSortirDe && ligneSim.aSortirDe.ref) {
             conseilP.append(' ', creer('strong', {}, `Déjà payée : à sortir de ${ligneSim.aSortirDe.ref}.`));
           }
+          // Pour la reconnaître dans la main : les 4 derniers chiffres gravés (Tanguy 31/12).
+          if (internet && ligneSim && ligneSim.iccid && ligneSim.numero) conseilP.append(' ', `Gravée …${String(ligneSim.iccid).slice(-4)}.`);
           maj();
         };
         choix.addEventListener('change', majChoix);
