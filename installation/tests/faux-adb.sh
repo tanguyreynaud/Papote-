@@ -115,6 +115,7 @@ case "$*" in
   am\ start*--es\ usine*) [ -z "$FAKE_USINE_RATE" ] && [ "$(get usine)" = "${@: -1}" ] && set_ effacee 1;;
   "pm list packages") echo "package:com.android.vending";;
   pm\ disable-user*) echo "new state: disabled-user";;
-  content\ query*) echo "Row: 0 icc_id=8933010000000000001";;
+  # La carte dedans (sim_id = emplacement) et une carte d'avant qu'Android garde (sim_id=-1). FAKE_SIM_DEDANS=non : aucune.
+  content\ query*) [ "$FAKE_SIM_DEDANS" = non ] || echo "Row: 0 icc_id=8933010000000000001, sim_id=0"; echo "Row: 1 icc_id=8933010000000004821, sim_id=-1";;
 esac
 exit 0

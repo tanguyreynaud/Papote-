@@ -257,6 +257,40 @@ function Verifier-PC {
     Evt @{ t = 'pc-pret' }
 }
 
+# --- « Branchez la tablette » (Tanguy 31/12, Préparer l'envoi, étape 1) ---------------------------------------------
+# Papote Admin demande quelle tablette est branchée, et quelle carte SIM est dedans : rien n'est écrit ni installé, la
+# lecture prend une seconde. Un téléphone branché pour se recharger ne compte pas. Jamais pendant une installation.
+function Trouver-Adb {
+    $c = Get-Command adb -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+    if ($c) { return $c.Path }
+    return @((Join-Path $Ici 'platform-tools\adb.exe'), "$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe",
+        'C:\Android\Sdk\platform-tools\adb.exe', "$env:LOCALAPPDATA\Flutter\platform-tools\adb.exe") | Where-Object { Test-Path $_ } | Select-Object -First 1
+}
+function Lire-Tablette {
+    $adb = Trouver-Adb
+    if (-not $adb) { Evt @{ t = 'lue'; erreur = 'adb' }; return }
+    $old = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
+    try {
+        $sortie = { param($a) ((& $adb @a 2>&1 | ForEach-Object { "$_" }) -join "`n").Trim() }
+        $lignes = (& $sortie @('devices')) -split "`n"
+        $prets = @($lignes | Where-Object { $_ -match '^(\S+)\s+device$' } | ForEach-Object { ($_ -split '\s+')[0] })
+        $refus = @($lignes | Where-Object { $_ -match '\s(unauthorized|offline)$' })
+        $tablettes = @($prets | Where-Object { (& $sortie @('-s', $_, 'shell', 'getprop', 'ro.build.characteristics')) -match 'tablet' })
+        if (-not $tablettes.Count) { Evt @{ t = 'lue'; erreur = $(if ($refus.Count) { 'autoriser' } else { 'aucune' }) }; return }
+        if ($tablettes.Count -gt 1) { Evt @{ t = 'lue'; erreur = 'plusieurs' }; return }
+        $id = $tablettes[0]
+        $serie = & $sortie @('-s', $id, 'shell', 'getprop', 'ro.serialno')
+        $etat = & $sortie @('-s', $id, 'shell', 'getprop', 'gsm.sim.state')
+        # Seulement la carte DANS la tablette : Android garde aussi les cartes d'avant (sim_id = -1 pour elles).
+        $sim = & $sortie @('-s', $id, 'shell', 'content', 'query', '--uri', 'content://telephony/siminfo', '--projection', 'icc_id:sim_id')
+        if ($sim -notmatch 'icc_id=') { $sim = & $sortie @('-s', $id, 'shell', 'content', 'query', '--uri', 'content://telephony/siminfo') }
+        $dedans = @($sim -split "`n" | Where-Object { $_ -match 'icc_id=(\d{10,22})' -and $_ -match 'sim_id=(\d+)' } |
+            ForEach-Object { [regex]::Match($_, 'icc_id=(\d{10,22})').Groups[1].Value } | Select-Object -Unique)
+        $presente = @($etat -split ',' | Where-Object { $_.Trim() -match '^(READY|LOADED|PIN_REQUIRED|PUK_REQUIRED|NETWORK_LOCKED)$' }).Count -gt 0
+        Evt @{ t = 'lue'; serie = $serie; iccid = $(if ($dedans.Count -eq 1) { $dedans[0] } else { '' }); carte = ($presente -or $dedans.Count -gt 0); pin = ($etat -match 'PIN_REQUIRED|PUK_REQUIRED') }
+    } finally { $ErrorActionPreference = $old }
+}
+
 # --- Les demandes de la page ---------------------------------------------------------------------------------------
 function Envoyer($ctx, [int]$statut, [string]$type, [string]$corps) {
     $octets = $Utf8.GetBytes($corps)
@@ -321,6 +355,10 @@ function Traiter($ctx) {
             }
             'repondre' {
                 if ($script:Proc -and -not $script:EntreeFermee) { Journal "réponse : $($demande.v)"; $script:Proc.StandardInput.WriteLine("$($demande.v)") }
+            }
+            'lire' {
+                if ($script:Proc) { Envoyer $ctx 409 'application/json' '{"ok":false}'; return }
+                Lire-Tablette
             }
             'verifier-poste' { Verifier-Poste }
             # En mémoire seulement, transmis aux scripts lancés d'ici (outils\gestion\poste.js).

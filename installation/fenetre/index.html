@@ -96,6 +96,8 @@ function direAdmin(etat) {
 // peut être mise en vente, puis si c'est fait. Seul Papote Admin la met en vente, avec les droits de la personne connectée.
 window.addEventListener('message', (e) => {
   if (!DANS_ADMIN || e.source !== window.parent || e.data?.papote !== 'admin') return;
+  // « Branchez la tablette » (31/12, Préparer l'envoi) : Papote Admin demande quelle tablette est branchée. Rien d'autre ne se fait.
+  if (e.data.lire) { api('lire').catch(() => {}); return; }
   if (e.data.vente) { if (s.fin) { s.vente = String(e.data.vente); s.venteRaison = String(e.data.raison || ''); dessiner(); } return; }
   if (e.data.reprendre) {
     if (s.mode) return;
@@ -149,6 +151,9 @@ function evenement(e) {
     case 'fin': s.fin = e; s.question = null;
       if (DANS_ADMIN && s.mode === 'installer' && e.ok && e.ref && !e.essai) window.parent.postMessage({ papote: 'installer', etat: 'installee', ref: e.ref }, '*');
       if (e.ok || e.finie) s.reprise = null; if (e.ok && s.mode === 'installer') { s.code = ''; s.avecCode = false; } break;
+    case 'lue':
+      if (DANS_ADMIN) window.parent.postMessage({ papote: 'installer', etat: 'lue', serie: String(e.serie || ''), iccid: String(e.iccid || ''), carte: e.carte === true, pin: e.pin === true, erreur: String(e.erreur || '') }, '*');
+      break;
     case 'processus-fini':
       s.question = null;
       if (!s.fin) s.fin = { ok: false, raisons: ['Le programme s\'est arrêté avant la fin (code ' + e.code + ').'] };

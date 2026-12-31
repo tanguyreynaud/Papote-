@@ -75,7 +75,7 @@ function Demarrer([hashtable]$faux = @{}, [string[]]$EnPlus = @()) {
     $etat = Join-Path $dossier ("t" + [guid]::NewGuid().ToString('N').Substring(0, 8))
     New-Item -ItemType Directory -Force -Path $etat | Out-Null
     $env:FAKE_DIR = $etat
-    foreach ($k in 'FAKE_CHOIX', 'FAKE_NUMEROS', 'FAKE_BLOQUE', 'FAKE_PANNE', 'PAPOTE_SILENCE', 'FAKE_DEBRANCHE', 'FAKE_SIM', 'FAKE_WEBVIEW', 'FAKE_WIFI', 'FAKE_KIOSQUE', 'FAKE_VC', 'FAKE_SDK', 'FAKE_INSTALL_VC', 'FAKE_PERD', 'FAKE_TELEPHONE', 'FAKE_CARACTERE', 'FAKE_USINE_RATE') { Remove-Item "env:$k" -ErrorAction SilentlyContinue }
+    foreach ($k in 'FAKE_CHOIX', 'FAKE_NUMEROS', 'FAKE_BLOQUE', 'FAKE_PANNE', 'PAPOTE_SILENCE', 'FAKE_DEBRANCHE', 'FAKE_SIM', 'FAKE_WEBVIEW', 'FAKE_WIFI', 'FAKE_KIOSQUE', 'FAKE_VC', 'FAKE_SDK', 'FAKE_INSTALL_VC', 'FAKE_PERD', 'FAKE_TELEPHONE', 'FAKE_CARACTERE', 'FAKE_USINE_RATE', 'FAKE_SIM_DEDANS') { Remove-Item "env:$k" -ErrorAction SilentlyContinue }
     foreach ($k in $faux.Keys) { Set-Item "env:$k" $faux[$k] }
     $env:PATH = "$bin$([IO.Path]::PathSeparator)$pathOrigine"
     $env:USERPROFILE = $dossier
@@ -123,6 +123,27 @@ Test-Cas 'sans le jeton : page et commandes refusées (une page web ouverte aill
         Assert-Vrai ($code -eq 403) "commande sans jeton : 403 (reçu $code)"
         $page = Invoke-WebRequest "$($s.Base)/?k=$jeton"
         Assert-Vrai ($page.StatusCode -eq 200 -and $page.Content -match 'Installer une tablette') 'page servie avec le jeton'
+    } finally { Fermer $s }
+}
+
+Test-Cas '« Branchez la tablette » : n° de série et carte SIM dedans lus, pas les cartes d''avant ; téléphone seul = aucune' {
+    $s = Demarrer @{ FAKE_SIM = 'READY' }
+    try {
+        Action $s 'lire' | Out-Null
+        $l = Attendre $s { $_.t -eq 'lue' }
+        Assert-Vrai ($l.serie -eq 'SER123' -and $l.iccid -eq '8933010000000000001' -and $l.carte -eq $true -and -not $l.erreur) "tablette lue ($($l | ConvertTo-Json -Compress))"
+    } finally { Fermer $s }
+    $s = Demarrer @{ FAKE_SIM_DEDANS = 'non' }
+    try {
+        Action $s 'lire' | Out-Null
+        $l = Attendre $s { $_.t -eq 'lue' }
+        Assert-Vrai ($l.serie -eq 'SER123' -and $l.iccid -eq '' -and $l.carte -eq $false) "sans carte ($($l | ConvertTo-Json -Compress))"
+    } finally { Fermer $s }
+    $s = Demarrer @{ FAKE_TELEPHONE = 'seul' }
+    try {
+        Action $s 'lire' | Out-Null
+        $l = Attendre $s { $_.t -eq 'lue' }
+        Assert-Vrai ($l.erreur -eq 'aucune') "téléphone seul : aucune tablette ($($l | ConvertTo-Json -Compress))"
     } finally { Fermer $s }
 }
 
