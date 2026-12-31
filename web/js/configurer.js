@@ -5,6 +5,10 @@
 // « Autoriser » pose directement la question du téléphone ; s'il ne la pose plus (refusée deux fois), la fenêtre
 // « Ouvrir les réglages de Papote ». Rien n'est obligatoire : « Plus tard » passe à l'étape suivante.
 //
+// iPhone, avant la question d'iOS (notifications, caméra) : un seul bouton, « Continuer », sans « Plus tard ». Apple ne veut
+// ni « Autoriser » ni sortie sur la page qui précède sa question (Human Interface Guidelines, Privacy, « Pre-alert
+// screens »), et refuse des applis pour ça. On dit non dans la question d'iOS : Papote passe à la suite.
+//
 // L'appli parle par window.PapoteAndroid (Ouverture.java) ou window.PapoteiOS + messageHandlers (ios/, Pont.swift).
 
 import { fenetreAutoriser } from './ui.js';
@@ -120,6 +124,9 @@ export function ouvrirConfigurer(d) {
   let ici = 0; // l'étape à l'écran ; lignes.length = « Tout est prêt ! »
   let occupe = false;
   let enRelais = false;
+  const QUESTION = { notifs: 'notifications', camera: 'camera' };
+  const posees = new Set(); // question déjà posée ici : « Plus tard » revient, on n'est jamais coincé
+  const avantQuestionIos = (k) => inIosApp() && !!QUESTION[k] && !posees.has(k) && etatAutorisation(QUESTION[k]) === 'a-demander';
   // Revenir en arrière sur une étape déjà faite n'a pas de sens : la flèche mène à la précédente encore à faire.
   const avant = () => { for (let i = Math.min(ici, lignes.length) - 1; i >= 0; i--) if (etat[lignes[i]] !== 'ok') return i; return -1; };
 
@@ -129,16 +136,17 @@ export function ouvrirConfigurer(d) {
     const def = fin ? { titre: 'Tout est prêt !', texte: `${nom} peut vous appeler, et vous ne raterez rien.`, bouton: 'Commencer' } : DEF[lignes[ici]];
     points.forEach((p, i) => { p.className = etat[lignes[i]] === 'ok' ? 'fait' : i === ici ? 'ici' : ''; });
     $('.configurer-etape').textContent = fin ? 'C\'est prêt' : lignes.length > 1 ? `Étape ${ici + 1} sur ${lignes.length}` : '';
-    $('.pas-retour').hidden = fin || avant() < 0;
+    const unSeul = !fin && avantQuestionIos(lignes[ici]);
+    $('.pas-retour').hidden = fin || unSeul || avant() < 0;
     poserTitre($('h1'), def.titre, def.titre.includes(nom) ? nom : '');
     $('.configurer-texte').textContent = def.texte;
     poserScene($('.pas-scene'), fin ? 'fin' : lignes[ici], { nom, photo, tel: d.telTablette?.() || '' });
-    action.textContent = def.bouton;
+    action.textContent = unSeul ? 'Continuer' : def.bouton;
     action.classList.toggle('attente', occupe);
     action.classList.remove('fait');
     // Le numéro du proche : peut-être déjà dans ses contacts → « Déjà fait » à la place de « Plus tard » (Tanguy 23/12).
     tard.textContent = !fin && lignes[ici] === 'contact' ? 'Déjà fait' : 'Plus tard';
-    tard.hidden = fin;
+    tard.hidden = fin || unSeul;
   }
 
   // L'étape suivante encore à faire (après celle-ci), sinon la fin si tout est fait, sinon fermer.
@@ -196,7 +204,7 @@ export function ouvrirConfigurer(d) {
       const fin = () => { window.removeEventListener('papote-autorisation', surAndroid); window.removeEventListener('papote-ios', surIos); clearTimeout(m); fini(); };
       const surAndroid = (e) => { if (e.detail?.quoi === quoi) fin(); };
       const surIos = () => { if (etatAutorisation(quoi) !== 'a-demander') fin(); };
-      const m = setTimeout(fin, 120_000);
+      const m = setTimeout(fin, inIosApp() ? 20_000 : 120_000); // ensuite, relire() suit la réponse
       window.addEventListener('papote-autorisation', surAndroid);
       window.addEventListener('papote-ios', surIos);
       if (dansAppliAndroid()) {
@@ -226,12 +234,18 @@ export function ouvrirConfigurer(d) {
   async function agir(k) {
     if (occupe || enRelais) return;
     occupe = true;
+    let refusIos = false;
     action.classList.add('attente');
     try {
       if (k === 'notifs' || k === 'camera') {
         const quoi = k === 'notifs' ? 'notifications' : 'camera';
         if (etatAutorisation(quoi) === 'bloque') await versReglages(quoi);
-        else await demanderAuTelephone(quoi);
+        else {
+          const premiere = avantQuestionIos(k);
+          await demanderAuTelephone(quoi);
+          posees.add(k);
+          if (premiere) refusIos = etatAutorisation(quoi) === 'bloque';
+        }
       } else if (k === 'tel') {
         await d.ajouterNumero();
       } else if (k === 'contact') {
@@ -240,7 +254,9 @@ export function ouvrirConfigurer(d) {
     } finally {
       occupe = false;
       if (!enRelais) action.classList.remove('attente');
-      relire();
+      // Non répondu à la question d'iOS : on n'insiste pas, l'étape suivante. Pas de réponse : « Plus tard » est là.
+      if (refusIos) aller(prochaine());
+      else { if (inIosApp() && QUESTION[k] && etatAutorisation(QUESTION[k]) !== 'autorise') peindre(); relire(); }
     }
   }
 

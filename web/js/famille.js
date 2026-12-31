@@ -8029,6 +8029,9 @@ function renderMembers(all) {
   dessinerVisages();
   renderRequests(pending);
   tabletMembers = members.filter((m) => m.role === 'tablette' && !chezPapote(m));
+  // Démonstration : la tablette est jouée par cette page, elle est là dès l'ouverture. Sans ça, « La tablette ne répond
+  // plus » en rouge pendant qu'elle démarre, si personne n'est venu depuis la veille.
+  if (session?.uid === COMPTE_DEMO) tabletMembers = tabletMembers.map((m) => ({ ...m, lastOnline: new Date(heureServeur()) }));
   majEcouter();
   tabletteAPris();
   renderPreparee();

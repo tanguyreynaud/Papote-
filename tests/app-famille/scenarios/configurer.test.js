@@ -168,3 +168,36 @@ test('Applis : window.papoteOuvrir fait ce que dit la notification sans recharge
   assert.strictEqual(await lou.page.evaluate(() => window.papoteOuvrir('/')), false);
   assert.strictEqual(await lou.page.evaluate(() => window.__pasRechargee), true, 'la page n\'a pas été rechargée');
 });
+
+// iPhone : avant la question d'iOS, une page avec un seul bouton « Continuer », ni « Autoriser » ni sortie (règle d'Apple,
+// Human Interface Guidelines, « Pre-alert screens »). Non répondu à iOS : étape suivante, jamais coincé.
+async function dansLAppliIphone(t, reponses) {
+  await t.context.addInitScript((reponses) => {
+    window.__demandes = [];
+    window.PapoteiOS = { jeton: '', notifs: 'a-demander', camera: 'a-demander', micro: 'a-demander', version: '1.0' };
+    Object.defineProperty(navigator, 'standalone', { get: () => true, configurable: true });
+    window.webkit = { messageHandlers: { papote: { postMessage: (m) => {
+      window.__demandes.push(m.action);
+      const r = reponses[m.action];
+      if (r) setTimeout(() => { Object.assign(window.PapoteiOS, r); window.dispatchEvent(new CustomEvent('papote-ios', { detail: { ...window.PapoteiOS } })); }, 300);
+    } } } };
+  }, reponses);
+}
+test('Appli iPhone : « Continuer » seul avant la question d\'iOS ; « Ne pas autoriser » passe à la suite', async () => {
+  const lea = await banc.telephone('Léa');
+  await g.familleInstallee(lea, { email: 'lea.config@exemple.fr', prenom: 'Léa' });
+  await dansLAppliIphone(lea, { notifications: { notifs: 'refusees' }, camera: { camera: 'autorisees', micro: 'autorisees' } });
+  await g.rechargerAccueil(lea, 30_000);
+  const page = lea.page.locator('#configurer');
+  await page.waitFor({ timeout: 15_000 });
+  const boutons = () => page.locator('button:visible').allInnerTexts();
+  assert.strictEqual(await page.getAttribute('data-etape'), 'notifs');
+  assert.deepStrictEqual(await boutons(), ['Continuer']);
+  if (process.env.PAPOTE_CAPTURES) { await lea.page.waitForTimeout(3500); await lea.page.screenshot({ path: `${process.env.PAPOTE_CAPTURES}/iphone-notifs.png` }); }
+  await page.locator('.configurer-action').click();
+  await lea.page.waitForFunction(() => document.querySelector('#configurer')?.dataset.etape === 'camera', null, { timeout: 5_000 });
+  assert.deepStrictEqual(await boutons(), ['Continuer']);
+  if (process.env.PAPOTE_CAPTURES) { await lea.page.waitForTimeout(3500); await lea.page.screenshot({ path: `${process.env.PAPOTE_CAPTURES}/iphone-camera.png` }); }
+  await page.locator('.configurer-action').click();
+  await lea.page.waitForFunction(() => document.querySelector('#configurer')?.dataset.etape !== 'camera', null, { timeout: 6_000 });
+});

@@ -160,19 +160,43 @@ test('Examinateur : ouvert dans l\'admin, connexion sans e-mail, photo vue, appe
   await t.page.locator('.dialog button', { hasText: 'Annuler' }).click();
   await refusSms.waitFor({ state: 'detached' });
 
-  // « Supprimer mon compte » (Apple l'essaie) : la vraie fenêtre, puis la raison ; jamais « nommez d'abord un responsable ».
+  // « Supprimer mon compte » (Apple l'essaie jusqu'au bout) : vraiment supprimé, sans « nommez d'abord un responsable » ;
+  // le même code le refait à la connexion suivante.
   await t.page.click('#btn-donnees');
   assert.ok(!(await t.page.locator('#btn-supprimer-compte').evaluate((b) => b.classList.contains('grise-explique'))), 'pas grisé');
   await t.page.click('#btn-supprimer-compte');
   await t.page.locator('.dialog button', { hasText: 'Supprimer' }).last().waitFor();
   await capture(t, 'app-supprimer');
   await t.page.locator('.dialog button', { hasText: 'Supprimer' }).last().click();
-  await t.page.locator('.dialog', { hasText: 'Ce compte de démonstration n\'est pas supprimé' }).waitFor();
-  await capture(t, 'app-supprimer-refus');
+  await t.page.locator('.dialog', { hasText: 'Votre compte est supprimé' }).waitFor({ timeout: 40_000 });
+  await capture(t, 'app-supprimer-fait');
+  await assert.rejects(banc.admin.auth().getUser('demo-magasins-examinateur'), /no user record/i);
+  assert.strictEqual((await s.db.doc('families/demo-magasins/members/demo-magasins-examinateur').get()).exists, false);
+  const retour = await banc.telephone('Examinateur revenu');
+  await s.db.doc('families/demo-magasins/members/demo-magasins-tablette').update({ lastOnline: s.Timestamp.fromMillis(Date.now() - 30 * 3600e3) }); // personne depuis la veille
+  // Un autre examinateur en plein appel : chaque page joue sa tablette, celle-ci reste libre.
+  await s.db.doc('families/demo-magasins/calls/un-autre').set({ callerUid: 'demo-magasins-examinateur', callerName: 'Julie', state: 'accepted', offer: null, answer: null, endedAt: null, createdAt: s.Timestamp.now() });
+  await retour.context.route('**/tabletteDemo', async (r) => { await new Promise((ok) => setTimeout(ok, 5_000)); await r.continue(); });
+  await entrer(retour, email, code);
+  await g.attendreVue(retour, 'view-home', 30_000);
+  for (let i = 0; i < 12; i++) {
+    assert.ok(!/ne répond plus|hors ligne/i.test(await retour.page.locator('body').innerText()), 'jamais « ne répond plus » à l\'ouverture');
+    await retour.page.waitForTimeout(400);
+  }
+  await g.fermerAccueil(retour);
+  await retour.page.locator('#tile-call:not([disabled]):not(.tile-off):not(.tile-occupee)').waitFor({ timeout: 20_000 });
+  await capture(retour, 'app-revenu');
+  await retour.page.click('#tile-call');
+  await g.repondre(retour, 'Appeler');
+  await retour.page.waitForFunction(() => { const v = document.getElementById('call-remote'); return v && v.videoWidth > 0 && v.currentTime > 1; }, null, { timeout: 30_000 });
+  await retour.page.locator('#call').click({ position: { x: 195, y: 200 } }).catch(() => {});
+  await retour.page.click('#call-hangup');
+  await retour.page.locator('#call').waitFor({ state: 'hidden', timeout: 20_000 });
+  await retour.page.goto('about:blank');
 
   // Les étapes numérotées vont à la ligne au lieu de sortir de la fenêtre (toutes les familles).
   await g.fermerAppli(t); // rouverte, pas rechargée : un rechargement rend la page où l'on était
-  await g.ouvrir(t);
+  await entrer(t, email, code);
   await g.attendreVue(t, 'view-home', 30_000);
   await t.page.click('#nav-aide');
   await t.page.click('[data-gros-pb="allume"]');

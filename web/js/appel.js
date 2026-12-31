@@ -799,6 +799,10 @@ function suivreCapture({ flux, rallumer, lecteurs = () => [] }) {
 // Un appel décroché sans fin depuis plus de 2 h est considéré comme oublié (panne).
 const busyQuery = (fid) => query(collection(db, 'families', fid, 'calls'), where('state', 'in', ['ringing', 'accepted']));
 
+// Démonstration d'Apple et de Google : chaque page joue SA tablette (tablette-demo.js). L'appel d'un autre examinateur, ou
+// celui d'une appli tuée en plein appel, ne bloque pas.
+const chacunSaTablette = (fid) => fid === 'demo-magasins';
+
 function isBusyCall(data) {
   const at = data.createdAt && data.createdAt.toMillis ? data.createdAt.toMillis() : heureServeur();
   const age = heureServeur() - at;
@@ -806,6 +810,7 @@ function isBusyCall(data) {
 }
 
 export async function tabletBusy(fid) {
+  if (chacunSaTablette(fid)) return false;
   const snap = await getDocs(busyQuery(fid));
   return snap.docs.some((d) => isBusyCall(d.data({ serverTimestamps: 'estimate' })));
 }
@@ -816,7 +821,7 @@ export function watchTabletBusy(fid, onChange) {
   let calls = [];
   let last = null;
   const evaluate = () => {
-    const busy = calls.some(isBusyCall);
+    const busy = !chacunSaTablette(fid) && calls.some(isBusyCall);
     if (busy !== last) { last = busy; onChange(busy); }
   };
   const stop = ecouter(busyQuery(fid), {}, (snap) => {
@@ -830,6 +835,7 @@ export function watchTabletBusy(fid, onChange) {
 
 // Un autre appel vivant (qui sonne ou décroché) écrit avant celui-ci ? Lu au serveur, heures du serveur comparées.
 async function premierAutreAppel(fid, monId) {
+  if (chacunSaTablette(fid)) return false;
   // limit : une requête que personne d'autre n'écoute, donc une vraie lecture au serveur. L'accueil écoute déjà busyQuery
   // (watchTabletBusy) : le SDK rendait sa vue à lui, où l'appel écrit à l'instant n'est pas forcément arrivé ; les deux
   // téléphones sonnaient (iPhone, 24/12).

@@ -354,3 +354,43 @@ test('admin : la déclaration arrive complète (tablette, réponses, photos qui 
   // Un proche sans badge ne lit pas les déclarations.
   await assert.rejects(() => s.appeler('gestionDeclarations', { action: 'lister' }, { uid: 'u-x', email: 'x@exemple.fr' }), /Réservé/);
 });
+
+// Règle d'Apple 5.1.2(i) : dans l'appli iPhone, rien ne part à l'IA d'une autre société avant un oui, et la société est nommée.
+test('appli iPhone : accord demandé avant le premier envoi à l\'IA, une seule fois ; « Écrire plutôt à l\'équipe » sans IA', { skip: SANS || (fs.readFileSync(path.join(VITRINE, 'chat-support.js'), 'utf8').includes('papote-ia-accord') ? false : 'chat sans la carte d\'accord') }, async () => {
+  const { julie } = await familleAvecTablette('julie.accord@exemple.fr');
+  await julie.context.addInitScript(() => {
+    window.PapoteiOS = { jeton: '', notifs: 'autorisees', camera: 'autorisees', micro: 'autorisees', version: '1.0' };
+    window.webkit = { messageHandlers: { papote: { postMessage: () => {} } } };
+  });
+  await g.rechargerAccueil(julie, 30_000);
+  await julie.page.waitForTimeout(1_500);
+  await julie.page.evaluate(() => document.querySelector('#configurer')?.remove()); // configurer.test.js
+  const ia = [];
+  julie.page.on('request', (r) => { if (r.url().endsWith('/supportChat') && r.method() === 'POST' && /messages/.test(r.postData() || '')) ia.push(r.postData()); });
+  await g.ouvrirProfil(julie);
+  await julie.page.click('#view-profile .aide-pastille');
+  await g.attendreVue(julie, 'view-support');
+  await julie.page.click('#support-assistant');
+  const zone = julie.page.locator('.ps-panneau textarea');
+  await zone.waitFor({ state: 'visible' });
+  const demander = async (q) => { await zone.fill(q); await zone.press('Enter'); };
+  const accord = julie.page.locator('.ps-accord');
+  await demander('La tablette ne sonne pas');
+  await accord.waitFor();
+  assert.match(await accord.innerText(), /Anthropic/);
+  await julie.page.waitForTimeout(600);
+  if (process.env.PAPOTE_CAPTURES) await julie.page.screenshot({ path: `${process.env.PAPOTE_CAPTURES}/iphone-accord.png` });
+  await accord.getByRole('button', { name: 'Écrire plutôt' }).click();
+  await julie.page.locator('.ps-decl').waitFor();
+  assert.strictEqual(await accord.count(), 0);
+  if (process.env.PAPOTE_CAPTURES) await julie.page.screenshot({ path: `${process.env.PAPOTE_CAPTURES}/iphone-equipe.png` });
+  await demander('Et le Wi-Fi ?');
+  await accord.waitFor();
+  assert.deepStrictEqual(ia, [], 'rien n\'est parti avant le oui');
+  await accord.getByRole('button', { name: 'Accepter' }).click();
+  await julie.page.locator('.ps-contacter').last().waitFor();
+  assert.strictEqual(ia.length, 1);
+  await demander('Merci');
+  await g.attendreBase(async () => ia.length === 2, 'plus de carte ensuite');
+  assert.strictEqual(await accord.count(), 0);
+});
