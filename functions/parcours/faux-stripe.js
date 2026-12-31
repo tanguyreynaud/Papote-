@@ -281,6 +281,7 @@ function creerFauxStripe(horloge) {
         const pi = payer(f, client);
         pi.description = description;
         if (cle) pi.cle = cle;
+        if (client.banqueLente) mettreEnRoute(pi, f);
         return copie(pi);
       },
     },
@@ -325,6 +326,8 @@ function creerFauxStripe(horloge) {
         if (etat.litiges.some((l) => l.payment_intent === x && l.status !== 'won')) {
           throw Object.assign(new Error(`Charge ${pi.latest_charge.id} has been charged back; cannot issue a refund.`), { code: 'charge_disputed', type: 'StripeInvalidRequestError', statusCode: 400 });
         }
+        // Comme Stripe : un prélèvement SEPA que la banque n'a pas encore confirmé ne se rembourse pas.
+        if (pi.status !== 'succeeded') throw Object.assign(new Error(`This PaymentIntent (${x}) does not have a successful charge to refund.`), { type: 'StripeInvalidRequestError', statusCode: 400 });
         const reste = pi.latest_charge.amount - pi.latest_charge.amount_refunded;
         const montant = amount == null ? reste : amount;
         if (montant > reste || montant <= 0) throw new Error(`Charge ${pi.latest_charge.id} has already been refunded.`);
@@ -569,6 +572,44 @@ function creerFauxStripe(horloge) {
     lire('clients', 'customer', a.customer).carteExpiree = true;
   }
 
+  // Prélèvement SEPA : la banque répond quelques jours après (banqueRepond). Tant qu'elle se tait, « processing » et facture ouverte.
+  function mettreEnRoute(pi, f) {
+    pi.status = 'processing';
+    Object.assign(f, { status: 'open', amount_paid: 0 });
+  }
+  function banqueLente(abonnementId, lente = true) {
+    lire('clients', 'customer', lire('abonnements', 'subscription', abonnementId).customer).banqueLente = lente;
+  }
+  // Le mois de l'abonnement part en SEPA, la banque n'a pas encore répondu.
+  function moisEnRoute(abonnementId) {
+    const a = lire('abonnements', 'subscription', abonnementId);
+    const client = lire('clients', 'customer', a.customer);
+    const mensuel = a.items.data[0].price;
+    a.status = 'active';
+    a.trial_end = null;
+    a.current_period_end = Math.max(a.current_period_end || 0, secondes()) + 30 * 86400;
+    a.items.data[0].current_period_end = a.current_period_end;
+    const f = nouvelleFacture(client, { lignes: [{ amount: mensuel.unit_amount, price: mensuel.id }], abonnement: a.id, raison: 'subscription_cycle' });
+    const pi = payer(f, client);
+    mettreEnRoute(pi, f);
+    evenement('customer.subscription.updated', a);
+    return pi.id;
+  }
+  function banqueRepond(paiement, oui = true) {
+    const pi = lire('paiements', 'payment_intent', paiement);
+    const f = lire('factures', 'invoice', pi.invoice);
+    if (oui) {
+      pi.status = 'succeeded';
+      Object.assign(f, { status: 'paid', amount_paid: f.amount_due });
+      evenement('payment_intent.succeeded', pi);
+      evenement('invoice.paid', f);
+    } else {
+      pi.status = 'requires_payment_method';
+      evenement('payment_intent.payment_failed', pi);
+      evenement('invoice.payment_failed', f);
+    }
+  }
+
   function carteChangee(abonnementId) {
     lire('clients', 'customer', lire('abonnements', 'subscription', abonnementId).customer).carteExpiree = false;
   }
@@ -646,7 +687,7 @@ function creerFauxStripe(horloge) {
     evenement('refund.failed', r);
   }
 
-  return { contester, clore, carteChangee, remboursementRefuse, api, etat, payerSession, signerMandatSepa, mettreSaCarte, banqueAccepte, banqueRefuse, prelevementMensuel, carteExpiree, banqueRefusePrelevement, moisEnBrouillon, banqueAccepteEnRetard, expirerSession, finirEssai, arreterALaDate, payerFacture, rembourse, vider };
+  return { banqueLente, moisEnRoute, banqueRepond, contester, clore, carteChangee, remboursementRefuse, api, etat, payerSession, signerMandatSepa, mettreSaCarte, banqueAccepte, banqueRefuse, prelevementMensuel, carteExpiree, banqueRefusePrelevement, moisEnBrouillon, banqueAccepteEnRetard, expirerSession, finirEssai, arreterALaDate, payerFacture, rembourse, vider };
 }
 
 module.exports = { creerFauxStripe };
