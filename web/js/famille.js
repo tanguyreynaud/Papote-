@@ -7194,7 +7194,8 @@ $('tile-call').addEventListener('click', async () => {
         callAbort = null;
         // La tablette n'a jamais sonné (ap23, Tanguy 18/12) : on le dit calmement, avec Réessayer et Fermer.
         if (reason === 'injoignable') { tabletteInjoignable(); return; }
-        finDAppel(END_MESSAGES[reason] || 'Appel terminé');
+        // On se parlait déjà : la connexion « a été perdue », elle n'a pas « échoué » (même phrase que l'appel sans image).
+        finDAppel(reason === 'failed' && visio.debut ? 'La connexion a été perdue' : END_MESSAGES[reason] || 'Appel terminé');
         setTimeout(() => {
           if (currentCall) return;
           leaveCallScreen();
@@ -7247,6 +7248,9 @@ let rappelOuvert = false;
 const appelImpossible = () => $('tile-call').classList.contains('tile-off');
 async function offerCallBack(sos = null) {
   try { history.replaceState(history.state, '', location.pathname); } catch (e) { /* rien */ }
+  // Notification « Personne n'a pu répondre » touchée, la fenêtre de ce SOS déjà ouverte : elle le dit aussi, au lieu
+  // de rester sur « La tablette prévient la famille. » (31/12).
+  if (sos && sosFen && (!sos.quand || sos.quand === sosFen.debut)) { sosFen.notif = true; sosMaj(); return; }
   if (!session || currentCall || callStarting || rappelOuvert || sosFen) return;
   rappelOuvert = true;
   try {
@@ -7287,8 +7291,12 @@ async function rappelerTablette() {
   if (!session || currentCall || callStarting) return;
   const nom = session.family.name;
   if (numeroTablette() && !$('tile-phone').classList.contains('tile-off')) { $('tile-phone').click(); return; }
-  // Une sonnerie qui finit (SOS) libère la tablette en quelques secondes : on l'attend un peu.
+  // Une sonnerie qui finit (SOS) libère la tablette en quelques secondes : on l'attend un peu. Dit à l'écran : la fenêtre
+  // vient de se fermer, et rien ne bougeait pendant 15 s (31/12).
+  const attendre = appelImpossible() || tabletteOccupee();
+  if (attendre) toast(`On essaie de joindre ${nom}…`, 16_000);
   for (let i = 0; i < 60 && (appelImpossible() || tabletteOccupee()); i++) await new Promise((r) => { setTimeout(r, 250); });
+  if (attendre) $('toast').hidden = true;
   if (appelImpossible()) { notice(`La tablette ${deOuD(nom)}${nom} ne peut pas recevoir d'appel pour le moment.`); return; }
   if (tabletteOccupee()) { notice(`${nom} est déjà en appel. Réessayez dans un moment.`); return; }
   if (currentCall || callStarting) return;
@@ -7360,7 +7368,7 @@ function sosContenu(s, notif) {
   const erreur = sosDemande?.debut === s.debut ? sosDemande.erreur : '';
   const suite = erreur || (notif ? 'Personne n\'a pu répondre.' : 'La tablette prévient la famille.');
   return {
-    cle: `cours|${s.debut}|${attente}|${erreur}`,
+    cle: `cours|${s.debut}|${attente}|${erreur}|${notif}`,
     titre: `${nom} a appuyé sur SOS`,
     texte: quand ? `${quand}. ${suite}` : suite,
     boutons: [
