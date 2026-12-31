@@ -989,7 +989,7 @@ exports.commander = onRequest({ secrets: [STRIPE_SECRET, MAIL_MOT_DE_PASSE] }, a
     // Trop de pages de paiement ouvertes sans payer (stock.js) : la page de commande le dit.
     const ip = stock.adresseVisiteur(req);
     if (await stock.tropDEssais(db, { ip, email })) {
-      logger.warn(`commander : trop d'essais${email ? ` pour ${email}` : ''}`);
+      logger.warn(`commander : trop d'essais${email ? ' (e-mail donné)' : ''}`);
       res.redirect(303, `${SITE_VITRINE.value()}/commande.html?trop=1`);
       return;
     }
@@ -3168,7 +3168,7 @@ exports.listeAttente = onRequest({ cors: [/mapapote\.fr$/, /papote\.web\.app$/],
     return;
   }
   if (await attenteTropDeDemandes(stock.adresseVisiteur(req))) {
-    logger.warn(`Liste d'attente : plus de ${ATTENTE_HEURE_IP} demandes en une heure depuis la même adresse internet, ${email} refusé`);
+    logger.warn(`Liste d'attente : plus de ${ATTENTE_HEURE_IP} demandes en une heure depuis la même adresse internet, refusée`);
     res.status(429).json({ erreur: 'Trop de demandes. Réessayez dans une heure.' });
     return;
   }
@@ -3195,12 +3195,12 @@ exports.listeAttente = onRequest({ cors: [/mapapote\.fr$/, /papote\.web\.app$/],
   await compterEtape('prevenir').catch((e) => logger.warn('Statistiques', e.message));
   try {
     if (!(await attenteMailPermis())) {
-      logger.warn(`Liste d'attente : plus de ${ATTENTE_MAILS_JOUR} « C'est noté » aujourd'hui, ${email} noté sans e-mail`);
+      logger.warn(`Liste d'attente : plus de ${ATTENTE_MAILS_JOUR} « C'est noté » aujourd'hui, inscription notée sans e-mail`);
       return;
     }
     await envoyerMail(email, mail.listeAttenteConfirmee({ prenom, telephone, desinscription: mail.lienDesinscription(cleContact(email), jeton) }));
   } catch (e) {
-    logger.error(`Liste d'attente ${email} : confirmation non envoyée`, e.message);
+    logger.error(`Liste d'attente : confirmation non envoyée`, e.message);
   }
 });
 

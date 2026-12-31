@@ -142,6 +142,9 @@ async function noter({ fonction, action, qui, avant, apres, extra }) {
   return lignes.length;
 }
 
+// Fonctions partagées avec l'appli des proches : dans l'admin, leur droit est « familleAdmin » quand elles n'ont pas le leur.
+const droitDe = (fonction) => (Object.hasOwn(require('./droits-admin').FONCTIONS, fonction) ? fonction : 'familleAdmin');
+
 // Enveloppe d'une fonction appelable : handler(request) inchangé, l'historique est noté autour.
 // logger : facultatif (tests).
 function avecHistorique(fonction, handler, logger = console) {
@@ -151,6 +154,7 @@ function avecHistorique(fonction, handler, logger = console) {
     const d = (request && request.data) || {};
     const admin = !!(request && request.auth && request.auth.token && request.auth.token.admin === true);
     if (!admin || LECTURES.has(d.action) || (LECTURE_PROPRE[fonction] && LECTURE_PROPRE[fonction](d))) return handler(request);
+    await require('./droits-admin').exigerFiche(request, droitDe(fonction), db(), require('firebase-functions/v2/https').HttpsError);
     let avant = [];
     const lu = {};
     try {

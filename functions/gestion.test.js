@@ -174,6 +174,8 @@ test('mois à Paris pour la clôture', () => {
 });
 
 test('livre des recettes et registre des achats', () => {
+  assert.strictEqual(g.csvTexte(['n'], [['=HYPERLINK(1)'], ['@x'], ['-12,50'], ['+33 6 00'], ['Rose']]),
+    "\ufeffn\r\n'=HYPERLINK(1)\r\n'@x\r\n-12,50\r\n+33 6 00\r\nRose\r\n", 'jamais une formule');
   assert.strictEqual(g.csvTexte(['a', 'b'], [['x;y', 'il dit "oui"'], [null, 3]]),
     '﻿a;b\r\n"x;y";"il dit ""oui"""\r\n;3\r\n');
   const le = Date.parse('2026-10-05T10:00:00Z');

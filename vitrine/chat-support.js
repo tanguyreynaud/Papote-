@@ -59,16 +59,16 @@
   // reprend, efface le fragment, puis ouvre l'écran dès que la personne est connectée.
   var APPLI = 'https://app.mapapote.fr/';
   var CLE_SUITE = 'papote-support-suite';
-  var SUITE_MESSAGES = 6, SUITE_CARACTERES = 1200, SUITE_MINUTES = 30;
+  var SUITE_MINUTES = 30;
   function versBase64(texte) {
     return btoa(unescape(encodeURIComponent(texte))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
   }
   function depuisBase64(code) {
     return decodeURIComponent(escape(atob(code.replace(/-/g, '+').replace(/_/g, '/'))));
   }
-  function lienAppli(nom, messages) {
-    var m = messages.slice(-SUITE_MESSAGES).map(function (x) { return { r: x.role === 'user' ? 'u' : 'a', c: String(x.content).slice(0, SUITE_CARACTERES) }; });
-    return APPLI + '#chat=' + versBase64(JSON.stringify({ a: nom, m: m }));
+  // Seulement l'écran à ouvrir : n'importe qui peut écrire un lien, la conversation n'y voyage donc jamais.
+  function lienAppli(nom) {
+    return APPLI + '#chat=' + versBase64(JSON.stringify({ a: nom }));
   }
   // Fragment #chat=… lu une seule fois : rien n'en est gardé s'il est mal formé.
   function lireSuite() {
@@ -80,11 +80,7 @@
     } catch (e) { /* adresse inchangée */ }
     try {
       var d = JSON.parse(depuisBase64(trouve[1]));
-      var messages = (Array.isArray(d.m) ? d.m : []).slice(-SUITE_MESSAGES).filter(function (x) {
-        return x && (x.r === 'u' || x.r === 'a') && typeof x.c === 'string' && x.c.trim();
-      }).map(function (x) { return { role: x.r === 'u' ? 'user' : 'assistant', content: x.c.slice(0, SUITE_CARACTERES) }; });
-      while (messages.length && messages[0].role !== 'user') messages.shift();
-      return { ecran: Object.prototype.hasOwnProperty.call(ECRANS, d.a) ? d.a : null, messages: messages };
+      return Object.prototype.hasOwnProperty.call(ECRANS, d.a) ? { ecran: d.a } : null;
     } catch (e) { return null; }
   }
 
@@ -263,16 +259,12 @@
     }
   }
   var historique = lireConversation();
-  // Arrivée depuis le site par « Dans l'appli » : la conversation suit, et l'écran demandé attend la connexion
+  // Arrivée depuis le site par « Dans l'appli » : l'écran demandé attend la connexion
   // (un lien de connexion reçu par e-mail peut rouvrir l'appli dans un autre onglet : d'où localStorage, 30 minutes).
   var suite = PAGE === 'appli' ? lireSuite() : null;
   if (suite) {
-    if (suite.messages.length) {
-      historique = suite.messages;
-      ecrireConversation();
-    }
     try {
-      if (suite.ecran) localStorage.setItem(CLE_SUITE, JSON.stringify({ ecran: suite.ecran, messages: suite.messages, le: Date.now() }));
+      localStorage.setItem(CLE_SUITE, JSON.stringify({ ecran: suite.ecran, le: Date.now() }));
     } catch (e) { /* navigation privée */ }
   }
   function ecranEnAttente() {
@@ -285,7 +277,18 @@
   }
   // Coordonnées demandées à la première ouverture sur le site (pas dans l'appli : déjà clients).
   var contact = null;
-  try { contact = JSON.parse(localStorage.getItem(CLE_CONTACT)); } catch (e) { contact = null; }
+  // Gardées 7 jours comme la conversation ; celles d'avant le 31/12, sans date, comptent à partir de maintenant.
+  try {
+    contact = JSON.parse(localStorage.getItem(CLE_CONTACT));
+    if (contact && !contact.le) { contact.le = Date.now(); localStorage.setItem(CLE_CONTACT, JSON.stringify(contact)); }
+    if (contact && Date.now() - contact.le > GARDE_JOURS * 86400000) { contact = null; localStorage.removeItem(CLE_CONTACT); }
+  } catch (e) { contact = null; }
+  // Périmées, la conversation et la commande commencée (commande.html, 24 h) s'effacent vraiment, sur toutes les pages.
+  try { if (!historique.length) localStorage.removeItem(CLE); } catch (e) { /* rien */ }
+  try {
+    var commencee = JSON.parse(localStorage.getItem('papote-commande') || 'null');
+    if (commencee && !(Date.now() - commencee.t < 24 * 3600000)) localStorage.removeItem('papote-commande');
+  } catch (e) { /* rien */ }
 
   // Dans l'appli famille, la personne est connectée : la bulle envoie son jeton de connexion et la famille ouverte,
   // pour que l'assistant voie l'état de SON compte (tablette, abonnement, colis), en lecture seule (fiche-chat.js).
@@ -701,6 +704,7 @@
         poster({ inscription: { prenom: v.prenom, nom: v.nom, telephone: v.telephone, email: v.email, marketing: accord.checked } })
           .then(function () {
             contact = v;
+            v.le = Date.now();
             try { localStorage.setItem(CLE_CONTACT, JSON.stringify(v)); } catch (e) { /* navigation privée */ }
             return poster({ messages: conversation, contact: { nom: v.prenom + ' ' + v.nom, telephone: v.telephone, email: v.email, cle: cle } });
           })
@@ -1010,9 +1014,9 @@
           b = el('a', 'ps-aller', LIENS[nom][0]);
           b.href = LIENS[nom][1];
         } else if (Object.prototype.hasOwnProperty.call(ECRANS, nom)) {
-          // Écran de l'appli proposé depuis le site : l'appli s'ouvre au bon endroit, avec la conversation.
+          // Écran de l'appli proposé depuis le site : l'appli s'ouvre au bon endroit.
           b = el('a', 'ps-aller', 'Dans l’appli : ' + ECRANS[nom].replace(/^(Ouvrir|Voir) /, ''));
-          b.href = lienAppli(nom, historique);
+          b.href = lienAppli(nom);
         } else return;
         // Lien proposé en pleine conversation : nouvel onglet, la bulle et la page restent où elles en sont
         // (Tanguy, 05/12 : « déjà en train de faire un truc »).
@@ -1482,9 +1486,8 @@
       if (panneau.classList.contains('ps-ouvert')) contenu(false, true);
     });
 
-    // Venu du site : sans écran demandé, la conversation se rouvre tout de suite. Avec un écran, on attend que
-    // l'appli sache l'ouvrir (personne connectée), sans rien afficher par-dessus ; la conversation reste dans la bulle.
-    if (suite && !suite.ecran && suite.messages.length) ouvrir(true);
+    // Venu du site avec un écran demandé : on attend que l'appli sache l'ouvrir (personne connectée), sans rien
+    // afficher par-dessus.
     (function attendreEcran(essais) {
       var s = ecranEnAttente();
       if (!s) return;
@@ -1492,8 +1495,6 @@
       try { fait = typeof window.papoteAller === 'function' && window.papoteAller(s.ecran) === true; } catch (e) { fait = false; }
       if (fait) {
         try { localStorage.removeItem(CLE_SUITE); } catch (e) { /* rien */ }
-        // Autre onglet (lien de connexion reçu par e-mail) : la conversation suit aussi.
-        if (!historique.length && s.messages && s.messages.length) { historique = s.messages; sauver(); }
         return;
       }
       if (essais < 900) setTimeout(function () { attendreEcran(essais + 1); }, 1000);

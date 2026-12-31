@@ -95,6 +95,7 @@ test('ajouter puis retirer : badges posés à la première connexion seulement, 
 
 test('personne ne touche au propriétaire, ne se retire soi-même, et seul un responsable gère les personnes', async () => {
   const b = banc();
+  b.docs.set('anna@exemple.fr', { prenom: 'Anna', email: 'anna@exemple.fr', espaces: d.ESPACES, responsable: true });
   const personnes = d.brancherPersonnes({ db: b.db, auth: b.auth, HttpsError });
   await assert.rejects(personnes(req(RESP, { action: 'ajouter', prenom: 'T', email: 'tanguy@mapapote.fr', espaces: ['compta'] })), (e) => e.code === 'failed-precondition');
   assert.deepStrictEqual(b.comptes.get('tanguy@mapapote.fr').customClaims, { admin: true });
