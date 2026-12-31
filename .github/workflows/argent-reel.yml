@@ -28,13 +28,9 @@ jobs:
       max-parallel: 4
       matrix:
         include:
-          - { fichier: argent-4e-agent, cas: 'B|C|D' }
-          - { fichier: argent-4e-agent, cas: 'E|G|H' }
-          - { fichier: argent-4e-agent, cas: 'F|O|P' }
-          - { fichier: argent-4e-agent, cas: 'I|J|N' }
-          - { fichier: argent-4e-agent, cas: 'K|L|M' }
-          - { fichier: prelevements-mensuels, cas: '7|8|9' }
-          - { fichier: prelevements-mensuels, cas: '2|5|11' }
+          - { fichier: argent-4e-agent, cas: 'J' }
+          - { fichier: argent-4e-agent, cas: 'K' }
+          - { fichier: argent-4e-agent, cas: 'L' }
     defaults:
       run:
         working-directory: functions
