@@ -1167,9 +1167,22 @@ function afficherAccueil() {
     // commande à envoyer, toujours en tête, qui ouvre la commande et son bouton « Préparer l'envoi ». Au-delà de 3,
     // une seule ligne vers la liste.
     ...(aEnvoyer <= 3 ? cmd.filter((c) => etatCommande(c) === 'a-envoyer')
-      .map((c) => [1, `Commande à envoyer : ${c.nom || c.email || 'client'}${c.preparation && Object.keys(c.preparation.faits || {}).length ? ', préparation commencée' : ''}`, versCommande(c), manque ? 'ko' : '', null, 'envoi'])
-      : [[aEnvoyer, `${aEnvoyer} commandes à envoyer`, '#envois', manque ? 'ko' : '', null, 'envoi']]),
+      // Délai promis dépassé (serveur : enRetard) : en premier, en rouge.
+      .sort((a, b) => (b.enRetard === true) - (a.enRetard === true))
+      .map((c) => [1, `Commande à envoyer : ${c.nom || c.email || 'client'}${c.enRetard ? ', délai promis dépassé' : c.preparation && Object.keys(c.preparation.faits || {}).length ? ', préparation commencée' : ''}`, versCommande(c), manque || c.enRetard ? 'ko' : '', null, 'envoi'])
+      : [(() => { const r = cmd.filter((c) => etatCommande(c) === 'a-envoyer' && c.enRetard).length;
+        return [aEnvoyer, `${aEnvoyer} commandes à envoyer${r ? `, dont ${r} en retard` : ''}`, '#envois', manque || r ? 'ko' : '', null, 'envoi']; })()]),
     [manque, `Il manque ${pluriel(manque, 'tablette')} en stock pour les envoyer`, '#stock', 'ko'],
+    // Cartes SIM qui manquent pour les envois avec carte SIM (semaine de 20 clients, 31/12 : 20 commandes, 0 carte).
+    ...(() => {
+      const besoin = cmd.filter((c) => etatCommande(c) === 'a-envoyer' && c.formule !== 'wifi' && !(donnees.stock.find((t) => t.commande === c.id) || {}).sim).length;
+      const libres = (donnees.sims || []).filter((l) => l.statut === 'stock' && !l.tablette).length;
+      const n = Math.max(0, besoin - libres);
+      return n ? [[n, `Il manque ${n} ${n > 1 ? 'cartes SIM' : 'carte SIM'} en stock pour les envoyer`, '#stock/sim', 'ko']] : [];
+    })(),
+    // Tablette de remplacement ou réparée prête à repartir (serveur : remplacement.aPartir) : le client est sans tablette.
+    ...cmd.filter((c) => c.remplacement && c.remplacement.aPartir === true && !c.remplacement.renvoyeeLe)
+      .map((c) => [1, `Client sans tablette : renvoyer celle de ${c.nom || c.email || 'client'}`, versCommande(c), 'ko', null, 'argent']),
     // Colis suivi jamais noté retiré : il est perdu ou il revient (les deux gestes sont sur la commande).
     ...cmd.filter((c) => etatCommande(c) === 'en-route' && c.envoyeeLe && Date.now() - c.envoyeeLe > 20 * 864e5 && jamaisRetire(c))
       .map((c) => [1, `Colis pas retiré après 20 jours : ${c.nom || c.email || 'client'}, regarder le suivi, puis « Colis perdu » ou « Colis revenu »`, versCommande(c), 'ko']),
@@ -1238,7 +1251,7 @@ function afficherAccueil() {
     [simsSansTablette, `${simsSansTablette} ligne${simsSansTablette > 1 ? 's SIM actives reliées' : ' SIM active reliée'} à aucune tablette`, '#stock/sim', 'ko'],
     // Réseau mobile faible chez un client et notifications d'une tablette en secours : plus de ligne (Tanguy, 08/12) ;
     // la page de la tablette les montre toujours, et la tablette continue de marcher (secours toutes les 5 min).
-    [simsARegarder, `${simsARegarder} carte${simsARegarder > 1 ? 's' : ''} SIM à regarder (promo, activation, carte bancaire)`, '#stock/sim', 'ko'],
+    [simsARegarder, `${simsARegarder} carte${simsARegarder > 1 ? 's' : ''} SIM à regarder (suspendue, promo, activation, carte bancaire)`, '#stock/sim', 'ko'],
     ...accessoires.map((a) => [1, a.manque ? `${a.nom} : il en manque ${a.manque} pour les envois` : `${a.nom} : stock bas (${a.quantite || 0})`, `#stock/${ONGLET_RAYON[rayonDe(a)]}`, a.manque ? 'ko' : '', { racheter: a.lien }]),
     // Stock bas sous le seuil réglé sur la page Matériel (Tanguy, 21/12).
     [bas.tablette ? 1 : 0, bas.tablette, '#stock', '', { racheter: donnees.reglages.lienTablette }],
@@ -2635,7 +2648,8 @@ function prochaineEtape(c, t) {
           : 'envoyer au client l\'étiquette de retour de la tablette en panne (⋮ « Créer l\'étiquette de retour »), ou, si elle remarche, ⋮ « La tablette remarche ». Vous avez déjà la tablette ?', choixPanne(c)];
       }
       // Réparée ou remplacée (23/12) : elle est « chez Papote » jusqu'à son premier allumage après « Colis déposé ».
-      if (c.remplacement && c.remplacement.nouvelle && !c.remplacement.renvoyeeLe && ['reparation', 'fait'].includes(c.remplacement.statut)) {
+      // Le serveur dit si elle est à partir (remplacement.aPartir, 31/12 : casse, perte ou vol payés compris) ; sans lui, comme avant.
+      if (c.remplacement && c.remplacement.nouvelle && !c.remplacement.renvoyeeLe && (c.remplacement.aPartir != null ? c.remplacement.aPartir : ['reparation', 'fait'].includes(c.remplacement.statut))) {
         const reparee = c.remplacement.statut === 'reparation';
         return [`${reparee ? 'réparer la tablette' : `envoyer la tablette ${nom}`}, l'éteindre avec « Éteindre pour le colis », puis la déposer au relais.`, boutonsRenvoi(c, reparee)];
       }
