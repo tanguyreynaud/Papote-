@@ -106,6 +106,7 @@ const MORCEAUX = [
   // les derniers de chaque morceau y passent.
   [
     'sos.test.js',
+    'listes-reessayer.test.js', // 31/12 (cinq lignes par liste, « Réessayer » partout)
     'visionneuse-bout.test.js',
     'acces.test.js',
     'badge-stockage.test.js',

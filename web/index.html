@@ -729,6 +729,7 @@
       </div>
       <ul id="reminders" class="list"></ul>
       <div id="reminders-empty" class="empty vide" hidden><span class="vide-icone illustre t-agenda" aria-hidden="true"><svg><use href="#il-agenda"/></svg></span><p class="vide-titre">Aucun rappel pour l'instant.</p><p>Touchez + pour en ajouter un.</p></div>
+      <div id="agenda-rate" class="empty rate-chargement" hidden><p id="agenda-rate-texte"></p><button type="button" id="agenda-reessayer" class="secondary reessayer">Réessayer</button></div>
       <button type="button" class="fab fab-texte" id="add-reminder" aria-label="Ajouter un rappel"><svg><use href="#i-plus"/></svg><span>Ajouter</span></button>
       <!-- Son anniversaire à elle (Tanguy, 21/12) : pas dans la liste (la tablette lui dirait « c'est l'anniversaire
            de Mamie Emma »), gardé sur la fiche de la famille (naissance). Tant qu'il n'est pas donné : cette carte. -->
@@ -1056,7 +1057,11 @@
           <svg class="inv-coeur c2"><use href="#il-coeur-plein"/></svg>
         </div>
         <p id="invite-accroche" class="inv-accroche"></p>
-        <p id="invite-full" class="card error" hidden>La famille est complète : 30 proches au maximum. Retirez un membre pour en inviter un autre.</p>
+        <div id="invite-full" class="card invite-full" hidden>
+          <h2>La famille est complète</h2>
+          <p id="invite-full-texte"></p>
+          <button type="button" id="invite-voir-membres" class="secondary wide">Voir les membres</button>
+        </div>
         <div id="invite-email-card" class="card inv-carte" hidden>
           <div class="inv-tete">
             <span class="inv-ico mail" aria-hidden="true"><svg><use href="#il-enveloppe"/></svg></span>
@@ -1068,7 +1073,7 @@
           </form>
         </div>
         <p class="invite-ou" aria-hidden="true">ou</p>
-        <div class="card inv-carte">
+        <div class="card inv-carte invite-lien">
           <div class="inv-tete">
             <span class="inv-ico lien" aria-hidden="true"><svg><use href="#il-lien"/></svg></span>
             <div><h2>Avec un lien ou un QR code</h2><p>Un responsable devra accepter son arrivée.</p></div>
@@ -1129,8 +1134,10 @@
           </ul>
           <ul id="factures-liste" class="factures"></ul>
           <p id="factures-vide" class="muted small" hidden>Aucune facture pour l'instant.</p>
+          <button type="button" id="factures-reessayer" class="secondary wide" hidden>Réessayer</button>
         </div>
         <p id="abo-page-error" class="error" hidden></p>
+        <div id="fin-ratee" class="card fin-ratee" hidden><p>La suite de votre commande n'a pas pu être chargée.</p><button type="button" class="secondary wide reessayer">Réessayer</button></div>
         <p id="retract-info" class="muted abo-sortie-info" hidden></p>
         <button type="button" id="btn-retracter" class="link abo-sortie" hidden>Annuler ma commande</button>
         <button type="button" id="btn-resilier" class="link abo-sortie" hidden>Résilier l'abonnement</button>
@@ -1218,6 +1225,7 @@
           <div class="rg-corps rg-abo-corps">
           <p id="abo-readonly" class="muted small" hidden>Géré par les responsables de la famille.</p>
           <button type="button" id="btn-garder" class="secondary wide" hidden>Garder mon abonnement</button>
+          <div id="fin-ratee-profil" class="fin-ratee" hidden><p>Le retour de la tablette n'a pas pu être chargé.</p><button type="button" class="secondary wide reessayer">Réessayer</button></div>
           <div id="retour-box" class="abo-retour" hidden>
             <p id="retour-text" class="abo-retour-title"></p>
             <p id="retour-aide" class="muted small" hidden>Colis prêt ? Ce bouton affiche un QR code de retour (le retour est offert), à montrer au point relais Mondial Relay.</p>
@@ -1243,13 +1251,22 @@
             <button type="button" id="btn-reprendre" class="secondary wide" hidden>Garder la tablette</button>
           </div>
           <div id="abo-choices" hidden>
-            <p class="muted small">La tablette est prêtée et reste à Papote. 60 € de mise en service à la commande, puis l'abonnement commence au premier allumage de la tablette et chaque mois est payé une fois écoulé, sans engagement. 30 jours après la réception pour changer d'avis : rien à payer et les 60 € remboursés. Paiement par prélèvement sur votre compte bancaire, sur la page sécurisée de Stripe.</p>
+            <button type="button" id="btn-reprendre-abo" class="secondary wide" hidden>Reprendre un abonnement</button>
+            <div id="abo-choix-corps">
+            <ul class="abo-coches">
+              <li>60 € de mise en service</li>
+              <li>29,90 € à la fin de chaque mois</li>
+              <li>Tablette prêtée, sans engagement</li>
+              <li>30 jours pour être remboursé</li>
+              <li>Prélèvement sécurisé par Stripe</li>
+            </ul>
             <div id="abo-formules" class="abo-formules"></div>
             <p class="muted small">Déjà payé sur le site ? Entrez le code de commande, ou laissez vide pour chercher avec votre adresse e-mail.</p>
             <form class="order-link" data-order-form>
               <input class="order-code" placeholder="ABCD-EFGH" aria-label="Code de commande" autocapitalize="characters" autocorrect="off" autocomplete="off" spellcheck="false">
               <button type="submit" class="primary small-btn">Relier</button>
             </form>
+            </div>
           </div>
           <p id="abo-error" class="error" hidden></p>
           </div>

@@ -59,11 +59,11 @@ test('Offre sur la box : réglages, Aide et abonnement disent un SOS par l\'appl
   await julie.page.locator('#sos-ordre-aide').waitFor({ state: 'visible' });
   await capture(julie, 'box-sos', '#sos-ordre-aide');
   await julie.page.click('[data-reglage="sos-ordre-card"] .setting-cancel');
-  await attendre('#abo-details', 'Sur la box de la maison, 19,90 € par mois');
+  await attendre('#abo-details', '19,90 € par mois, sur la box');
   assert.doesNotMatch(await texte('#abo-details'), /29,90|20 €/);
   await capture(julie, 'box-abonnement', '#abo-details');
   await formule(fid, 'sim');
-  await attendre('#abo-details', 'Tout compris, 29,90 € par mois');
+  await attendre('#abo-details', '29,90 € par mois, tout compris');
   await attendre('#sos-ordre-aide', 'un SMS part aux 5 premiers');
   await attendre('#aide-sos', 'La tablette envoie un SMS aux 5 premiers');
   await julie.page.locator('#qualite-visio-card').waitFor({ state: 'visible' });

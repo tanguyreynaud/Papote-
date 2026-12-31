@@ -1350,6 +1350,85 @@ export function hauteurDouce(el, changer) {
   a.oncancel = fin;
 }
 
+// Une longue liste (Tanguy, 31/12 : 4 ou 5 lignes au plus) : cinq lignes, puis « Voir les N autres », qui ouvre le reste en
+// douceur et s'en va. Le bouton est après la liste, pas dedans. À appeler une fois les lignes posées, avant fonduNouveaux
+// (cles) : une ligne toute neuve qui tomberait sous le bouton ouvre la liste, sinon elle semblerait ne pas être arrivée.
+const LIGNES_COURTE = 5;
+const listesOuvertes = new WeakSet();
+const boutonsDeListe = new WeakMap();
+export function listeCourte(ul, { cles = [], dernier = 'Voir le dernier' } = {}) {
+  const lignes = [...ul.children];
+  const avant = dejaVues.get(ul);
+  if (avant && cles.some((c, i) => i >= LIGNES_COURTE && c != null && !avant.has(c))) listesOuvertes.add(ul);
+  const reste = listesOuvertes.has(ul) ? 0 : Math.max(0, lignes.length - LIGNES_COURTE);
+  lignes.forEach((li, i) => { li.hidden = reste > 0 && i >= LIGNES_COURTE; });
+  let b = boutonsDeListe.get(ul);
+  if (!b) {
+    if (!reste) return;
+    b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'secondary voir-autres';
+    b.addEventListener('click', () => ouvrirListe(ul));
+    boutonsDeListe.set(ul, b);
+    ul.after(b);
+  }
+  b.hidden = !reste;
+  b.textContent = reste > 1 ? `Voir les ${reste} autres` : dernier;
+}
+function ouvrirListe(ul) {
+  listesOuvertes.add(ul);
+  const cachees = [...ul.children].filter((li) => li.hidden);
+  hauteurDouce(ul, () => { for (const li of cachees) { li.classList.remove('arrive'); li.hidden = false; } });
+  const b = boutonsDeListe.get(ul);
+  if (b) b.hidden = true;
+  if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    for (const li of cachees) li.animate?.([{ opacity: 0 }, { opacity: 1 }], { duration: 220, easing: 'ease-out' });
+  }
+  // Le bouton touché disparaît : le lecteur d'écran et le clavier continuent sur la première ligne révélée.
+  cachees[0]?.querySelector('button, a')?.focus({ preventScroll: true });
+}
+/** Ligne visée par une notification : si elle est sous « Voir les N autres », la liste s'ouvre. Rend la ligne. */
+export function ligneVisible(li) {
+  if (li?.hidden) ouvrirListe(li.parentElement);
+  return li;
+}
+/** Page rouverte : la liste revient à cinq lignes. */
+export function refermerListe(ul) { if (listesOuvertes.delete(ul)) listeCourte(ul); }
+/** Le bouton suit sa liste quand un onglet la cache. */
+export function boutonDeListe(ul, cache) {
+  const b = boutonsDeListe.get(ul);
+  if (b) b.hidden = cache || ![...ul.children].some((li) => li.hidden);
+}
+
+// Un bloc qui s'ouvre ou se replie sous son bouton : la hauteur glisse et le contenu s'efface, puis fait() pose l'état.
+const REPLI_MS = 200;
+export function replier(blocs, fait) {
+  const anims = matchMedia('(prefers-reduced-motion: reduce)').matches ? [] : blocs.filter((b) => b.animate && b.offsetHeight).map((b) => {
+    const style = getComputedStyle(b);
+    const garde = b.style.overflow;
+    b.style.overflow = 'hidden';
+    const a = b.animate([
+      { height: `${b.offsetHeight}px`, minHeight: 0, opacity: 1, marginTop: style.marginTop, marginBottom: style.marginBottom, paddingTop: style.paddingTop, paddingBottom: style.paddingBottom },
+      { height: 0, minHeight: 0, opacity: 0, marginTop: 0, marginBottom: 0, paddingTop: 0, paddingBottom: 0 },
+    ], { duration: REPLI_MS, easing: 'ease-out', fill: 'forwards' });
+    return { a, b, garde };
+  });
+  const finir = () => { fait(); for (const { a, b, garde } of anims) { a.cancel(); b.style.overflow = garde; } };
+  if (!anims.length) { finir(); return; }
+  // Une minuterie, pas onfinish : une page cachée entre-temps ne laisse jamais le bloc à moitié replié.
+  setTimeout(finir, REPLI_MS);
+}
+
+/** « Réessayer » sous un message d'échec (Tanguy, 31/12 : partout où quelque chose peut ne pas se charger). */
+export function boutonReessayer(faire, cls = '') {
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.className = `secondary reessayer ${cls}`.trim();
+  b.textContent = 'Réessayer';
+  b.addEventListener('click', (e) => { e.stopPropagation(); faire(b); });
+  return b;
+}
+
 // Un écran entier (appel) qui s'en va : un voile de sa couleur s'efface à sa place, sans rien retarder.
 export function voileSortie(couleur) {
   if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;

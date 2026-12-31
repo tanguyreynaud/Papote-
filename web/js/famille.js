@@ -33,7 +33,7 @@ import { listeReactions, ligneReactions, fenetreQuiAReagi, barreReactions, reagi
 import { montrerCoeur, montrerEnvoi, montrerAdore, monterBulle, hauteurMontee, coeursBulle, fermerEnvol } from './envols.js';
 import { feteAMontrer, montrerFete } from './fete.js';
 import { habillerCarte, sceneInstaller, sceneDemande, sceneNumero, sceneCode, sceneContact, scenePhoto, sceneNotifs, scenePrelevement, scenePaiementRegle, sceneCarteExpire } from './scenes.js';
-import { choisirAccueil, ACCUEILS, fenetreEtapes, fenetreReessayer, fenetreAutoriser, askConfirm, demanderSuppression, notice, noticeAide, avantDePartir, chooseAction, fenetreFamilles, choisirPhoto, fermerFenetre, toujoursEnAppel, demanderQuitter, fenetreSos, fenetreSosSuivie, lireEtatTablette, fenetreEtatTablette, fenetreCamera, fenetreReglage, fenetreEcranTablette, fenetreDepanner, direReponseTablette, queFaireTablette, etapesInstaller, fonduNouveaux, glisserDebut, partir, heureFr, deOuD, hauteurDouce, voileSortie, appuiLong, fenetreForfait, fenetreChamp, fenetreContinuerSans, tenirLaMain, fenetreFaite, questionFaire, questionAnnulation, Rate, GARDE } from './ui.js';
+import { choisirAccueil, ACCUEILS, fenetreEtapes, fenetreReessayer, fenetreAutoriser, askConfirm, demanderSuppression, notice, noticeAide, avantDePartir, chooseAction, fenetreFamilles, choisirPhoto, fermerFenetre, toujoursEnAppel, demanderQuitter, fenetreSos, fenetreSosSuivie, lireEtatTablette, fenetreEtatTablette, fenetreCamera, fenetreReglage, fenetreEcranTablette, fenetreDepanner, direReponseTablette, queFaireTablette, etapesInstaller, fonduNouveaux, glisserDebut, listeCourte, ligneVisible, refermerListe, replier, boutonReessayer, partir, heureFr, deOuD, hauteurDouce, voileSortie, appuiLong, fenetreForfait, fenetreChamp, fenetreContinuerSans, tenirLaMain, fenetreFaite, questionFaire, questionAnnulation, Rate, GARDE } from './ui.js';
 import { guideVu, guideDejaVu, premierEnvoiEnCours, premierEnvoiOuvert } from './guide.js';
 import { poserScene, poserTitre, repondreScene, suivreMoi, erreurDouce, peindreCases } from './premiers-pas.js';
 import { habillerLesListes, fermerListeOuverte } from './listes.js';
@@ -570,18 +570,33 @@ function icon(name) {
   return svg;
 }
 
-function toast(text, duree = 2500) {
-  $('toast').classList.remove('attente');
-  poserSansCoupure($('toast'), text);
+function placerToast() {
   // Un bouton rond du bas (« Envoyer une photo »…) à l'écran : le petit mot se pose au-dessus, sans le cacher (23/12).
   const fab = document.documentElement.classList.contains('clavier-ouvert') ? null
     : [...document.querySelectorAll('.page:not([hidden]) > .fab')].find((f) => f.getClientRects().length && getComputedStyle(f).visibility !== 'hidden');
   const haut = fab?.getBoundingClientRect().top;
   // Une variable, pas « bottom » : le clavier ouvert ensuite garde le dernier mot (famille.css, .clavier-dessus .toast).
-  $('toast').style.setProperty('--toast-bas', fab && haut > innerHeight / 2 ? `${Math.round(innerHeight - haut + 12)}px` : '');
+  // « La tablette est en route » (Tanguy, 31/12) : au-dessus d'« Envoyer des photos », sans cacher « Inviter la famille ».
+  const photos = fab ? null : $('attente-photos');
+  const hautPhotos = photos?.getClientRects().length ? photos.getBoundingClientRect().top : 0;
+  const bas = fab && haut > innerHeight / 2 ? innerHeight - haut + 12
+    : hautPhotos > innerHeight / 2 && hautPhotos < innerHeight ? innerHeight - hautPhotos + 14 : 0;
+  $('toast').style.setProperty('--toast-bas', bas ? `${Math.round(bas)}px` : '');
+}
+function toast(text, duree = 2500) {
+  $('toast').classList.remove('attente');
+  poserSansCoupure($('toast'), text);
+  placerToast();
   $('toast').hidden = false;
   clearTimeout(toast.timer);
   toast.timer = setTimeout(() => { $('toast').hidden = true; }, duree);
+}
+
+// « Nom enregistré » s'affiche juste avant que « La tablette est en route » arrive à l'écran : il se replace alors.
+// La page finit de se mettre en place (dessin, barre du bas) pendant qu'il est là : il suit.
+if (window.ResizeObserver) {
+  const suivreToast = new ResizeObserver(() => { if (!$('toast').hidden) placerToast(); });
+  for (const e of [$('attente-tablette'), $('attente-tablette').querySelector('.pas-scene')]) suivreToast.observe(e);
 }
 
 // Une fenêtre ou l'écran d'appel s'ouvre : le petit mot d'avant s'efface, il cachait « Appeler » ou « Raccrocher » (25/12).
@@ -687,21 +702,36 @@ function pageQuiCharge(nom, mot, rendre, ouvrir) {
   // est déjà là (page rouverte).
   const page = bloc.closest('.page');
   if (!$(nom).children.length && bloc.hidden) page.classList.add('liste-attend');
+  let attente = null;
+  let tropLong = null;
+  let stop = null;
   const fin = () => {
     clearTimeout(attente);
+    clearTimeout(tropLong);
     page.classList.remove('liste-attend');
     if (!bloc.classList.contains('charge')) return;
+    bloc.classList.remove('rate');
+    bloc.querySelector('.reessayer')?.remove();
     bloc.classList.remove('charge');
     titre.textContent = normal;
     bloc.hidden = true;
   };
-  const attente = setTimeout(() => {
-    if ($(nom).children.length || !bloc.hidden) return;
-    bloc.classList.add('charge');
-    titre.textContent = mot;
-    bloc.hidden = false;
-  }, 500);
-  const stop = ouvrir((...a) => { fin(); rendre(...a); });
+  const essayer = () => {
+    attente = setTimeout(() => {
+      if ($(nom).children.length || !bloc.hidden) return;
+      bloc.classList.add('charge');
+      titre.textContent = mot;
+      bloc.hidden = false;
+      // Toujours rien (31/12) : on le dit, avec « Réessayer ». La liste s'affiche quand même si elle finit par venir.
+      tropLong = setTimeout(() => {
+        bloc.classList.add('rate');
+        titre.textContent = `Les ${nom} n'ont pas pu être chargé${nom === 'messages' ? 's' : 'es'}.`;
+        bloc.append(boutonReessayer(() => { fin(); stop?.(); essayer(); }));
+      }, window.__papoteChargementMs || 15_000);
+    }, 500);
+    stop = ouvrir((...a) => { fin(); rendre(...a); });
+  };
+  essayer();
   return () => { fin(); stop?.(); };
 }
 
@@ -744,7 +774,7 @@ const PAGES = {
   photos: () => pageQuiCharge('photos', 'Chargement des photos…', renderPhotos, (r) => watchFeed('photo', r)),
   videos: () => pageQuiCharge('videos', 'Chargement des vidéos…', renderVideos, (r) => watchFeed('video', r)),
   messages: () => { poserMessagesRapides(); verifierLimiteMessages(); return pageQuiCharge('messages', 'Chargement des messages…', renderMessages, watchMessages); },
-  agenda: () => null,
+  agenda: () => { refermerListe($('reminders')); refermerListe($('birthdays')); return null; },
   pair: () => { resetPairing(); return () => { stopPair?.(); stopPair = null; }; },
   settings: () => { renderSettings(); relireFin(); majReglagesChoix('view-settings'); return null; },
   invite: () => { renderSettings(); ouvrirInviter(); return null; },
@@ -1071,6 +1101,13 @@ const VUES_ONGLETS = ['profile', 'support'];
 // Et l'élément précis (Tanguy, 16/12 : « ça fasse scintiller l'élément en question ») : la photo, la vidéo ou le message
 // dans son fil, le proche arrivé dans « La famille » (avant : la page Réglages, sur « La tablette »), s'éclairent un
 // instant ; un appel manqué propose de rappeler (fenêtre de confirmation), un SOS rouvre sa fenêtre.
+function ouvrirMembres() {
+  panneauDemande = 'famille';
+  try { openPage('settings'); } finally { panneauDemande = null; }
+  reglagesPanneau = 'famille';
+  majReglagesChoix('view-settings');
+}
+$('invite-voir-membres')?.addEventListener('click', () => { ouvrirMembres(); allerA(() => $('members')); });
 $('notifs').addEventListener('click', (e) => {
   const li = e.target.closest('li.notif');
   if (!li?.dataset.page) return;
@@ -1086,10 +1123,7 @@ $('notifs').addEventListener('click', (e) => {
   if (membre) {
     // Directement sur « La famille » (comme ouvrirReglages), mais empilée au-dessus des notifications : « retour » y
     // ramène (ouvrirReglages, fait pour la barre du bas, aurait remplacé l'onglet Notifications).
-    panneauDemande = 'famille';
-    try { openPage('settings'); } finally { panneauDemande = null; }
-    reglagesPanneau = 'famille';
-    majReglagesChoix('view-settings');
+    ouvrirMembres();
     allerA(() => membreVisible(membre));
     return;
   }
@@ -1097,8 +1131,8 @@ $('notifs').addEventListener('click', (e) => {
   envoiVise = post ? rangEnvoi(post) : 0;
   try { openPage(li.dataset.page); } finally { envoiVise = 0; }
   if (post) allerA(() => $(li.dataset.page).querySelector(`li[data-post="${CSS.escape(post)}"]`), li.dataset.page);
-  else if (rappel) allerA(() => $('reminders').querySelector(`li[data-rappel="${CSS.escape(rappel)}"]`), li.dataset.page);
-  else if (anniv) allerA(() => $('birthdays').querySelector(`li[data-anniv="${CSS.escape(anniv)}"]`), li.dataset.page);
+  else if (rappel) allerA(() => ligneVisible($('reminders').querySelector(`li[data-rappel="${CSS.escape(rappel)}"]`)), li.dataset.page);
+  else if (anniv) allerA(() => ligneVisible($('birthdays').querySelector(`li[data-anniv="${CSS.escape(anniv)}"]`)), li.dataset.page);
 });
 
 // Cinq lignes, puis « Voir les plus anciennes » (Tanguy, 31/12). Une fois touché, la suite vient toute seule en
@@ -1110,18 +1144,20 @@ async function suiteDesNotifs() {
   try {
     const ajoutees = await voirAnciennes();
     anciennesRatees = false;
+    $('notifs-plus').textContent = 'Voir les plus anciennes';
     if (ajoutees) guetNotifs.revoir();
   } catch (err) {
     anciennesRatees = true;
     console.warn('Notifications plus anciennes illisibles', err);
-    toast('Pas de connexion. Réessayez dans un instant.');
+    $('notifs-plus').textContent = 'Réessayer';
+    toast('Les plus anciennes n\'ont pas pu être chargées.', 4000);
   }
 }
 const guetNotifs = guetterBout($('notifs-suite'), () => {
   if (!anciennesRatees && notifsDepliees() && window.scrollY > 0 && !$('notifs-plus').hidden) suiteDesNotifs();
 });
 $('notifs-plus').addEventListener('click', suiteDesNotifs);
-addEventListener('online', () => { if (anciennesRatees) { anciennesRatees = false; guetNotifs.revoir(); } });
+addEventListener('online', () => { if (anciennesRatees) { anciennesRatees = false; $('notifs-plus').textContent = 'Voir les plus anciennes'; guetNotifs.revoir(); } });
 
 
 // Amène à l'écran l'élément que trouve `chercher` (il peut arriver un peu après l'ouverture de la page : fil des photos
@@ -1376,6 +1412,16 @@ document.querySelectorAll('.faq').forEach((faq) => faq.addEventListener('toggle'
   const ecart = d.getBoundingClientRect().top - haut;
   if (ecart) window.scrollBy(0, ecart);
 }, true));
+
+// Le refermer se replie en douceur, comme il s'ouvre (31/12) : le navigateur, lui, cache la réponse d'un coup.
+document.querySelectorAll('.faq').forEach((faq) => faq.addEventListener('click', (e) => {
+  const d = e.target.closest('summary')?.parentElement;
+  if (!d?.open) return;
+  e.preventDefault();
+  if (d.classList.contains('se-replie')) return;
+  d.classList.add('se-replie'); // la flèche tourne tout de suite
+  replier([...d.children].filter((x) => x.localName !== 'summary'), () => { d.open = false; d.classList.remove('se-replie'); });
+}));
 
 // Barre du bas : on change d'onglet sans empiler l'historique.
 document.querySelectorAll('.nav-item').forEach((btn) => {
@@ -2018,6 +2064,7 @@ function viewerHabillerSansLegende(post) {
   viewerHabiller(post);
   $('viewer-caption').textContent = legende;
   $('viewer-caption').hidden = cachee;
+  direEchecViewer();
 }
 function viewerVu(post, vu = $('viewer-vu')) {
   const nom = session?.family?.name || 'la tablette';
@@ -2052,7 +2099,7 @@ function lireTotalMedias() {
   getDoc(doc(db, 'families', session.fid, 'compteurs', 'photos')).then((snap) => {
     totalMedias.photos = Number(snap.get('photos')) || 0;
     totalMedias.videos = Number(snap.get('videos')) || 0;
-    if (!$('viewer').hidden && viewerPost && !viewerPost.portrait) viewerHabiller(viewerPost);
+    if (!$('viewer').hidden && viewerPost && !viewerPost.portrait) { viewerHabiller(viewerPost); direEchecViewer(); }
   }).catch(() => { /* pas de compteur : la liste chargée compte */ });
 }
 
@@ -2106,6 +2153,7 @@ function preparerVoisines(post) {
 
 // Pose une photo ou une vidéo dans la visionneuse déjà ouverte (à l'ouverture, puis à chaque glissement).
 async function viewerMontrer(post) {
+  viewerEchec = null;
   viewerPost = post;
   const v = $('viewer-video');
   v.pause();
@@ -2123,6 +2171,13 @@ async function viewerMontrer(post) {
   document.querySelector('.viewer-boite').hidden = post.type !== 'video';
   viewerHabiller(post);
   if (post.type === 'video') {
+    const videoRatee = () => {
+      v.hidden = true;
+      $('viewer-play').hidden = true;
+      document.querySelector('.viewer-boite').hidden = true;
+      $('viewer-img').hidden = !vignette;
+      rateViewer(post, 'La vidéo n\'a pas pu être chargée.');
+    };
     $('viewer-caption').hidden = false;
     $('viewer-caption').textContent = 'Chargement de la vidéo…';
     try {
@@ -2131,13 +2186,14 @@ async function viewerMontrer(post) {
       $('viewer-caption').textContent = post.text || '';
       $('viewer-caption').hidden = !post.text;
       v.hidden = false;
+      v.onerror = () => { if (viewerPost === post && v.getAttribute('src') === src) videoRatee(); };
       v.src = src;
       // L'image de la vidéo remplace la vignette dès qu'elle est là (pas de trou noir entre les deux).
       v.addEventListener('loadeddata', () => { if (viewerPost === post) $('viewer-img').hidden = true; }, { once: true });
       v.play().catch(() => {});
     } catch (err) {
       console.error(err);
-      if (viewerPost === post) $('viewer-caption').textContent = "La vidéo n'a pas pu être chargée.";
+      if (viewerPost === post) videoRatee();
     }
     return;
   }
@@ -2145,12 +2201,36 @@ async function viewerMontrer(post) {
     const src = post.imageUrl || await loadMedia(session.fid, post, 'image');
     if (!src || $('viewer').hidden || viewerPost !== post) return;
     // La vignette reste tant que la grande n'est pas prête : elle la remplace d'un coup, sans trou.
-    if (src !== vignette && (await preparerGrande(src)) === null) console.warn('Grande photo pas préparée : posée directement');
-    if (!$('viewer').hidden && viewerPost === post) $('viewer-img').src = src;
+    const img = $('viewer-img');
+    if (src !== vignette && (await preparerGrande(src)) === null) {
+      console.warn('Grande photo pas préparée : posée directement');
+      // Vraiment pas venue : la petite reste à l'écran, et on le dit (31/12 ; avant, elle restait floue sans un mot).
+      img.addEventListener('error', () => {
+        if (viewerPost !== post) return;
+        img.hidden = !vignette;
+        if (vignette) img.src = vignette;
+        rateViewer(post, 'La photo n\'a pas pu être chargée en grand.');
+      }, { once: true });
+    }
+    if (!$('viewer').hidden && viewerPost === post) { img.hidden = false; img.src = src; }
     if (viewerPost === post) preparerVoisines(post);
   } catch (err) {
     console.error(err);
+    if (viewerPost === post && !post.enRoute) rateViewer(post, 'La photo n\'a pas pu être chargée en grand.');
   }
+}
+// Sous la photo ou la vidéo : sa légende, ce qui a raté, et « Réessayer ».
+let viewerEchec = null; // { post, mot } : la légende peut être réécrite entre-temps (total relu, liste qui change)
+function rateViewer(post, mot) {
+  viewerEchec = { post, mot };
+  direEchecViewer();
+}
+function direEchecViewer() {
+  if (!viewerEchec || $('viewer').hidden || !viewerMeme(viewerPost, viewerEchec.post)) return;
+  const { post, mot } = viewerEchec;
+  const ligne = Object.assign(document.createElement('span'), { className: 'viewer-rate', textContent: mot });
+  $('viewer-caption').replaceChildren(post.text || '', ligne, boutonReessayer(() => viewerMontrer(viewerPost)));
+  $('viewer-caption').hidden = false;
 }
 
 function closeViewer() {
@@ -2425,7 +2505,8 @@ $('viewer-save').addEventListener('click', async () => {
   } catch (err) {
     if (err.name !== 'AbortError') {
       console.error(err);
-      notice("L'enregistrement a échoué. Vérifiez la connexion.");
+      askConfirm("L'enregistrement a échoué. Vérifiez la connexion.", 'Réessayer', 'Fermer')
+        .then((oui) => { if (oui && viewerPost === post && !$('viewer').hidden) $('viewer-save').click(); });
     }
   } finally {
     $('viewer-save').disabled = false;
@@ -5782,6 +5863,8 @@ async function renderSettings() {
     $('invite-qr').innerHTML = qr.createSvgTag({ cellSize: 6, margin: 2, scalable: true });
   } catch (err) {
     console.error(err);
+    const mot = Object.assign(document.createElement('span'), { className: 'muted small', textContent: 'QR code pas chargé' });
+    $('invite-qr').replaceChildren(mot, boutonReessayer((b) => { b.disabled = true; renderSettings(); }));
   }
 }
 
@@ -7715,8 +7798,10 @@ function renderMembers(all) {
   const members = all.filter((m) => m.status !== 'pending');
   familyFull = members.filter((m) => m.role === 'famille').length >= MAX_PROCHES;
   $('family-full').hidden = !familyFull || !pending.length;
+  // Famille complète (Tanguy, 31/12) : plus d'e-mail ni de lien grisés, une seule carte et « Voir les membres ».
   $('invite-full').hidden = !familyFull;
-  $('invite-email-card').classList.toggle('disabled-card', familyFull);
+  $('invite-full-texte').textContent = `30 proches au maximum. ${amFamilyAdmin() ? 'Retirez un membre' : 'Un responsable peut retirer un membre'} pour en inviter un autre.`;
+  $('view-invite').classList.toggle('famille-complete', familyFull);
   // Vraiment désactivés (pas seulement estompés) : rien à toucher, et le bouton n'est plus pris pour un bouton illisible.
   $('invite-email').disabled = familyFull;
   $('form-invite').querySelector('button[type=submit]').disabled = familyFull;
@@ -7917,14 +8002,19 @@ function membresRepli() {
   b.textContent = replie ? `Voir les ${n} membres` : 'Voir moins';
   b.setAttribute('aria-expanded', String(!replie));
   b.addEventListener('click', () => {
-    membresOuverts = replie;
+    if (!replie) { // « Voir moins » : les lignes se replient en douceur, au lieu de disparaître d'un coup (31/12)
+      b.disabled = true;
+      replier(lignes.slice(MEMBRES_REPLI), () => { membresOuverts = false; membresRepli(); });
+      list.closest('.card')?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+      return;
+    }
+    membresOuverts = true;
     membresRepli();
     // Les membres dévoilés arrivent en fondu, pas d'un coup (balayage fluide du lot X, 23/12).
-    if (replie && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
       for (const l of lignes.slice(MEMBRES_REPLI)) l.animate?.([{ opacity: 0 }, { opacity: 1 }], { duration: 180, easing: 'ease-out' });
     }
-    if (replie) lignes[MEMBRES_REPLI]?.querySelector('button')?.focus({ preventScroll: true });
-    else list.closest('.card')?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+    lignes[MEMBRES_REPLI]?.querySelector('button')?.focus({ preventScroll: true });
   });
   li.append(b);
   list.append(li);
@@ -8805,22 +8895,31 @@ function lienPdf(lien, nom) {
   return a;
 }
 // Factures de la famille, avec leur PDF (page « Abonnement et paiement »).
+let lectureFactures = 0;
 async function renderFactures() {
   const liste = $('factures-liste');
+  const { fid } = session;
+  const lecture = ++lectureFactures; // page rouverte pendant l'attente : seule la dernière réponse s'affiche
   liste.replaceChildren();
+  refermerListe(liste);
+  listeCourte(liste);
   $('factures-vide').hidden = true;
+  $('factures-reessayer').hidden = true;
   $('factures-chargement').hidden = false;
   $('abo-page-error').hidden = true;
   let factures = [];
   try {
-    factures = await facturesFamille(session.fid);
+    factures = await facturesFamille(fid);
   } catch (err) {
     console.warn('Factures illisibles', err);
+    if (lecture !== lectureFactures) return;
     $('factures-chargement').hidden = true;
-    $('factures-vide').textContent = 'Les factures n\u2019ont pas pu être chargées. Réessayez dans un instant.';
+    $('factures-vide').textContent = 'Les factures n\'ont pas pu être chargées.';
     $('factures-vide').hidden = false;
+    $('factures-reessayer').hidden = false;
     return;
   }
+  if (lecture !== lectureFactures || session?.fid !== fid) return;
   // Les factures arrivent (01/12) : la carte grandit en douceur et les lignes viennent en fondu, au lieu de pousser
   // d'un coup « Résilier » vers le bas.
   hauteurDouce(liste.closest('.card') || liste, () => {
@@ -8847,16 +8946,29 @@ async function renderFactures() {
     li.style.animationDelay = `${Math.min(liste.children.length, 5) * 60}ms`;
     liste.append(li);
   }
+  listeCourte(liste, { dernier: 'Voir la dernière' });
   });
   renderAttestations(liste);
 }
+$('factures-reessayer')?.addEventListener('click', () => renderFactures());
 // Attestations fiscales (NOVA, functions/attestations.js) : en tête des factures, au payeur seulement. Rien tant que
 // Papote n'a pas de numéro : la liste du serveur est vide. Une erreur ne cache pas les factures.
 async function renderAttestations(liste) {
   // La famille porte attestationFiscale (année de la dernière) dès qu'une est partie : sinon, aucun appel au serveur.
   if (!jePaie() || !session?.family?.attestationFiscale) return;
   let attestations = [];
-  try { attestations = await attestationsFamille(session.fid); } catch (err) { console.warn('Attestations illisibles', err); return; }
+  const lecture = lectureFactures;
+  try { attestations = await attestationsFamille(session.fid); } catch (err) {
+    console.warn('Attestations illisibles', err);
+    if (lecture !== lectureFactures) return;
+    const li = Object.assign(document.createElement('li'), { className: 'arrive' });
+    li.append(Object.assign(document.createElement('span'), { className: 'facture-quand', textContent: 'Attestation fiscale pas chargée' }),
+      boutonReessayer(() => { li.remove(); renderAttestations(liste); }));
+    liste.prepend(li);
+    listeCourte(liste, { dernier: 'Voir la dernière' });
+    return;
+  }
+  if (lecture !== lectureFactures) return;
   for (const a of [...attestations].reverse()) {
     const li = document.createElement('li');
     const quand = Object.assign(document.createElement('span'), { className: 'facture-quand', textContent: `Attestation fiscale ${a.annee}` });
@@ -8869,6 +8981,7 @@ async function renderAttestations(liste) {
     liste.prepend(li);
   }
   if (attestations.length) $('factures-vide').hidden = true;
+  listeCourte(liste, { dernier: 'Voir la dernière' });
 }
 // Commande payée sur le site : un responsable la relie avec son code, ou avec l'e-mail du compte.
 document.querySelectorAll('[data-order-form]').forEach((form) => form.addEventListener('submit', async (e) => {
@@ -9049,7 +9162,9 @@ $('abo-banner-btn').addEventListener('click', () => {
   if (jePaie() && retardAffiche() && abo.stripeCustomerId) {
     return (maCarteAttendue() ? payerALaPlace(session.fid) : reglerRetard()).catch((err) => {
       console.error(err);
-      notice(messageServeur(err) || 'La page de paiement ne s\'ouvre pas. Réessayez dans un instant.');
+      const dit = messageServeur(err);
+      if (dit) { notice(dit); return; }
+      fenetreDepanner('La page de paiement ne s\'ouvre pas', VERIFIER_RESEAU, { reessayer: true }).then((oui) => { if (oui) retoucher($('abo-banner-btn')); });
     });
   }
   return ouvrirAbonnement();
@@ -9327,6 +9442,13 @@ function relireFin() {
   finCle = null;
   renderFinDeContrat(session.family.abonnement);
 }
+for (const id of ['fin-ratee', 'fin-ratee-profil']) {
+  $(id)?.querySelector('.reessayer').addEventListener('click', () => {
+    $('fin-ratee').hidden = true;
+    $('fin-ratee-profil').hidden = true;
+    relireFin();
+  });
+}
 let resilierPossible = false; // calculé par renderAbonnement
 const euros = (centimes) => `${(centimes / 100).toLocaleString('fr-FR', { minimumFractionDigits: centimes % 100 ? 2 : 0 })} €`;
 const jourMois = (ms) => avec1er(new Date(ms).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' }));
@@ -9337,11 +9459,9 @@ const jourMois = (ms) => avec1er(new Date(ms).toLocaleDateString('fr-FR', { day:
 function direPause(abo) {
   if (!finInfo?.pause || abo?.statut !== 'actif' || abo.resiliationLe) return;
   // Un mois n'est offert qu'au-delà de 2 semaines d'hôpital : la date du prochain vrai prélèvement vient du serveur.
-  const pause = `Hospitalisation notée jusqu'au ${jourMois(finInfo.pause)}${finInfo.pauseProchain ? ` · Prochain prélèvement le ${jourMois(finInfo.pauseProchain)}` : ''}`;
-  for (const id of ['abo-details', 'abo-page-details']) {
-    const parts = $(id).textContent.split(' · ').filter((t) => t && !/^(Prochain|Premier) prélèvement|^Hospitalisation notée/.test(t));
-    $(id).textContent = parts.concat(pause).join(' · ');
-  }
+  const pause = [`Hospitalisation notée jusqu'au ${jourMois(finInfo.pause)}`,
+    ...(finInfo.pauseProchain ? [`Prochain prélèvement le ${sansAnnee(jourMois(finInfo.pauseProchain))}`] : [])];
+  direLignesAbo(lignesAbo.filter((t) => !/^(Prochain|Premier) prélèvement|^Hospitalisation notée/.test(t)).concat(pause));
   $('abo-page-resume').hidden = false;
 }
 
@@ -9358,14 +9478,19 @@ function tabletteARendreDite(abo) {
   if (r) return ['attendue', 'echec', 'facturee'].includes(r);
   return ['retour', 'deces'].includes(session.family.fin?.etat);
 }
+// Une information par ligne (Tanguy, 31/12), dans « Mon profil » et en tête de « Abonnement et paiement » : une seule source.
+let lignesAbo = [];
+function direLignesAbo(lignes) {
+  lignesAbo = lignes;
+  for (const id of ['abo-details', 'abo-page-details']) {
+    $(id).replaceChildren(...lignes.map((t) => Object.assign(document.createElement('span'), { className: 'abo-ligne', textContent: t })));
+  }
+}
+const sansAnnee = (date) => date.replace(/ \d{4}$/, '');
 function direTablette(abo) {
   if (!abo?.resiliationLe || abo.tablette === 'achetee') return;
-  for (const id of ['abo-details', 'abo-page-details']) {
-    const parts = $(id).textContent.split(' · ').filter((t) => t && t !== RENVOYER_TABLETTE);
-    if (tabletteARendreDite(abo)) parts.push(RENVOYER_TABLETTE);
-    $(id).textContent = parts.join(' · ');
-  }
-  $('abo-page-resume').hidden = !$('abo-page-details').textContent;
+  direLignesAbo(lignesAbo.filter((t) => t !== RENVOYER_TABLETTE).concat(tabletteARendreDite(abo) ? RENVOYER_TABLETTE : []));
+  $('abo-page-resume').hidden = !lignesAbo.length;
 }
 
 // Demandé au serveur une fois par état d'abonnement (pas à chaque mise à jour de la famille).
@@ -9386,6 +9511,10 @@ async function renderFinDeContrat(abo) {
     finInfo = finRatee ? (finFamille === fid ? finInfo : null) : lu;
     finFamille = fid;
   }
+  // Pas de réponse : ce qui manque (annuler la commande, renvoyer la tablette) ne se devine pas, on le dit (31/12).
+  const finMuette = finRatee && !!abo && amFamilyAdmin();
+  $('fin-ratee').hidden = !finMuette;
+  $('fin-ratee-profil').hidden = !finMuette || !(abo.resiliationLe || abo.statut === 'resilie');
   if (finInfo?.restitution) $('btn-garder').hidden = true;
   renderRetard();
   direTablette(abo);
@@ -9498,6 +9627,12 @@ $('btn-renvoyer').addEventListener('click', async () => {
   b.textContent = texteRenvoyer();
 });
 
+let choixOuvertPour = null; // famille dont « Reprendre un abonnement » a été touché
+$('btn-reprendre-abo')?.addEventListener('click', () => {
+  choixOuvertPour = session.fid;
+  hauteurDouce($('abo-choices'), () => { $('btn-reprendre-abo').hidden = true; $('abo-choix-corps').hidden = false; });
+  $('abo-choix-corps').querySelector('button')?.focus({ preventScroll: true });
+});
 function reprisePossible() {
   return session?.family?.abonnement?.statut === 'resilie' && amFamilyAdmin()
     && ['attendue', 'echec', 'facturee'].includes(finInfo?.restitution?.statut);
@@ -9554,7 +9689,7 @@ function renderAbonnement() {
     $('abo-page-resume').hidden = true;
     $('abo-status').textContent = 'Formule d\u2019origine, sans abonnement payant';
     $('abo-status').className = 'abo-status s-offert';
-    $('abo-details').textContent = 'Rien à régler pour cette famille.';
+    direLignesAbo(['Rien à régler pour cette famille.']);
     resilierPossible = false;
     for (const id of ['btn-portail', 'btn-portail-retard', 'btn-abo-page', 'btn-resilier', 'btn-garder']) $(id).hidden = true;
     $('abo-choices').hidden = true;
@@ -9572,7 +9707,7 @@ function renderAbonnement() {
     // « Offert » faisait croire à un prélèvement.
     // Pareil avec un code promo qui rend tout gratuit : un vrai abonnement, mais ni prix ni prochain prélèvement.
     if (statut === 'offert' || abo.gratuit) details.push(surBox(abo) ? 'Tout compris, sur la box de la maison : rien à régler' : 'Tout compris, carte SIM incluse : rien à régler');
-    else if (abo.formule) details.push(`${libelleFormule(abo.formule)}, ${abo.tablette === 'achetee' ? 'tablette achetée' : 'tablette prêtée'}`);
+    else if (abo.formule) details.push(libelleFormule(abo.formule), ...(abo.tablette === 'achetee' ? ['Tablette achetée'] : []));
     const futur = (t) => t && toDate(t) > new Date();
     // Une seule phrase par date (sans engagement : plus de date d'engagement).
     if (arretPourImpaye(abo)) details.push(`Arrêt prévu le ${dateLongue(abo.resiliationLe)}. Réglez avant : l'abonnement continue`);
@@ -9585,16 +9720,15 @@ function renderAbonnement() {
     else if (abo.gratuit) { /* aucun prélèvement à annoncer */ }
     else if (statut === 'actif' && enAttenteEnvoi(abo)) {
       // Avant l'envoi, l'essai Stripe court 90 jours par sécurité : la vraie date n'est connue qu'à la réception.
-      details.push('Premier prélèvement 30 jours après le premier allumage de la tablette, pour le mois écoulé');
+      details.push('Premier prélèvement 30 jours après le premier allumage de la tablette');
     } else if (statut === 'actif' && (futur(abo.essaiJusqua) || abo.finPeriode)) {
-      details.push(`Prochain prélèvement le ${dateLongue(futur(abo.essaiJusqua) ? abo.essaiJusqua : abo.finPeriode)}, pour le mois écoulé`);
+      details.push(`Prochain prélèvement le ${sansAnnee(dateLongue(futur(abo.essaiJusqua) ? abo.essaiJusqua : abo.finPeriode))}`);
     }
-    $('abo-details').textContent = details.join(' · ');
+    direLignesAbo(details);
     // Les mêmes mots en tête de la page « Abonnement et paiement » : une seule source, rien de recalculé.
     $('abo-page-etat').textContent = $('abo-status').textContent;
     // Même couleur aussi (Tanguy, 05/12) : « Actif » en vert ; en retard, en pause, résilié en rouge.
     $('abo-page-etat').className = `abo-page-etat ${$('abo-status').className}`;
-    $('abo-page-details').textContent = details.join(' · ');
     $('abo-page-resume').hidden = !details.length;
     direPause(abo);
     const enCours = ['actif', 'impaye'].includes(statut);
@@ -9617,6 +9751,10 @@ function renderAbonnement() {
     $('abo-choices').hidden = !admin || aRegler || reprisePossible() || session.family.fin?.etat === 'deces'
       || finInfo?.restitution?.statut === 'reste-du' // une somme à régler : jamais de nouvel abonnement dessous, même le temps d'une relecture
       || !['aucun', 'resilie', 'suspendu', 'installation'].includes(statut);
+    // Résilié (Tanguy, 31/12) : la proposition tient en un bouton, le détail s'ouvre si on le touche.
+    const replie = statut === 'resilie' && choixOuvertPour !== session.fid;
+    $('btn-reprendre-abo').hidden = !replie;
+    $('abo-choix-corps').hidden = replie;
   }
   // Abonnement arrêté (Tanguy, 09/12 : « oui, les retirer ») : plus d'« Inviter » ni d'« Envoyer une photo » sur
   // l'accueil, ils ne peuvent plus servir. Restent le message d'arrêt, les photos à télécharger et les réglages.
@@ -10007,9 +10145,12 @@ $('btn-ecran').addEventListener('click', () => voirEcran());
 
 // Journal de la tablette : ses dernières lignes d'erreur, envoyées au plus toutes les heures
 // (et juste après une demande d'état).
-$('btn-logs').addEventListener('click', async () => {
+$('btn-logs').addEventListener('click', () => {
   if (!$('logs-box').hidden) { $('logs-box').hidden = true; return; }
   $('logs-box').hidden = false;
+  lireJournal();
+});
+async function lireJournal() {
   $('logs-info').textContent = 'Chargement…';
   $('logs').textContent = '';
   try {
@@ -10021,9 +10162,9 @@ $('btn-logs').addEventListener('click', async () => {
     $('logs').textContent = latest.lines || '(vide)';
   } catch (err) {
     console.error(err);
-    $('logs-info').textContent = "Le journal n'a pas pu être lu.";
+    $('logs-info').replaceChildren("Le journal n'a pas pu être lu.", boutonReessayer(lireJournal));
   }
-});
+}
 
 // Chaque encadré (état, journal, Wi-Fi) se ferme par sa croix.
 document.querySelectorAll('[data-close]').forEach((btn) => btn.addEventListener('click', () => {
@@ -11736,7 +11877,8 @@ $('meteo-ville').addEventListener('input', () => {
       villes = await chercherVilles(texte);
     } catch (err) {
       console.warn('Recherche de ville impossible', err);
-      if (ici === rechercheVille) { $('meteo-villes').hidden = true; showError($('meteo-error'), 'La recherche n\'a pas abouti. Vérifiez la connexion internet, puis retapez la ville.'); }
+      if (ici === rechercheVille) { $('meteo-villes').hidden = true; showError($('meteo-error'), 'La recherche n\'a pas abouti. Vérifiez la connexion internet.');
+        $('meteo-error').append(boutonReessayer(() => $('meteo-ville').dispatchEvent(new Event('input')))); }
       return;
     }
     // Une réponse en retard ne remplace jamais la liste d'une recherche plus récente.

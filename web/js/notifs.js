@@ -359,7 +359,12 @@ function sansBouger(dessiner) {
   const rang = reperes.length - 1;
   const cle = reperes[rang]?.dataset.cle;
   const haut = reperes[rang]?.getBoundingClientRect().top;
+  const avant = new Set([...reperes].map((x) => x.dataset.cle));
   dessiner();
+  // Les plus anciennes arrivent en fondu, pas d'un coup (31/12).
+  if (avant.size && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    for (const x of $('notifs').children) if (!avant.has(x.dataset.cle)) x.animate?.([{ opacity: 0 }, { opacity: 1 }], { duration: 220, easing: 'ease-out' });
+  }
   if (!cle || $('view-notifs').hidden) return;
   const li = [...$('notifs').children].find((x) => x.dataset.cle === cle);
   if (li) window.scrollBy(0, li.getBoundingClientRect().top - haut);

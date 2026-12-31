@@ -4083,3 +4083,45 @@ body.abo-pause #view-home > #abo-banner:not([hidden]) { flex: 1 0 auto; }
 .famille-coche { flex: none; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; color: #fff; background: var(--accent-fond); }
 .dialog-familles .famille-carte .famille-coche svg { width: 17px; height: 17px; color: #fff; stroke: #fff; stroke-width: 3; }
 @media (prefers-reduced-motion: reduce) { .famille-photo img { animation: none; } .famille-etat { transition: none; } }
+
+/* ---------- 2e passe de l'appli (Tanguy, 31/12) ---------- */
+/* Cinq lignes, puis « Voir les N autres » : la même pastille sous chaque liste. */
+.voir-autres { display: flex; align-items: center; justify-content: center; width: fit-content; min-height: 46px; margin: 4px auto 16px; padding: 0 24px; border-radius: 999px; color: var(--accent); animation: fade-in .2s ease-out; }
+.voir-autres[hidden] { display: none; }
+.factures + .voir-autres { margin: 12px auto 4px; }
+.reminder.anniv-ligne { align-items: center; }
+.reminder.anniv-ligne .reminder-ill { margin-top: 0; }
+.anniv-bientot { color: var(--accent); font-weight: 600; }
+/* « Réessayer », sous ce qui n'a pas pu se charger. */
+.reessayer { min-height: 46px; }
+.rate-chargement { display: grid; justify-items: center; gap: 14px; }
+.rate-chargement[hidden] { display: none; }
+.rate-chargement p { margin: 0; }
+.rate-chargement .reessayer, .empty.vide > .reessayer { padding: 0 28px; }
+.empty.vide > .reessayer { margin-top: 14px; }
+.empty.vide.charge.rate .vide-icone { animation: none; }
+#factures-reessayer { margin-top: 12px; }
+.factures li > .reessayer { flex: none; min-height: 44px; padding: 0 18px; }
+#logs-info > .reessayer, #meteo-error > .reessayer { display: block; margin-top: 10px; padding: 0 24px; }
+.qr:has(> .reessayer) { display: grid; align-content: center; justify-items: center; gap: 8px; text-align: center; }
+.qr > .reessayer { padding: 0 14px; font-size: 15px; }
+.viewer-rate { display: block; font-size: 16px; font-weight: 400; color: var(--muted); }
+.viewer-caption > .reessayer { display: block; margin: 10px 0 4px; padding: 0 24px; }
+.fin-ratee p { margin: 0 0 12px; }
+/* Abonnement : une information par ligne. */
+.abo-ligne { display: block; }
+.abo-ligne + .abo-ligne { margin-top: 2px; }
+#abo-choices { margin-top: 14px; }
+.abo-coches { list-style: none; margin: 0 0 14px; padding: 0; display: grid; gap: 8px; }
+.abo-coches li { position: relative; padding-left: 30px; font-size: 17px; line-height: 1.3; }
+.abo-coches li::before { content: ""; position: absolute; left: 6px; top: .15em; width: 6px; height: 12px; border: solid var(--c-call); border-width: 0 3px 3px 0; transform: rotate(45deg); }
+/* Famille complète : la carte seule, sans e-mail ni lien. */
+.invite-full { text-align: center; padding: 22px 20px; }
+.invite-full h2 { margin: 0 0 6px; font-size: 20px; }
+.invite-full p { margin: 0 0 18px; color: var(--muted); }
+.famille-complete :is(#invite-email-card, .invite-ou, .invite-lien) { display: none; }
+/* Aide : la flèche tourne dès le toucher, pendant que la réponse se replie. */
+.faq details { transition: padding-bottom .2s ease-out; }
+.faq details.se-replie { padding-bottom: 0; }
+.faq details.se-replie > summary::after { transform: rotate(45deg); margin-top: -6px; }
+@media (prefers-reduced-motion: reduce) { .voir-autres { animation: none; } }

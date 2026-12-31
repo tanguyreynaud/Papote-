@@ -3,7 +3,7 @@
 import {
   db, doc, getDoc, collection, ecouter, serverTimestamp, writeBatch, bumpRev, deleteField, updateDoc, increment,
 } from './firebase.js';
-import { notice, chooseAction, fonduNouveaux, glisserDebut, hauteurDouce, partir, heureFr, deOuD, questionFaire, Rate, GARDE } from './ui.js';
+import { notice, askConfirm, chooseAction, fonduNouveaux, glisserDebut, listeCourte, boutonDeListe, hauteurDouce, partir, heureFr, deOuD, questionFaire, Rate, GARDE } from './ui.js';
 import { ajouterAMonAgenda, noteAgenda, premierJour } from './mon-agenda.js';
 
 const $ = (id) => document.getElementById(id);
@@ -267,7 +267,7 @@ function item(kindClass, kindLabel, titleText, whenText, onOpen, dateRdv) {
   const when = document.createElement('p');
   when.className = 'muted small reminder-when';
   when.textContent = whenText;
-  body.append(kind, title, when);
+  body.append(...(kindLabel ? [kind] : []), title, when);
   li.append(illustration(kindClass.replace('k-', ''), dateRdv), body);
   return { li, body };
 }
@@ -286,6 +286,10 @@ function inchangee(ul, lignes) {
   return false;
 }
 
+async function reessayerPause(r) {
+  if (await askConfirm('La modification a échoué. Vérifiez la connexion.', 'Réessayer', 'Fermer')) pause(r).catch((err) => { console.error(err); reessayerPause(r); });
+}
+
 /** Le menu « ⋮ » d'un rappel. */
 async function menuRappel(r, li, gere, copiable) {
   const options = [];
@@ -302,14 +306,18 @@ async function menuRappel(r, li, gere, copiable) {
   if (gere) options.push({ label: 'Supprimer', value: 'supprimer', icone: 'trash', danger: true });
   const choix = await chooseAction(r.title, options);
   if (choix === 'modifier') openEdit('reminders', r);
-  else if (choix === 'pause') pause(r).catch((err) => { console.error(err); notice('La modification a échoué. Vérifiez la connexion.'); });
+  else if (choix === 'pause') pause(r).catch((err) => { console.error(err); reessayerPause(r); });
   else if (choix === 'agenda' && !noteAgenda(r)) ajouterAMonAgenda(r, session.family.name);
   else if (choix === 'supprimer') await supprimer(`Supprimer le rappel « ${r.title} » ?`, 'reminders', r.id, li);
 }
 
 function renderReminders() {
   const ul = $('reminders');
-  reminders.sort((a, b) => String(a.time || '').localeCompare(String(b.time || ''))); // un rappel sans heure ne casse plus la liste
+  // Les rendez-vous datés d'abord, le plus proche en tête, puis ceux qui reviennent, par heure ; les terminés à la fin
+  // (Tanguy, 31/12). Un rappel sans heure ne casse pas la liste.
+  const rang = (r) => (!/^(daily|weekly)$/.test(r.repeat) ? 0 : r.finLe && r.finLe < todayKey() ? 2 : 1);
+  const quand = (r) => `${rang(r)} ${rang(r) ? '' : r.date || ''} ${r.time || ''}`;
+  reminders.sort((a, b) => quand(a).localeCompare(quand(b)));
   if (inchangee(ul, reminders)) { syncEmpty(); return; }
   const glisser = glisserDebut(ul);
   // La liste qui grandit ou rétrécit pousse la suite en glissant, au lieu de la faire sauter (03/12, fluide.js).
@@ -351,6 +359,7 @@ function renderReminders() {
     if (gere || copiable) li.append(boutonMenu(`Actions pour le rappel « ${r.title} »`, () => menuRappel(r, li, gere, copiable)));
     ul.append(li);
   }
+  listeCourte(ul, { cles: reminders.map((r) => r.id) });
   });
   fonduNouveaux(ul, reminders.map((r) => r.id));
   glisser();
@@ -408,22 +417,30 @@ function renderBirthdays() {
     if (b.soi) { ul.append(ligneSoi(b)); continue; }
     let when = `${b.day === 1 ? '1er' : b.day} ${MOIS[b.month - 1]}`;
     if (b.year) when += ` · ${b.days === 0 ? 'fête ses' : 'aura'} ${b.nextYear - b.year} ans`;
-    const soon = b.days === 0 ? "C'est aujourd'hui !" : b.days === 1 ? 'Demain' : `Dans ${b.days} jours`;
     const gere = peutGerer(b);
-    const { li, body } = item('k-anniv', 'Anniversaire', b.name, when, () => (gere ? openEdit('birthdays', b) : nonAutorise(b, 'cet anniversaire')));
+    const { li, body } = item('k-anniv', '', b.name, when, () => (gere ? openEdit('birthdays', b) : nonAutorise(b, 'cet anniversaire')));
     li.dataset.anniv = b.id; // touché sur la cloche : cet anniversaire s'éclaire
-    const s = document.createElement('p');
-    s.className = b.days === 0 ? 'seen small' : 'muted small';
-    s.textContent = soon;
-    body.append(s);
+    li.classList.add('anniv-ligne');
+    direBientot(b, body);
     if (!gere) { ul.append(li); continue; }
     li.append(boutonMenu(`Actions pour l'anniversaire ${deOuD(b.name)}${b.name}`, () => menuAnniversaire(b, li)));
     ul.append(li);
   }
+  listeCourte(ul, { cles: list.map((b) => b.id) });
   });
   fonduNouveaux(ul, list.map((b) => b.id));
   glisser();
   syncEmpty();
+}
+
+// « Dans 12 jours », à un mois ou moins seulement (Tanguy, 31/12) : « Dans 287 jours » n'aidait personne.
+const BIENTOT_JOURS = 31;
+function direBientot(b, body) {
+  if (b.days > BIENTOT_JOURS) return;
+  const s = document.createElement('p');
+  s.className = `small ${b.days === 0 ? 'seen' : 'anniv-bientot'}`;
+  s.textContent = b.days === 0 ? "C'est aujourd'hui !" : b.days === 1 ? 'Demain' : `Dans ${b.days} jours`;
+  body.append(s);
 }
 
 // Sa ligne : « Son anniversaire », sans corbeille ; « Modifier » pour un responsable seulement.
@@ -432,10 +449,7 @@ function ligneSoi(b) {
   if (b.year) when += ` · ${b.days === 0 ? 'fête ses' : 'aura'} ${b.nextYear - b.year} ans`;
   const { li, body } = item('k-anniv', 'Son anniversaire', b.name, when, () => (responsable() ? ouvrirSoi() : nonAutorise({}, 'son anniversaire')));
   li.dataset.anniv = 'personne';
-  const s = document.createElement('p');
-  s.className = b.days === 0 ? 'seen small' : 'muted small';
-  s.textContent = b.days === 0 ? "C'est aujourd'hui !" : b.days === 1 ? 'Demain' : `Dans ${b.days} jours`;
-  body.append(s);
+  direBientot(b, body);
   if (responsable()) li.append(boutonMenu(`Actions pour l'anniversaire ${deOuD(b.name)}${b.name}`, () => menuAnniversaire(b)));
   return li;
 }
@@ -468,18 +482,25 @@ $('anniv-soi-ajouter').addEventListener('click', ouvrirSoi);
 // Rappels et anniversaires : deux onglets de la page Rappels depuis le 21/12 (Tanguy, variante C : « il s'agit d'un
 // rappel d'anniversaire »). Chaque onglet a sa liste, son « rien pour l'instant » et son « Ajouter ».
 let onglet = 'agenda'; // 'agenda' (Rappels) ou 'anniversaires'
+const rates = { reminders: false, birthdays: false }; // lecture ratée ; effacé dès que la liste arrive
 function syncEmpty() {
   const annivs = onglet === 'anniversaires';
   $('reminders').hidden = annivs;
   $('add-reminder').hidden = annivs;
+  boutonDeListe($('reminders'), annivs);
+  boutonDeListe($('birthdays'), !annivs);
   $('birthdays').hidden = !annivs;
   $('add-birthday').hidden = !annivs;
-  $('reminders-empty').hidden = annivs || reminders.length > 0;
+  $('reminders-empty').hidden = annivs || reminders.length > 0 || !!rates.reminders;
   // Son anniversaire pas encore donné : la carte « Anniversaire de Mamie Emma » (responsables, qui peuvent l'ajouter).
   const sansDate = !naissanceSoi() && responsable() && !!session?.family?.name;
   $('anniv-soi-vide').hidden = !annivs || !sansDate;
   if (sansDate) $('anniv-soi-de').textContent = `${deOuD(session.family.name)}${session.family.name}`;
-  $('birthdays-empty').hidden = !annivs || birthdays.length > 0 || !!naissanceSoi() || sansDate;
+  $('birthdays-empty').hidden = !annivs || birthdays.length > 0 || !!naissanceSoi() || sansDate || !!rates.birthdays;
+  // Liste refusée ou sans réponse : jamais « Aucun rappel » à sa place, mais le dire, avec « Réessayer ».
+  const ratee = annivs ? rates.birthdays && !birthdays.length : rates.reminders && !reminders.length;
+  $('agenda-rate').hidden = !ratee;
+  $('agenda-rate-texte').textContent = `Les ${annivs ? 'anniversaires' : 'rappels'} n'ont pas pu être chargés.`;
 }
 /** Montre l'onglet « agenda » (Rappels) ou « anniversaires » de la page Rappels. */
 export function ongletAgenda(nom) {
@@ -968,7 +989,15 @@ $('form-reminder').addEventListener('submit', async (e) => {
   }
 });
 
+let relancerAgenda = null; // « Réessayer » : rouvre les deux écoutes
+$('agenda-reessayer')?.addEventListener('click', () => {
+  rates.reminders = false;
+  rates.birthdays = false;
+  $('agenda-rate').hidden = true;
+  relancerAgenda?.();
+});
 export function startAgenda(current, onChange, preparer = null, onAnniversaires = null) {
+  relancerAgenda = () => { if (session === current) startAgenda(current, onChange, preparer, onAnniversaires); };
   preparerPhoto = preparer;
   session = current;
   $('rem-date').min = todayKey();
@@ -976,6 +1005,7 @@ export function startAgenda(current, onChange, preparer = null, onAnniversaires 
   syncRepeatFields();
   stopAgenda();
   stops.push(ecouter(collection(db, 'families', session.fid, 'reminders'), {}, (snap) => {
+    rates.reminders = false;
     const all = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
     // Rappels « une seule fois » dont le jour est passé : effacés automatiquement (un rappel arrivé à sa date de fin est gardé).
     const today = todayKey();
@@ -991,14 +1021,15 @@ export function startAgenda(current, onChange, preparer = null, onAnniversaires 
     reminders = all.filter((r) => !past.includes(r));
     renderReminders();
     onChange?.(reminders);
-  }, (err) => { (err?.code === 'permission-denied' ? console.warn : console.error)('Rappels illisibles', err); }));
+  }, (err) => { (err?.code === 'permission-denied' ? console.warn : console.error)('Rappels illisibles', err); rates.reminders = true; syncEmpty(); }));
   stops.push(ecouter(collection(db, 'families', session.fid, 'birthdays'), {}, (snap) => {
+    rates.birthdays = false;
     birthdays = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
     renderBirthdays();
     onAnniversaires?.(birthdays); // la cloche : « Paul a ajouté l'anniversaire de Léo »
   // Proche retiré : l'anniversaire qu'il avait dans la famille est effacé (procheRetire) et sa lecture lui est refusée ;
   // rien à signaler, l'appli le sort de la famille par ailleurs (même cas que « Famille illisible »).
-  }, (err) => { (err?.code === 'permission-denied' ? console.warn : console.error)('Anniversaires illisibles', err); }));
+  }, (err) => { (err?.code === 'permission-denied' ? console.warn : console.error)('Anniversaires illisibles', err); rates.birthdays = true; syncEmpty(); }));
 }
 
 export function stopAgenda() {

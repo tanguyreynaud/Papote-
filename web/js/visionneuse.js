@@ -95,7 +95,8 @@ export async function voirDocument(source) {
     ok();
   }));
   fermer.addEventListener('click', () => fenetre.close());
-  try {
+  const attente0 = corps.firstChild;
+  const ouvrir = async () => { try {
     let { octets, type } = source;
     if (!octets) {
       const r = await fetch(source.url);
@@ -123,8 +124,11 @@ export async function voirDocument(source) {
     imprimerB.disabled = !image && !pages.length;
     imprimerB.addEventListener('click', () => imprimer({ url, pdf: estPdf(type, nom), pages, image }));
   } catch (e) {
-    corps.replaceChildren(el('p', { class: 'error' }, 'Le document n\'a pas pu s\'ouvrir ici. Vérifiez la connexion, puis réessayez.'),
+    const encore = el('button', { type: 'button', class: 'secondary visionneuse-ailleurs' }, 'Réessayer');
+    encore.addEventListener('click', () => { corps.replaceChildren(attente0); ouvrir(); });
+    corps.replaceChildren(el('p', { class: 'error' }, 'Le document n\'a pas pu s\'ouvrir ici. Vérifiez la connexion.'), encore,
       ...(source.url ? [el('a', { class: 'secondary visionneuse-ailleurs', href: source.url, target: '_blank', rel: 'noopener' }, 'L\'ouvrir dans un nouvel onglet')] : []));
-  }
+  } };
+  await ouvrir();
   return fin;
 }
