@@ -14,12 +14,14 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.SystemClock;
 import android.provider.MediaStore;
 import android.provider.Settings;
 import android.view.ViewGroup;
 import android.webkit.CookieManager;
 import android.webkit.JavascriptInterface;
 import android.webkit.PermissionRequest;
+import android.webkit.RenderProcessGoneDetail;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceError;
@@ -109,6 +111,10 @@ public class Ouverture extends Activity {
     private String textePartage;
     /** Vidéos rendues légères par le téléphone (voir {@link VideoPrete}). */
     private VideoPrete videos;
+    /** Photos et fichiers enregistrés dans le téléphone (voir {@link Rangement}). */
+    private Rangement rangement;
+    /** Dernière fois qu'Android a fermé le moteur de la page (manque de mémoire). */
+    private static long moteurFermeLe;
 
     @SuppressLint("SetJavaScriptEnabled")
     @Override
@@ -129,6 +135,7 @@ public class Ouverture extends Activity {
             return WindowInsetsCompat.CONSUMED;
         });
         videos = new VideoPrete(this);
+        rangement = new Rangement(this);
         page = new WebView(this);
         page.setBackgroundColor(getColor(R.color.creme));
         // L'envoi continue quand l'appli passe derrière : Android garde le moteur de la page prioritaire.
@@ -176,6 +183,20 @@ public class Ouverture extends Activity {
             public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest req) {
                 WebResourceResponse video = servirVideo(req.getUrl());
                 return video != null ? video : servirPartage(req.getUrl());
+            }
+
+            // Android ferme le moteur de la page quand la mémoire manque (appareil photo ouvert, vieux téléphone). Sans
+            // réponse ici, c'est toute l'appli qui s'arrête : elle se rouvre, la page reprend ce qu'elle avait gardé.
+            @Override
+            public boolean onRenderProcessGone(WebView v, RenderProcessGoneDetail detail) {
+                long maintenant = SystemClock.elapsedRealtime();
+                boolean deuxFois = moteurFermeLe > 0 && maintenant - moteurFermeLe < 10_000;
+                moteurFermeLe = maintenant;
+                cadre.removeView(v);
+                v.destroy();
+                page = new WebView(Ouverture.this); // vide, le temps que l'écran se ferme (onPause, onDestroy s'en servent)
+                if (deuxFois) finish(); else recreate();
+                return true;
             }
 
             @Override
@@ -726,6 +747,15 @@ public class Ouverture extends Activity {
                 videos.annuler();
                 EnvoiService.suivre(Ouverture.this, "aucun", 0, 0, "", "");
             });
+        }
+
+        /**
+         * « Enregistrer » et « Tout télécharger » : le fichier arrive par morceaux (base64), {@link Rangement} le met
+         * dans la galerie ou les Téléchargements. Faux : la page dit calmement que ça n'a pas marché.
+         */
+        @JavascriptInterface
+        public boolean enregistrer(String id, String nom, String type, String morceau, boolean dernier) {
+            return rangement.morceau(id, nom, type, morceau, dernier);
         }
     }
 
