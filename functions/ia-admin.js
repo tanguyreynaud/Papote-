@@ -468,7 +468,7 @@ async function lireEtat(db, maintenant, { gestion = () => require('./gestion').r
   const peutEtre = (p, defaut) => Promise.resolve().then(p).catch((e) => { logger.warn('IA admin : lecture partielle', e.message); return defaut; });
   const [stockSnap, famillesSnap, simsSnap, commandesSnap] = await Promise.all([
     db.collection('stock').get(),
-    db.collection('families').select('name', 'abonnement.statut', 'abonnement.graceJusqua', 'abonnement.suspenduLe', 'abonnement.resiliationLe', 'abonnement.majLe').get(),
+    db.collection('families').select('name', 'abonnement.statut', 'abonnement.graceJusqua', 'abonnement.suspenduLe', 'abonnement.resiliationLe', 'abonnement.majLe').get().then(require('./compte-demo').sansDemo),
     db.collection('sims').get(),
     db.collection('commandes').get(),
   ]);
