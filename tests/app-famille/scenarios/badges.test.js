@@ -311,8 +311,7 @@ test('Navigateur : notifications pas encore demandées, pas de carte ni d\'essai
   });
   const { fid, tab } = await famillePayee(julie);
   await avecNumero(fid, tab);
-  await julie.page.reload();
-  await g.attendreVue(julie, 'view-home', 30_000);
+  await g.rechargerAccueil(julie, 30_000);
   await surveiller(julie);
 
   // Notifications jamais demandées : rien sur l'accueil à leur sujet (Tanguy, 23/12), aucune question posée.
@@ -365,8 +364,7 @@ test('Rien de dû : aucune carte ; une plus importante qui arrive sous le doigt 
   const julie = await banc.telephone('Julie');
   const { fid, tab } = await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie', numeroTablette: false }); // SIM sans numéro noté (23/12)
   const uid = (await g.liste(`families/${fid}/members`)).find((m) => m.email === 'julie@exemple.fr').id;
-  await julie.page.reload();
-  await g.attendreVue(julie, 'view-home', 30_000);
+  await g.rechargerAccueil(julie, 30_000);
   await julie.page.waitForTimeout(1500);
   assert.deepStrictEqual(await visibles(julie), [], 'photo, pas de numéro, pas de prélèvement à proposer : rien');
   // Rien à faire, dans un navigateur : « Installer Papote » seule, sans points.
@@ -402,8 +400,7 @@ test('Proche qui n\'est pas responsable : jamais le prélèvement ; la responsab
   await g.rejoindre(julie, fid, paul, { email: 'paul@exemple.fr', prenom: 'Paul' });
   await avecNumero(fid, tab);
   for (const t of [julie, paul]) {
-    await t.page.reload();
-    await g.attendreVue(t, 'view-home', 30_000);
+    await g.rechargerAccueil(t, 30_000);
   }
   await seule(julie, 'contact-encart', '1 / 2');
   await seule(paul, 'contact-encart', null);
@@ -425,8 +422,7 @@ test('Réglages > Ce téléphone : chaque toucher sur Notifications et « Ne man
   await avecNumero(fid, tab);
 
   // Navigateur sans notifications possibles (le banc les coupe) : l'interrupteur grisé dit pourquoi au toucher.
-  await julie.page.reload();
-  await g.attendreVue(julie, 'view-home', 30_000);
+  await g.rechargerAccueil(julie, 30_000);
   await g.ouvrirProfil(julie); // « Ce téléphone » est dans Réglages, « Mon profil » (20/11)
   // (au doigt sur le texte de la ligne : Playwright refuse de cliquer une ligne dont l'interrupteur est grisé)
   // « Besoin d'aide ? » et « La tablette / Mon profil » en haut de Réglages (20/11) : sur un iPhone SE, la ligne est

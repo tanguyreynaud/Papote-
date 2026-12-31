@@ -36,8 +36,7 @@ test('Offre sur la box : le code Wi-Fi est annoncé à l\'arrivée, le guide ne 
   // Tablette arrivée : « Réglons la tablette » à l'ouverture suivante.
   await acteurs.entrerDansLaFamille(tab);
   await carte.waitFor({ state: 'hidden' });
-  await julie.page.reload();
-  await g.attendreVue(julie, 'view-home', 30_000);
+  await g.rechargerAccueil(julie, 30_000);
   await julie.page.locator('.intro-back').waitFor({ timeout: 20_000 });
   await g.introSuivant(julie, 5);
   await capture(julie, 'box-guide-sos');

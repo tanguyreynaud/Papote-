@@ -389,8 +389,7 @@ test('chaîne normale : site au téléphone → paiement → Merci → appli →
   assert.match(enRoute[0].texte, /MR00000/, 'le numéro de suivi est dans l\'e-mail');
 
   // L'appli de Marie suit : la carte « en route ».
-  await p.reload();
-  await g.attendreVue(marie, 'view-home', 30_000);
+  await g.rechargerAccueil(marie, 30_000);
   await g.fermerAccueil(marie).catch(() => {});
   await capture(marie, 'appli-colis-en-route');
   const accueilEnRoute = await p.locator('#view-home').innerText();

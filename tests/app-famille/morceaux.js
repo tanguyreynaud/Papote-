@@ -56,6 +56,7 @@ const MORCEAUX = [
     'photos-multiples.test.js', 'renvoi.test.js', 'reseau-parcours.test.js', 'boite-noire-touchers.test.js',
     'installer-navigateurs.test.js',
     'signaler.test.js', // 25/12 (applis à installer : signaler, masquer, effacer ses envois)
+    'ecoute-reprise.test.js', 'rafraichir.test.js', // 29/12 (écoute rouverte après un refus, page rechargée)
   ],
   // 04/12 soir : 5e morceau (WebKit iPhone 15, morceau 3 coupé à 25 min tout vert, 84 essais verts, après les essais
   // d'interruptions et de réseau faible ; les quatre autres morceaux finissaient entre 19 et 20 min).

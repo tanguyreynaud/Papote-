@@ -20,8 +20,7 @@ test('un proche arrive dans une famille en pause, puis arrêtée après un déc�
     await famille.update(etat);
     await s.calme();
     await paul.page.evaluate(() => { localStorage.removeItem('papote.guideVu'); localStorage.removeItem('papote.premierEnvoi'); });
-    await paul.page.reload();
-    await g.attendreVue(paul, 'view-home', 30_000);
+    await g.rechargerAccueil(paul, 30_000);
     await paul.page.waitForTimeout(2500);
   };
   await ouvrir({ 'abonnement.statut': 'suspendu' });
@@ -38,8 +37,7 @@ test('tablette déjà réglée puis sortie de la famille : l\'accueil ne redit p
   await g.attendreBase(async () => (await g.lire(`families/${fid}`)).reglee === true, 'réglages vus');
   for (const m of (await s.db.collection(`families/${fid}/members`).get()).docs) if (m.get('role') === 'tablette') await m.ref.delete();
   await s.calme();
-  await julie.page.reload();
-  await g.attendreVue(julie, 'view-home', 30_000);
+  await g.rechargerAccueil(julie, 30_000);
   await julie.page.waitForTimeout(3000);
   assert.strictEqual(await julie.page.locator('#attente-tablette').isVisible(), false);
   assert.strictEqual(await julie.page.evaluate(() => document.body.classList.contains('attente-tab')), false);

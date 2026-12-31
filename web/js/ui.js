@@ -1221,6 +1221,9 @@ export function fonduNouveaux(liste, cles) {
   [...liste.children].forEach((e, i) => { if (cles[i] != null) cleDe.set(e, cles[i]); });
   const avant = dejaVues.get(liste);
   dejaVues.set(liste, new Set(cles.filter((c) => c != null)));
+  // Page rechargée : la copie de la page est encore dessus (rafraichir.js). Ces lignes étaient déjà à l'écran, elles n'arrivent pas
+  // une deuxième fois (Tanguy, 29/12 : « c'est l'ancien message qui a un effet »).
+  if (document.getElementById('rafraichir')) return;
   const debuts = enArrivee.get(liste) || new Map();
   enArrivee.set(liste, debuts);
   const maintenant = performance.now();

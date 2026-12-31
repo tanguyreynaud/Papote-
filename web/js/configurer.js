@@ -167,8 +167,9 @@ export function ouvrirConfigurer(d) {
     action.textContent = 'C\'est fait';
     if (points[ici]) points[ici].className = 'fait';
     await new Promise((r) => setTimeout(r, bouger ? 650 : 300));
-    enRelais = false;
-    await aller(prochaine());
+    // Libre seulement une fois l'étape suivante à l'écran : une relecture pendant le fondu comptait celle-ci deux fois et
+    // sautait la suivante (29/12).
+    try { await aller(prochaine()); } finally { enRelais = false; }
   }
 
   // Relit ce que le téléphone et la fiche disent maintenant (retour des réglages, code SMS validé…).

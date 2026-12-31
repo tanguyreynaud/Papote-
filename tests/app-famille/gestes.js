@@ -479,8 +479,7 @@ async function installer(t, tab, options = {}) {
 async function familleRelieeParPapote(t, tab, { nom = 'Mamie Emma' } = {}) {
   const compte = await banc.admin.auth().getUserByEmail(t.email);
   const fid = await acteurs.installer({ uid: compte.uid, email: t.email, prenom: t.prenom || 'Julie' }, tab, { nom });
-  await t.page.reload();
-  await attendreVue(t, 'view-home', 30_000);
+  await rechargerAccueil(t, 30_000);
   await fermerAccueil(t);
   return fid;
 }
@@ -1180,7 +1179,29 @@ async function toutTelecharger(t, { ligne = 0, bouton = null, parties = 1 } = {}
   return Promise.all(fichiers.map(async (d) => ({ nom: d.suggestedFilename(), chemin: await d.path() })));
 }
 
+/** Recharge la page puis revient à l'accueil. Rechargée, l'appli reste sur la même page (Tanguy, 29/12 ; rafraichir.test.js) :
+ *  c'est la page d'avant qui revient, ou l'accueil ; toute autre page est une erreur. */
+async function rechargerAccueil(t, delai = 20_000) {
+  const visible = () => [...document.querySelectorAll('main > section, main > #loading')].filter((e) => !e.hidden).map((e) => e.id).join('+');
+  const avant = await t.page.evaluate(visible);
+  await t.page.reload();
+  await t.page.waitForFunction((ok) => {
+    const v = [...document.querySelectorAll('main > section, main > #loading')].filter((e) => !e.hidden).map((e) => e.id).join('+');
+    return !document.getElementById('rafraichir') && ok.includes(v);
+  }, [avant, 'view-home'].filter((v) => v && v !== 'loading'), { timeout: delai }).catch(() => {});
+  // Jusqu'à l'accueil comme la personne : la barre du bas, ou la flèche retour des pages sans barre (Abonnement, puis Profil).
+  for (let i = 0; i < 3 && await t.page.evaluate(visible) !== 'view-home'; i++) {
+    const v = await t.page.evaluate(visible);
+    const barre = t.page.locator('#nav [data-tab="home"]');
+    if (await barre.isVisible()) await barre.click();
+    else await t.page.locator(`#${v} .back`).first().click();
+    await t.page.waitForFunction((x) => document.getElementById(x)?.hidden, v, { timeout: 10_000 });
+  }
+  await attendreVue(t, 'view-home', delai);
+}
+
 module.exports = {
+  rechargerAccueil,
   fait,
   ouvrirCarte,
   boutonFenetre,

@@ -1,7 +1,7 @@
 // Agenda côté famille : rappels (créer, lister, supprimer, voir quand Mamie a confirmé)
 // et anniversaires de la famille, que la tablette rappelle le jour J.
 import {
-  db, doc, getDoc, collection, onSnapshot, serverTimestamp, writeBatch, bumpRev, deleteField, updateDoc, increment,
+  db, doc, getDoc, collection, ecouter, serverTimestamp, writeBatch, bumpRev, deleteField, updateDoc, increment,
 } from './firebase.js';
 import { notice, chooseAction, fonduNouveaux, glisserDebut, hauteurDouce, partir, heureFr, deOuD, questionFaire, Rate, GARDE } from './ui.js';
 import { ajouterAMonAgenda, noteAgenda, premierJour } from './mon-agenda.js';
@@ -922,7 +922,7 @@ export function startAgenda(current, onChange, preparer = null, onAnniversaires 
   $('rem-date').value = todayKey();
   syncRepeatFields();
   stopAgenda();
-  stops.push(onSnapshot(collection(db, 'families', session.fid, 'reminders'), (snap) => {
+  stops.push(ecouter(collection(db, 'families', session.fid, 'reminders'), {}, (snap) => {
     const all = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
     // Rappels « une seule fois » dont le jour est passé : effacés automatiquement (un rappel arrivé à sa date de fin est gardé).
     const today = todayKey();
@@ -938,14 +938,14 @@ export function startAgenda(current, onChange, preparer = null, onAnniversaires 
     reminders = all.filter((r) => !past.includes(r));
     renderReminders();
     onChange?.(reminders);
-  }, (err) => (err?.code === 'permission-denied' ? console.warn : console.error)('Rappels illisibles', err)));
-  stops.push(onSnapshot(collection(db, 'families', session.fid, 'birthdays'), (snap) => {
+  }, (err) => { (err?.code === 'permission-denied' ? console.warn : console.error)('Rappels illisibles', err); }));
+  stops.push(ecouter(collection(db, 'families', session.fid, 'birthdays'), {}, (snap) => {
     birthdays = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
     renderBirthdays();
     onAnniversaires?.(birthdays); // la cloche : « Paul a ajouté l'anniversaire de Léo »
   // Proche retiré : l'anniversaire qu'il avait dans la famille est effacé (procheRetire) et sa lecture lui est refusée ;
   // rien à signaler, l'appli le sort de la famille par ailleurs (même cas que « Famille illisible »).
-  }, (err) => (err?.code === 'permission-denied' ? console.warn : console.error)('Anniversaires illisibles', err)));
+  }, (err) => { (err?.code === 'permission-denied' ? console.warn : console.error)('Anniversaires illisibles', err); }));
 }
 
 export function stopAgenda() {

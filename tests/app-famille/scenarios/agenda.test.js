@@ -111,6 +111,9 @@ test('Rappels : ajout, erreurs, modification, pause, confirmation par la tablett
   // Sauter seulement la prochaine fois (ap13, 19/12) : le Kiné (mardi et vendredi 14 h 30) ne sonnera pas au prochain
   // mardi ou vendredi, puis sonne à nouveau. La tablette suit enPauseJusquau, rien d'autre.
   // À l'heure de Paris, comme la page.
+  // Un mardi ou un vendredi entre 14 h 30 et 15 h 30, la tablette montre encore le Kiné et l'appli ne propose pas de
+  // le sauter (voulu) : Mamie l'a confirmé, pour que l'essai passe à toute heure.
+  await s.db.doc(`families/${fid}/reminders/${k.id}`).update({ lastAck: `${jour(0)}T14:31` });
   const prochain = (() => {
     const p = Object.fromEntries(new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Paris', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
       .formatToParts(new Date()).map((x) => [x.type, x.value]));

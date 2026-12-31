@@ -9,6 +9,7 @@ import {
   doc, getDoc, getDocFromServer, setDoc, updateDoc, deleteDoc, collection, query, orderBy, limit,
   onSnapshot, addDoc, serverTimestamp, writeBatch, increment, deleteField, runTransaction,
 } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-firestore.js';
+import { ecouteDurable } from './ecoute.js';
 
 let DANS_APPLI_ANDROID = false;
 try { DANS_APPLI_ANDROID = document.referrer.startsWith('android-app://fr.mapapote.famille') || sessionStorage.getItem('papote.app') === '1'; } catch (e) { /* rien */ }
@@ -370,6 +371,11 @@ export async function leaveFamily(fid, uid) {
       || (await getDocFromServer(doc(db, 'families', fid, 'members', uid)).catch(() => null))?.exists() !== false) throw err;
   }
   saveFamilyId(null);
+}
+
+/** Comme onSnapshot, mais rouverte toute seule après un refus (ecoute.js). erreur(err) rend false pour en rester là. */
+export function ecouter(cible, options, recu, erreur) {
+  return ecouteDurable((rate) => onSnapshot(cible, options, recu, rate), erreur);
 }
 
 /** Membres en temps réel ; fromCache dit si les données viennent du cache (pas encore du serveur). */

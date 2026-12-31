@@ -23,7 +23,7 @@ import {
   getStorage, ref, uploadBytesResumable, getDownloadURL, deleteObject,
 } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-storage.js';
 import {
-  db, doc, getDoc, setDoc, updateDoc, deleteDoc, collection, onSnapshot, writeBatch, serverTimestamp, bumpRev, increment, deleteField,
+  db, doc, getDoc, setDoc, updateDoc, deleteDoc, collection, onSnapshot, ecouter, writeBatch, serverTimestamp, bumpRev, increment, deleteField,
   ecrireMaintenant, horsReseau, PasDeReseauError, loadMembership, joinFamily, familleDuCode, leaveFamily, watchMembers, currentUser, savedFamilyId, saveFamilyId,
   addPost, deletePost, loadMedia, formatCode, normalizeCode, toDate, CodeInconnuError,
   MAX_VIDEO_CHUNKS, VIDEO_CHUNK,
@@ -39,6 +39,7 @@ import { poserScene, poserTitre, repondreScene, suivreMoi, erreurDouce, peindreC
 import { habillerLesListes, fermerListeOuverte } from './listes.js';
 import { poserSansCoupure } from './ui.js'; // le petit message en bas d'écran
 import { chercherVilles, sorteDeRecherche, detailVille } from './villes.js';
+import { garderEcran, ecranGarde, rendreEcran } from './rafraichir.js';
 habillerLesListes();
 import { silenceTolereMs } from './silence.js';
 import { messagesRapides } from './messages-rapides.js';
@@ -507,6 +508,7 @@ function show(view, barre = false) {
     || (barre && `view-${b.dataset.page}` === view) || (reglages && b.id === 'nav-reglages')));
   // De retour sur l'accueil : Réglages rouvrira sur son premier choix (toujours le même écran au même bouton).
   if (view === 'view-home') reglagesPanneau = 'tablette';
+  if (VUES_PARCOURS.includes(view)) rendreEcran(null); // rechargée, mais il faut se connecter
   if (reglages) majReglagesChoix(view); else indicateurChoix = null; // revenu sur Réglages : le fond est déjà posé
   // « Ce téléphone » (notifications, petits rappels) est dans « Mon profil » : à jour à chaque ouverture.
   if (view === 'view-profile' && session?.family) { renderPhoneCard(); renderRappelsPhotos(); }
@@ -744,9 +746,9 @@ const PAGES = {
   messages: () => { poserMessagesRapides(); verifierLimiteMessages(); return pageQuiCharge('messages', 'Chargement des messages…', renderMessages, watchMessages); },
   agenda: () => null,
   pair: () => { resetPairing(); return () => { stopPair?.(); stopPair = null; }; },
-  settings: () => { renderSettings(); majReglagesChoix('view-settings'); return null; },
+  settings: () => { renderSettings(); relireFin(); majReglagesChoix('view-settings'); return null; },
   invite: () => { renderSettings(); ouvrirInviter(); return null; },
-  abonnement: () => { renderFactures(); return null; },
+  abonnement: () => { renderFactures(); relireFin(); return null; },
   donnees: () => { majSupprimerCompte(); return null; },
 };
 
@@ -792,6 +794,29 @@ function goHome() {
   // Sans abonnement, rien n'est utilisable : une page claire à la place de l'accueil.
   if (sansAbonnement()) { renderSansAbo(); show('view-sans-abo'); } else show('view-home');
 }
+
+// Page rechargée : on rouvre celle où l'on était, avec la même entrée d'historique (« retour » mène au même endroit
+// qu'avant). Une fenêtre d'envoi ou un réglage à part : l'accueil, comme avant, où ce qui était commencé se rouvre.
+const VUES_A_ROUVRIR = ['photos', 'videos', 'messages', 'agenda', 'anniversaires', 'settings', 'abonnement', 'donnees'];
+function rouvrirEcran() {
+  const e = history.state;
+  if (!ecranGarde() || !e || e.sheet || sansAbonnement() || window.PapoteNatif) return false;
+  if (['profile', 'support', 'notifs'].includes(e.vue)) {
+    show(`view-${e.vue}`, !!e.barre);
+    if (e.vue === 'support') majVersionAide();
+  } else if (VUES_A_ROUVRIR.includes(e.page)) {
+    if (e.page === 'settings' && e.panneau && e.panneau !== 'profil') reglagesPanneau = e.panneau;
+    openPage(e.page, false, !!e.onglet);
+  } else return false;
+  if (e.viewer) { retoursAnnules++; history.back(); } // la photo en grand est refermée : son entrée aussi
+  return true;
+}
+// Ce qui est à l'écran en partant : une page de la famille, jamais la connexion ni un appel.
+garderEcran(() => {
+  if (!session?.family || !$('call').hidden || !$('incoming').hidden) return null;
+  const v = VIEWS.find((id) => !$(id).hidden);
+  return v && v !== 'loading' && !VUES_PARCOURS.includes(v) ? $(v) : null;
+});
 
 function sansAbonnement() {
   return session?.family?.abonnement?.statut === 'aucun';
@@ -1595,18 +1620,20 @@ function watchType(types, max, rendre, reponse) {
     if (!pareil) rendre(snap);
     reponse?.(serveurSeul || !snap.metadata.fromCache);
   };
-  let stop = onSnapshot(
+  let secours = null;
+  const direct = ecouter(
     query(posts, where('type', 'in', types), orderBy('createdAt', 'desc'), limit(max)), { includeMetadataChanges: true },
     suivre((snap) => callback(read(snap))),
     (err) => {
-      if (err.code !== 'failed-precondition') { console.error('Lecture des envois impossible', err); reponse?.(true); return; }
+      if (err.code !== 'failed-precondition') { console.error('Lecture des envois impossible', err); reponse?.(true); return true; }
       dernier = '';
-      stop = onSnapshot(query(posts, orderBy('createdAt', 'desc'), limit(150)), { includeMetadataChanges: true }, suivre((snap) => {
+      secours = ecouter(query(posts, orderBy('createdAt', 'desc'), limit(150)), { includeMetadataChanges: true }, suivre((snap) => {
         callback(read(snap).filter((p) => types.includes(p.type)).slice(0, max));
-      }, true), (e) => console.error('Lecture des envois impossible', e));
+      }, true), (e) => { console.error('Lecture des envois impossible', e); });
+      return false; // la lecture de secours la remplace
     },
   );
-  return () => { finMasques(); stop(); };
+  return () => { finMasques(); direct(); secours?.(); };
 }
 
 // Date courte, toujours sur une ligne dans la carte d'une photo ou d'une vidéo, même à côté de « Envoyé, pas vu » :
@@ -4894,6 +4921,7 @@ function rechargerSiLibre() {
     if (Date.now() - (+localStorage.getItem('papote.majRechargee') || 0) < 600_000) return;
     localStorage.setItem('papote.majRechargee', String(Date.now()));
   } catch { return; /* sans mémoire locale, pas de garde-fou contre une boucle : on ne recharge pas */ }
+  try { sessionStorage.setItem('papote.discret', '1'); } catch { /* la fine barre se verra */ }
   location.reload();
 }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') verifierMiseAJour(); });
@@ -7491,6 +7519,7 @@ $('call-retourner').addEventListener('click', async () => {
   if (!currentCall || !currentCall.retourner) { b.hidden = true; return; }
   if (retournement) return;
   retournement = true;
+  const touche = Date.now();
   b.setAttribute('aria-busy', 'true');
   const appel = currentCall;
   try {
@@ -7511,7 +7540,8 @@ $('call-retourner').addEventListener('click', async () => {
       setTimeout(() => { if (/pas pu changer/.test($('call-status').textContent)) setCallStatus(''); }, 3000);
     }
   } finally {
-    retournement = false;
+    // Double appui sur un téléphone rapide : le 2e toucher arrivait après le changement et remettait la première caméra.
+    setTimeout(() => { retournement = false; }, Math.max(0, 600 - (Date.now() - touche)));
     b.removeAttribute('aria-busy');
   }
 });
@@ -8273,7 +8303,7 @@ function watchInvitations() {
   invitationsRecues = null;
   invitationsAffichees = null;
   if (!amFamilyAdmin()) return;
-  stopInvitations = onSnapshot(collection(db, 'families', session.fid, 'invitations'), (snap) => {
+  stopInvitations = ecouter(collection(db, 'families', session.fid, 'invitations'), {}, (snap) => {
     // Une personne invitée qui est déjà dans la famille (arrivée par le code, par exemple) :
     // son invitation n'a plus lieu d'être, on l'efface.
     const deja = new Set(allMembers.map((m) => (m.email || '').toLowerCase()).filter(Boolean));
@@ -9209,6 +9239,17 @@ async function useOrderCodeFromSite(statut, owner) {
 
 let finCle = null;
 let finInfo = null;
+let finLuLe = 0;
+let finRatee = false;
+let finFamille = null;
+const FIN_RELIRE_MS = 5 * 60_000;
+// Retour de la tablette, remboursement : calculés par le serveur, sans écoute en direct. Relus en ouvrant les Réglages
+// ou « Abonnement et paiement » quand la réponse a plus de 5 minutes, ou n'est pas venue ; l'écran ne montre rien.
+function relireFin() {
+  if (!session?.family?.abonnement || !(finRatee || Date.now() - finLuLe > FIN_RELIRE_MS)) return;
+  finCle = null;
+  renderFinDeContrat(session.family.abonnement);
+}
 let resilierPossible = false; // calculé par renderAbonnement
 const euros = (centimes) => `${(centimes / 100).toLocaleString('fr-FR', { minimumFractionDigits: centimes % 100 ? 2 : 0 })} €`;
 const jourMois = (ms) => avec1er(new Date(ms).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' }));
@@ -9258,8 +9299,15 @@ async function renderFinDeContrat(abo) {
     finInfo = null;
   } else if (cle !== finCle) {
     finCle = cle;
-    try { finInfo = await finDeContrat(session.fid); } catch (err) { console.warn('Fin de contrat illisible', err); finInfo = null; }
+    finLuLe = Date.now();
+    const { fid } = session;
+    let lu;
+    // Pas de réponse : ce qu'on savait de cette famille reste affiché.
+    try { lu = await finDeContrat(fid); } catch (err) { console.warn('Fin de contrat illisible', err); }
     if (cle !== finCle) return;
+    finRatee = lu === undefined;
+    finInfo = finRatee ? (finFamille === fid ? finInfo : null) : lu;
+    finFamille = fid;
   }
   if (finInfo?.restitution) $('btn-garder').hidden = true;
   renderRetard();
@@ -11794,7 +11842,7 @@ $('nom-prepare').addEventListener('submit', async (e) => {
 let stopFamily = null;
 function watchFamily() {
   stopFamily?.();
-  stopFamily = onSnapshot(doc(db, 'families', session.fid), (snap) => {
+  stopFamily = ecouter(doc(db, 'families', session.fid), {}, (snap) => {
     if (!snap.exists()) return;
     // Le document tel qu'il est : un champ effacé par le serveur disparaît aussi ici (nomAChoisir effacé quand le
     // nom de la famille préparée est donné ; gardé par une fusion, « Comment appelez-vous la personne ? » restait).
@@ -14529,12 +14577,6 @@ async function entrerDansLAppli() {
   const ouverte = session;
   await Promise.race([Promise.all([membresServeur, install]), new Promise((ok) => setTimeout(ok, 1500))]);
   if (session !== ouverte) return;
-  goHome();
-  prechargerQr();
-  const messageRecent = reprendreBrouillonMessage();
-  renderOutbox();
-  flushOutbox();
-  annoncerDemande();
   // Arrivé par un lien (e-mail « Merci ! », mandat SEPA, « Rappeler », notification « Une photo ? ») : ce lien passe
   // d'abord. Le petit guide de bienvenue ne s'ouvre pas par-dessus (vrai iPhone, 03/12 : deux fenêtres l'une sur
   // l'autre sur un nouveau téléphone) ; il attend la prochaine ouverture de l'appli.
@@ -14542,7 +14584,15 @@ async function entrerDansLAppli() {
   try { retourPaiement = localStorage.getItem(ABO_OK_KEY) === '1'; } catch (e) { /* rien */ }
   const parLien = sharedPending || sepaOkPending || payeurOkPending || regleOkPending || appelerPending || rappelerPending || reglagesPending
     || abonnementPending || envoyerPending || !!voirPending || avisPending || retourPaiement;
-  if (!parLien && !document.querySelector('.dialog-back:not(.closing)')) {
+  const rouvert = !parLien && rouvrirEcran();
+  if (!rouvert) goHome();
+  rendreEcran($(VIEWS.find((v) => !$(v).hidden)));
+  prechargerQr();
+  const messageRecent = reprendreBrouillonMessage();
+  renderOutbox();
+  flushOutbox();
+  annoncerDemande();
+  if (!parLien && !rouvert && !document.querySelector('.dialog-back:not(.closing)')) {
     // Applis Papote : « Configurer votre téléphone » une fois, avant tout le reste (Tanguy, 23/12) ; le petit guide
     // vient ensuite, s'il a encore lieu d'être.
     const config = configurationTelephone();

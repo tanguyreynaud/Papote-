@@ -97,8 +97,7 @@ test('SOS sans réponse puis 2e essai : téléphone sans réseau pendant la sonn
   await julie.page.locator('#incoming').waitFor({ state: 'visible', timeout: 30_000 });
 
   // Page rechargée pendant la sonnerie : ça sonne encore.
-  await julie.page.reload();
-  await g.attendreVue(julie, 'view-home');
+  await g.rechargerAccueil(julie);
   await julie.page.locator('#incoming').waitFor({ state: 'visible', timeout: 20_000 });
 
   // Personne ne répond : la sonnerie s'arrête, la tablette réessaie aussitôt (2e essai), qui sonne à nouveau.

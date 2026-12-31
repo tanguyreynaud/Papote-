@@ -16,7 +16,7 @@ const PRECACHE = [
   'js/push.js', 'js/video.js', 'js/autorisations.js', 'js/boite-noire.js', 'js/agenda.js', 'js/mon-agenda.js', 'js/abonnement.js', 'js/prix-formule.js', 'js/compte.js', 'js/notifs.js',
   'js/parcours.js', 'js/email-correcteur.js', 'js/sim.js', 'js/frequences.js', 'js/gestion-api.js', 'js/silence.js', 'js/messages-rapides.js', 'js/suite.js', 'js/impaye.js', 'js/reclamation.js', 'js/retard.js', 'vendor/qrcode.js',
   // retour.js manquait (02/12) : après une seule visite, l'appli ne s'ouvrait pas sans réseau (tests/copie-hors-ligne.test.js).
-  'js/retour.js', 'js/reactions.js', 'js/zip.js', 'js/villes.js', 'js/vieux-navigateur.js', 'js/renfort-voix.js',
+  'js/retour.js', 'js/reactions.js', 'js/zip.js', 'js/villes.js', 'js/ecoute.js', 'js/rafraichir.js', 'js/vieux-navigateur.js', 'js/renfort-voix.js',
   // Page « Inviter la famille » (29/12) : ce que montre la tablette dessinée.
   'img/tablette-plage.webp', 'img/tablette-pluie.webp', 'img/tablette-repas.webp',
   // Applis Papote (23/12) : pont Android et page « Configurer votre téléphone ».

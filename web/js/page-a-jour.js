@@ -13,7 +13,11 @@ async function reprendre() {
     const rep = await fetch('/', { cache: 'no-store' });
     const page = rep.ok ? numero(new DOMParser().parseFromString(await rep.text(), 'text/html')) : '';
     // La bonne page est là, gardée : le rechargement la rend même si le réseau traîne encore. Sinon on ne recharge pas.
-    if (page === PAGE) { setTimeout(() => location.reload(), 300); return; }
+    if (page === PAGE) {
+      try { sessionStorage.setItem('papote.discret', '1'); } catch (e) { /* la fine barre se verra */ }
+      setTimeout(() => location.reload(), 300);
+      return;
+    }
   } catch (e) { /* pas de réseau : on redemande */ }
   setTimeout(reprendre, 5000);
 }
