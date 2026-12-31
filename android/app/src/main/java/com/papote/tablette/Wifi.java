@@ -188,6 +188,8 @@ final class Wifi {
     boolean connect(String ssid, String password) {
         refus = "";
         demande = ssid;
+        // Un réseau essayé avant, au signal plus fort, ne reprend pas la main pendant cette connexion (31/12).
+        derniereRelance = android.os.SystemClock.elapsedRealtime();
         try {
             ecouterRefus();
             WifiManager wm = wm();
@@ -365,7 +367,7 @@ final class Wifi {
     // déjà enregistré qui est visible, au plus une fois toutes les 2 minutes.
     private static final int SIGNAL_MIN_DBM = -85;
     private static final long RELANCE_MS = 2 * 60_000;
-    private long derniereRelance;
+    private static volatile long derniereRelance; // commun à l'écran et à la synchronisation
 
     @SuppressWarnings({"deprecation", "MissingPermission"})
     private void relancerConnexion() {

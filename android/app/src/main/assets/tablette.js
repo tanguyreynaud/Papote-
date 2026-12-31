@@ -1892,11 +1892,13 @@
     if (status.state === 'ok' && etatAvant && etatAvant !== 'ok' && window.papoteAppelsRejoindre) {
       try { window.papoteAppelsRejoindre(); } catch (e) { }
     }
-    if (status.state === 'ok' && etatAvant === 'welcome') noterArrivee();
+    if (status.state === 'ok' && etatAvant === 'welcome') { noterArrivee(); wakeUntil = Date.now() + WAKE_MS; } // l'accueil se voit, même la nuit
     etatAvant = status.state;
     // Première installation chez le client : nom, wifi, puis appairage (bienvenue.js).
     if (window.PapoteBienvenue) {
       // Pas encore de famille (ou remise sur Bienvenue) : pas d'écran « en pause » d'une famille d'avant.
+      // Quelqu'un vient de l'allumer chez elle : l'écran reste, même la nuit (updateSleep).
+      if (!chezPapote && status.state === 'welcome' && status.step === 'voyage') wakeUntil = Date.now() + WAKE_MS;
       chezPapote = status.state === 'welcome' && (status.step === 'atelier' || status.step === 'voyage') ? status : null;
       if (status.state === 'welcome') {
         setPaused('');
@@ -2054,6 +2056,8 @@
     bonjourEtat = 0;
     clearTimeout(bonjourGarde);
     if (window.PapoteBienvenue) window.PapoteBienvenue.hide();
+    // Pas encore arrivée : sous l'appel, l'écran de l'arrivée, jamais un accueil vide.
+    if (chezPapote && window.PapoteBienvenue) window.PapoteBienvenue.show(chezPapote);
     clearTimeout(bonjourRetard);
     bonjourRetard = setTimeout(bonjourSiDemande, 3000);
   }
@@ -2753,7 +2757,8 @@
     var showIt = offlineSince && now - offlineSince > (dejaEnLigne ? 60000 : 10000) && !st.mobile;
     // Tablette qui démarre sans internet ni données de la famille (par exemple une tablette de
     // remplacement arrivée chez le client) : l'écran du wifi s'ouvre tout de suite, une fois.
-    if (!st.internet && !st.mobile && !hasData && !wifiAutoOpened && window.PapoteBienvenue) {
+    // Pas avant de savoir où en est la tablette, ni pendant son arrivée : il passait devant « Bonjour » (31/12).
+    if (!st.internet && !st.mobile && !hasData && !wifiAutoOpened && etatAvant && !chezPapote && window.PapoteBienvenue) {
       wifiAutoOpened = true;
       // Reliée à sa famille, mais sans aucun envoi encore : l'écran se ferme comme les autres au bout de 3 minutes, sinon
       // il retenait les rappels et cachait le SOS tant que la box restait éteinte (vérification du 30/12 soir).
@@ -6049,6 +6054,7 @@
     return veille.active ? inHours(min, (veille.de + 22 * 60) % (24 * 60), veille.a) : inHours(min, 21 * 60, 7 * 60);
   }
   var WAKE_MS = 120000;
+  var ARRIVEE_VEILLE_MS = 10 * 60000;
   var wakeUntil = 0;
   var asleep = false;
   var sleepScreen = null;
@@ -6070,7 +6076,10 @@
     // Un jeu ouvert garde ses 5 minutes sans toucher, comme en journée (24/12 : l'écran s'éteignait au bout de 2 minutes
     // pendant qu'elle réfléchissait). Ensuite l'accueil revient (resetIdle), et l'écran s'éteint.
     var delaiJeu = isShown('view-jeux') ? JEUX_MS - WAKE_MS : 0;
-    var should = night && Date.now() > wakeUntil + delaiJeu && !somethingToShow();
+    // Arrivée en cours (Bonjour, Wi-Fi, attente) : 10 minutes sans toucher. Allumée à 23 h 30, elle s'éteignait en plein
+    // « Bonjour », ou pendant qu'on tapait le mot de passe du Wi-Fi (31/12).
+    var delaiArrivee = chezPapote && chezPapote.step === 'voyage' ? ARRIVEE_VEILLE_MS - WAKE_MS : 0;
+    var should = night && Date.now() > wakeUntil + Math.max(delaiJeu, delaiArrivee) && !somethingToShow();
     if (should === asleep) return;
     asleep = should;
     // Papote relancée la nuit (mise à jour à distance) : le logo du démarrage, sur fond crème, passait par-dessus
@@ -6135,6 +6144,7 @@
     // Le toucher qui rallume l'écran ne déclenche rien d'autre.
     on(sleepScreen, 'touchstart', function (e) { e.preventDefault(); e.stopPropagation(); wakeScreen(); });
     on(document, 'touchstart', function () { if (!asleep) wakeUntil = Date.now() + WAKE_MS; });
+    on(document, 'input', function () { if (!asleep) wakeUntil = Date.now() + WAKE_MS; }); // le clavier d'Android ne touche pas la page
     setInterval(updateSleep, 1000);
     updateSleep();
     // Sans réglages de la famille au bout de 10 s (pas encore de copie sur la tablette), la veille par
