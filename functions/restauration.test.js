@@ -17,7 +17,7 @@ test('liste des déclencheurs Firestore : tous connus (un nouveau doit être ajo
   assert.deepStrictEqual(declencheurs.map(([n]) => n).sort(), [
     'appelsManques', 'appelsSonnerie', 'badgeFamille', 'badgeMembre', 'commandeModifiee', 'compterProches', 'compteurPhotosAjout', 'compteurPhotosRetrait', 'envoiVu', 'gestionJumelage', 'jetonUnique', 'journalTablette', 'jumelageAutomatique',
     'membreAccepte', 'menageEnvoiSupprime', 'nouveauMembre', 'nouvelleFamille', 'procheRetire', 'quotaEnvois', 'reveilAppel', 'reveilFamille', 'reveilMembres', 'reveilOrdre',
-    'reveilPing', 'reveilVersion', 'simInstallation', 'tabletteVoleeSuite', 'telephoneAppels', 'voixAnniversaire', 'voixBonjour', 'voixEnvoi', 'voixRappel',
+    'reveilPing', 'reveilVersion', 'simInstallation', 'stockRelie', 'tabletteVoleeSuite', 'telephoneAppels', 'voixAnniversaire', 'voixBonjour', 'voixEnvoi', 'voixRappel',
   ]);
   // Aucun fichier ne prend les déclencheurs directement chez firebase-functions (sauf base.js qui les enveloppe).
   const directs = fs.readdirSync(__dirname).filter((f) => f.endsWith('.js') && !f.endsWith('.test.js') && f !== 'base.js')

@@ -59,16 +59,16 @@
   // reprend, efface le fragment, puis ouvre l'écran dès que la personne est connectée.
   var APPLI = 'https://app.mapapote.fr/';
   var CLE_SUITE = 'papote-support-suite';
-  var SUITE_MESSAGES = 6, SUITE_CARACTERES = 1200, SUITE_MINUTES = 30;
+  var SUITE_MINUTES = 30;
   function versBase64(texte) {
     return btoa(unescape(encodeURIComponent(texte))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
   }
   function depuisBase64(code) {
     return decodeURIComponent(escape(atob(code.replace(/-/g, '+').replace(/_/g, '/'))));
   }
-  function lienAppli(nom, messages) {
-    var m = messages.slice(-SUITE_MESSAGES).map(function (x) { return { r: x.role === 'user' ? 'u' : 'a', c: String(x.content).slice(0, SUITE_CARACTERES) }; });
-    return APPLI + '#chat=' + versBase64(JSON.stringify({ a: nom, m: m }));
+  // Seulement l'écran à ouvrir : n'importe qui peut écrire un lien, la conversation n'y voyage donc jamais.
+  function lienAppli(nom) {
+    return APPLI + '#chat=' + versBase64(JSON.stringify({ a: nom }));
   }
   // Fragment #chat=… lu une seule fois : rien n'en est gardé s'il est mal formé.
   function lireSuite() {
@@ -80,11 +80,7 @@
     } catch (e) { /* adresse inchangée */ }
     try {
       var d = JSON.parse(depuisBase64(trouve[1]));
-      var messages = (Array.isArray(d.m) ? d.m : []).slice(-SUITE_MESSAGES).filter(function (x) {
-        return x && (x.r === 'u' || x.r === 'a') && typeof x.c === 'string' && x.c.trim();
-      }).map(function (x) { return { role: x.r === 'u' ? 'user' : 'assistant', content: x.c.slice(0, SUITE_CARACTERES) }; });
-      while (messages.length && messages[0].role !== 'user') messages.shift();
-      return { ecran: Object.prototype.hasOwnProperty.call(ECRANS, d.a) ? d.a : null, messages: messages };
+      return Object.prototype.hasOwnProperty.call(ECRANS, d.a) ? { ecran: d.a } : null;
     } catch (e) { return null; }
   }
 
@@ -128,6 +124,7 @@
     '@keyframes ps-monte{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}' +
     '@keyframes ps-glisse{from{transform:translateY(100%)}to{transform:none}}' +
     '@keyframes ps-eclaire{0%,100%{border-color:var(--ps-ligne);box-shadow:none}35%{border-color:var(--ps-indigo);box-shadow:0 0 0 3px var(--ps-doux)}}' +
+    '.ps-saisie textarea::placeholder{color:#67616f;opacity:1}' +
     '.ps-saisie textarea.ps-vide{animation:ps-eclaire .7s ease-out}' +
     '@keyframes ps-fondu{from{opacity:0}to{opacity:1}}' +
     '@media (prefers-reduced-motion:no-preference){.ps-panneau.ps-ouvert{animation:ps-monte .22s cubic-bezier(.2,.7,.2,1)}.ps-msg,.ps-rappel{animation:ps-monte .25s ease-out}.ps-bouton{animation:ps-fondu .2s ease-out;transition:background-color .15s,scale .1s,opacity .2s,visibility .2s}.ps-bouton:active,.ps-panneau button:not(:disabled):active,.ps-panneau .ps-aller:active{scale:.96}}' +
@@ -263,16 +260,12 @@
     }
   }
   var historique = lireConversation();
-  // Arrivée depuis le site par « Dans l'appli » : la conversation suit, et l'écran demandé attend la connexion
+  // Arrivée depuis le site par « Dans l'appli » : l'écran demandé attend la connexion
   // (un lien de connexion reçu par e-mail peut rouvrir l'appli dans un autre onglet : d'où localStorage, 30 minutes).
   var suite = PAGE === 'appli' ? lireSuite() : null;
   if (suite) {
-    if (suite.messages.length) {
-      historique = suite.messages;
-      ecrireConversation();
-    }
     try {
-      if (suite.ecran) localStorage.setItem(CLE_SUITE, JSON.stringify({ ecran: suite.ecran, messages: suite.messages, le: Date.now() }));
+      localStorage.setItem(CLE_SUITE, JSON.stringify({ ecran: suite.ecran, le: Date.now() }));
     } catch (e) { /* navigation privée */ }
   }
   function ecranEnAttente() {
@@ -285,7 +278,18 @@
   }
   // Coordonnées demandées à la première ouverture sur le site (pas dans l'appli : déjà clients).
   var contact = null;
-  try { contact = JSON.parse(localStorage.getItem(CLE_CONTACT)); } catch (e) { contact = null; }
+  // Gardées 7 jours comme la conversation ; celles d'avant le 31/12, sans date, comptent à partir de maintenant.
+  try {
+    contact = JSON.parse(localStorage.getItem(CLE_CONTACT));
+    if (contact && !contact.le) { contact.le = Date.now(); localStorage.setItem(CLE_CONTACT, JSON.stringify(contact)); }
+    if (contact && Date.now() - contact.le > GARDE_JOURS * 86400000) { contact = null; localStorage.removeItem(CLE_CONTACT); }
+  } catch (e) { contact = null; }
+  // Périmées, la conversation et la commande commencée (commande.html, 24 h) s'effacent vraiment, sur toutes les pages.
+  try { if (!historique.length) localStorage.removeItem(CLE); } catch (e) { /* rien */ }
+  try {
+    var commencee = JSON.parse(localStorage.getItem('papote-commande') || 'null');
+    if (commencee && !(Date.now() - commencee.t < 24 * 3600000)) localStorage.removeItem('papote-commande');
+  } catch (e) { /* rien */ }
 
   // Dans l'appli famille, la personne est connectée : la bulle envoie son jeton de connexion et la famille ouverte,
   // pour que l'assistant voie l'état de SON compte (tablette, abonnement, colis), en lecture seule (fiche-chat.js).
@@ -695,11 +699,13 @@
         go.disabled = true;
         go.classList.add('ps-envoi');
         go.textContent = 'Envoi…';
-        var conversation = historique.slice(-12);
+        // Comme pour l'assistant : une photo envoyée sans un mot porte « (image jointe) » ; vide, la demande était refusée (31/12).
+        var conversation = pourServeur();
         while (conversation.length && conversation[conversation.length - 1].role !== 'user') conversation.pop();
         poster({ inscription: { prenom: v.prenom, nom: v.nom, telephone: v.telephone, email: v.email, marketing: accord.checked } })
           .then(function () {
             contact = v;
+            v.le = Date.now();
             try { localStorage.setItem(CLE_CONTACT, JSON.stringify(v)); } catch (e) { /* navigation privée */ }
             return poster({ messages: conversation, contact: { nom: v.prenom + ' ' + v.nom, telephone: v.telephone, email: v.email, cle: cle } });
           })
@@ -852,8 +858,8 @@
         else if (!historique[i].erreur) break;
       }
       var noires = /suicid|(?:veu[xt]|voudrais?t?|aimerais?t?|envie d[e’']|pr[ée]f[èe]re) ?(?:mourir(?! de rire)|en finir(?! avec (?!la vie))|ne plus vivre|plus vivre)|(?:me|se) tuer|mettre fin [àa] (?:mes|ses) jours/i.test(q);
-      var oui = noires || /^(?![\s\S]*(?:tablette|[ée]cran) (?:de|[àa]|chez) [^.,;]{0,25}tomb)[\s\S]*\b(?:maman|mamie|mamy|papa|papi|papy|m[èe]re|p[èe]re|grand-m[èe]re|grand-p[èe]re|tante|oncle|mari|femme|voisine?|je)\s+(?:est|suis|a fait|a eu|fait|s[’']est|me suis|ne|n[’']a|a)\s(?:(?!tablette|[ée]cran)[^.,;!?\n]){0,20}(?:tomb[ée]e?(?![a-zà-ÿ])|\bchute|malaise|bless[ée]|respire|(?:perdu|perd) connaissance|[ée]vanoui|\bAVC\b)/i.test(q)
-        || (/\btomb[ée]e?s?(?![a-zà-ÿ])|\bchute\b|malaise|inconscient|(?:perdu|sans|perd) connaissance|respire|\bsang\b|saigne|\bAVC\b|infarctus|[ée]touff|convuls|[ée]vanoui|bless[ée]|paralys|poitrine|bouche (?:tordue|de travers)|mal [àa] parler|aval[ée].{0,25}(?:m[ée]dicament|comprim|cachet|produit)|incendie|\bau feu\b|\ble feu\b|me frappe|urgence|au secours/i.test(q) && !/tablette|écran|ecran|batterie|charg|wi-?fi/i.test(q));
+      var oui = noires || /^(?![\s\S]*(?:tablette|[ée]cran) (?:de|[àa]|chez) [^.,;]{0,25}(?:tomb|bouge|se r[ée]veille))[\s\S]*\b(?:maman|mamie|mamy|papa|papi|papy|m[èe]re|p[èe]re|grand-m[èe]re|grand-p[èe]re|tante|oncle|mari|femme|voisine?|je)\s+(?:est|suis|a fait|a eu|fait|s[’']est|me suis|ne|n[’']a|a)\s(?:(?!tablette|[ée]cran)[^.,;!?\n]){0,20}(?:tomb[ée]e?(?![a-zà-ÿ])|\bchute|malaise|bless[ée]|respire|(?:perdu|perd) connaissance|[ée]vanoui|\bAVC\b|(?:crise|arr[êe]t) cardiaque|bouge (?:plus|pas)|se r[ée]veille (?:plus|pas))/i.test(q)
+        || (/\btomb[ée]e?s?(?![a-zà-ÿ])|\bchute\b|malaise|inconscient|(?:perdu|sans|perd) connaissance|respire|\bsang\b|saigne|\bAVC\b|infarctus|(?:crise|arr[êe]t) cardiaque|h[ée]morragie|[ée]touff|convuls|[ée]vanoui|bless[ée]|paralys|poitrine|bouche (?:tordue|de travers)|mal [àa] parler|aval[ée].{0,25}(?:m[ée]dicament|comprim|cachet|produit)|incendie|\bau feu\b|\ble feu\b|me frappe|agress(?:[ée]|er|ion)|cambriol|urgence|au secours/i.test(q) && !/tablette|écran|ecran|batterie|charg|wi-?fi/i.test(q));
       if (!oui) return '';
       return '\n\nSi quelqu\u2019un est en danger, appelez le 15 ou le 112 tout de suite.' + (noires ? ' Le 3114 est là aussi pour en parler, jour et nuit, gratuitement.' : '');
     }
@@ -1009,9 +1015,9 @@
           b = el('a', 'ps-aller', LIENS[nom][0]);
           b.href = LIENS[nom][1];
         } else if (Object.prototype.hasOwnProperty.call(ECRANS, nom)) {
-          // Écran de l'appli proposé depuis le site : l'appli s'ouvre au bon endroit, avec la conversation.
+          // Écran de l'appli proposé depuis le site : l'appli s'ouvre au bon endroit.
           b = el('a', 'ps-aller', 'Dans l’appli : ' + ECRANS[nom].replace(/^(Ouvrir|Voir) /, ''));
-          b.href = lienAppli(nom, historique);
+          b.href = lienAppli(nom);
         } else return;
         // Lien proposé en pleine conversation : nouvel onglet, la bulle et la page restent où elles en sont
         // (Tanguy, 05/12 : « déjà en train de faire un truc »).
@@ -1142,20 +1148,30 @@
     var enAttente = null; // demande en route : { attente: la bulle « … », controle: pour l'abandonner }
     var numero = 0;       // seule la dernière demande partie a le droit d'afficher sa réponse
 
+    function eclairerZone() {
+      zone.classList.remove('ps-vide');
+      void zone.offsetWidth;
+      zone.classList.add('ps-vide');
+    }
     function poser(question) {
       question = question.trim();
       // Image en préparation (quelques dixièmes de seconde) : on attend qu'elle soit prête, son rond tourne déjà.
       if (imageJointe && !imageJointe.data && !imageJointe.rate) return;
       var image = imageJointe && imageJointe.data ? imageJointe : null;
+      // Une photo ne part pas sans quelques mots (Tanguy, 31/12) : elle reste là, et la bulle dit quoi faire.
+      if (image && !question) {
+        image.sansMot = true;
+        dessinerApercu();
+        if (TACTILE) eclairerZone(); else zone.focus();
+        return;
+      }
       if (image) return poserAvecImage(question, image);
       // « Envoyer » touché sans rien d'écrit : sur ordinateur, le champ prend la main ; sur téléphone, le champ
       // s'éclaire un instant (un effet visible, sans ouvrir le clavier tout seul : Tanguy, 07/12).
       if (!question) {
         if (enAttente) return;
         if (!TACTILE) { zone.focus(); return; }
-        zone.classList.remove('ps-vide');
-        void zone.offsetWidth;
-        zone.classList.add('ps-vide');
+        eclairerZone();
         return;
       }
       var dernier = historique[historique.length - 1];
@@ -1272,9 +1288,11 @@
       if (!imageJointe) { majSaisie(); return; }
       var v = el('div', 'ps-vignette' + (imageJointe.data || imageJointe.rate ? '' : ' ps-prepare'));
       if (imageJointe.vignette) v.style.backgroundImage = 'url("' + imageJointe.vignette + '")';
-      var mot = el('span', imageJointe.rate ? 'ps-rate' : '');
+      var mot = el('span', imageJointe.rate || imageJointe.sansMot ? 'ps-rate' : '');
+      mot.setAttribute('role', 'status');
       if (imageJointe.rate) { mot.appendChild(el('b', '', 'Cette image ne s’ouvre pas.')); mot.appendChild(document.createTextNode('Choisissez-en une autre.')); }
-      else if (imageJointe.data) { mot.appendChild(el('b', '', 'Image prête')); mot.appendChild(document.createTextNode('Ajoutez un mot si vous voulez, puis envoyez.')); }
+      else if (imageJointe.sansMot) { mot.appendChild(el('b', '', 'Il manque quelques mots.')); mot.appendChild(document.createTextNode('Écrivez votre question, puis envoyez.')); }
+      else if (imageJointe.data) { mot.appendChild(el('b', '', 'Image prête')); mot.appendChild(document.createTextNode('Écrivez votre question, puis envoyez.')); }
       else mot.appendChild(el('b', '', 'Préparation de l’image…'));
       var retirer = el('button', '', imageJointe.rate ? 'Choisir' : 'Retirer');
       retirer.type = 'button';
@@ -1401,7 +1419,7 @@
             // Danger possible : ce qui se passe, puis le 15, sans inviter à attendre (Tanguy 29/12).
             var constat = d.coupure ? 'Je n\'arrive pas à vous répondre, la connexion semble coupée.' : 'Je suis indisponible pour le moment.';
             entree = { role: 'assistant', erreur: true, t: Date.now(), content: constat + (parleDeDanger() ? parleDeDanger()
-              : d.coupure ? ' Réessayez dans un instant.' : ' Réessayez dans quelques minutes, ou écrivez-nous : nous répondons vite.') };
+              : d.coupure ? ' Réessayez dans un instant.' : ' Réessayez dans quelques minutes, ou écrivez-nous : nous répondons sous 48 h.') };
             if (!d.coupure) entree.indispo = true;
           }
           historique.push(entree);
@@ -1457,7 +1475,10 @@
       var aLaFin = document.activeElement !== zone || zone.selectionStart == null || zone.selectionStart >= zone.value.length - 1;
       if (aLaFin) zone.scrollTop = zone.scrollHeight;
     }
-    zone.addEventListener('input', function () { brouillon(); majSaisie(); hauteurZone(); });
+    zone.addEventListener('input', function () {
+      if (imageJointe && imageJointe.sansMot && zone.value.trim()) { imageJointe.sansMot = false; dessinerApercu(); }
+      brouillon(); majSaisie(); hauteurZone();
+    });
     // La conversation a changé dans un autre onglet : celui-ci la suit, sauf pendant une attente ou un formulaire.
     window.addEventListener('storage', function (e) {
       if (e.key !== CLE || enAttente) return;
@@ -1466,9 +1487,8 @@
       if (panneau.classList.contains('ps-ouvert')) contenu(false, true);
     });
 
-    // Venu du site : sans écran demandé, la conversation se rouvre tout de suite. Avec un écran, on attend que
-    // l'appli sache l'ouvrir (personne connectée), sans rien afficher par-dessus ; la conversation reste dans la bulle.
-    if (suite && !suite.ecran && suite.messages.length) ouvrir(true);
+    // Venu du site avec un écran demandé : on attend que l'appli sache l'ouvrir (personne connectée), sans rien
+    // afficher par-dessus.
     (function attendreEcran(essais) {
       var s = ecranEnAttente();
       if (!s) return;
@@ -1476,8 +1496,6 @@
       try { fait = typeof window.papoteAller === 'function' && window.papoteAller(s.ecran) === true; } catch (e) { fait = false; }
       if (fait) {
         try { localStorage.removeItem(CLE_SUITE); } catch (e) { /* rien */ }
-        // Autre onglet (lien de connexion reçu par e-mail) : la conversation suit aussi.
-        if (!historique.length && s.messages && s.messages.length) { historique = s.messages; sauver(); }
         return;
       }
       if (essais < 900) setTimeout(function () { attendreEcran(essais + 1); }, 1000);

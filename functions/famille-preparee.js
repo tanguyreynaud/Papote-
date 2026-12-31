@@ -14,6 +14,9 @@
 //                    T-003 le 05/12). Pas pour un colis : la tablette voyage, éteinte dans le carton ; allumée chez
 //                    Tanguy pendant la préparation, elle reste hors famille (sinon dite reçue au dépôt du colis,
 //                    début de l'abonnement compris). Chez Mamie, son allumage écrit un code aussitôt.
+//   tabletteARelier  la même chose dès que la fiche du stock reçoit sa commande, ou la commande sa famille ou sa
+//                    remplaçante (Tanguy, 29/12) : une tablette déjà allumée y entre en quelques secondes. Avant, T-004,
+//                    dont le code datait de 2 min avant sa famille, a attendu le suivant, un quart d'heure plus tard.
 //   proprietaire     celui qui a payé (adresse de la commande, estLePayeur) entre dans sa famille préparée sans
 //                    responsable : il le devient (avant le 09/12 : le premier proche entré, quel qu'il soit).
 //   nommer           « Comment appelez-vous la personne ? » dans l'appli, la première fois.
@@ -98,6 +101,19 @@ function decisionJumelage({ fiche, commande, famille }) {
   return { etat: 'jumeler', fid: commande.fid };
 }
 
+// Cette modification d'une fiche du stock relie-t-elle la tablette à une commande (pures, testées) ?
+const CHAMPS_LIEN = ['commande', 'serieAndroid'];
+function ficheRelie(avant, apres) {
+  if (!apres || !apres.commande || ETATS_BLOQUES.includes(apres.etat)) return false;
+  return CHAMPS_LIEN.some((k) => ((avant && avant[k]) || null) !== (apres[k] || null));
+}
+// Et celle d'une commande partie : sa famille arrive, ou une remplaçante est choisie (notée après la fiche du stock).
+function commandeRelie(avant, apres) {
+  if (!apres || !apres.fid || apres.expedition !== 'envoyee') return false;
+  const nouvelle = (c) => (c && c.remplacement && c.remplacement.nouvelle) || null;
+  return ((avant && avant.fid) || null) !== apres.fid || (!!nouvelle(apres) && nouvelle(avant) !== nouvelle(apres));
+}
+
 // Code encore affiché par une tablette allumée (Sync.java : un nouveau code tous les quarts d'heure, toutes les
 // heures après 24 h sans geste). Plus vieux, la tablette est éteinte : on attend son prochain code.
 const CODE_FRAIS_MS = 65 * 60 * 1000;
@@ -109,18 +125,22 @@ const millis = (t) => (t && typeof t.toMillis === 'function' ? t.toMillis() : ty
 // `fraicheurMs` avant `maintenant`. Déjà confirmé : elle est dans sa famille, rien à refaire (jamais un ancien code
 // confirmé en plus). Un code vieux est celui d'une tablette éteinte depuis : il ne sert plus.
 // codes : [{ id, data }] ; → l'élément choisi, ou null.
+const creeLe = (p) => millis(p.createdAt) || (millis(p.expiresAt) ? millis(p.expiresAt) - 15 * 60 * 1000 : 0);
+// Dernier code écrit, s'il attend encore (quel que soit son âge), ou null.
+function dernierCode(codes) {
+  const dates = (codes || []).filter((c) => c && c.data && creeLe(c.data) > 0);
+  dates.sort((x, y) => creeLe(y.data) - creeLe(x.data));
+  return dates[0] && dates[0].data.status === 'waiting' ? dates[0] : null;
+}
 function codeAuDepart(codes, maintenant, fraicheurMs = CODE_FRAIS_MS) {
-  const cree = (p) => millis(p.createdAt) || (millis(p.expiresAt) ? millis(p.expiresAt) - 15 * 60 * 1000 : 0);
-  const dates = (codes || []).filter((c) => c && c.data && cree(c.data) > 0);
-  dates.sort((x, y) => cree(y.data) - cree(x.data));
-  const dernier = dates[0];
-  if (!dernier || dernier.data.status !== 'waiting') return null;
-  const quand = cree(dernier.data);
+  const dernier = dernierCode(codes);
+  if (!dernier) return null;
+  const quand = creeLe(dernier.data);
   return quand >= maintenant - fraicheurMs && quand <= maintenant + 5 * 60 * 1000 ? dernier : null;
 }
 
 // Tablette qui a internet (elle vient d'écrire son code) mais ne trouve pas sa famille (pure, testée) : ce qui manque,
-// pour prévenir Papote tout de suite (M0 : au bout de 2 min, son écran demande de la laisser allumée).
+// pour prévenir Papote tout de suite (M0 : au bout d'une minute, son écran propose « Recommencer » ou « Éteindre »).
 // null : rien d'anormal, elle entre dans sa famille, ou elle est encore chez Papote (fiche du stock sans commande,
 // commande pas encore partie : allumée pendant la préparation).
 // → { cle (anti-doublon : une alerte par tablette et par commande), titre, detail } ou null.
@@ -149,7 +169,7 @@ function alerteSansFamille({ decision, p = {}, fiche = null, commande = null, se
       ? 'Réinstallez-la sur le PC (Stocks et envois, « J\'installe une tablette »).'
       : 'Vérifiez le n° de série sur sa fiche dans Stock (ou ajoutez la tablette au stock).',
     bloquee: 'Retrouvée ? Changez son état dans Stock. Sinon, elle est peut-être entre de mauvaises mains.',
-    'sans-commande': 'Reliez sa fiche à la commande du client dans Stock : elle entrera seule dans sa famille à son prochain code (15 min au plus).',
+    'sans-commande': 'Reliez sa fiche à la commande du client dans Stock : allumée, elle entrera seule dans sa famille en quelques secondes.',
     'sans-famille': 'Appelez le client : seul Papote peut relier cette tablette à une famille.',
     'pas-preparee': 'Appelez le client : seul Papote peut relier cette tablette à une famille.',
     'autre-famille': 'Vérifiez dans Stock et sur la commande quelle famille elle doit servir.',
@@ -161,7 +181,7 @@ function alerteSansFamille({ decision, p = {}, fiche = null, commande = null, se
     detail: [
       gestes[etat] || 'Regardez sa fiche dans Stock.',
       `La tablette ${nom}${p.serie && fiche && fiche.ref ? ` (n° de série ${p.serie})` : ''} a internet et affiche son code, mais elle ne trouve pas sa famille : ${manque}.`,
-      'Son écran demande à la personne de la laisser allumée.',
+      'Son écran propose « Recommencer » ou « Éteindre ».',
     ],
   };
 }
@@ -299,9 +319,10 @@ async function serieProuvee(db, serie, tabletUid) {
   return cles.docs.some((d) => d.get('tabletUid') === tabletUid);
 }
 
-// deps : { db, logger, villeAvecCoordonnees? }
+// deps : { db, logger, villeAvecCoordonnees?, reveiller? }
+// reveiller(code, jumelage) : réveil envoyé à la tablette (jumelage-push.js) ; absent, une tablette endormie attend un geste.
 // prevenirPapote(titre, commandeId, detail) : e-mail à Papote (index.js) ; absent, la tablette sans famille n'alerte pas.
-function brancher({ db, logger, villeAvecCoordonnees = installation.villeAvecCoordonnees, prevenirPapote = null }) {
+function brancher({ db, logger, villeAvecCoordonnees = installation.villeAvecCoordonnees, prevenirPapote = null, reveiller = null }) {
   // Famille créée au paiement, dans la même transaction que la commande qui la reçoit : un message Stripe
   // reçu deux fois ne crée jamais deux familles. Renvoie le fid (le même au deuxième passage), ou null.
   async function creer(commandeRef, meta = {}) {
@@ -403,10 +424,13 @@ function brancher({ db, logger, villeAvecCoordonnees = installation.villeAvecCoo
   // un code, elle entre dans sa famille tout de suite, par le même jumeler qu'à la création d'un code. Sans risque de double entrée : jumeler ne
   // confirme qu'un code encore « waiting » (transaction), et un deuxième passage ne trouve plus rien à confirmer.
   // maintenant : heure du passage « envoyee » (heure du serveur). → [{ fiche, code, etat }].
-  async function jumelerCommande(commandeId, { maintenant = Date.now() } = {}) {
+  // seulement : une fiche du stock précise (tabletteARelier).
+  // Écran éteint depuis plus d'une heure, elle n'écrit plus de code : réveillée, elle en écrit un neuf, et y entre par lui.
+  async function jumelerCommande(commandeId, { maintenant = Date.now(), seulement = null } = {}) {
     const fiches = await db.collection('stock').where('commande', '==', commandeId).get();
     const faits = [];
     for (const fiche of fiches.docs) {
+      if (seulement && fiche.id !== seulement) continue;
       const t = fiche.data();
       if (ETATS_BLOQUES.includes(t.etat)) continue;
       // Les codes de cette tablette : par son compte (déjà connu) ou par son n° de série (jumeler le vérifie).
@@ -417,11 +441,27 @@ function brancher({ db, logger, villeAvecCoordonnees = installation.villeAvecCoo
           .forEach((d) => trouves.set(d.id, { id: d.id, ref: d.ref, data: d.data() }));
       }
       const code = codeAuDepart([...trouves.values()], maintenant);
-      if (!code) continue;
+      if (!code) {
+        const vieux = dernierCode([...trouves.values()]);
+        if (vieux && reveiller) await reveiller(vieux.id, vieux.data);
+        continue;
+      }
       const d = await jumeler(code.ref, code.data);
       faits.push({ fiche: fiche.id, code: code.id, etat: d.etat });
     }
     return faits;
+  }
+
+  // La fiche `stock` vient d'être reliée à `commandeId` : mêmes règles que le prochain code de la tablette, sans l'attendre.
+  // Rien si ce code n'y entrerait pas (colis pas encore parti…). La commande a déjà eu une tablette et n'a pas encore noté
+  // celle-ci comme remplaçante (gestion.js, remplacer, écrit la fiche d'abord) : la commande modifiée s'en charge juste
+  // après ; sinon elle entrerait sans le statut « chez Papote ».
+  async function tabletteARelier(commandeId, { stock = null, maintenant = Date.now() } = {}) {
+    const c = (await db.doc(`commandes/${commandeId}`).get()).data();
+    if (!c || !c.fid || c.expedition !== 'envoyee') return [];
+    const cible = stock || (c.remplacement && c.remplacement.nouvelle) || null;
+    if (c.tabletteRelieeLe && !(cible && remplace(c, cible))) return [];
+    return jumelerCommande(commandeId, { maintenant, seulement: cible });
   }
 
   // Tablette sans famille (alerteSansFamille) : Papote prévenu une seule fois par tablette et par commande, même si
@@ -505,10 +545,10 @@ function brancher({ db, logger, villeAvecCoordonnees = installation.villeAvecCoo
     });
   }
 
-  return { creer, jumeler, jumelerCommande, proprietaire, nommer, nomDeLaTablette };
+  return { creer, jumeler, jumelerCommande, tabletteARelier, proprietaire, nommer, nomDeLaTablette };
 }
 
 module.exports = {
   brancher, ficheDeLaTablette, serieProuvee, avantColis, relier,
-  regles: { estLePayeur, prenomDuNom, verdictAvantColis, prepareePour, tabletteDansLaFamille, remplace, decisionJumelage, alerteSansFamille, codeAuDepart, CODE_FRAIS_MS, ETATS_BLOQUES, NOM_D_ATTENTE },
+  regles: { estLePayeur, prenomDuNom, verdictAvantColis, prepareePour, tabletteDansLaFamille, remplace, decisionJumelage, alerteSansFamille, ficheRelie, commandeRelie, codeAuDepart, CODE_FRAIS_MS, ETATS_BLOQUES, NOM_D_ATTENTE },
 };
