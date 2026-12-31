@@ -374,7 +374,9 @@ body.clavier-ouvert .barre { transform: translateY(110%); visibility: hidden; }
 html { scroll-padding-bottom: 8.5rem; }
 .btn { margin-left: auto; display: inline-flex; align-items: center; justify-content: center; min-height: 3.25rem; padding: .75rem 1.4rem; border-radius: 999px; background: var(--accent); color: var(--accent-text); font: 700 1.05rem/1.2 inherit; text-decoration: none; border: 0; cursor: pointer; white-space: nowrap; flex: none; }
 .btn:hover { background: var(--accent-strong); }
-.btn[aria-disabled="true"] { background: #c9c6d8; }
+/* Bouton pas encore prêt : gris, mais son texte se lit (blanc sur gris pâle avant). */
+.btn[aria-disabled="true"] { background: #e2dfea; color: #5d576a; }
+:is(input, textarea)::placeholder { color: #67616f; opacity: 1; }
 .btn.attend { opacity: .9; cursor: wait; pointer-events: none; } /* opacité plus forte : le texte reste lisible (contraste 4,5) */
 /* Pas de soulignement des liens (Tanguy, 2026-10-22) : ils restent repérables par leur couleur et le gras. */
 a { text-decoration: none; }
