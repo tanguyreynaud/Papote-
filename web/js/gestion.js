@@ -5838,6 +5838,8 @@ function actionsTablette(t, c) {
     if (place) place.insertBefore(el, suivant);
   } });
   const pieces = $('dt-pieces');
+  // Carte SIM de la tablette : notée sur la fiche, ou une carte qui la nomme (perdue : la carte suspendue la garde).
+  const aCarte = !!t.simId || (donnees.sims || []).some((l) => l.tablette === t.id && l.statut !== 'resiliee');
   const menu = menuPoints([
     voir('Documents', pieces),
     voir('Parcours de la tablette', $('dt-historique')),
@@ -5847,10 +5849,10 @@ function actionsTablette(t, c) {
     { section: '' },
     { libelle: 'Ajouter un fichier', faire: () => ajouterFichierTablette(t) },
     t.depense ? { libelle: 'Détacher l\'achat (mauvaise tablette)', faire: detacherAchat } : null,
-    t.etat === 'perdue' ? { libelle: 'Retrouvée', faire: changer('revenue', `${nom} est retrouvée ?\n\nElle passe « Revenue », à vérifier avant de repartir.${t.simId ? '\nSa carte SIM est à réactiver chez l\'opérateur avant qu\'elle reparte.' : ''}`, {}, { oui: 'Elle est retrouvée' }) } : null,
+    t.etat === 'perdue' ? { libelle: 'Retrouvée', faire: changer('revenue', `${nom} est retrouvée ?\n\nElle passe « Revenue », à vérifier avant de repartir.${aCarte ? '\nSa carte SIM est à réactiver chez l\'opérateur avant qu\'elle reparte.' : ''}`, {}, { oui: 'Elle est retrouvée' }) } : null,
     peut('a-reparer') ? { libelle: 'Mettre à réparer', faire: changer('a-reparer', `Mettre ${nom} à réparer ?\n\nElle ne repart pas tant qu'elle n'est pas réparée.`, {}, { oui: 'Mettre à réparer' }) } : null,
     peut('hors-service') ? { libelle: 'Déclarer hors service', danger: true, faire: changer('hors-service', `${nom} est hors service ?\n\nElle sort du parc pour de bon.`, {}, { oui: 'Hors service', danger: true }) } : null,
-    peut('perdue') ? { libelle: 'Déclarer perdue', danger: true, faire: changer('perdue', `${nom} est perdue ?\n\nElle sort du parc pour de bon.${t.simId ? '\nSa carte SIM passe « suspendue » : suspendez la ligne chez l\'opérateur.' : ''}`, {}, { oui: 'Déclarer perdue', danger: true }) } : null,
+    peut('perdue') ? { libelle: 'Déclarer perdue', danger: true, faire: changer('perdue', `${nom} est perdue ?\n\nElle sort du parc pour de bon.${aCarte ? '\nSa carte SIM passe « suspendue » : suspendez la ligne chez l\'opérateur.' : ''}`, {}, { oui: 'Déclarer perdue', danger: true }) } : null,
     jamaisServi ? { libelle: 'Supprimer la fiche (créée par erreur)', danger: true, faire: supprimerFicheTablette } : null,
   ], `Actions pour ${nom}`, { menu: true });
   // L'étape suivante dans la carte « À faire » sous la frise (passe téléphone, 24/12), le reste dans le ⋮ en haut.
