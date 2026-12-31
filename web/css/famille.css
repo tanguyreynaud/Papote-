@@ -2422,7 +2422,7 @@ details.card.rg > p:last-child { margin-bottom: 16px; }
   .dialog .dialog-buttons { position: sticky; bottom: -18px; margin-bottom: -18px; padding: 10px 0 18px; background: var(--surface); }
 }
 .abo-page-etat { margin: 4px 0 6px; font-size: 18px; font-weight: 700; }
-#rem-error { margin: 6px 0 0; }
+#rem-error { margin: 6px 0 0; scroll-margin-bottom: 110px; } /* jamais sous le bouton du bas (31/12) */
 /* Téléphone couché (écran très bas) : le bouton qui valide une feuille n'est plus collé en bas, il recouvrait « Quand ? »
    et l'heure du rappel (tests du 21/11, étape 2 : Paul a enregistré 9 h sans voir le champ). Il reprend sa place à la fin. */
 /* Pareil debout, clavier ouvert (09/12) : la hauteur manque de la même façon, quelle que soit la largeur. */
