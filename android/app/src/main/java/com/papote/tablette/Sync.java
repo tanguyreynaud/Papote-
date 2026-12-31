@@ -3753,6 +3753,8 @@ final class Sync {
                 // Lecture à voix haute : activée sauf si la famille l'a enlevée (choix de Tanguy).
                 out.put("lecture", !f.has("lecture") || bool(f, "lecture"));
                 out.put("sos", bool(f, "sos"));
+                // « Appeler le 15 » après un SOS sans réponse : affiché sauf si la famille l'a enlevé (Tanguy, 28/12).
+                out.put("quinze", !f.has("quinze") || bool(f, "quinze"));
                 out.put("meteo", !f.has("meteo") || bool(f, "meteo"));
                 out.put("rappelsAccueil", !f.has("rappelsAccueil") || bool(f, "rappelsAccueil"));
                 // Durée d'affichage d'un envoi ou d'un rappel pas encore vu, caméra allumée : 1 à 5 minutes, 3 sans réglage.

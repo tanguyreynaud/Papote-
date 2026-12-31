@@ -4186,9 +4186,11 @@
     // Un proche rappelle : son « Décrocher » (ou « En ligne ») reste, cet écran attend la fin de l'appel (gsmFinish).
     if (gsm && !gsm.sortant) return;
     if (!attente) urgenceTimer = setTimeout(urgenceSeFerme, URGENCE_DUREE_MS);
-    var sim = simPresente() && !!(android() && android().phoneEmergency);
+    var carte = simPresente() && !!(android() && android().phoneEmergency);
+    // Bouton du 15 enlevé par la famille (options.quinze === false, Tanguy, 28/12) : comme sans carte SIM, la phrase reste.
+    var sim = options.quinze !== false && carte;
     // Rien ne part, et pas de carte SIM (tablette sur la box) : quoi faire d'abord, la panne ensuite.
-    var box = !sim && sansInternet;
+    var box = !carte && sansInternet;
     renderCall('ended', box && box.titre ? box.titre : title, sim ? sub : box ? SOS_BOX_FAIRE : sub + ' ' + SOS_SI_GRAVE);
     callScreen.className += ' sos-urgence';
     if (box) {
@@ -5018,7 +5020,7 @@
   }
 
   // ---------- Options réglées par la famille : Écouter, Jeux ----------
-  // families/{fid}.options = { lecture, sos, meteo, rappelsAccueil, dureeAffichage, jeux, raccrocher, accueil, diaporama } ; la radio a été retirée le 07/12 (lu par Sync.java).
+  // families/{fid}.options = { lecture, sos, quinze, meteo, rappelsAccueil, dureeAffichage, jeux, raccrocher, accueil, diaporama } ; la radio a été retirée le 07/12 (lu par Sync.java).
 
   var options = {};
 
