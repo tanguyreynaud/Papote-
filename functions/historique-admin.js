@@ -123,8 +123,9 @@ async function noter({ fonction, action, qui, avant, apres, extra }) {
     const b = avant.find((y) => y.type === x.type && y.id === x.id);
     // Fiche créée pendant l'appel : « ajoutée », sans la liste de tout ce qu'elle contient (illisible, rien d'utile).
     const creee = !(b && b.data) && !!x.data;
-    const champs = creee ? [] : differences(b && b.data, x.data);
     const supprimee = !!(b && b.data) && !x.data;
+    // Famille supprimée : la ligne dit qui et quand, jamais ce que sa fiche contenait (effacer doit vraiment effacer).
+    const champs = creee || (supprimee && x.type === 'famille') ? [] : differences(b && b.data, x.data);
     if (champs.length || supprimee || creee) {
       lignes.push({ cle, ligne: { le, qui, fonction, action, champs, ...(supprimee ? { supprimee: true } : {}), ...(creee ? { creee: true } : {}), ...extra } });
     }
@@ -205,6 +206,9 @@ async function noterGesteFamille(request) {
   return { ok: true };
 }
 
+// Famille effacée : l'historique de sa fiche (noms, adresses des proches) part avec elle.
+const oublierFamille = (fid) => db().recursiveDelete(db().collection('historiqueAdmin').doc(cleFiche('famille', fid)));
+
 // Les 60 derniers changements d'une fiche, les plus récents d'abord (fiche de l'admin, « Historique des changements »).
 const TYPES = new Set(['sim', 'tablette', 'commande', 'famille', 'depense', 'accessoire', 'service', 'reglages']);
 async function lireHistorique(request) {
@@ -215,4 +219,4 @@ async function lireHistorique(request) {
   return { lignes: snap.docs.map((x) => x.data()) };
 }
 
-module.exports = { avecHistorique, lireHistorique, differences, court, noter, noterGesteFamille, CIBLES, LECTURES, GESTES_FAMILLE };
+module.exports = { avecHistorique, lireHistorique, differences, court, noter, noterGesteFamille, oublierFamille, CIBLES, LECTURES, GESTES_FAMILLE };

@@ -6441,6 +6441,7 @@ async function effacerFamille({ fid, snap, commandes, par }) {
   // après l'effacement, avec le compte du responsable (audit sécurité, nuit du 19/11).
   const codes = await db().collection('invites').where('fid', '==', fid).get();
   await Promise.all(codes.docs.map((d) => d.ref.delete()));
+  await require('./historique-admin').oublierFamille(fid);
   await Promise.all(commandes.map((d) => d.ref.update({ familleSupprimeeLe: Date.now() })));
   await db().collection('suppressions').add({
     fid, nom: snap.get('name') || null, membres: membres.size, le: Date.now(), par,
