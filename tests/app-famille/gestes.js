@@ -395,6 +395,7 @@ async function remplirMoi(t, { prenom, genre = 'femme', tel = telDe(prenom), jou
   await moiPage(t, 'anniv');
   await choisirAnniv(t, jour, mois, annee);
   await moiSuite(t);
+  await t.page.waitForTimeout(550); // le bouton de l'écran suivant est à la même place : un double toucher ne compte pas
 }
 
 /**
