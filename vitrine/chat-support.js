@@ -128,6 +128,7 @@
     '@keyframes ps-monte{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}' +
     '@keyframes ps-glisse{from{transform:translateY(100%)}to{transform:none}}' +
     '@keyframes ps-eclaire{0%,100%{border-color:var(--ps-ligne);box-shadow:none}35%{border-color:var(--ps-indigo);box-shadow:0 0 0 3px var(--ps-doux)}}' +
+    '.ps-saisie textarea::placeholder{color:#67616f;opacity:1}' +
     '.ps-saisie textarea.ps-vide{animation:ps-eclaire .7s ease-out}' +
     '@keyframes ps-fondu{from{opacity:0}to{opacity:1}}' +
     '@media (prefers-reduced-motion:no-preference){.ps-panneau.ps-ouvert{animation:ps-monte .22s cubic-bezier(.2,.7,.2,1)}.ps-msg,.ps-rappel{animation:ps-monte .25s ease-out}.ps-bouton{animation:ps-fondu .2s ease-out;transition:background-color .15s,scale .1s,opacity .2s,visibility .2s}.ps-bouton:active,.ps-panneau button:not(:disabled):active,.ps-panneau .ps-aller:active{scale:.96}}' +
