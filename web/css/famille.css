@@ -2739,7 +2739,7 @@ details.rg[open] > :not(summary), .faq details[open] > :not(summary) { animation
 .invite-btn { min-height: 40px; box-sizing: border-box; }
 /* Vidéo illisible (Tanguy, 31/12) : encadré rouge pâle, le fait en rouge, puis quoi faire en noir. */
 #post-status.encadre-rate { margin: 12px 0 0; padding: 12px 14px; border-radius: 14px; background: color-mix(in srgb, var(--danger) 10%, var(--surface)); color: var(--text); font-size: 16px; line-height: 1.45; }
-#post-status.encadre-rate > strong { display: block; color: var(--danger); }
+#post-status.encadre-rate > strong { display: block; color: color-mix(in srgb, var(--danger) 80%, var(--text)); }
 /* Alertes et erreurs : le fait en gras, la suite en texte normal (voir faitPuisSuite). */
 .alerte-suite { font-weight: 400; color: var(--text); }
 .activity .alerte-suite { display: block; margin-top: 2px; }
