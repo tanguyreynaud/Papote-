@@ -473,8 +473,8 @@ test('A43 : famille préparée : le nom, puis « Réglons la tablette » seuleme
   await s.db.doc(`families/${fid}`).update({ reglee: s.FieldValue.delete() });
   await nouvelAppareil();
   await julie.page.locator('.intro-back').waitFor({ state: 'visible' });
-  // … tablette et proche là depuis deux jours : plus rien, ni réglages ni petit guide (règle du 02/12, perdue depuis).
-  const avantHier = s.Timestamp.fromMillis(Date.now() - 2 * 24 * 3600_000);
+  // … tablette et proche là depuis des jours (famille d'avant le 24/12) : plus rien, ni réglages ni petit guide (règle du 02/12, perdue depuis).
+  const avantHier = s.Timestamp.fromMillis(Date.UTC(2026, 11, 10)); // avant le 24/12 : depuis, seul reglee compte
   for (const m of await g.liste(`families/${fid}/members`)) await s.db.doc(`families/${fid}/members/${m.id}`).update({ joinedAt: avantHier });
   await s.db.doc(`families/${fid}`).update({ reglee: s.FieldValue.delete() });
   await nouvelAppareil();
