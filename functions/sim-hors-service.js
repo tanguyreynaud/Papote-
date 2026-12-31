@@ -18,8 +18,10 @@
 // une tablette l'envoie un jour, sinon il l'apprend lui-même : rapport « ok » avec l'antenne utilisée (utilisee: true)
 // → son réseau est noté sur la fiche (simReseauHote, une écriture seulement quand il change). Inconnu : pas de cas 'antennes'.
 // Carte SIM bloquée par un code (tablette 2bfc17b : sim = { bloquee: 'pin' | 'puk' | 'verrouillee', service: 'code …',
-// vuLe } au lieu de null) : une carte bloquée ne se débloque pas seule, Tanguy est prévenu DÈS le premier rapport, une
-// fois par blocage (état simBloquee = { code, depuis, alerteLe } sur la fiche), et un mot quand sim.bloquee disparaît.
+// vuLe } au lieu de null) : au premier rapport, le blocage est seulement noté (état simBloquee = { code, depuis } sur la
+// fiche) ; Tanguy est prévenu s'il est encore là au rapport suivant (CONFIRMATION_MS), une fois par blocage (alerteLe),
+// puis un mot quand sim.bloquee disparaît. Une tablette qui démarre peut signaler « code PIN » quelques minutes sans que
+// personne n'ait rien à faire (T-004, 31/12 : signalé à 15 h 18, réseau revenu à 15 h 24) : levé sans e-mail ni ligne.
 // Elle prime sur l'alerte 2 h : une panne « hors service » en cours est oubliée sans e-mail, sa ligne « À faire » est
 // remplacée par celle du blocage, et rien n'est compté tant que la carte reste bloquée.
 // La tablette redémarre seule après 20 min hors service (GardeReseau, cmnwxy 539360e) : 2 h, c'est que ça n'a pas suffi.
@@ -42,8 +44,11 @@
 const { FieldValue, FieldPath, Timestamp } = require('firebase-admin/firestore');
 const mail = require('./mail');
 
-// La seule constante : sans réseau depuis 2 h → Tanguy est prévenu.
+// Sans réseau depuis 2 h → Tanguy est prévenu.
 const DELAI_MS = 2 * 3600_000;
+// Carte bloquée : encore là au rapport suivant (toutes les 30 min). 20 min : deux rapports rapprochés (tablette
+// redémarrée, page rouverte) ne confirment rien.
+const CONFIRMATION_MS = 20 * 60_000;
 const DOCUMENT = 'interne/simHorsService';
 const HORS_SERVICE = ['hors service', 'urgences'];
 
@@ -70,15 +75,26 @@ function etatReseau(sim, hote) {
   return { panne: null, fin: sim.service === 'ok' || hoteEntendu === true };
 }
 
-// Blocage, sans dépendance : null ou { quoi: 'bloquee' | 'debloquee' | 'oublier', code, quand, depuis }.
-// Selon l'état noté sur la fiche (simBloquee), pas selon le rapport précédent : un rapport manqué ne fait rien rater.
-function deciderBlocage(apres, maintenant = Date.now()) {
+// Blocage, sans dépendance : null ou { quoi: 'aConfirmer' | 'bloquee' | 'debloquee' | 'oublier', code, quand, depuis }.
+// Selon l'état noté sur la fiche (simBloquee) ; le rapport précédent (avant) ne sert qu'à voir une tablette restée muette
+// plus de DELAI_MS : elle a pu redémarrer entre-temps, le blocage repart « à confirmer ».
+function deciderBlocage(avant, apres, maintenant = Date.now()) {
   if (!apres || apres.role !== 'tablette') return null;
   const sim = apres.sim || null;
   const etat = apres.simBloquee || null;
   const quand = (sim && ms(sim.vuLe)) || maintenant;
   const code = sim && sim.bloquee ? String(sim.bloquee) : null;
-  if (code) return etat && etat.code === code ? null : { quoi: 'bloquee', code, quand };
+  if (code) {
+    // Déjà prévenu : plus rien, sauf si le code change (PIN devenu PUK).
+    if (etat && etat.alerteLe) return etat.code === code ? null : { quoi: 'bloquee', code, quand, depuis: quand };
+    const depuis = etat ? ms(etat.depuis) : null;
+    if (!depuis) return { quoi: 'aConfirmer', code, quand, depuis: quand };
+    const simAvant = (avant && avant.sim) || null;
+    if (rapport(simAvant) === rapport(sim)) return null; // pas un nouveau rapport (autre champ de la fiche)
+    const precedent = simAvant && ms(simAvant.vuLe);
+    if (precedent && quand - precedent > DELAI_MS) return { quoi: 'aConfirmer', code, quand, depuis: quand };
+    return quand - depuis >= CONFIRMATION_MS ? { quoi: 'bloquee', code, quand, depuis } : null;
+  }
   if (!etat) return null;
   // Plus de carte du tout (retirée) : oubliée sans e-mail ; une carte lue sans blocage : débloquée.
   return { quoi: sim ? 'debloquee' : 'oublier', code: etat.code, quand, depuis: ms(etat.depuis) };
@@ -175,9 +191,9 @@ async function familleFinie(db, fid, uid = null, membre = null) {
 // Renvoie la décision prise ('debut', 'alerte', 'revenu', 'oublier', 'hote') ou null.
 async function surEcriture({ db, fid, uid, avant, apres, prevenir, logger, maintenant = Date.now() }) {
   const ref = db.doc(`families/${fid}/members/${uid}`);
-  const b = deciderBlocage(apres, maintenant);
+  const b = deciderBlocage(avant, apres, maintenant);
   const fait = b ? await surBlocage({ db, fid, uid, ref, b, apres, prevenir, logger }) : null;
-  // Carte bloquée : l'alerte « bloquée » prime, pas de compte des 2 h (la panne en cours a été oubliée par surBlocage).
+  // Carte bloquée : pas de compte des 2 h (la panne en cours est oubliée par surBlocage quand le blocage est confirmé).
   if (apres && apres.sim && apres.sim.bloquee) return fait;
   const d = decider(avant, apres, maintenant);
   if (!d) return fait;
@@ -239,16 +255,22 @@ async function surEcriture({ db, fid, uid, avant, apres, prevenir, logger, maint
   return d.quoi;
 }
 
-// Blocage : alerte tout de suite (une fois par blocage, transaction), ou mot de fin quand la carte est débloquée.
+// Blocage : noté au premier rapport, alerte quand il est confirmé (une fois par blocage, transaction), ou mot de fin
+// quand la carte est débloquée (seulement si l'alerte était partie).
 async function surBlocage({ db, fid, uid, ref, b, apres, prevenir, logger }) {
   const k = cle(fid, uid);
+  if (b.quoi === 'aConfirmer') {
+    await ref.update({ simBloquee: { code: b.code, depuis: Timestamp.fromMillis(b.depuis) } });
+    logger.info(`Famille ${fid}, tablette ${uid} : carte SIM bloquée (${b.code}) à confirmer au prochain rapport`);
+    return 'aConfirmer';
+  }
   if (b.quoi === 'bloquee') {
     const finie = await familleFinie(db, fid, uid, apres);
     const pris = await db.runTransaction(async (t) => {
       const s = await t.get(ref);
-      if (!s.exists || (s.get('simBloquee') && s.get('simBloquee').code === b.code)) return false;
+      if (!s.exists || (s.get('simBloquee') && s.get('simBloquee').alerteLe && s.get('simBloquee').code === b.code)) return false;
       // La panne « hors service » en cours est remplacée par le blocage : pas de 2e alerte, pas de « revenue ».
-      t.update(ref, { simBloquee: { code: b.code, depuis: Timestamp.fromMillis(b.quand), alerteLe: Timestamp.fromMillis(b.quand), ...(finie ? { sansAlerte: finie } : {}) }, simHorsService: FieldValue.delete() });
+      t.update(ref, { simBloquee: { code: b.code, depuis: Timestamp.fromMillis(b.depuis), alerteLe: Timestamp.fromMillis(b.quand), ...(finie ? { sansAlerte: finie } : {}) }, simHorsService: FieldValue.delete() });
       return true;
     });
     if (!pris) return null;
@@ -258,9 +280,9 @@ async function surBlocage({ db, fid, uid, ref, b, apres, prevenir, logger }) {
     }
     const c = await contexte(db, fid, uid);
     await db.doc(DOCUMENT).set({ pannes: { [k]: {
-      fid, uid, nom: c.nom, ref: c.ref, motif: 'bloquee', code: b.code, depuis: Timestamp.fromMillis(b.quand), alerteLe: Timestamp.fromMillis(b.quand),
+      fid, uid, nom: c.nom, ref: c.ref, motif: 'bloquee', code: b.code, depuis: Timestamp.fromMillis(b.depuis), alerteLe: Timestamp.fromMillis(b.quand),
     } } }, { merge: true });
-    await prevenir(mail.alerteSimBloquee({ nom: c.nom, famille: fid, ref: c.ref, code: b.code, depuis: b.quand, commande: c.commande }));
+    await prevenir(mail.alerteSimBloquee({ nom: c.nom, famille: fid, ref: c.ref, code: b.code, depuis: b.depuis, commande: c.commande }));
     logger.info(`Famille ${fid}, tablette ${uid} : carte SIM bloquée (${b.code}), Papote prévenu`);
     return 'bloquee';
   }
@@ -272,6 +294,10 @@ async function surBlocage({ db, fid, uid, ref, b, apres, prevenir, logger }) {
     return e;
   });
   if (!etait) return null;
+  if (!etait.alerteLe) {
+    logger.info(`Famille ${fid}, tablette ${uid} : carte SIM plus bloquée (${etait.code}) avant d'être confirmée, personne prévenu`);
+    return 'sansSuite';
+  }
   await db.doc(DOCUMENT).update(new FieldPath('pannes', k), FieldValue.delete()).catch((e) => {
     if (e.code !== 5) throw e;
   });
@@ -283,4 +309,4 @@ async function surBlocage({ db, fid, uid, ref, b, apres, prevenir, logger }) {
   return b.quoi;
 }
 
-module.exports = { surEcriture, familleFinie, decider, deciderBlocage, CONSIGNE, etatReseau, lignesAFaire, duree, DELAI_MS, DOCUMENT };
+module.exports = { surEcriture, familleFinie, decider, deciderBlocage, CONSIGNE, etatReseau, lignesAFaire, duree, DELAI_MS, CONFIRMATION_MS, DOCUMENT };
