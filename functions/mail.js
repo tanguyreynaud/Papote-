@@ -1058,7 +1058,7 @@ function retourTablette({ nom, formule, avant, retractation, montant, deces, com
       : 'Votre abonnement est terminé, merci de votre confiance. <b>Il reste à nous renvoyer la tablette prêtée</b>, en trois gestes :',
     { etapes: etapesRetourQr(formule) },
     { encadre: `Date limite : <b>${dateEnClair(avant)}</b>.${retractation != null && retractation > 0
-      ? ` Dès que la tablette nous parvient, ${remboursons(compte)} <b>${euros(retractation)}</b> ${surRendu(compte)}.${montant ? ` Sans retour à cette date, <b>${euros(montant)}</b> seront prélevés ${surAVenir(compte)}.` : ''}`
+      ? ` Dès que la tablette nous parvient, ${remboursons(compte)} <b>${euros(retractation)}</b> ${surRendu(compte)}.${montant ? ` Sans retour à cette date, <b>${euros(montant)}</b> seront prélevés.` : ''}`
       : montant ? ` Sans retour à cette date, <b>${euros(montant)}</b> seront prélevés ${surAVenir(compte)}.` : ''}` },
     (retractation != null && retractation > 0) || !montant ? null : manquantsDits(formule),
   ], APPLI_RETOUR);
