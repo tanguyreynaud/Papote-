@@ -72,7 +72,7 @@ test('Rappels : ajout, erreurs, modification, pause, confirmation par la tablett
   const kine = julie.page.locator('#reminders li', { hasText: 'Kiné' });
   await kine.waitFor();
   assert.match(await kine.innerText(), /Le mar, ven à 14 h 30/);
-  assert.match(await kine.innerText(), /La tablette prévient 1 h avant · jusqu'au/);
+  assert.match(await kine.innerText(), /, jusqu'au .*\s*La tablette prévient 1 h avant/);
 
   // Une seule fois, demain.
   await ouvrirAjout(julie);
@@ -173,7 +173,13 @@ test('Anniversaires : ajout, date impossible, modification ; rappel passé effac
   assert.strictEqual(await julie.page.locator('#rem-fields').isVisible(), false);
   assert.strictEqual(await julie.page.locator('#btn-reminder').innerText(), 'Ajouter l\'anniversaire');
   await julie.page.fill('#bday-name', 'Léa');
+  // Jour et mois à choisir (31/12) : « 1 janvier » déjà rempli s'enregistrait sans qu'on l'ait voulu.
+  await julie.page.fill('#bday-year', '2016');
+  await julie.page.click('#btn-reminder');
+  await julie.page.locator('#rem-error', { hasText: 'Choisissez le jour' }).waitFor();
   await julie.page.selectOption('#bday-day', '31');
+  await julie.page.click('#btn-reminder');
+  await julie.page.locator('#rem-error', { hasText: 'Choisissez le mois' }).waitFor();
   await julie.page.selectOption('#bday-month', '4');
   await julie.page.click('#btn-reminder');
   await julie.page.locator('#rem-error', { hasText: 'Il n\'y a pas de 31 avril' }).waitFor();
@@ -187,6 +193,10 @@ test('Anniversaires : ajout, date impossible, modification ; rappel passé effac
   const lea = julie.page.locator('#birthdays li', { hasText: 'Léa' });
   await lea.waitFor();
   assert.match(await lea.innerText(), /29 février/);
+
+  // Un an tout rond : « 1 an », jamais « 1 ans » (31/12).
+  await s.db.collection(`families/${fid}/birthdays`).add({ name: 'Zoé', day: 1, month: 1, year: Number(jour(0).slice(0, 4)) - (jour(0).endsWith('-01-01') ? 1 : 0), createdBy: 'Julie' });
+  await julie.page.locator('#birthdays li', { hasText: 'Zoé' }).filter({ hasText: /1 an(?!s)/ }).waitFor();
 
   // Modifier l'année.
   await lea.locator('.member-more').click();
