@@ -167,14 +167,18 @@ test(`coût du serveur : ${FAMILLES} familles pendant ${JOURS} jours, extrapolé
   }
 
   // Garde-fous.
+  // Coût fixe, qui ne grandit pas avec les familles : crédits SMS et Claude (credits.js : 6 lectures, 1 écriture) et
+  // services extérieurs (1 lecture), lus chaque heure par le bilan.
+  const FIXE = { bilanSurveillance: { lectures: 7, ecritures: 1 } };
   for (const [nom, c] of Object.entries(bilan)) {
-    const parAppel = c.lectures / c.appels;
+    const fixe = FIXE[nom] || { lectures: 0, ecritures: 0 };
+    const parAppel = c.lectures / c.appels - fixe.lectures;
     // Une tâche fréquente (toutes les 5 min, toutes les heures) ne doit lire que l'essentiel ; une tâche quotidienne ou
     // plus rare peut lire toute la base ; un déclencheur ne lit que sa famille.
     const plafond = CADENCE[nom] >= 24 ? 4 * FAMILLES + 5 : CADENCE[nom] ? 12 * FAMILLES + 20 : 12;
     assert.ok(parAppel <= plafond, `${nom} lit ${parAppel.toFixed(1)} documents par appel (plafond ${plafond} pour ${FAMILLES} familles)`);
     // Et n'écrit pas à chaque passage quand rien n'a changé.
-    if (CADENCE[nom] >= 24) assert.ok(c.ecritures / c.appels <= 1, `${nom} écrit ${(c.ecritures / c.appels).toFixed(1)} documents à chaque passage`);
+    if (CADENCE[nom] >= 24) assert.ok(c.ecritures / c.appels - fixe.ecritures <= 1, `${nom} écrit ${(c.ecritures / c.appels).toFixed(1)} documents à chaque passage`);
   }
   // Les écritures de la tablette (en ligne, batterie) ne doivent pas déclencher de lecture serveur à chaque fois.
   const cp = bilan.compterProches;
