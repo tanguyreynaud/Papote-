@@ -119,6 +119,16 @@ test('Voir l\'écran : veille de nuit, photo impossible, tablette muette : une f
   await julie.page.locator('.dialog-ecran-tablette button', { hasText: 'OK' }).click();
   await julie.page.locator('.dialog-ecran-tablette').waitFor({ state: 'detached' });
 
+  // 2 bis. Un appel est en cours : l'écran n'est pas photographié, la fenêtre le dit.
+  await voir(julie).click();
+  o = await ordre(fid);
+  await s.db.doc(`families/${fid}/commands/${o.id}`).update({ state: 'failed', result: 'appel', doneAt: s.FieldValue.serverTimestamp() });
+  await fen.locator('.dialog-title', { hasText: 'Un appel est en cours' }).waitFor();
+  assert.deepStrictEqual(await fen.locator('.dialog-buttons button').allInnerTexts(), ['Fermer', 'Réessayer']);
+  await capture(julie, 'apres-7-appel');
+  await fen.locator('button', { hasText: 'Fermer' }).click();
+  await fen.waitFor({ state: 'detached' });
+
   // 3. Muette 15 s : une fenêtre qui dit quoi faire ; le bouton est retiré comme « Redémarrer ».
   await voir(julie).click();
   await julie.page.locator('#btn-ecran[data-retour]').waitFor();
