@@ -224,7 +224,7 @@
 .mail-parti { display: grid; gap: 6px; animation: fade-in .25s ease both; }
 .envoye > :is(#login-legacy, #login-autre-appli, #login-autre-appli-ou) { display: none; }
 #email-sent-texte strong { overflow-wrap: anywhere; }
-.numero { white-space: nowrap; }
+span.numero { white-space: nowrap; }
 #link-ios { display: grid; gap: 8px; }
 #link-ios[hidden] { display: none; }
 /* Vous êtes : deux vrais boutons, celui choisi en violet. */
