@@ -39,6 +39,19 @@ Object.assign(process.env, {
   BREVO_WEBHOOK_SECRET: 'cle-brevo-simulation',
 });
 
+// Boîte des factures vide par défaut (un parcours peut poser la sienne) : aucune connexion vers l'extérieur.
+const imap = require.resolve('imapflow', { paths: [`${__dirname}/..`] });
+if (!require.cache[imap]) {
+  require.cache[imap] = { id: imap, loaded: true, exports: { ImapFlow: class {
+    async connect() {}
+    async list() { return []; }
+    async getMailboxLock() { return { release() {} }; }
+    async search() { return []; }
+    async logout() {}
+    on() {}
+    close() {}
+  } } };
+}
 const erreurs = [];
 
 // ---------- Compteur de lectures et d'écritures Firestore, par fonction ----------

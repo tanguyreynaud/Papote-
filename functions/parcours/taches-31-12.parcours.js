@@ -3,6 +3,18 @@
 
 const test = require('node:test');
 const assert = require('node:assert');
+const path = require('node:path');
+let boiteEnPanne = false;
+require.cache[require.resolve('imapflow', { paths: [path.join(__dirname, '..')] })] = { loaded: true, exports: { ImapFlow: class {
+  async connect() { if (boiteEnPanne) throw Object.assign(new Error('refusé'), { authenticationFailed: true }); }
+  async list() { return []; }
+  async getMailboxLock() { return { release() {} }; }
+  async search() { return []; }
+  async logout() {}
+  on() {}
+  close() {}
+} } };
+Object.assign(process.env, { FACTURES_IMAP: 'imap.simulation:993:factures@mapapote.fr' });
 const s = require('./simulation');
 const a = require('./acteurs');
 const heures = require('../heures');
@@ -34,7 +46,7 @@ test('livres du mois : une commande d\'essai effacée ne compte plus, une comman
   };
   const avant = await cloturer();
   assert.match(avant.texte, /29,90/, 'commande présente : comptée');
-  assert.match(avant.texte, /mode test/, 'Stripe en test : dit dans l\'e-mail');
+  assert.match(avant.texte, /mode test/i, 'Stripe en test : dit dans l\'e-mail');
   await s.db.doc(`commandes/${id}`).delete();
   const apres = await cloturer();
   assert.doesNotMatch(apres.texte, /29,90/, 'commande d\'essai effacée : plus comptée');
@@ -58,6 +70,9 @@ test('ménage en erreur : la tâche du matin est dite ratée, les rappels parten
   try {
     await assert.rejects(() => s.tache('rappelsJumelage'), /panne d'essai/);
   } finally { menage.menageQuotidien = vrai; }
+  await s.calme();
+  assert.ok(s.erreurs.length && s.erreurs.every((e) => /panne d'essai/.test(e)));
+  s.erreurs.length = 0; // la panne voulue
   await s.tache('rappelsJumelage');
 });
 
@@ -74,4 +89,11 @@ test('relance de panier : jamais la nuit, au matin elle part', async () => {
     await s.tache('relancesPaniers');
     assert.ok(s.boite.find((x) => x.a === email));
   } finally { heures._forcer(true); }
+});
+
+test('boîte des factures illisible : la tâche est dite ratée, puis tout repart', async () => {
+  boiteEnPanne = true;
+  await assert.rejects(() => s.tache('gestionCourrier'), /mot de passe refusé/);
+  boiteEnPanne = false;
+  await s.tache('gestionCourrier');
 });
