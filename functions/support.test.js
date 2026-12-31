@@ -364,7 +364,7 @@ test('cache : le contenu envoyé à l\'IA ne change pas (mêmes blocs, même ord
   assert.deepStrictEqual(r.system.map((x) => x.text), [CONSIGNES, r.system[1].text, '# État du stock\n\nDisponible', '# Suivi de commande X', 'iPhone, Safari',
     r.system[5].text, `${consigneActions('site')}\n\n${consigneChoix('site')}`, consigneMain('site', false, '')]);
   assert.ok(r.system[5].text.startsWith('La personne écrit depuis le site : elle découvre peut-être Papote.'));
-  assert.strictEqual(r.model, 'claude-sonnet-5-5');
+  assert.strictEqual(r.model, 'claude-sonnet-5-6');
   assert.deepStrictEqual(r.output_config, { effort: 'low' });
   assert.deepStrictEqual(r.messages, conv(0));
 });

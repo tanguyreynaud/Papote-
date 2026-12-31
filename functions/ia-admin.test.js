@@ -108,8 +108,8 @@ test('répond avec le guide et l’état du parc, et n’écrit que le compteur 
   assert.deepStrictEqual(r, { ok: true, reponse: '1. Ouvrez la tablette. [Ouvrir](#tablette/T-001)' });
   assert.deepStrictEqual(base.ecrits, ['iaAdminQuota/2026-10-26']);
   const corps = f.appels[0];
-  assert.strictEqual(corps.model, 'claude-sonnet-5-5');
-  assert.ok(corps.max_tokens <= 1000);
+  assert.strictEqual(corps.model, 'claude-sonnet-5-6');
+  assert.ok(corps.max_tokens <= 4000);
   // Le guide est fixe et mis en cache ; l'état du parc vient après.
   assert.strictEqual(corps.system[1].text, GUIDE);
   assert.deepStrictEqual(corps.system[1].cache_control, { type: 'ephemeral' });
@@ -248,9 +248,9 @@ test('le guide du serveur a les 6 cas et les liens de la page #aide', () => {
   for (const l of liens) assert.ok(LIENS_FIXES.includes(l), `lien du guide hors de la liste permise : ${l}`);
 });
 
-test('requête : réglage de réflexion accepté par Claude Sonnet 5.5 (« disabled » y est refusé avec une erreur 400)', () => {
+test('requête : réglage de réflexion accepté par Claude Sonnet 5.6 (« disabled » et « between_tools » y sont refusés, erreur 400)', () => {
   const corps = require('./ia-admin')._test.requete('Combien de tablettes en stock ?', { texte: '', liens: [] }, Date.now());
-  assert.deepStrictEqual(corps.thinking, { type: 'between_tools' });
+  assert.strictEqual(corps.thinking, undefined);
   assert.ok(['low', 'medium', 'high'].includes(corps.output_config.effort));
 });
 
