@@ -122,6 +122,8 @@ const passeLaMain = (p) => p.route('**/supportChat', (r) => {
     ? { ok: true }
     : { reponse: 'Pour cela, l’équipe doit regarder votre commande.\n\nSi vous voulez que l’équipe s’en occupe, touchez « Contacter l’équipe » juste en dessous.', contact: true }) });
 });
+// Une commune comme la rend geo.api.gouv.fr : la page demande toujours son centre (29/12).
+const commune = ([nom, code]) => ({ nom, code, codesPostaux: [], centre: { type: 'Point', coordinates: [4.4, 44.9] }, departement: { code: code.slice(0, 2), nom: '' } });
 const SCENES = [
   { groupe: 'Accueil', titre: 'Page d’accueil', fichier: 'accueil.html', plein: true },
   { groupe: 'Accueil', titre: 'Accueil : chat de support ouvert', fichier: 'accueil.html', faire: async (p) => {
@@ -193,7 +195,7 @@ const SCENES = [
     await p.locator('#cp').pressSequentially('69001'); await pause(p, 1200); await p.locator('#points').scrollIntoViewIfNeeded().catch(() => {});
   } },
   { groupe: 'Commande', titre: 'Commande : code postal de plusieurs villes, choisir la ville', fichier: 'commande.html',
-    routes: (p) => p.route(/geo\.api\.gouv\.fr/, (r) => r.fulfill({ contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' }, body: '[{"nom":"Le Cheylard"},{"nom":"Saint-Martin-de-Valamas"},{"nom":"Mariac"}]' })),
+    routes: (p) => p.route(/geo\.api\.gouv\.fr/, (r) => r.fulfill({ contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' }, body: JSON.stringify([['Le Cheylard', '07064'], ['Saint-Martin-de-Valamas', '07269'], ['Mariac', '07150']].map(commune)) })),
     faire: async (p) => { await p.locator('#cp').pressSequentially('07160'); await pause(p, 1000); await p.locator('#pays-ville').scrollIntoViewIfNeeded().catch(() => {}); } },
   { groupe: 'Commande', titre: 'Commande : « Autour de moi », position refusée', fichier: 'commande.html', faire: async (p) => {
     await p.locator('#autour').scrollIntoViewIfNeeded(); await p.click('#autour'); await pause(p, 1200);
@@ -291,7 +293,7 @@ async function ouvrir(browser, base, scene, taille) {
   await page.route('**/codeCommande**', (r) => r.fulfill({ contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' }, body: JSON.stringify(RECAP) }));
   // 63490 : un code postal à plusieurs villes, pour voir le choix de la ville.
   await page.route(/geo\.api\.gouv\.fr/, (r) => r.fulfill({ contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' },
-    body: /63490/.test(r.request().url()) ? '[{"nom":"Brousse","code":"63056"},{"nom":"Sugères","code":"63423"},{"nom":"Sauviat","code":"63412"}]' : '[{"nom":"Lyon 1er Arrondissement","code":"69381"}]' }));
+    body: /63490/.test(r.request().url()) ? JSON.stringify([['Brousse', '63056'], ['Sugères', '63423'], ['Sauviat', '63412']].map(commune)) : JSON.stringify([['Lyon 1er Arrondissement', '69381']].map(commune)) }));
   await page.route(/data\.geopf\.fr\/geocodage\/search/, (r) => r.fulfill({ contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' }, body: JSON.stringify(/citycode=/.test(r.request().url()) ? RUES : VILLES) }));
   // Couverture : la vraie règle (functions/couverture.js, carte de l'ARCEP) sur les coordonnées demandées.
   await page.route('**/couverture?**', (r) => {
