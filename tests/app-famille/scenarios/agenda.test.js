@@ -438,3 +438,58 @@ test('Rappel d\'une seule fois à une heure ou un jour déjà passés : dit sous
   await julie.page.click('#btn-reminder');
   await julie.page.locator('#reminders li', { hasText: 'docteur Roux' }).waitFor();
 });
+
+// Tanguy, 31/12 : « l'heure devrait tout simplement s'adapter si on met aujourd'hui ».
+test('Rappel d\'une seule fois, aujourd\'hui : l\'heure proposée est à venir, les heures passées ne sont pas dans la liste', async () => {
+  const julie = await banc.telephone('Julie');
+  await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie' });
+  await g.ouvrirTuile(julie, 'agenda');
+  // Une heure de Paris, aujourd'hui, quelle que soit celle de l'essai.
+  const aParis = async (hhmm) => {
+    const utc = new Date(`${jour(0)}T${hhmm}:00Z`);
+    const la = new Date(utc.toLocaleString('sv-SE', { timeZone: 'Europe/Paris' }).replace(' ', 'T') + 'Z');
+    await julie.page.clock.setFixedTime(new Date(utc.getTime() - (la - utc)));
+  };
+  const heure = () => julie.page.inputValue('#rem-time');
+  const options = async (n) => {
+    await julie.page.locator('.heure-papote .liste-papote').nth(n).click();
+    const menu = julie.page.locator('.liste-papote-menu');
+    await menu.waitFor();
+    const l = await menu.getByRole('option').allInnerTexts();
+    await julie.page.keyboard.press('Escape');
+    await menu.waitFor({ state: 'detached' });
+    return l.map((t) => t.trim());
+  };
+  await aParis('14:22');
+  await ouvrirAjout(julie);
+  assert.strictEqual(await heure(), '09:00', 'tous les jours : 9 h');
+  await julie.page.selectOption('#rem-repeat', 'once');
+  assert.strictEqual(await heure(), '15:00');
+  assert.strictEqual((await options(0))[0], '14 h');
+  // 14 h choisi : la première minute encore à venir.
+  await g.choisirDansListe(julie, '.heure-papote .liste-papote >> nth=0', '14 h');
+  assert.strictEqual(await heure(), '14:25');
+  assert.strictEqual((await options(1))[0], '25');
+  // Heure choisie à la main : gardée un autre jour, où toutes les heures reviennent.
+  await julie.page.fill('#rem-date', jour(1));
+  assert.strictEqual(await heure(), '14:25');
+  assert.strictEqual((await options(0)).length, 24);
+  // 9 h demain, puis aujourd'hui, puis demain : 9 h revient.
+  await julie.page.fill('#rem-time', '09:00');
+  await julie.page.fill('#rem-date', jour(0));
+  assert.strictEqual(await heure(), '15:00');
+  await julie.page.fill('#rem-date', jour(1));
+  assert.strictEqual(await heure(), '09:00');
+  await julie.page.click('#reminder-close');
+  await julie.page.locator('#sheet-reminder').waitFor({ state: 'hidden' });
+  // Tard le soir : demain, 9 h.
+  await julie.page.evaluate(() => { document.getElementById('rem-date').value = ''; });
+  await aParis('23:20');
+  await ouvrirAjout(julie);
+  await julie.page.selectOption('#rem-repeat', 'once');
+  assert.strictEqual(await julie.page.inputValue('#rem-date'), jour(1));
+  assert.strictEqual(await heure(), '09:00');
+  // Aujourd'hui choisi quand même à cette heure-là : la première minute à venir.
+  await julie.page.fill('#rem-date', jour(0));
+  assert.strictEqual(await heure(), '23:25');
+});
