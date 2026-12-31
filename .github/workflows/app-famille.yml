@@ -6,29 +6,11 @@ on:
 run-name: "[partiel] Appel de la démonstration sous WebKit"
 env: { TZ: Europe/Paris }
 jobs:
-  linux:
-    strategy: { fail-fast: false, matrix: { v: [avant, apres], n: [1, 2] } }
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    container: { image: 'mcr.microsoft.com/playwright:v1.63.0-noble', options: --ipc=host }
-    env: { PAPOTE_MOTEUR: webkit, PAPOTE_APPAREIL: iPhone 15 }
-    steps:
-      - uses: actions/checkout@v4
-        with: { fetch-depth: 0 }
-      - run: git config --global --add safe.directory '*'
-      - if: matrix.v == 'avant'
-        run: git checkout c3eb822cff683e5dff8687d93d0d5a391b12507a -- web
-      - uses: actions/setup-node@v4
-        with: { node-version: 22 }
-      - run: apt-get update -qq && apt-get install -y -qq --no-install-recommends openjdk-21-jdk-headless >/dev/null
-      - { run: npm ci && node preparer.js, working-directory: tests/app-famille }
-      - working-directory: tests/app-famille
-        run: npx --yes firebase-tools@14 emulators:exec --only firestore,auth,storage --project demo-papote --config firebase.json "node --test --test-timeout=1500000 --test-reporter=spec scenarios/zz-appels.test.js"
   mac:
-    strategy: { fail-fast: false, matrix: { v: [avant, apres] } }
+    strategy: { fail-fast: false, matrix: { v: [avant, apres], n: [1, 2] } }
     runs-on: macos-15
     timeout-minutes: 40
-    env: { PAPOTE_MOTEUR: webkit, PAPOTE_APPAREIL: iPhone 15 }
+    env: { PAPOTE_MOTEUR: webkit, PAPOTE_APPAREIL: iPhone 15, ZZ_TOURS: '13' }
     steps:
       - uses: actions/checkout@v4
         with: { fetch-depth: 0 }

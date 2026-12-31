@@ -65,18 +65,29 @@ test('zz appels', { skip: ABSENTES, timeout: 1500000 }, async () => {
     const t = await banc.telephone('Examinateur' + i);
     let crash = false; t.page.on('crash', () => { crash = true; });
     let etape = 'entrer';
+    await t.page.addInitScript(() => {
+      window.__pcs = [];
+      const V = window.RTCPeerConnection;
+      window.RTCPeerConnection = class extends V { constructor(...a) { super(...a); window.__pcs.push(this); this.__j = []; const t0 = Date.now();
+        const n = (x) => this.__j.push(`${Date.now() - t0}:${x}`);
+        this.addEventListener('iceconnectionstatechange', () => n('ice ' + this.iceConnectionState));
+        this.addEventListener('connectionstatechange', () => n('cx ' + this.connectionState));
+        this.addEventListener('signalingstatechange', () => n('sig ' + this.signalingState));
+        this.addEventListener('track', (e) => n('piste ' + e.track.kind)); }
+        addIceCandidate(c) { this.__j.push('cand'); return super.addIceCandidate(c); } };
+    });
     try {
       await entrer(t, email, code);
       await g.attendreVue(t, 'view-home', 30_000);
       await t.page.locator('#tile-call:not([disabled]):not(.tile-off):not(.tile-occupee)').waitFor({ timeout: 20_000 });
       await g.fermerAccueil(t);
-      for (let k = 0; k < 2; k++) {
+      for (let k = 0; k < 5; k++) {
         etape = 'appel' + k;
         await t.page.click('#tile-call');
         await g.repondre(t, 'Appeler');
         await t.page.waitForFunction(() => { const v = document.getElementById('call-remote'); return v && v.videoWidth > 0 && v.currentTime > 1; }, null, { timeout: 30_000 });
         etape = 'image' + k;
-        await t.page.waitForTimeout(9_000);
+        await t.page.waitForTimeout(5_000);
         etape = 'raccrocher' + k;
         await t.page.locator('#call').click({ position: { x: 195, y: 200 } }).catch(() => {});
         await t.page.click('#call-hangup');
@@ -87,6 +98,21 @@ test('zz appels', { skip: ABSENTES, timeout: 1500000 }, async () => {
       console.log(`# ZZ ${i} bon`);
     } catch (e) {
       if (crash) plante++; else autre++;
+      if (!crash) {
+        const d = await t.page.evaluate(async () => {
+          const v = document.getElementById('call-remote');
+          const out = { statut: document.getElementById('call-status')?.textContent, vu: document.visibilityState, v: [v.videoWidth, v.currentTime, v.paused, v.readyState, v.muted], pistes: v.srcObject ? v.srcObject.getTracks().map((x) => [x.kind, x.readyState, x.muted]) : null, dialogues: [...document.querySelectorAll('.dialog')].map((x) => x.innerText.slice(0, 200)), pcs: [] };
+          for (const pc of window.__pcs.slice(-2)) {
+            const p = { cx: pc.connectionState, ice: pc.iceConnectionState, j: pc.__j, dir: pc.signalingState === 'closed' ? [] : pc.getTransceivers().map((x) => [x.receiver.track.kind, x.direction, x.currentDirection]), rtp: [] };
+            if (pc.signalingState !== 'closed') (await pc.getStats()).forEach((x) => { if (/bound-rtp$/.test(x.type) && !/remote/.test(x.type)) p.rtp.push([x.type, x.kind, x.framesEncoded, x.framesDecoded, x.bytesSent, x.bytesReceived, x.packetsReceived, x.frameWidth]); if (x.type === 'candidate-pair') p.rtp.push(['paire', x.state, x.nominated, x.bytesSent, x.bytesReceived]); });
+            out.pcs.push(p);
+          }
+          return out;
+        }).catch((x) => String(x));
+        console.log('# ZZ DIAG ' + JSON.stringify(d));
+        const ap = (await g.liste('families/demo-magasins/calls')).map((x) => [x.state, !!x.answer, !!x.sonneA, x.createdAt?.toMillis()]);
+        console.log('# ZZ APPELS ' + JSON.stringify(ap));
+      }
       console.log(`# ZZ ${i} ${crash ? 'PLANTE' : 'AUTRE'} ${etape} ${String(e.message).split('\n')[0]}`);
     }
     await t.context.close().catch(() => {});
