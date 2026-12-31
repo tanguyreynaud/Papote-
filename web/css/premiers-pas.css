@@ -214,7 +214,7 @@
 :is(#email-sent-texte, #code-envoye) strong { display: block; } /* l'adresse sur sa ligne, pas coupée au tiret tant qu'elle tient */
 :root[data-theme="dark"] .pas-etapes i:not(.ici):not(.fait) { background: #55515f; }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .pas-etapes i:not(.ici):not(.fait) { background: #55515f; } }
-@media (max-height: 700px) { .pas-retour { top: calc(3px + env(safe-area-inset-top)); width: 40px; height: 40px; } } /* pas sur le titre */
+@media (max-height: 700px) { .pas-retour { top: calc(1px + env(safe-area-inset-top)); } } /* pas sur le titre ; même taille, sinon elle rétrécissait clavier ouvert */
 .clavier-ouvert .pas { min-height: 0; }
 .clavier-ouvert .pas-scene { flex: 0 0 24px; min-height: 0; visibility: hidden; }
 .clavier-ouvert .pas-pied { padding-top: 6px; background: none; }
