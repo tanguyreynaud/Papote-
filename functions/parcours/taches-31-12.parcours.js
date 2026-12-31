@@ -35,32 +35,43 @@ const moisDe = (ms) => {
   return { cle: `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`, jours: (Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 2, 12) - ms) / s.JOUR };
 };
 
-test('livres du mois : une commande d\'essai effacée ne compte plus, une commande gardée compte', async () => {
-  const { id } = await paye('paul@exemple.fr');
+const enVrai = async (faire) => {
+  const cle = process.env.STRIPE_SECRET;
+  process.env.STRIPE_SECRET = 'sk_live_simulation';
+  try { return await faire(); } finally { process.env.STRIPE_SECRET = cle; }
+};
+
+test('livres du mois : 0 € en mode test, même avec un abonnement d\'essai en cours ; les dépenses restent ; comptés avec la vraie clé', async () => {
+  await paye('paul@exemple.fr');
   const { cle, jours } = moisDe(Date.now());
+  await s.db.collection('depenses').add({ date: s.Timestamp.fromMillis(Date.now()), montant: 1234, libelle: 'Achat', categorie: 'logiciels', fournisseur: 'Vendeur' });
   s.avancer(jours);
   const cloturer = async () => {
     await s.appeler('gestionCloturer', { mois: cle }, a.TANGUY);
     await s.calme();
-    return s.boite.filter((m) => m.a === 'contact@mapapote.fr' && /ivres/.test(m.sujet)).pop();
+    const m = s.boite.filter((x) => x.a === 'contact@mapapote.fr' && /ivres/.test(x.sujet)).pop();
+    return { texte: m.texte, fiche: (await s.lire('gestion/archives')).mois[cle] };
   };
-  const avant = await cloturer();
-  assert.match(avant.texte, /29,90/, 'commande présente : comptée');
-  assert.match(avant.texte, /mode test/i, 'Stripe en test : dit dans l\'e-mail');
-  await s.db.doc(`commandes/${id}`).delete();
-  const apres = await cloturer();
-  assert.doesNotMatch(apres.texte, /29,90/, 'commande d\'essai effacée : plus comptée');
+  const essai = await cloturer();
+  assert.match(essai.texte, /Recettes : 0 ligne, 0,00/);
+  assert.match(essai.texte, /mode test/i);
+  assert.match(essai.texte, /Achats : 1 ligne, 12,34/);
+  assert.deepStrictEqual(essai.fiche.controle, [], 'pas de fausse alerte sur les factures d\'essai');
+  const vrai = await enVrai(cloturer);
+  assert.match(vrai.texte, /Recettes : 1 ligne, 29,90/);
+  assert.doesNotMatch(vrai.texte, /mode test/i);
 });
 
-test('récap du lundi : une commande d\'essai effacée ne compte plus', async () => {
-  const { id } = await paye('rose@exemple.fr');
-  await s.db.doc(`commandes/${id}`).delete();
-  s.boite.length = 0;
-  await s.tache('gestionRecap');
-  await s.calme();
-  const recap = s.boite.find((m) => m.a === 'contact@mapapote.fr');
-  assert.ok(recap);
-  assert.doesNotMatch(recap.texte, /29,90/);
+test('récap du lundi : 0 € en mode test, compté avec la vraie clé', async () => {
+  await paye('rose@exemple.fr');
+  const recap = async () => {
+    s.boite.length = 0;
+    await s.tache('gestionRecap');
+    await s.calme();
+    return s.boite.find((m) => m.a === 'contact@mapapote.fr').texte;
+  };
+  assert.doesNotMatch(await recap(), /29,90/);
+  assert.match(await enVrai(recap), /29,90 € encaissés/);
 });
 
 test('ménage en erreur : la tâche du matin est dite ratée, les rappels partent quand même', async () => {
