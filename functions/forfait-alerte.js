@@ -4,7 +4,7 @@
 // forfait : { dataCycleMo, plafondMo, niveau, cycleDebut }. Le serveur écrit sur la famille ce que fait l'opérateur
 // au bout du forfait (families/{fid}.forfaitSim.finForfait, gestion.js) :
 //   'reduit'  débit réduit (Lyca, Bouygues) : les appels vidéo seront plus lents jusqu'au forfait suivant ;
-//   'bloque'  internet coupé (Sosh 1 Go bloqué) jusqu'au forfait suivant.
+//   'bloque'  internet coupé jusqu'au forfait suivant.
 //
 // Une fois par forfait et par seuil (ce qui est parti est noté sur la fiche : alerteForfait) :
 //   80 % et 95 %   seuil noté sur la fiche, SANS e-mail à Papote depuis le 08/12 (Tanguy : pas son affaire) ;

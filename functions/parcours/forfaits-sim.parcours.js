@@ -84,6 +84,34 @@ test('garde-fou du forfait : la famille de la tablette reçoit le forfait de sa 
   // Carte retirée : plus de numéro (null : inutile de chercher encore).
   await s.appeler('gestionSim', { action: 'modifier', id, champs: { tablette: null } }, TANGUY);
   assert.strictEqual((await tablette()).telephone, null);
+  // … et la famille ne garde pas le forfait de l'ancienne carte (inconnu = 1 Go, 23/12).
+  assert.strictEqual((await s.lire(`families/${fid}`)).forfaitSim, undefined);
+});
+
+test('forfait lu pour chaque carte : 5 Go client, puis carte de 1 Go, puis carte sans taille notée (23/12)', async () => {
+  const proche = await s.compte('Paul', 'paul@exemple.fr');
+  const t = await a.tablettePreparee();
+  await a.afficherCode(t);
+  const fid = await a.installer(proche, t);
+  const forfait = async () => (await s.lire(`families/${fid}`)).forfaitSim;
+  const carte = async (champs) => (await s.appeler('gestionSim', { action: 'ajouter', champs: { statut: 'active', jourRenouvellement: 12, tablette: t.fiche, ...champs } }, TANGUY)).id;
+  const cinq = await carte({ operateur: 'Bouygues', numero: '07 00 00 00 05', go: 5 });
+  // 5 Go : « Nette » des grands forfaits posée d'office (Tanguy, 24/12), et la tâche du matin n'y touche plus.
+  const cinqGo = { mo: 5000, jour: 12, finForfait: 'reduit', visio: { reception: 500, envoi: 200 } };
+  assert.deepStrictEqual(await forfait(), cinqGo);
+  await s.tache('alerteMatin');
+  assert.deepStrictEqual(await forfait(), cinqGo);
+  // Choix de la famille (« Économe ») : gardé d'une carte à l'autre, avec l'image qui va avec la taille de la carte.
+  const visio = { reception: 275, envoi: 120 };
+  await s.db.doc(`families/${fid}`).update({ 'forfaitSim.visio': { reception: 400, envoi: 160 } });
+  await s.appeler('gestionSim', { action: 'modifier', id: cinq, champs: { tablette: null } }, TANGUY);
+  assert.deepStrictEqual(await forfait(), { visio });
+  const un = await carte({ operateur: 'Sosh', numero: '07 00 00 00 01', go: 1 });
+  assert.deepStrictEqual(await forfait(), { mo: 1000, jour: 12, finForfait: 'reduit', visio });
+  await s.appeler('gestionSim', { action: 'modifier', id: un, champs: { tablette: null } }, TANGUY);
+  await carte({ operateur: 'Bouygues', numero: '07 00 00 00 09' });
+  assert.strictEqual((await forfait()).mo, 1000, 'taille pas notée : 1 Go');
+  assert.deepStrictEqual((await forfait()).visio, visio);
 });
 
 // Alerte de fin de forfait (forfait-alerte.js, Tanguy 5/11) : Papote à 80 et 95 %, la famille à 95 % avec un message

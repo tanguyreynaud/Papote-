@@ -29,7 +29,7 @@ Chaque lien entre parenthèses est un écran de l'admin (#…) ou un site extér
 
 ## Carte SIM sans données ou forfait épuisé
 
-1. Regardez la carte SIM. Sur sa page : « Utilisés depuis le … » dit si le Go du mois est épuisé, « Prochain renouvellement » dit quand il repart tout seul (forfait mensuel, rien à recharger). Une ligne « suspendue » se réactive chez l'opérateur. Lien : [Ouvrir les cartes SIM](#stock/sim)
+1. Regardez la carte SIM. Sur sa page : « Utilisés depuis le … » dit si les Go du mois sont épuisés, « Prochain renouvellement » dit quand il repart tout seul (forfait mensuel, rien à recharger). Une ligne « suspendue » se réactive chez l'opérateur. Lien : [Ouvrir les cartes SIM](#stock/sim)
 2. Go épuisé avant la date ? Attendez le renouvellement, ou prenez des Go en plus dans l'espace client de l'opérateur. Forfait changé : notez les nouveaux Go sur la page de la carte. Lien : [Ouvrir les cartes SIM](#stock/sim)
 3. Vérifiez la tablette. Sur sa page, « Actions », « Dépannage », puis « État complet maintenant » : la carte SIM et internet doivent revenir. Sinon, « Redémarrer ». Lien : [Ouvrir les tablettes](#stock/tablettes)
 

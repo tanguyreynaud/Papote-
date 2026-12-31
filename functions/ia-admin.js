@@ -23,7 +23,7 @@
 // Essai avec la vraie IA sur une fausse base : outils/ia-admin/essai-vrai-modele.js (clé en variable d'environnement).
 
 const { onCall, HttpsError } = require('firebase-functions/v2/https');
-const { estPass, prochainRenouvellement } = require('./forfait-sim');
+const { estPass, prochainRenouvellement, moForfait } = require('./forfait-sim');
 const { defineSecret } = require('firebase-functions/params');
 const { logger } = require('firebase-functions/v2');
 const fs = require('fs');
@@ -191,7 +191,7 @@ function ligneTablette(t, { familles, membres, sims, commandes }, maintenant, li
     const sim = [`carte SIM ${sid}${s.operateur ? ` ${court(s.operateur, 20)}` : ''} [carte SIM](#sim/${sid})`];
     liens.add(`#sim/${sid}`);
     if (s.statut) sim.push(STATUTS_SIM[s.statut] || court(s.statut, 20));
-    const forfaitMo = Number.isFinite(s.go) ? Math.round(s.go * 1000) : null;
+    const forfaitMo = moForfait(s) || null;
     // Un seul compteur, celui de la tablette depuis le dernier renouvellement (sinon depuis le 1er du mois).
     const cycle = m && Number.isFinite(m.dataCycleMo) && m.dataCycleMo >= 0;
     const lu = m ? (cycle ? m.dataCycleMo : m.dataMoisMo) : null;

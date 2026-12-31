@@ -390,9 +390,9 @@ function alertesSim(l, maintenant) {
   return liste;
 }
 
-const { estPass, jourDuForfait, prochainRenouvellement, jourDeParis } = require('./forfait-sim');
+const { estPass, jourDuForfait, prochainRenouvellement, jourDeParis, moForfait, MO_DEFAUT, visioPourForfait } = require('./forfait-sim');
 
-// Nos cartes sont des forfaits mensuels (Sosh 1 Go, Tanguy 08/12) : ils repartent tout seuls le même jour chaque
+// Nos cartes sont des forfaits mensuels (Tanguy 08/12) : ils repartent tout seuls le même jour chaque
 // mois, sans recharge, donc aucune alerte. Seule une ancienne ligne « pass » (Lyca, abandonné), notée en jours et
 // rechargée à la main, garde son rappel 3 jours avant la fin.
 function alerteRecharge(l, maintenant) {
@@ -430,7 +430,7 @@ function finApresRecharge(l, date) {
 // finForfait : 'reduit' ou 'bloque' (champ de la ligne, 'reduit' sans réglage) : l'alerte de fin de forfait
 // (forfait-alerte.js) et l'app famille adaptent leur message ; la tablette l'ignore.
 function forfaitFamille(l) {
-  const mo = Number.isFinite(l.go) ? Math.round(l.go * 1000) : 1000;
+  const mo = moForfait(l);
   const finForfait = l.finForfait === 'bloque' ? 'bloque' : 'reduit';
   if (estPass(l)) {
     const duree = (l.dureeForfait || DUREE_FORFAIT) * 24 * 3600 * 1000;
@@ -2300,6 +2300,7 @@ async function enregistrerSim(id, c, qui) {
     const ancienne = await db().doc(`stock/${avant.tablette}`).get();
     await ancienne.ref.update(SANS_SIM).catch(() => null);
     await numeroSurLaFamille(ancienne.data(), null);
+    await oublierForfaitFamille(ancienne.data()).catch((e) => logger.warn('Forfait de la famille', e.message));
   }
   ligne.tablette = tablette;
   await ref.set({
@@ -2348,10 +2349,29 @@ async function ecrireForfaitFamille(simId) {
   const famille = await ref.get();
   if (!famille.exists) return;
   const avant = famille.get('forfaitSim') || null;
-  // Le réglage d'essai de la visio (outils/admin/visio-sim.bat) reste tel quel.
-  const forfait = { ...forfaitFamille(l), ...(avant && avant.visio ? { visio: avant.visio } : {}) };
+  // Qualité des appels : le choix de la famille suit la taille de la carte (5 Go : trois images plus belles, 24/12).
+  const reglage = forfaitFamille(l), visio = visioPourForfait(reglage.mo, avant);
+  const forfait = { ...reglage, ...(visio ? { visio } : {}) };
   if (JSON.stringify(avant) === JSON.stringify(forfait)) return;
   await ref.update({ forfaitSim: forfait });
+}
+
+// Carte retirée de la tablette « t » : sa famille ne garde pas le forfait de l'ancienne carte. Sinon une carte de 1 Go
+// glissée ensuite sans être notée tournerait avec les réglages d'un 5 Go (Tanguy, 23/12 : inconnu = 1 Go, la tablette
+// sans réglage). La qualité choisie par la famille (visio) reste, ramenée à celle d'un petit forfait. Une autre tablette de la famille a déjà sa carte
+// (remplacement) : c'est son forfait qui est recopié.
+async function oublierForfaitFamille(t) {
+  const fid = t && t.fid;
+  if (!fid) return;
+  const ref = db().doc(`families/${fid}`);
+  const famille = await ref.get();
+  const avant = famille.exists ? famille.get('forfaitSim') : null;
+  if (!avant) return;
+  const autre = (await db().collection('stock').where('fid', '==', fid).get()).docs.find((d) => d.get('simId'));
+  if (autre) return ecrireForfaitFamille(autre.get('simId'));
+  if (Object.keys(avant).every((k) => k === 'visio')) return;
+  const visio = visioPourForfait(MO_DEFAUT, avant);
+  await ref.update({ forfaitSim: visio ? { visio } : FieldValue.delete() });
 }
 
 // Chaque matin (alertes.js, alerteMatin) : le forfait de chaque tablette recopié à nouveau sur sa famille. Une fiche
@@ -2418,6 +2438,7 @@ exports.gestionSim = onCall(avecHistorique('gestionSim', async (request) => {
       if (refus) throw new HttpsError('failed-precondition', refus);
       await fiche.ref.update(SANS_SIM).catch(() => null);
       await numeroSurLaFamille(fiche.data(), null);
+      await oublierForfaitFamille(fiche.data()).catch((e) => logger.warn('Forfait de la famille', e.message));
     }
     await ref.delete();
     return { ok: true };
