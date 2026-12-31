@@ -215,8 +215,7 @@ test('Appli installée : Retour ferme d\'abord ce qui est ouvert (assistant, fen
   const ouverts = (n) => zoe.page.waitForFunction((x) => document.querySelectorAll('#view-support .faq details[open]').length === x, n);
   const sujets = zoe.page.locator('#view-support .faq-sujet > summary');
   assert.strictEqual(await sujets.count(), 4);
-  // checkVisibility et pas « :visible » : dans Safari, Playwright compte aussi les questions des sujets repliés.
-  assert.strictEqual(await zoe.page.evaluate(() => [...document.querySelectorAll('#view-support .faq summary')].filter((e) => e.checkVisibility()).length), 4, 'quatre lignes à l\'ouverture');
+  assert.strictEqual(await zoe.page.locator('#view-support .faq summary:visible').count(), 4, 'quatre lignes à l\'ouverture');
   const qs = zoe.page.locator('#view-support .faq-sujet[open] details > summary');
   await sujets.nth(0).click();
   await qs.nth(0).click();

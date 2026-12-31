@@ -67,8 +67,6 @@ test('e-mail « Commande confirmée » : son bouton connecte directement, sans p
   const paul = await banc.telephone('Paul');
   await g.toucherLeLien(paul.page, g.adresseDuLienMail(codes[0]));
   await g.attendreVue(paul, 'view-moi', 30_000);
-  // Le nom donné à la commande est là dès la première page, pas « Votre proche » (31/12).
-  assert.match(await paul.page.locator('#moi-phrase').innerText(), /Mamie Emma/);
   await g.remplirMoi(paul, { prenom: 'Paul' });
   await g.attendreVue(paul, 'view-home', 30_000);
   const fid = await paul.page.evaluate(() => localStorage.getItem('papote.fid'));

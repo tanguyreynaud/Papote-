@@ -71,6 +71,11 @@ test('Examinateur : ouvert dans l\'admin, connexion sans e-mail, photo vue, appe
 
   // Lui : pas d'e-mail, pas de SMS, pas de « Vos informations ».
   const t = await banc.telephone('Examinateur');
+  await t.page.addInitScript(() => {
+    const V = window.RTCPeerConnection;
+    window.__liaisons = [];
+    window.RTCPeerConnection = class extends V { constructor(...x) { super(...x); window.__liaisons.push(this); } };
+  });
   await entrer(t, email, code);
   await g.attendreVue(t, 'view-home', 30_000);
   await t.page.locator('#tile-call:not([disabled]):not(.tile-off):not(.tile-occupee)').waitFor({ timeout: 20_000 });
@@ -109,6 +114,13 @@ test('Examinateur : ouvert dans l\'admin, connexion sans e-mail, photo vue, appe
   await g.voitEtEntend(t, { idVideo: 'call-remote', idSon: 'call-remote' }).catch((e) => { if (!/le son reçu/.test(e.message)) throw e; }); // la tablette simulée est muette
   await t.page.waitForTimeout(3_000);
   await capture(t, 'app-appel');
+  // Une seule image encodée, celle de la tablette simulée : deux dans la même page faisaient planter le WebKit des essais (31/12).
+  const encodees = await t.page.evaluate(async () => {
+    const n = [];
+    for (const pc of window.__liaisons) (await pc.getStats()).forEach((x) => { if (x.type === 'outbound-rtp' && x.kind === 'video' && x.framesEncoded) n.push(x.framesEncoded); });
+    return n;
+  });
+  assert.strictEqual(encodees.length, 1, `une seule image encodée (${encodees})`);
   const [appel] = await g.liste('families/demo-magasins/calls');
   assert.strictEqual(appel.state, 'accepted');
   assert.ok(appel.sonneA, 'la tablette a dit « je sonne »');

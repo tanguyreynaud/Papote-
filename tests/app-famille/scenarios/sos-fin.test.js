@@ -205,19 +205,6 @@ test('SOS fini : la même fenêtre dit comment (quelqu\'un au téléphone, arrê
   assert.deepStrictEqual(libelles(f), ['OK']);
   await g.repondre(julie, 'OK');
 
-  // La notification touchée alors que la fenêtre du SOS est déjà ouverte : la fenêtre dit aussi que personne n'a répondu
-  // (31/12), toujours une seule fenêtre.
-  const debut5 = Date.now() - 90_000;
-  await signaler(fid, tab, { debut: debut5, fin: '', uid: '', nom: '' });
-  f = await fenetre(julie, 'Mamie Emma a appuyé sur SOS');
-  assert.strictEqual(f.texte, `Aujourd'hui à ${heureFr(debut5)}. La tablette prévient la famille.`);
-  await julie.page.evaluate((url) => navigator.serviceWorker.dispatchEvent(new MessageEvent('message', { data: { type: 'appel-ouvert', url } })),
-    `/?famille=${fid}&rappeler=1&sos=1&quand=${debut5}`);
-  await julie.page.locator(`${FENETRE} p`, { hasText: 'Personne n\'a pu répondre.' }).waitFor();
-  f = await fenetre(julie, 'Mamie Emma a appuyé sur SOS');
-  assert.deepStrictEqual(libelles(f), ['Rappeler Mamie Emma', 'Je m\'en occupe', 'Plus tard']);
-  await g.repondre(julie, 'Plus tard');
-
   // Nouveau SOS alors que la fenêtre du précédent (fini) est encore ouverte : la fenêtre passe au nouveau.
   const debut4 = Date.now() - 5_000;
   await signaler(fid, tab, { debut: debut4 - 60_000, fin: '', uid: '', nom: '' });

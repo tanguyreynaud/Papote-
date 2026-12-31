@@ -431,6 +431,8 @@ test('admin au téléphone (25/12) : être prévenu, une fiche par famille, comp
   await p.waitForTimeout(2500);
   assert.match(await p.locator('.carte-tablette-client').innerText(), /Redémarrer[\s\S]*Dépanner/);
   const echanges = p.locator('.carte-echanges');
+  // Liste posée sur une fiche : 3 lignes, puis « Voir N de plus » (Tanguy 30/12).
+  await echanges.getByRole('button', { name: /^Voir \d+ de plus$/ }).click();
   assert.match(await echanges.innerText(), /Tablette envoyée/);
   // Impayé : « Appeler » et « E-mail » sont dans la carte « À faire », pas répétés dans Échanges.
   assert.doesNotMatch(await echanges.innerText(), /Appeler/);
@@ -533,7 +535,7 @@ test('admin au téléphone (25/12) : être prévenu, une fiche par famille, comp
   await p.goto(`${banc.origine}/admin.html#compta/bilan`);
   await p.locator('#compta-mois .cm-chiffre').first().waitFor();
   const ligneBanque = p.locator('li.ligne-tache', { hasText: 'PRLV SEPA FREE MOBILE, 9,99' }).filter({ hasText: 'Prélèvement sans facture' }).last();
-  if (!(await ligneBanque.count())) await p.getByRole('button', { name: /^Voir les \d+ autres$/ }).last().click();
+  if (!(await ligneBanque.count())) await p.getByRole('button', { name: /^Voir les \d+ autres/ }).last().click();
   await ligneBanque.waitFor();
   await capture('banque');
   await ligneBanque.getByRole('button', { name: /Actions/ }).click();
@@ -544,7 +546,7 @@ test('admin au téléphone (25/12) : être prévenu, une fiche par famille, comp
   await p.locator('.annuler-bulle').click();
   await s.calme();
   await p.locator('li.ligne-tache', { hasText: 'PRLV SEPA FREE MOBILE' }).first().waitFor({ timeout: 15000 }).catch(async () => {
-    await p.getByRole('button', { name: /^Voir les \d+ autres$/ }).last().click();
+    await p.getByRole('button', { name: /^Voir les \d+ autres/ }).last().click();
     await p.locator('li.ligne-tache', { hasText: 'PRLV SEPA FREE MOBILE' }).first().waitFor();
   });
   assert.strictEqual((await s.db.collection('banque').where('ignoree', '==', true).get()).size, 0);

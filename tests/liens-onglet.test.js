@@ -15,7 +15,7 @@ const lire = (f) => fs.readFileSync(path.join(web, f), 'utf8');
 const ligneDe = (src, i) => src.slice(0, i).split('\n').length;
 
 // Adresses qui n'ouvrent pas de page : rien à décider.
-const SANS_PAGE = /^(mailto:|tel:|intent:|javascript:|blob:|data:)/;
+const SANS_PAGE = /^(mailto:|tel:|sms:|intent:|javascript:|blob:|data:)/;
 
 // ---------- HTML : un petit lecteur de balises, assez pour savoir dans quoi se trouve chaque <a> ----------
 const VIDES = new Set(['area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input', 'link', 'meta', 'source', 'track', 'wbr']);
@@ -106,7 +106,7 @@ function liensFautifs(fichier, src, morceaux) {
       // Un target posé seulement sous condition (« ...(exterieur ? { target… } : {}) ») ne compte pas.
       const appel = (m[0].startsWith('createElement') ? suite : src.slice(ici, finDe(src, src.indexOf('(', ici), '(', ')') + 1))
         .replace(/\.\.\.\((?:[^()]|\([^()]*\))*\)/g, '');
-      if (/download\b/.test(appel) || /href:\s*`?(tel|mailto):/.test(appel)) continue;
+      if (/download\b/.test(appel) || /href:\s*`?(tel|sms|mailto):/.test(appel)) continue;
       if (/target:\s*'_blank'/.test(appel) && /rel:\s*'noopener'/.test(appel)) continue;
       if (/\.target\s*=\s*'_blank'/.test(suite) && /\.rel\s*=\s*'noopener'/.test(suite)) continue;
       fautifs.push(`${fichier}:${ligneDe(src, ici)}`);
@@ -184,7 +184,7 @@ test('app famille : un lien qui ouvre un nouvel onglet mène à un autre site, j
   for (const l of liensHtml(lire('index.html'))) {
     const href = attr(l.attrs, 'href');
     if (attr(l.attrs, 'target') !== '_blank') continue;
-    // Sans href dans la page : posé par le code (#retour-etiquette : l'étiquette Mondial Relay, un autre site).
+    // Sans href dans la page : posé par le code.
     if (href != null && !/^https:\/\//.test(href)) fautifs.push(`index.html:${l.ligne} ${href}`);
   }
   const famille = lire('js/famille.js');

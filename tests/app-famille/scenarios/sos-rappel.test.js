@@ -26,11 +26,11 @@ const heureFr = (ms) => {
 };
 
 /** Vérifie la fenêtre SOS : titre, heure, deux boutons de même taille, aucune autre fenêtre. */
-async function verifierFenetre(t, quand, suite = 'Personne n\'a pu répondre.') {
+async function verifierFenetre(t, quand) {
   const f = t.page.locator(FENETRE);
   await f.waitFor({ state: 'visible' });
   assert.strictEqual(await f.locator('.dialog-title').innerText(), 'Mamie Emma a appuyé sur SOS');
-  assert.strictEqual(await f.locator('p').first().innerText(), `Aujourd'hui à ${heureFr(quand)}. ${suite}`);
+  assert.strictEqual(await f.locator('p').first().innerText(), `Aujourd'hui à ${heureFr(quand)}. Personne n'a pu répondre.`);
   const boutons = await f.locator('.dialog-buttons button').evaluateAll((bs) => bs.map((b) => ({ texte: b.textContent, l: b.offsetWidth, h: b.offsetHeight })));
   assert.deepStrictEqual(boutons.map((b) => b.texte), ['Rappeler Mamie Emma', 'Plus tard']);
   assert.strictEqual(boutons[0].l, boutons[1].l, 'boutons de même largeur');
@@ -112,112 +112,6 @@ test('SOS sans réponse, app fermée : la notification ouvre « Mamie Emma a app
 
   await rappelerEnDoubleAppui(julie, fid, uid);
   await raccrocher(julie);
-});
-
-test('SOS jamais parti (internet coupé sur la tablette, 31/12) : la fenêtre le dit, à l\'heure de l\'appui', async () => {
-  const julie = await banc.telephone('Julie');
-  const { fid } = await g.familleInstallee(julie, { email: 'julie.retard@exemple.fr', prenom: 'Julie', numeroTablette: false });
-  const tablette = (await g.liste(`families/${fid}/members`)).find((m) => m.role === 'tablette');
-  const quand = Date.now() - 60 * 60_000;
-  await banc.s.db.doc(`families/${fid}/members/${tablette.id}`).update({ sosRetard: { debut: quand, sur: true, envoi: Date.now() } });
-  await julie.page.goto(`${banc.origine}/__vide.html`);
-  await julie.page.goto(`${banc.origine}/?famille=${fid}&rappeler=1&sos=1&quand=${quand}`);
-  await verifierFenetre(julie, quand, 'Internet était coupé, l\'appel n\'est pas parti.');
-  if (process.env.PAPOTE_IMAGE) await julie.page.screenshot({ path: process.env.PAPOTE_IMAGE });
-  await g.repondre(julie, 'Plus tard');
-  // Un autre SOS, sans réponse cette fois : la phrase d'avant.
-  await julie.page.goto(`${banc.origine}/?famille=${fid}&rappeler=1&sos=1&quand=${quand + 60_000}`);
-  await verifierFenetre(julie, quand + 60_000);
-});
-
-test('SOS jamais parti : la fenêtre revient à chaque ouverture tant qu\'on n\'y a pas répondu ; ni après la croix, ni après 24 h ; une ligne reste dans la cloche', async () => {
-  const julie = await banc.telephone('Julie');
-  const { fid } = await g.familleInstallee(julie, { email: 'julie.revient@exemple.fr', prenom: 'Julie', numeroTablette: false });
-  const membres = await g.liste(`families/${fid}/members`);
-  const tablette = membres.find((m) => m.role === 'tablette').id;
-  const moi = membres.find((m) => m.email === 'julie.revient@exemple.fr').id;
-  const ref = banc.s.db.doc(`families/${fid}/members/${tablette}`);
-  await banc.s.db.doc(`families/${fid}/members/${moi}`).update({ joinedAt: new Date(Date.now() - 10 * 86_400_000) });
-  const ouvrir = async () => {
-    await julie.page.goto(`${banc.origine}/__vide.html`);
-    await julie.page.goto(`${banc.origine}/`);
-    await julie.page.locator('#view-home').waitFor({ state: 'visible' });
-  };
-  const rien = async (pourquoi) => {
-    await julie.page.waitForTimeout(4000);
-    assert.strictEqual(await julie.page.locator(FENETRE).count(), 0, pourquoi);
-  };
-  const coupe = 'Internet était coupé, l\'appel n\'est pas parti.';
-  const quand = Date.now() - 60 * 60_000;
-  await ref.update({ sosRetard: { debut: quand, sur: true, envoi: Date.now() } });
-  // Appli déjà ouverte : elle apparaît ; quittée sans rien toucher, elle revient, deux fois.
-  await verifierFenetre(julie, quand, coupe);
-  await ouvrir();
-  await verifierFenetre(julie, quand, coupe);
-  await ouvrir();
-  await verifierFenetre(julie, quand, coupe);
-  if (process.env.PAPOTE_IMAGE) await julie.page.screenshot({ path: process.env.PAPOTE_IMAGE });
-  // La croix : elle ne revient plus.
-  await julie.page.click(`${FENETRE} .dialog-croix`);
-  await rien('fermée par la croix');
-  await ouvrir();
-  await rien('après la croix, plus à l\'ouverture');
-  // La ligne reste dans la cloche ; la toucher rouvre la fenêtre.
-  await julie.page.click('#btn-bell');
-  const ligne = julie.page.locator('#notifs .notif', { hasText: 'internet était coupé' });
-  await ligne.waitFor({ state: 'visible' });
-  assert.strictEqual(await ligne.locator('.notif-body p').first().innerText(), `Mamie Emma a appuyé sur SOS à ${heureFr(quand)}, internet était coupé`);
-  if (process.env.PAPOTE_IMAGE) await julie.page.waitForTimeout(700);
-  if (process.env.PAPOTE_IMAGE) await julie.page.screenshot({ path: process.env.PAPOTE_IMAGE.replace('.png', '-cloche.png') });
-  await ligne.click();
-  await verifierFenetre(julie, quand, coupe);
-  await g.repondre(julie, 'Plus tard');
-  // Un nouveau signalement : elle apparaît ; « Plus tard » et c'est fini.
-  await ref.update({ sosRetard: { debut: quand + 60_000, sur: true, envoi: Date.now() } });
-  await verifierFenetre(julie, quand + 60_000, coupe);
-  await g.repondre(julie, 'Plus tard');
-  await ouvrir();
-  await rien('après « Plus tard »');
-  // Signalé il y a plus de 24 h : jamais.
-  await ref.update({ sosRetard: { debut: Date.now() - 26 * 3600_000, sur: true, envoi: Date.now() - 25 * 3600_000 } });
-  await ouvrir();
-  await rien('plus de 24 h');
-  // Un autre SOS est parti depuis : l'ancien ne revient pas.
-  await ref.update({ sosRetard: { debut: quand, sur: true, envoi: Date.now() - 50 * 60_000 }, sos: { debut: Date.now() - 40 * 60_000, fin: 'repondu', uid: 'paul', nom: 'Paul' } });
-  await ouvrir();
-  await rien('un SOS plus récent a sonné');
-});
-
-test('SOS jamais parti, fenêtre ouverte : le Retour ne répond pas ; un nouveau SOS prend la place', async () => {
-  const julie = await banc.telephone('Julie');
-  const { fid } = await g.familleInstallee(julie, { email: 'julie.place@exemple.fr', prenom: 'Julie', numeroTablette: false });
-  const membres = await g.liste(`families/${fid}/members`);
-  const tablette = membres.find((m) => m.role === 'tablette').id;
-  const ref = banc.s.db.doc(`families/${fid}/members/${tablette}`);
-  const coupe = 'Internet était coupé, l\'appel n\'est pas parti.';
-  const quand = Date.now() - 60 * 60_000;
-  await ref.update({ sosRetard: { debut: quand, sur: true, envoi: Date.now() + 1000 } });
-  await verifierFenetre(julie, quand, coupe);
-  // Échap, comme le Retour du téléphone : fermée, sans revenir aussitôt ; elle revient à l'ouverture suivante.
-  await julie.page.keyboard.press('Escape');
-  await ref.update({ battery: { level: 71, charging: true } });
-  await julie.page.waitForTimeout(3500);
-  assert.strictEqual(await julie.page.locator(FENETRE).count(), 0, 'pas rouverte aussitôt');
-  await julie.page.goto(`${banc.origine}/__vide.html`);
-  await julie.page.goto(`${banc.origine}/`);
-  await verifierFenetre(julie, quand, coupe);
-  // La notification du même SOS : toujours une seule fenêtre.
-  await julie.page.evaluate((u) => window.papoteOuvrir(u), `${banc.origine}/?famille=${fid}&rappeler=1&sos=1&quand=${quand}`);
-  await julie.page.waitForTimeout(800);
-  await verifierFenetre(julie, quand, coupe);
-  // Mamie refait un SOS : « Je m'en occupe » s'ouvre, à la place de l'ancienne.
-  await ref.update({ sos: { debut: Date.now(), fin: '', uid: '', nom: '' } });
-  await julie.page.locator(`${FENETRE} button:has-text("Je m'en occupe")`).waitFor({ state: 'visible', timeout: 8000 });
-  await julie.page.waitForTimeout(600);
-  assert.strictEqual(await julie.page.locator('.dialog-back:not(.closing)').count(), 1, 'une seule fenêtre');
-  await g.repondre(julie, 'Plus tard');
-  await julie.page.waitForTimeout(3500);
-  assert.strictEqual(await julie.page.locator(FENETRE).count(), 0, 'l\'ancien SOS ne revient pas derrière le nouveau');
 });
 
 test('SOS sans réponse, app déjà ouverte : le service worker la prévient ; notification touchée deux fois = une fenêtre ; « Plus tard » n\'appelle pas ; « Rappeler » une fois', async () => {

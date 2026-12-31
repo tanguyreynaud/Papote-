@@ -5,9 +5,9 @@
 export const PRIX_MOIS = { sim: '29,90 €', wifi: '19,90 €' };
 export const prixDuMois = (formule) => PRIX_MOIS[formule] || PRIX_MOIS.sim;
 
-/** Ligne de la carte « Abonnement » : « 29,90 € par mois, tout compris » ou « 19,90 € par mois, sur la box ». */
+/** Ligne de la carte « Abonnement » : « Tout compris, 29,90 € par mois » ou « Sur la box de la maison, 19,90 € par mois ». */
 export function libelleFormule(formule) {
-  return `${prixDuMois(formule)} par mois, ${formule === 'wifi' ? 'sur la box' : 'tout compris'}`;
+  return `${formule === 'wifi' ? 'Sur la box de la maison' : 'Tout compris'}, ${prixDuMois(formule)} par mois`;
 }
 
 /** Question de « Reprendre » : l'abonnement repart au prix de la formule qu'avait la famille. */

@@ -14,8 +14,8 @@ export const initialeDe = (nom) => (String(nom || '').replace(/^(mamie|mamy|papi
 const LOGO = 'M22 10c-8 0-13 4.700-13 10.800 0 3.400 1.700 6.200 4.500 8.100L12.600 34l6-2.600c1.100.2 2.200.3 3.400.3 8 0 13-4.800 13-10.900S30 10 22 10z';
 const LOGO_COEUR = 'M22 27.500c-8-5.500-5.500-10.500-2.600-10.500 1.200 0 2.100.6 2.600 1.500.5-.9 1.400-1.500 2.600-1.500 2.900 0 5.400 5-2.600 10.500z';
 export const PAPOTE = `<svg viewBox="0 0 44 44"><rect width="44" height="44" rx="11" fill="#4f46e5"/><path d="${LOGO}" fill="#fff"/><path d="${LOGO_COEUR}" fill="#4f46e5"/></svg>`;
+const COURRIER = '<svg viewBox="0 0 44 44"><rect width="44" height="44" rx="11" fill="#4f46e5"/><rect x="10" y="13" width="24" height="18" rx="4" fill="#fff"/><path d="m12 17 8.300 6.200q1.700 1.200 3.400 0L32 17" fill="none" stroke="#4f46e5" stroke-width="2.200" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 const SMS = '<svg viewBox="0 0 44 44"><rect width="44" height="44" rx="11" fill="#15803d"/><path d="M22 11c-7 0-12 4.300-12 9.700 0 3 1.600 5.700 4.200 7.500L13 33l5.500-2.400c1.100.2 2.300.3 3.500.3 7 0 12-4.300 12-9.700S29 11 22 11z" fill="#fff"/></svg>';
-const MEL = '<svg viewBox="0 0 44 44"><rect width="44" height="44" rx="11" fill="#5b52ee"/><path d="M10 14h24v17H10z" fill="#fff"/><path d="m10.500 15 11.500 9 11.500-9" fill="none" stroke="#5b52ee" stroke-width="2.600" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 const COEUR = '<svg viewBox="0 0 24 22"><path fill="currentColor" d="M12 21.600C-4.500 11.400 1.600 0 7.600 0 9.900 0 11.300 1.300 12 2.700 12.700 1.300 14.100 0 16.400 0 22.400 0 28.500 11.400 12 21.600z"/></svg>';
 const COMBINE = '<svg viewBox="0 0 24 24"><path d="M6.600 10.800a15 15 0 0 0 6.600 6.600l2.200-2.200a1 1 0 0 1 1-.25 11.400 11.400 0 0 0 3.600.57 1 1 0 0 1 1 1V20a1 1 0 0 1-1 1A17 17 0 0 1 3 4a1 1 0 0 1 1-1h3.500a1 1 0 0 1 1 1c0 1.250.2 2.450.57 3.570a1 1 0 0 1-.25 1.020z" fill="#fff"/></svg>';
 const PERSONNE = '<svg viewBox="0 0 24 24"><g fill="#fff"><circle cx="12" cy="8" r="4.500"/><path d="M3.500 21c0-5 3.800-7.500 8.500-7.500s8.500 2.500 8.500 7.500z"/></g></svg>';
@@ -81,8 +81,9 @@ const SCENES = {
   mail: [340, () => telephone(image('tel-mail'), 78, 24, -6, 0.45, { w: 284 }) + el('doigt', { x: 196, y: 226, t: 2.8 })
     + el('objet', { x: 10, y: 262, w: 104, r: -10, t: 1.3, dx: -190, dy: 60, pl: 4 }, LETTRE)
     + fleche(18, 128, 62, 120, 2.2, 'M24 116C2 78 8 34 52 18', 'M30 6 54 17 40 40', '40%', '100%')],
-  // Appli : l'e-mail porte un code, pas de bouton à toucher. Aucun chiffre dans l'image (Tanguy, 29/12).
-  mailcode: [270, () => telephone(verrou, 76, 20, -6, 0.7) + notif(150, 3, 1.3, MEL, 'Papote', 'Nouvel e-mail')],
+  // Applis et écran d'accueil d'un iPhone : l'e-mail porte un code, pas de bouton à toucher.
+  codemail: [270, () => telephone(verrou, 76, 20, -6, 0.7) + notif(150, 3, 1.3, COURRIER, 'Papote', 'Votre code de connexion')
+    + fleche(318, -2, 60, 144, 2.4, 'M22 140C58 100 58 50 26 10', 'M20 38 25 8 52 20', '40%', '100%')],
   invitation: [400, (d) => {
     const p = (d.photos || []).slice(0, 3);
     const s = [0, 1, 2].map((i) => p[i] || `${IMG}photo-${['plage', 'repas', 'pluie'][i]}.jpg`);

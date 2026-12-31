@@ -118,6 +118,48 @@ export function poserSansCoupure(el, texte) {
   }).filter(Boolean));
 }
 
+// Un mot à tiret ne se coupe jamais après son tiret : « Essai T- / 004 », « Marie- / Claude », « Wi- / Fi » (Tanguy, 29/12).
+// Une seule règle pour toute la page, textes à venir compris : le mot est posé dans un <mot-entier> (nowrap, famille.css
+// et admin.css). Balise à part : aucun style de « span » ne s'y applique. Le texte lu (textContent) ne change pas. Au-delà
+// de 17 caractères (« Jean-Christophe-Alexandre »), le mot garde le droit de passer à la ligne.
+const A_TIRET = /([^\s\-/@.,;:!?()«»"'’]+(?:-[^\s\-/@.,;:!?()«»"'’]+)+)/;
+const motEntier = (m) => m.length <= 17 && /^[A-ZÀ-Þ]/.test(m);
+function garderEntiers(noeud) {
+  const parent = noeud.parentElement;
+  if (!parent || !noeud.data.includes('-') || parent.closest('mot-entier, .sans-coupure, script, style, title, textarea, option, svg, [contenteditable]')) return;
+  const morceaux = noeud.data.split(A_TIRET);
+  if (!morceaux.some((m, i) => i % 2 && motEntier(m))) return;
+  const bouts = morceaux.map((m, i) => {
+    if (!(i % 2 && motEntier(m))) return m;
+    const e = document.createElement('mot-entier');
+    e.textContent = m;
+    return e;
+  }).filter(Boolean);
+  // Rangée (flex, grille) : chaque bout y deviendrait une case à part, le texte reste donc d'un seul tenant.
+  if (bouts.length > 1 && /flex|grid/.test(getComputedStyle(parent).display)) {
+    const tout = document.createElement('texte-entier');
+    tout.append(...bouts);
+    noeud.replaceWith(tout);
+  } else noeud.replaceWith(...bouts);
+}
+function garderEntiersDans(racine) {
+  if (racine.nodeType === 3) { garderEntiers(racine); return; }
+  if (racine.nodeType !== 1 || !racine.textContent.includes('-')) return;
+  const noeuds = [];
+  const marche = document.createTreeWalker(racine, NodeFilter.SHOW_TEXT);
+  while (marche.nextNode()) if (marche.currentNode.data.includes('-')) noeuds.push(marche.currentNode);
+  noeuds.forEach(garderEntiers);
+}
+export function garderLesNomsEntiers() {
+  garderEntiersDans(document.body);
+  new MutationObserver((ms) => {
+    for (const m of ms) {
+      if (m.type === 'characterData') garderEntiers(m.target);
+      else for (const n of m.addedNodes) if (n.isConnected) garderEntiersDans(n);
+    }
+  }).observe(document.body, { subtree: true, childList: true, characterData: true });
+}
+
 // « Écrivez-nous à contact@mapapote.fr » : l'adresse se touche (elle ouvre la messagerie du téléphone), on n'a pas à
 // la recopier (un message qui renvoie ailleurs donne le lien direct, Tanguy 07/12). Le texte lu ne change pas.
 const ADRESSE_PAPOTE = 'contact@mapapote.fr';
@@ -354,8 +396,7 @@ export function dialog(message, buttons, extra = null) {
       demanderFermer();
     });
     // Croix, toucher à côté, Retour, Échap : la fenêtre peut se retenir (un réglage changé pas enregistré).
-    // valeurCroix : la croix rend sa propre valeur, quand elle vaut une réponse et pas le Retour (fenetreSos).
-    function demanderFermer(valeur = false) { if (!extra?.retenir?.()) close(valeur); }
+    function demanderFermer() { if (!extra?.retenir?.()) close(false); }
     if (extra?.title) box.append(h);
     // Croix en haut à droite : ferme sans rien choisir, comme un toucher à côté de la fenêtre. Sur TOUTES les fenêtres
     // (Tanguy, 03/12 : « jamais bloqué », une croix ou un Retour partout, même quand il y a déjà « Annuler »).
@@ -366,7 +407,7 @@ export function dialog(message, buttons, extra = null) {
       x.className = 'icon-btn dialog-croix';
       x.setAttribute('aria-label', 'Fermer');
       x.innerHTML = '<svg><use href="#i-close"/></svg>';
-      x.addEventListener('click', (e) => { if (!doublon(e)) demanderFermer(extra?.valeurCroix); });
+      x.addEventListener('click', (e) => { if (!doublon(e)) demanderFermer(); });
       box.append(x);
       // Croix ajoutée d'office : la marque est sur la croix, pas sur la fenêtre (les classes de la fenêtre servent de
       // repère à la revue mesurée : les changer faisait ressortir des textes déjà acceptés).
@@ -838,6 +879,12 @@ export function fenetreEcranTablette(image, heure) {
     { title: 'L\'écran de la tablette', image, imageAlt: 'Ce que la tablette affiche en ce moment', cls: 'dialog-ecran-tablette', croix: true });
 }
 
+/** Le QR code de retour, à montrer au point relais (Tanguy, 29/12 : « une popup qui l'affiche, ça sera plus joli »). */
+export function fenetreQrRetour(image) {
+  return dialog('Montrez-le au point relais Mondial Relay, avec le colis. Il est aussi dans votre e-mail.', [{ label: 'OK', value: true, cls: 'primary' }],
+    { title: 'QR code de retour', image, imageAlt: 'QR code de retour à montrer au point relais', cls: 'dialog-qr-retour', croix: true });
+}
+
 /**
  * Dépanner (Tanguy, 14/12 : « une popup à chaque fois ») : chaque réponse ou échec de la tablette dans une fenêtre,
  * jamais un texte en bas. Un titre, une phrase ; « Fermer » et « Réessayer » côte à côte, même taille, quand réessayer
@@ -868,16 +915,13 @@ export function avantDePartir({ intro, perdu, suite }, faire) {
 
 /**
  * SOS resté sans réponse (notification « <Prénom> a appuyé sur SOS ») : le nom, l'heure, et « Rappeler <Prénom> » en
- * premier, « Plus tard » dessous, même taille (Tanguy, 20/11 : « Oui avec une popup »). Rend true pour « Rappeler », 'non'
- * pour « Plus tard » ou la croix, false si la fenêtre part sans réponse (Retour, toucher à côté).
+ * premier, « Plus tard » dessous, même taille. true si « Rappeler » est touché (Tanguy, 20/11 : « Oui avec une popup »).
  */
-// coupe : le SOS n'est jamais parti, internet était coupé sur la tablette (members/{uid}.sosRetard, 31/12).
-export function fenetreSos(nom, quand, coupe = false, api = null) {
-  const suite = coupe ? 'Internet était coupé, l\'appel n\'est pas parti.' : 'Personne n\'a pu répondre.';
-  return dialog(quand ? `${quand}. ${suite}` : suite, [
+export function fenetreSos(nom, quand) {
+  return dialog(quand ? `${quand}. Personne n'a pu répondre.` : 'Personne n\'a pu répondre.', [
     { label: `Rappeler ${nom}`, value: true, cls: 'primary' },
-    { label: 'Plus tard', value: 'non', cls: 'secondary' },
-  ], { title: `${nom} a appuyé sur SOS`, stack: true, cls: 'dialog-sos', valeurCroix: 'non', api });
+    { label: 'Plus tard', value: false, cls: 'secondary' },
+  ], { title: `${nom} a appuyé sur SOS`, stack: true, cls: 'dialog-sos' });
 }
 
 /**
@@ -1137,7 +1181,7 @@ export function etapesFicheContact(nom, fichier, nav = '') {
     { label: 'Compris', value: true, cls: 'primary' },
   ], {
     title: `Enregistrer ${nom}`, stack: true, cls: 'dialog-que-faire',
-    etapes: [...debut, { icone: 'i-user-plus', titre: 'Choisissez Contacts et validez', texte: `Le numéro de ${nom} est alors dans vos contacts.` }],
+    etapes: [...debut, { icone: 'i-user-plus', titre: 'Choisissez Contacts et validez', texte: `Le numéro ${deOuD(nom)}${nom} est alors dans vos contacts.` }],
   });
 }
 
@@ -1175,27 +1219,27 @@ export const ACCUEILS = [
   ['heure', 'Heure en grand', 'L\'heure, la date et «\u00a0Appeler\u00a0»'],
   ['visages', 'Proches à appeler', 'Les visages à toucher pour appeler'],
 ];
-function dessinAccueil(id, bouton = 'Jeux') {
+function dessinAccueil(id) {
   const T = 'font-family="system-ui,sans-serif" font-weight="800"';
   const photo = (x, w, h) => `<rect x="${x}" width="${w}" height="${h}" fill="#bfdbfe"/><circle cx="${x + w - 26}" cy="30" r="13" fill="#fde047"/><path d="M${x} ${h}v-52c30-14 60-8 ${w / 2} 6s${w / 4} 14 ${w / 2} 2v44z" fill="#65a30d"/>`;
   const sos = (x, y) => `<rect x="${x - 25}" y="${y}" width="50" height="17" rx="8.5" fill="#ffe4e6"/><text x="${x}" y="${y + 12.5}" text-anchor="middle" font-size="10" fill="#be123c" ${T}>SOS</text>`;
   // Petit nuage et température, comme la météo de la tablette.
   const meteo = (x, y, t) => `<path transform="translate(${x} ${y}) scale(${t / 12})" d="M5 12a3.5 3.5 0 0 1 .6-6.95A5 5 0 0 1 15.2 6.2 3 3 0 0 1 15 12z" fill="#a8bdd6"/><text x="${x + t * 1.7}" y="${y + t * 0.93}" font-size="${t}" fill="#24212f" ${T}>14°</text>`;
-  const jeux = (x, y, w, h) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${h / 2}" fill="#fff"/><text x="${x + w / 2}" y="${y + h / 2 + 3.7}" text-anchor="middle" font-size="10.5" fill="#3730a3" ${T}>${bouton}</text>`;
+  const jeux = (x, y, w, h) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${h / 2}" fill="#fff"/><text x="${x + w / 2}" y="${y + h / 2 + 3.7}" text-anchor="middle" font-size="10.5" fill="#3730a3" ${T}>Jeux</text>`;
   if (id === 'heure') {
     return `<svg class="ac-dessin" viewBox="0 0 320 200" aria-hidden="true"><rect width="320" height="200" fill="#fdfaf5"/>${photo(142, 178, 200)}${sos(71, 16)}`
       + `<text x="71" y="84" text-anchor="middle" font-size="46" fill="#24212f" letter-spacing="-2" ${T}>10:30</text>`
       + `<text x="71" y="104" text-anchor="middle" font-size="12" fill="#524d5f" ${T}>Lundi 26 octobre</text>${meteo(42, 116, 15)}`
-      + `<rect x="14" y="158" width="64" height="24" rx="12" fill="#15803d"/><text x="46" y="173.7" text-anchor="middle" font-size="10.5" fill="#fff" ${T}>Appeler</text>${jeux(82, 158, 54, 24)}</svg>`;
+      + `<rect x="14" y="158" width="64" height="24" rx="12" fill="#15803d"/><text x="46" y="173.7" text-anchor="middle" font-size="10.5" fill="#fff" ${T}>Appeler</text>${jeux(84, 158, 46, 24)}</svg>`;
   }
   const carte = (x, coul, nom) => `<rect x="${x}" y="62" width="56" height="74" rx="8" fill="#fff"/><rect x="${x + 5}" y="67" width="46" height="46" rx="5" fill="${coul}"/><circle cx="${x + 28}" cy="85" r="9" fill="#fff" opacity=".9"/><path d="M${x + 12} 113c2-12 9-16 16-16s14 4 16 16z" fill="#fff" opacity=".9"/><text x="${x + 28}" y="129" text-anchor="middle" font-size="10" fill="#312e81" ${T}>${nom}</text>`;
   return `<svg class="ac-dessin" viewBox="0 0 320 200" aria-hidden="true"><rect width="320" height="200" fill="#fdfaf5"/>${photo(172, 148, 166)}${sos(86, 14)}`
     + `<text x="86" y="50" text-anchor="middle" font-size="8.5" fill="#524d5f" ${T}>Touchez un visage pour appeler</text>${carte(26, '#c7d2fe', 'Julie')}${carte(90, '#bbf7d0', 'Thomas')}`
     + '<circle cx="158" cy="99" r="8" fill="#eef2ff"/><path class="ac-trait" d="M156 95l4 4-4 4" fill="none"/>'
     + `<rect y="166" width="320" height="34" fill="#f1e7d8"/>${meteo(10, 177, 12)}`
-    + `<text x="146" y="190" text-anchor="end" font-size="19" fill="#24212f" ${T}>10:30</text><rect x="153" y="174" width="1.2" height="18" fill="#d9cfc0"/><text x="160" y="187.5" font-size="10" fill="#524d5f" ${T}>Lundi 26 octobre</text>${jeux(260, 172, 54, 22)}</svg>`;
+    + `<text x="146" y="190" text-anchor="end" font-size="19" fill="#24212f" ${T}>10:30</text><rect x="153" y="174" width="1.2" height="18" fill="#d9cfc0"/><text x="160" y="187.5" font-size="10" fill="#524d5f" ${T}>Lundi 26 octobre</text>${jeux(266, 172, 46, 22)}</svg>`;
 }
-export function choisirAccueil(actuel, loisirs = false) {
+export function choisirAccueil(actuel) {
   let choix = actuel === 'visages' ? 'visages' : 'heure';
   const corps = document.createElement('div');
   corps.className = 'ac-liste';
@@ -1207,7 +1251,7 @@ export function choisirAccueil(actuel, loisirs = false) {
     b.className = 'ac-choix';
     b.dataset.accueil = id;
     b.setAttribute('role', 'radio');
-    b.innerHTML = `${dessinAccueil(id, loisirs ? 'Loisirs' : 'Jeux')}<span class="ac-bas"><span class="ac-texte"><strong></strong><span></span></span><span class="ac-rond" aria-hidden="true"></span></span>`;
+    b.innerHTML = `${dessinAccueil(id)}<span class="ac-bas"><span class="ac-texte"><strong></strong><span></span></span><span class="ac-rond" aria-hidden="true"></span></span>`;
     b.querySelector('strong').textContent = titre;
     b.querySelector('.ac-texte span').textContent = detail;
     b.addEventListener('click', () => { choix = id; cocher(); });
@@ -1354,85 +1398,6 @@ export function hauteurDouce(el, changer) {
   a.oncancel = fin;
 }
 
-// Une longue liste (Tanguy, 31/12 : 4 ou 5 lignes au plus) : cinq lignes, puis « Voir les N autres », qui ouvre le reste en
-// douceur et s'en va. Le bouton est après la liste, pas dedans. À appeler une fois les lignes posées, avant fonduNouveaux
-// (cles) : une ligne toute neuve qui tomberait sous le bouton ouvre la liste, sinon elle semblerait ne pas être arrivée.
-const LIGNES_COURTE = 5;
-const listesOuvertes = new WeakSet();
-const boutonsDeListe = new WeakMap();
-export function listeCourte(ul, { cles = [], dernier = 'Voir le dernier' } = {}) {
-  const lignes = [...ul.children];
-  const avant = dejaVues.get(ul);
-  if (avant && cles.some((c, i) => i >= LIGNES_COURTE && c != null && !avant.has(c))) listesOuvertes.add(ul);
-  const reste = listesOuvertes.has(ul) ? 0 : Math.max(0, lignes.length - LIGNES_COURTE);
-  lignes.forEach((li, i) => { li.hidden = reste > 0 && i >= LIGNES_COURTE; });
-  let b = boutonsDeListe.get(ul);
-  if (!b) {
-    if (!reste) return;
-    b = document.createElement('button');
-    b.type = 'button';
-    b.className = 'secondary voir-autres';
-    b.addEventListener('click', () => ouvrirListe(ul));
-    boutonsDeListe.set(ul, b);
-    ul.after(b);
-  }
-  b.hidden = !reste;
-  b.textContent = reste > 1 ? `Voir les ${reste} autres` : dernier;
-}
-function ouvrirListe(ul) {
-  listesOuvertes.add(ul);
-  const cachees = [...ul.children].filter((li) => li.hidden);
-  hauteurDouce(ul, () => { for (const li of cachees) { li.classList.remove('arrive'); li.hidden = false; } });
-  const b = boutonsDeListe.get(ul);
-  if (b) b.hidden = true;
-  if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
-    for (const li of cachees) li.animate?.([{ opacity: 0 }, { opacity: 1 }], { duration: 220, easing: 'ease-out' });
-  }
-  // Le bouton touché disparaît : le lecteur d'écran et le clavier continuent sur la première ligne révélée.
-  cachees[0]?.querySelector('button, a')?.focus({ preventScroll: true });
-}
-/** Ligne visée par une notification : si elle est sous « Voir les N autres », la liste s'ouvre. Rend la ligne. */
-export function ligneVisible(li) {
-  if (li?.hidden) ouvrirListe(li.parentElement);
-  return li;
-}
-/** Page rouverte : la liste revient à cinq lignes. */
-export function refermerListe(ul) { if (listesOuvertes.delete(ul)) listeCourte(ul); }
-/** Le bouton suit sa liste quand un onglet la cache. */
-export function boutonDeListe(ul, cache) {
-  const b = boutonsDeListe.get(ul);
-  if (b) b.hidden = cache || ![...ul.children].some((li) => li.hidden);
-}
-
-// Un bloc qui s'ouvre ou se replie sous son bouton : la hauteur glisse et le contenu s'efface, puis fait() pose l'état.
-const REPLI_MS = 200;
-export function replier(blocs, fait) {
-  const anims = matchMedia('(prefers-reduced-motion: reduce)').matches ? [] : blocs.filter((b) => b.animate && b.offsetHeight).map((b) => {
-    const style = getComputedStyle(b);
-    const garde = b.style.overflow;
-    b.style.overflow = 'hidden';
-    const a = b.animate([
-      { height: `${b.offsetHeight}px`, minHeight: 0, opacity: 1, marginTop: style.marginTop, marginBottom: style.marginBottom, paddingTop: style.paddingTop, paddingBottom: style.paddingBottom },
-      { height: 0, minHeight: 0, opacity: 0, marginTop: 0, marginBottom: 0, paddingTop: 0, paddingBottom: 0 },
-    ], { duration: REPLI_MS, easing: 'ease-out', fill: 'forwards' });
-    return { a, b, garde };
-  });
-  const finir = () => { fait(); for (const { a, b, garde } of anims) { a.cancel(); b.style.overflow = garde; } };
-  if (!anims.length) { finir(); return; }
-  // Une minuterie, pas onfinish : une page cachée entre-temps ne laisse jamais le bloc à moitié replié.
-  setTimeout(finir, REPLI_MS);
-}
-
-/** « Réessayer » sous un message d'échec (Tanguy, 31/12 : partout où quelque chose peut ne pas se charger). */
-export function boutonReessayer(faire, cls = '') {
-  const b = document.createElement('button');
-  b.type = 'button';
-  b.className = `secondary reessayer ${cls}`.trim();
-  b.textContent = 'Réessayer';
-  b.addEventListener('click', (e) => { e.stopPropagation(); faire(b); });
-  return b;
-}
-
 // Un écran entier (appel) qui s'en va : un voile de sa couleur s'efface à sa place, sans rien retarder.
 export function voileSortie(couleur) {
   if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
@@ -1453,6 +1418,8 @@ export function heureFr(v) {
 
 // « de Jeanne », « d'Anne », « d'Henri » : l'élision devant une voyelle ou un h (Tanguy, 27/11).
 export const deOuD = (nom) => (/^[aeiouyhàâäéèêëîïôöùûü]/i.test(String(nom || '').trim()) ? 'd\'' : 'de ');
+// « que Mamie », « qu'Essai T-004 » (29/12).
+export const queOuQu = (nom) => (deOuD(nom) === 'de ' ? 'que ' : 'qu\'');
 
 // Appui long sur une photo, une vidéo ou un message (Tanguy, 07/12 : « si on reste appuyé, une action doit être
 // proposée ») : au bout d'une demi-seconde sans bouger, actions() ouvre son menu, le doigt encore posé. Le doigt qui

@@ -159,8 +159,13 @@ test('admin, nom de la famille : « Changer » demandé, noté dans « Changemen
   await s.db.doc(`families/${fid}`).set({ name: 'Mamie Rose', code: 'CHAN2345', createdBy: 'julie', abonnement: { statut: 'offert' } });
   const t = await ouvrirAdmin('ordinateur', `#clients/familles/${fid}`);
   const p = t.page;
-  await p.getByRole('button', { name: 'Modifier : Nom' }).waitFor({ timeout: 20_000 });
-  await modifier(p, 'Nom', 'Mamie Rosa');
+  // Fiche « en gros » (30/12) : un seul « Modifier » pour la famille, la fenêtre a le champ « Nom ».
+  await p.locator('[data-modifier-famille]').waitFor({ timeout: 20_000 });
+  await p.locator('[data-modifier-famille]').click();
+  const feuille = p.locator('dialog.feuille-saisie[open]');
+  await feuille.waitFor();
+  await feuille.getByLabel('Nom', { exact: true }).fill('Mamie Rosa');
+  await feuille.getByRole('button', { name: 'Enregistrer' }).click();
   await fenetre(p).waitFor();
   assert.match(await fenetre(p).innerText(), /Renommer la famille « Mamie Rose » en « Mamie Rosa » \?/);
   await fenetre(p).getByRole('button', { name: 'Changer' }).click();

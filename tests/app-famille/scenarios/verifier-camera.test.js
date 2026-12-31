@@ -68,7 +68,7 @@ test('« Vérifier la caméra » : on prévient, la tablette répond en direct, 
   await bouton(julie).click();
   // 1. On prévient d'abord : rien n'est encore demandé à la tablette.
   await titre(julie, 'Vérifier la caméra');
-  assert.match(await g.texteFenetre(julie), /La caméra de la tablette va s'allumer chez elle\. Installez Mamie Emma à sa place habituelle : à l'écran de la tablette, le rond devient vert quand son visage est bien vu\./);
+  assert.match(await g.texteFenetre(julie), /La caméra de la tablette de Mamie Emma va s'allumer chez elle, et son écran montrera l'image avec un rond\. Installez Mamie Emma à sa place habituelle : le rond devient vert quand son visage est bien vu\./);
   assert.strictEqual((await ordres(fid)).length, 0, 'rien de demandé avant « Commencer »');
   await capture(julie, 'appli-2-prevenir');
   // 2. « Commencer » : on attend la tablette, sans bouton (la croix reste).

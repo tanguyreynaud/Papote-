@@ -11,17 +11,11 @@ banc.brancher();
 // Ce que la personne voit, image par image : l'écran à l'icône (nu, sans la copie de la page dessus) ou une autre page.
 const TEMOIN = () => {
   window.__vues = [];
-  // La copie est dans un « shadow root » fermé : ouvert ici, pour y regarder les dessins.
-  const attacher = Element.prototype.attachShadow;
-  Element.prototype.attachShadow = function ouvert() { return attacher.call(this, { mode: 'open' }); };
   const voir = () => {
     const copie = document.getElementById('rafraichir');
     const v = copie ? 'copie' : [...document.querySelectorAll('main > [id]')].filter((x) => !x.hidden && getComputedStyle(x).visibility !== 'hidden').map((x) => x.id).join('+');
     if (copie) {
       window.__barre = copie.dataset.barre;
-      const dans = copie.shadowRoot;
-      window.__sansDessin ??= [...dans.querySelectorAll('use')].map((u) => u.getAttribute('href')).filter((h) => !dans.querySelector(h));
-      window.__jour ??= dans.querySelector('#il-jour')?.textContent;
       // Dès la première image : les bonnes polices ; dessous, les lignes déjà connues ne refont pas leur arrivée.
       window.__polices ??= [...document.fonts].filter((f) => f.status === 'loaded').length;
       if (document.querySelector('main .arrive')) window.__rejoue = true;
@@ -54,8 +48,6 @@ test('Rechargée : la même page, sans l\'écran à l\'icône ; ouverture : l\'i
   assert.strictEqual(ouverture[0], 'loading', 'vraie ouverture : l\'écran à l\'icône');
 
   await recharger(julie, 'view-home');
-  assert.deepStrictEqual(await julie.page.evaluate(() => window.__sansDessin), [], 'les dessins des tuiles restent pendant le rechargement');
-  assert.match(await julie.page.evaluate(() => window.__jour), /^\d+$/, 'le jour reste sur le dessin de « Rappels »');
   await g.ouvrirTuile(julie, 'messages');
   await julie.page.locator('#view-messages').getByText('Message 0', { exact: true }).waitFor();
   await julie.page.waitForTimeout(1500); // les polices sont mises de côté, au calme
@@ -112,11 +104,26 @@ test('Rechargée sans réseau : la page reste, « Pas de connexion » ; elle rep
   assert.strictEqual(await julie.page.locator('#rafraichir-coupe').count(), 0);
   banc.tolerer(julie, /ERR_FAILED|Failed to load resource|access control checks|script non chargé/i);
 
-  // Un toucher : l'écran « Pas de connexion internet », avec « Réessayer ».
+  // Un toucher : la même page, ouverte sur ce que le téléphone a gardé, avec le bandeau (31/12).
+  await julie.page.evaluate(() => sessionStorage.setItem('essai.coupe', '1'));
+  await julie.page.reload();
+  await julie.page.locator('#view-messages').waitFor();
+  await julie.page.locator('#rafraichir-coupe').click();
+  await julie.page.locator('#hors-ligne-bandeau').waitFor();
+  assert.strictEqual(await julie.page.locator('#hors-ligne').isVisible(), false);
+  await julie.page.locator('#message-text').click({ trial: true });
+  // Le réseau revient : le bandeau part, sans recharger.
+  await julie.page.evaluate(() => { window.__memePage = true; sessionStorage.removeItem('essai.coupe'); dispatchEvent(new Event('online')); });
+  await julie.page.locator('#hors-ligne-bandeau').waitFor({ state: 'hidden' });
+  assert.strictEqual(await julie.page.evaluate(() => window.__memePage), true);
+
+  // L'appli elle-même n'arrive pas : un toucher mène à l'écran « Pas de connexion internet », avec « Réessayer ».
+  await julie.page.route('**/js/famille.js*', (r) => r.abort());
   await julie.page.evaluate(() => sessionStorage.setItem('essai.coupe', '1'));
   await julie.page.reload();
   await julie.page.locator('#rafraichir-coupe').click();
   await julie.page.locator('#hors-ligne-reessayer').click({ trial: true });
+  banc.tolerer(julie, /ERR_FAILED|Failed to load resource|access control checks|script non chargé/i);
 });
 
 test('Photo arrivée pendant le rechargement : en premier, sur la même page', async () => {

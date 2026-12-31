@@ -73,10 +73,10 @@ test('Le téléphone du proche n\'a plus de réseau pour de bon : chacun raccroc
   const debut = Date.now();
   await reseaux.brancher(julie, []);
   await julie.page.locator('#call-status', { hasText: 'Reconnexion' }).waitFor({ timeout: 20_000 });
-  // Julie, de son côté, sans réseau : « La connexion a été perdue », puis l'écran se ferme (guetté dès maintenant :
+  // Julie, de son côté, sans réseau : « La connexion vidéo a échoué », puis l'écran se ferme (guetté dès maintenant :
   // les deux raccrochent à peu près au même moment).
   let dureeJulie = 0;
-  const finJulie = julie.page.locator('#call-status', { hasText: 'La connexion a été perdue' }).waitFor({ timeout: 70_000 })
+  const finJulie = julie.page.locator('#call-status', { hasText: 'La connexion vidéo a échoué' }).waitFor({ timeout: 70_000 })
     .then(() => { dureeJulie = Date.now() - debut; });
   finJulie.catch(() => {});
   // La tablette attend le proche 30 s (plus le temps de s'apercevoir de la coupure), pas plus.

@@ -90,3 +90,30 @@ test('Hors ligne : la déconnexion se fait quand même, sans attendre le réseau
   await julie.page.reload();
   await g.attendreVue(julie, 'view-login', 30_000);
 });
+
+// Choix de Tanguy, 31/12 : le rappel ajouté sans réseau était perdu sans un mot.
+test('Rappel ajouté sans réseau, puis « Se déconnecter » : la fenêtre prévient qu\'il sera perdu ; une fois parti, plus rien', async () => {
+  const julie = await banc.telephone('Julie');
+  const { fid } = await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie' });
+  banc.tolerer(julie, /ERR_INTERNET_DISCONNECTED|ERR_FAILED|Could not reach Cloud Firestore|WebChannelConnection|net::|internet|hors ligne|Failed to fetch|Load failed|offline|unavailable/i);
+  const question = async () => {
+    await julie.page.evaluate(() => document.querySelector('[data-action=logout]').click());
+    const f = julie.page.locator('.dialog-back:not(.closing) .dialog', { hasText: 'Se déconnecter de Papote' });
+    await f.waitFor();
+    const texte = await f.innerText();
+    await f.getByRole('button', { name: 'Annuler' }).click();
+    await f.waitFor({ state: 'detached' });
+    return texte;
+  };
+  assert.doesNotMatch(await question(), /sera perdu/);
+  await g.ouvrirTuile(julie, 'agenda');
+  await g.reseau(julie, true);
+  await julie.page.click('#add-reminder');
+  await julie.page.fill('#rem-title', 'Cachet du soir');
+  await julie.page.click('#btn-reminder');
+  await julie.page.locator('#sheet-reminder').waitFor({ state: 'hidden' });
+  assert.match(await question(), /Un changement n'est pas encore enregistré\. Il sera perdu\./);
+  await g.reseau(julie, false);
+  await g.attendreBase(async () => (await g.liste(`families/${fid}/reminders`)).length === 1, 'rappel parti', 60_000);
+  assert.doesNotMatch(await question(), /sera perdu/);
+});

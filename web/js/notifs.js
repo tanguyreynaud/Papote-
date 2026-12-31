@@ -1,9 +1,9 @@
 // Page « Notifications » : les derniers événements de la famille, racontés en phrases.
 import {
-  query, orderBy, limit, startAfter,
+  query, orderBy, limit, startAfter, getDocsFromServer,
 } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-firestore.js';
 import {
-  db, collection, ecouter, lireAuServeur, toDate, doc, updateDoc, serverTimestamp,
+  db, collection, ecouter, toDate, doc, updateDoc, serverTimestamp,
 } from './firebase.js';
 import { heureFr, deOuD, poserSansCoupure } from './ui.js';
 import { signeSuite } from './suite.js';
@@ -47,7 +47,6 @@ let vuIci = 0;
 // gras pendant qu'on la lit (Tanguy 18/12 : « ce qui n'a pas été vu en gras ») ; avant, le gras s'effaçait à l'ouverture.
 let luAvantOuverture = null;
 let envoisLus = false;
-let lus = { posts: false, calls: false }; // listes arrivées pour de vrai : une copie vide du téléphone ne dit rien (31/12)
 let dessinee = null; // la liste affichée, pour ne pas la redessiner à l'identique
 // Déjà vu ailleurs que sur la cloche (Tanguy, 24/11 : « le badge ne doit compter que ce que je n'ai pas vu, où que ce
 // soit ») : ouvrir Messages, Photos, Vidéos, Rappels ou Réglages (par la tuile, la barre ou une notification du
@@ -191,17 +190,7 @@ function events(historique = false) {
   const soses = []; // { debut, fin, uid, nom } du plus récent au plus ancien
   const sosFiche = members.filter((m) => m.role === 'tablette').map((m) => m.sos)
     .filter((x) => x && Number.isSafeInteger(x.debut) && x.debut > 0).sort((a, b) => b.debut - a.debut)[0];
-  // SOS jamais parti (internet coupé), signalé par la tablette au retour d'internet (sosRetard, 31/12) : à l'heure où la
-  // famille l'a su, pour que la cloche le compte ; l'heure de l'appui est dans la phrase (absente si l'horloge était fausse).
-  const retards = members.filter((m) => m.role === 'tablette').map((m) => m.sosRetard).filter((r) => r && r.envoi > 0);
-  for (const r of retards) {
-    const appui = new Date(r.debut);
-    const jour = appui.toDateString() === new Date(r.envoi).toDateString() ? ''
-      : ` le ${appui.toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' }).replace(/^1 /, '1er ')}`;
-    add(new Date(r.envoi), 'sos', `${grand} a appuyé sur SOS${r.sur ? `${jour} à ${heureFr(appui).replace(/ /g, '\u00a0')}` : ''}, internet était coupé`,
-      false, true, PAGE.sos, false, { sos: r.sur ? r.debut : -r.envoi });
-  }
-  if (sosFiche && !retards.some((r) => r.debut === sosFiche.debut)) {
+  if (sosFiche) {
     const pris = session.family.sosPris;
     const s = { debut: sosFiche.debut, fin: sosFiche.fin || '', uid: sosFiche.uid || '', nom: sosFiche.nom || '' };
     if (!s.fin && pris && pris.debut === s.debut) Object.assign(s, { fin: 'pris', uid: pris.uid || '', nom: pris.nom || '' });
@@ -227,7 +216,7 @@ function events(historique = false) {
           // Sans fin connue : rien de plus tant que ça sonne, ni avant la fin du 2e essai sur un SOS récent : après le
           // 1er, la tablette rappelle ou téléphone aux proches un par un (25/12 : « personne n'a pu répondre » trop tôt).
           : s.sonne || (!(s.essais > 1) && heureServeur() - s.debut < SOS_MEME_MS) ? '' : 'personne n\'a pu répondre';
-    add(new Date(s.debut), 'sos', `${grand} a appuyé sur SOS${suite ? ` : ${suite}` : ''}`, moi, !s.fin, PAGE.sos, false, { sos: s.debut, sosFin: s.fin ? { fin: s.fin, uid: s.uid, nom: s.nom } : null });
+    add(new Date(s.debut), 'sos', `${grand} a appuyé sur SOS${suite ? ` : ${suite}` : ''}`, moi, !s.fin, PAGE.sos, false, { sos: s.debut });
   }
   // La tablette appelle un proche (calleeUid), ou toute la famille (sans calleeUid, comme les appels des proches vers
   // la tablette : on les reconnaît à l'appelant). Ces appels sont en audio : icône téléphone, pas caméra.
@@ -250,16 +239,16 @@ function events(historique = false) {
       const qui = c.answer?.uid ? who(c.answer.uid, c.answer.name) : null;
       const repondu = qui && (qui === 'Vous' ? 'vous avez répondu' : `${qui} a répondu`);
       // Appel d'un autre proche : compté dans la cloche (Tanguy, 17/12 : seules les lignes d'appel comptent).
-      if (repondu) add(date, c.answer?.video === true ? 'call' : 'phone', `${grand} a appelé toute la famille${modeTablette(c)} : ${repondu}`, moi, false, PAGE.call, moi, { appeler: true }, MAMIE);
+      if (repondu) add(date, c.answer?.video === true ? 'call' : 'phone', `${grand} a appelé toute la famille${modeTablette(c)} : ${repondu}`, moi, false, PAGE.call, moi, null, MAMIE);
       else if (manque) add(date, 'phone', `Appel manqué ${deOuD(grand)}${grand}`, false, true, PAGE.phone, false, { rappeler: true }, MAMIE);
     } else if (fromTablet) {
       if (c.state === 'ringing') continue;
       const to = who(c.calleeUid, c.calleeName);
       if (manque) add(date, 'phone', to === 'Vous' ? `Appel manqué ${deOuD(grand)}${grand}` : `${to} n'a pas répondu`, false, true, PAGE.phone, false, { rappeler: true }, MAMIE);
-      else if (to === 'Vous') add(date, c.answer?.video === true ? 'call' : 'phone', `${grand} vous a appelé${modeTablette(c)}`, false, false, PAGE.call, true, { appeler: true }, MAMIE);
+      else if (to === 'Vous') add(date, c.answer?.video === true ? 'call' : 'phone', `${grand} vous a appelé${modeTablette(c)}`, false, false, PAGE.call, true, null, MAMIE);
       // Appel décroché entre Mamie et un autre proche : de nouveau dans la cloche, et compté (Tanguy, 17/12, revient
       // sur le 16/12 : « on peut afficher les appels des autres »). Sans durée.
-      else if (c.answer) add(date, c.answer?.video === true ? 'call' : 'phone', `${grand} a appelé ${to}${modeTablette(c)}`, false, false, PAGE.call, false, { appeler: true }, MAMIE);
+      else if (c.answer) add(date, c.answer?.video === true ? 'call' : 'phone', `${grand} a appelé ${to}${modeTablette(c)}`, false, false, PAGE.call, false, null, MAMIE);
     } else {
       // Mon propre appel (même sans réponse de la tablette) n'est pas une nouveauté pour moi : hors du chiffre.
       const moi = c.callerUid === session.uid;
@@ -272,7 +261,7 @@ function events(historique = false) {
       else if (c.state === 'declined') add(date, sonSeul ? 'phone' : 'call', `${grand} n'a pas pu répondre`, moi, true, PAGE.call, false, { rappeler: true }, c.callerUid);
       // Appel décroché d'un autre proche : de nouveau dans la cloche, et compté (Tanguy, 17/12). Le mien aussi, pour
       // suivre qui a appelé quand, mais hors du chiffre (Tanguy, 17/12 : « on peut mettre ses propres appels »).
-      else if (c.answer) add(date, sonSeul ? 'phone' : 'call', moi ? `Vous avez appelé ${grand}${enVideo}` : `${from} a appelé ${grand}${enVideo}`, moi, false, PAGE.call, moi, { appeler: true }, c.callerUid);
+      else if (c.answer) add(date, sonSeul ? 'phone' : 'call', moi ? `Vous avez appelé ${grand}${enVideo}` : `${from} a appelé ${grand}${enVideo}`, moi, false, PAGE.call, moi, null, c.callerUid);
     }
   }
   // Un nouveau ne voit pas « Tanguy a rejoint la famille » pour ceux qui étaient là avant lui : seulement sa propre
@@ -326,7 +315,7 @@ async function lireAnciens(nom) {
   const source = sources[nom];
   const q = query(collection(db, 'families', session.fid, nom), orderBy('createdAt', 'desc'), startAfter(source.dernier), limit(PAGE_ANCIENS));
   // Le serveur, jamais la copie du téléphone : sans réseau, elle ferait croire que l'historique s'arrête là.
-  const snap = await lireAuServeur(q);
+  const snap = await getDocsFromServer(q);
   for (const d of snap.docs) source.anciens.set(d.id, { id: d.id, ...d.data() });
   source.plus = snap.docs.length === PAGE_ANCIENS;
   if (snap.docs.length) source.dernier = dernierDe(snap.docs);
@@ -370,20 +359,13 @@ function sansBouger(dessiner) {
   const rang = reperes.length - 1;
   const cle = reperes[rang]?.dataset.cle;
   const haut = reperes[rang]?.getBoundingClientRect().top;
-  const avant = new Set([...reperes].map((x) => x.dataset.cle));
   dessiner();
-  // Les plus anciennes arrivent en fondu, pas d'un coup (31/12).
-  if (avant.size && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
-    for (const x of $('notifs').children) if (!avant.has(x.dataset.cle)) x.animate?.([{ opacity: 0 }, { opacity: 1 }], { duration: 220, easing: 'ease-out' });
-  }
   if (!cle || $('view-notifs').hidden) return;
   const li = [...$('notifs').children].find((x) => x.dataset.cle === cle);
   if (li) window.scrollBy(0, li.getBoundingClientRect().top - haut);
 }
 
 let signe = null; // les points d'attente, à la place du bouton
-// Listes pas encore arrivées et presque rien à montrer : les points d'attente, jamais « Rien de nouveau ».
-const enRoute = (recentes) => recentes.length < LIGNES_DEPART && !(lus.posts && lus.calls);
 function majBouton(recentes = events()) {
   const connues = montreJusqua === null ? null : events(true);
   const reste = (!depliee && recentes.length > LIGNES_DEPART) || sources.posts.plus || sources.calls.plus
@@ -391,7 +373,7 @@ function majBouton(recentes = events()) {
   const bouton = $('notifs-plus');
   bouton.hidden = !reste || chargeAnciennes;
   if (!signe) signe = signeSuite($('notifs-more'));
-  if (chargeAnciennes || enRoute(recentes)) signe.attend(); else signe.fermer();
+  if (chargeAnciennes) signe.attend(); else signe.fermer();
   $('notifs-fin').hidden = reste || montreJusqua === null;
 }
 
@@ -413,8 +395,6 @@ export function envoiRetire(id) {
 function when(date) {
   const now = new Date();
   const hm = heureFr(date);
-  // Une ligne de l'an dernier (l'historique remonte jusqu'au premier envoi) : l'année, plutôt que l'heure.
-  if (now - date > 300 * 86_400_000) return date.toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' }).replace(/^1 /, '1er ');
   if (date.toDateString() === now.toDateString()) return hm;
   const yesterday = new Date(now);
   yesterday.setDate(now.getDate() - 1);
@@ -448,10 +428,7 @@ function render() {
   const enGras = (e) => !e.mine && !e.info && e.date.getTime() > Math.max(lireDepuis, vuPages[e.page] || 0, depuis);
   $('nav-badge').textContent = fresh > 9 ? '9+' : String(fresh);
   $('nav-badge').hidden = fresh === 0;
-  $('notifs-empty').hidden = list.length > 0 || enRoute(recentes);
-  // Des nouvelles sous les 5 lignes (un appel manqué, par exemple) : le bouton le dit, la cloche vient d'être remise à zéro.
-  const dessous = depliee ? 0 : recentes.slice(LIGNES_DEPART).filter(enGras).length;
-  if (!depliee) $('notifs-plus').textContent = dessous ? `Voir ${dessous > 1 ? `les ${dessous} autres nouvelles` : 'l\'autre nouvelle'}` : 'Voir les plus anciennes';
+  $('notifs-empty').hidden = list.length > 0;
   majBouton(recentes);
   // À l'ouverture de l'app, chaque arrivée (envois, appels, membres, rappels, puis leur version du serveur) redemandait
   // toute la liste : elle n'est redessinée que si elle a changé.
@@ -478,9 +455,7 @@ function render() {
     if (e.cible?.post) li.dataset.post = e.cible.post;
     if (e.cible?.membre) li.dataset.membre = e.cible.membre;
     if (e.cible?.rappeler) li.dataset.rappeler = '1';
-    if (e.cible?.appeler) li.dataset.appeler = '1';
     if (e.cible?.sos) li.dataset.sos = String(e.cible.sos);
-    if (e.cible?.sosFin) li.dataset.sosFin = JSON.stringify(e.cible.sosFin);
     if (e.cible?.rappel) li.dataset.rappel = e.cible.rappel;
     if (e.cible?.anniv) li.dataset.anniv = e.cible.anniv;
     const symbole = e.icon === 'reaction' || e.icon === 'coeur' ? '' : `<svg><use href="#i-${e.missed ? 'manque' : {
@@ -547,17 +522,11 @@ export function startNotifs(current) {
     const encore = new Set(snap.docs.map((d) => d.id));
     for (const x of avant) if (!encore.has(x.id) && heure(x.createdAt) <= bout) source.anciens.set(x.id, x);
   };
-  // Métadonnées écoutées pour savoir quand le serveur a répondu ; sans rien de neuf dans la liste, rien n'est redessiné.
-  const arrivee = (nom, snap) => {
-    const deja = lus[nom];
-    if (!snap.empty || !snap.metadata.fromCache) lus[nom] = true;
-    return !deja || snap.docChanges().length > 0;
-  };
-  stops.push(ecouter(query(base('posts'), orderBy('createdAt', 'desc'), limit(VIVANTS)), { includeMetadataChanges: true },
-    (snap) => { if (!arrivee('posts', snap)) return; suivre('posts', posts, snap); posts = read(snap); envoisLus = lus.posts; render(); },
+  stops.push(ecouter(query(base('posts'), orderBy('createdAt', 'desc'), limit(VIVANTS)), {},
+    (snap) => { suivre('posts', posts, snap); posts = read(snap); envoisLus = true; render(); },
     (err) => console.error('Notifications : envois illisibles', err)));
-  stops.push(ecouter(query(base('calls'), orderBy('createdAt', 'desc'), limit(VIVANTS)), { includeMetadataChanges: true },
-    (snap) => { if (!arrivee('calls', snap)) return; suivre('calls', calls, snap); calls = read(snap); render(); },
+  stops.push(ecouter(query(base('calls'), orderBy('createdAt', 'desc'), limit(VIVANTS)), {},
+    (snap) => { suivre('calls', calls, snap); calls = read(snap); render(); },
     (err) => console.error('Notifications : appels illisibles', err)));
 }
 
@@ -572,7 +541,6 @@ export function stopNotifs() {
   chargeAnciennes = false;
   vuIci = 0;
   envoisLus = false;
-  lus = { posts: false, calls: false };
   dessinee = null;
   vuPages = {};
   vuLocal = 0;

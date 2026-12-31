@@ -109,8 +109,6 @@ test('Rappels : 30 dans l\'agenda au plus (dit dès l\'ouverture), 10 ajoutés p
   }
   assert.strictEqual((await g.liste(`families/${fid}/reminders`)).length, 30);
   await g.ouvrirTuile(julie, 'agenda');
-  // Cinq lignes, puis « Voir les 25 autres » (Tanguy, 31/12).
-  await julie.page.locator('.voir-autres', { hasText: 'Voir les 25 autres' }).click();
   await julie.page.locator('#reminders li').nth(29).waitFor();
 
   await ouvrirAjout(julie);

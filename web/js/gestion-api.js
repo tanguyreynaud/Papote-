@@ -51,14 +51,18 @@ export function reveiller() {
 
 // Commandes, stock et dépenses : un seul appel partagé, relu après chaque changement.
 let cache = null;
+// « Prévenir » connaît le message affiché avant une relecture partie plus tôt : la panne réparée ne revient pas à l'écran.
+let annonceLue = null;
+if (typeof document !== 'undefined') document.addEventListener('annonce-lue', (e) => { annonceLue = { le: Date.now(), aFaire: e.detail }; });
 export function donnees(relire = false, { discret = false } = {}) {
   if (relire || !cache) {
-    cache = appeler('gestionDonnees', undefined, { discret });
+    const debut = Date.now();
+    cache = appeler('gestionDonnees', undefined, { discret }).then((d) => (d && annonceLue && annonceLue.le >= debut ? { ...d, annonceAFaire: annonceLue.aFaire } : d));
     cache.catch(() => { cache = null; });
     // Gardées pour cet onglet seulement (sessionStorage, oublié à la fermeture et à la déconnexion), au nom du compte :
     // au rechargement, la page se remplit tout de suite avec elles, puis se met à jour en silence (29/12).
     const uid = getAuth(getApp('admin')).currentUser?.uid;
-    cache.then((d) => { try { sessionStorage.setItem('papote-admin-donnees', JSON.stringify({ uid, d })); } catch (e) { /* trop gros ou privé */ } }).catch(() => {});
+    cache.then((d) => { if (getAuth(getApp('admin')).currentUser?.uid !== uid) return; try { sessionStorage.setItem('papote-admin-donnees', JSON.stringify({ uid, d })); } catch (e) { /* trop gros ou privé */ } }).catch(() => {});
   }
   return cache;
 }

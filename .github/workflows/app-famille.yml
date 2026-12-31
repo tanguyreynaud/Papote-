@@ -3,23 +3,25 @@ on:
   workflow_dispatch:
     inputs:
       taches: { type: string, default: tout }
-run-name: "[partiel] Appel de la démonstration sous WebKit"
+run-name: "[partiel] Démonstration, essai complet répété sous WebKit"
 env: { TZ: Europe/Paris }
 jobs:
-  mac:
-    strategy: { fail-fast: false, matrix: { v: [avant, apres], n: [1, 2] } }
-    runs-on: macos-15
-    timeout-minutes: 40
-    env: { PAPOTE_MOTEUR: webkit, PAPOTE_APPAREIL: iPhone 15, ZZ_TOURS: '13' }
+  linux:
+    strategy: { fail-fast: false, matrix: { a: ['iPhone 15', 'iPhone SE (3rd gen)'], n: [1, 2, 3, 4] } }
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    container: { image: 'mcr.microsoft.com/playwright:v1.63.0-noble', options: --ipc=host }
+    env: { PAPOTE_MOTEUR: webkit, PAPOTE_APPAREIL: '${{ matrix.a }}' }
     steps:
       - uses: actions/checkout@v4
         with: { fetch-depth: 0 }
-      - if: matrix.v == 'avant'
-        run: git checkout c3eb822cff683e5dff8687d93d0d5a391b12507a -- web
+      - run: git config --global --add safe.directory '*'
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
-      - uses: actions/setup-java@v4
-        with: { distribution: zulu, java-version: 21 }
-      - { run: npm ci && npx playwright install webkit chromium && node preparer.js, working-directory: tests/app-famille }
+      - run: apt-get update -qq && apt-get install -y -qq --no-install-recommends openjdk-21-jdk-headless >/dev/null
+      - { run: npm ci && node preparer.js, working-directory: tests/app-famille }
       - working-directory: tests/app-famille
-        run: npx --yes firebase-tools@14 emulators:exec --only firestore,auth,storage --project demo-papote --config firebase.json "node --test --test-timeout=1500000 --test-reporter=spec scenarios/zz-appels.test.js"
+        shell: bash
+        run: |
+          r=0
+          for i in 1 2 3; do npx --yes firebase-tools@14 emulators:exec --only firestore,auth,storage --project demo-papote --config firebase.json "node --test --test-timeout=600000 --test-reporter=spec --test-name-pattern=Examinateur scenarios/demo-magasins.test.js" > s.txt 2>&1 && echo "# ZZ essai $i REUSSI" || { echo "# ZZ essai $i RATE"; r=1; grep -A40 "failing tests" s.txt; grep "plantée" s.txt; }; done; exit $r
