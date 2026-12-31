@@ -6,6 +6,11 @@
 (function () {
   'use strict';
 
+  // Dessin du SOS : une bouée. C'était un cœur, mais le même cœur rouge veut dire « J'adore » à côté de « OK » (Tanguy, 31/12).
+  // Déclaré ici : l'écran « verrouillée » peut le dessiner dès le démarrage.
+  var BOUEE = '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="5.2">' +
+    '<path d="M8.4 5.5a7.4 7.4 0 0 1 7.2 0M18.5 8.4a7.4 7.4 0 0 1 0 7.2M15.6 18.5a7.4 7.4 0 0 1-7.2 0M5.5 15.6a7.4 7.4 0 0 1 0-7.2"/></g></svg>';
+
   // « de » ou « d' » devant un prénom ou une ville : « d'Anne », « de Julie » (audit du 26/11, Tanguy 27/11).
   function deOuD(nom) { return /^[aeiouyhàâäéèêëîïôöùûü]/i.test(String(nom || '').replace(/^\s+/, '')) ? 'd’' : 'de '; }
 
@@ -317,7 +322,7 @@
         '<p class="pause-text">' + TEXTES_PAUSE[cle][1] + '</p></div>';
       // Le SOS reste possible pendant la pause (audit F-a, 5/11).
       var sos = el2('button', 'big-btn pause-sos', '');
-      sos.innerHTML = '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54z"/></svg><span>SOS</span>';
+      sos.innerHTML = BOUEE + '<span>SOS</span>';
       on(sos, 'click', showSosCountdown);
       pauseScreen.firstChild.appendChild(sos);
       showSosButton();
@@ -371,7 +376,7 @@
         '<p class="pause-text">Elle appartient à une famille.<br>Merci de nous écrire : contact@mapapote.fr</p></div>';
       // Le SOS reste possible (Tanguy, 05/11) : verrouillée pour un impayé, Mamie a toujours la tablette.
       var sos = el2('button', 'big-btn sos-btn perdue-sos', '');
-      sos.innerHTML = '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54z"/></svg>' +
+      sos.innerHTML = BOUEE +
         '<span>SOS</span>';
       on(sos, 'click', function (e) {
         e.stopPropagation();
@@ -4107,7 +4112,7 @@
     var b = el2('button', 'big-btn sos-btn');
     b.id = 'sos-btn';
     b.setAttribute('hidden', '');
-    b.innerHTML = '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54z"/></svg>' +
+    b.innerHTML = BOUEE +
       '<span>SOS</span>';
     on(b, 'click', showSosCountdown);
     // En haut, au milieu : loin d'« Appeler », et pas sous les doigts qui attrapent la tablette par le bord.

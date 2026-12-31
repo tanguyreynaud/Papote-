@@ -1634,3 +1634,30 @@ test('« Qui voulez-vous appeler ? » : un prénom ne se coupe jamais au milieu,
     assert.ok(m[1].taille > m[0].taille * 2, '« Léa » ne rapetisse pas à cause du prénom démesuré : ' + JSON.stringify(m));
   } finally { await b.fermer(); }
 });
+
+// 31/12 (Tanguy) : sur un message écrit, « Écouter » se lit en toutes lettres et les boutons sont au milieu de la carte ;
+// à côté d'une photo, le haut-parleur reste seul. Le SOS n'a plus le cœur de « J'adore ».
+test('message : « Écouter » écrit, boutons au milieu ; photo : haut-parleur seul ; SOS sans cœur', async () => {
+  const { ouvrir, envoi, lot } = require('./banc');
+  for (const photo of [false, true]) {
+    const b = await ouvrir();
+    try {
+      await b.android('onPosts', lot([photo ? envoi({ text: 'La plage' }) : envoi({ type: 'message', image: null, text: 'Coucou Mamie, on pense fort à toi !' })]));
+      await b.avancer(1500);
+      for (const etat of ['idle', 'loading', 'speaking']) {
+        if (etat !== 'idle') { await b.android('onSpeech', etat); await b.avancer(300); }
+        const r = await b.page.evaluate(() => {
+          const l = [...document.querySelectorAll('#overlay-actions .ln-btn')].map((e) => e.getBoundingClientRect()).filter((x) => x.width);
+          const mot = document.querySelector('#overlay-listen span');
+          return { mot: getComputedStyle(mot).display !== 'none', texte: mot.textContent, g: Math.min(...l.map((x) => x.left)), d: Math.max(...l.map((x) => x.right)), n: l.length, large: innerWidth,
+            chevauche: l.some((x, i) => l.some((y, j) => j > i && x.left < y.right && y.left < x.right)) };
+        });
+        assert.strictEqual(r.mot, !photo, `${etat} : ${r.texte}`);
+        assert.ok(!r.chevauche && r.g > 0 && r.d < r.large, JSON.stringify(r));
+        if (!photo) assert.ok(Math.abs((r.g + r.d) / 2 - r.large / 2) < 4, 'au milieu : ' + JSON.stringify(r));
+      }
+      const dessins = await b.page.evaluate(() => ['#sos-btn svg path', '#overlay-coeur svg path'].map((s) => document.querySelector(s).getAttribute('d')));
+      assert.notStrictEqual(dessins[0], dessins[1]);
+    } finally { await b.fermer(); }
+  }
+});
