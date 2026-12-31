@@ -51,7 +51,7 @@ const fiche = (uid, extra = {}) => ({
   name: 'Paul', role: 'famille', code: CODE, uid, email: `${uid}@exemple.fr`, joinedAt: serverTimestamp(), ...extra,
 });
 const envoi = (uid, extra = {}) => ({
-  type: 'photo', text: '', authorUid: uid, authorName: 'Julie', createdAt: serverTimestamp(), seenAt: null, hearts: 0,
+  type: 'photo', text: '', authorUid: uid, authorName: uid === 'julie' ? 'Julie' : 'Paul', createdAt: serverTimestamp(), seenAt: null, hearts: 0,
   image: null, imageUrl: 'https://firebasestorage.googleapis.com/v0/b/papote/o/a.jpg', storagePath: `families/${FID}/media/a.jpg`, ...extra,
 });
 

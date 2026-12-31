@@ -4687,6 +4687,8 @@ function noterOrigine(item) {
   if (!item.pour && item.fid === session?.fid) item.pour = session.family?.name || '';
 }
 function sendItem(item) {
+  // Resté en attente pendant que le prénom changeait : signé du prénom d'aujourd'hui, sinon la base le refuse (31/12).
+  if (item.author && item.fid === session?.fid && item.author.authorUid === session.uid && session.member?.name) item.author.authorName = session.member.name;
   if (item.kind === 'message') return addPost(item.fid, { type: 'message', text: item.text, ...item.author, id: item.pid });
   if (item.kind === 'video') return sendVideo(item.video, item.text, item.author, item.silencieux, item.pid, item.fid);
   if (!item.photos) item.photos = [item.photo]; // envois en attente d'une ancienne version
