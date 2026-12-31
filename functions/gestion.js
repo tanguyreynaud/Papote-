@@ -5414,8 +5414,9 @@ async function livresDe(debut, fin, cle) {
   const recettes = livreDesRecettes(mouvements, await numerosFactures(mouvements, debut - JOURS(35)));
   // Factures du mois copiées (rattrapage), puis contrôle « une facture = un PDF = un paiement ».
   const { factures } = await copierVentes(debut, fin);
+  // Paiements arrivés depuis, jusqu'à aujourd'hui : un mois refait plus tard (achatsChanges) a pu être payé bien après.
   const [apres, pieces] = await Promise.all([
-    lireMouvements({ gte: Math.floor(fin / 1000), lt: Math.floor((fin + JOURS(10)) / 1000) }),
+    lireMouvements({ gte: Math.floor(fin / 1000), lt: Math.floor(Math.max(Date.now(), fin + JOURS(10)) / 1000) }),
     piecesVente().get(),
   ]);
   const test = factures.some((f) => f.livemode === false);

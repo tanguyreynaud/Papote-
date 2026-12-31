@@ -111,3 +111,25 @@ test('facture d\'un mois déjà clôturé, arrivée après : le registre des ach
   await s.calme();
   assert.doesNotMatch(s.boite.find((m) => m.a === PAPOTE).texte, /[Dd]écembre/);
 });
+
+test('mois refait, facture payée trois semaines après la fin du mois : pas de fausse alerte « aucun paiement trouvé »', async () => {
+  const f = await abonnee('Lucette');
+  s.avancer(30);
+  while (Number(new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Paris' }).slice(8)) < 20) s.avancer(1);
+  s.stripe.banqueRefusePrelevement(f.id);
+  await s.calme();
+  const c = cle(); const le = Date.now();
+  auMoisSuivant();
+  await s.tache('gestionCloture');
+  await s.calme();
+  s.avancer(20);
+  s.stripe.banqueAccepteEnRetard(f.id);
+  await s.calme();
+  await s.db.collection('depenses').add({ libelle: 'Colis', montant: 900, date: new Date(le), categorie: 'autre', creeLe: new Date() });
+  auMoisSuivant();
+  await s.tache('gestionCloture');
+  await s.calme();
+  const fiche = (await s.lire('gestion/archives')).mois[c];
+  assert.strictEqual(fiche.achats.total, 900, 'mois refait');
+  assert.deepStrictEqual(fiche.controle, []);
+});
