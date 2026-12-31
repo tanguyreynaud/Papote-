@@ -408,6 +408,7 @@ final class Sync {
         photosGardees.clear();
         prefs.edit().remove("photosGardees").apply();
         prefs.edit().remove("ecrituresEnAttente").apply(); // écritures pour l'ancienne famille
+        prefs.edit().remove("sosRetard").apply();
         prefs.edit().remove("pushJetonEcrit").apply(); // le jeton push sera réécrit dans la nouvelle famille
         prefs.edit().remove("sortieCumul").remove("sortieDernier").remove("sortieDoutes").remove("sortieDepuis").apply();
         lastRemindersJson = null;
@@ -2419,22 +2420,46 @@ final class Sync {
     /**
      * SOS jamais parti, dit à la famille au retour d'internet : members/{uid}.sosRetard = { debut (ms), sur (l'horloge
      * était juste), envoi (ms) }, lu par le serveur (functions/sos-retard.js). Champ à part de « sos » : renvoyé plus
-     * tard, il n'écrase jamais un SOS en cours. Pas passé : gardé et refait au tour suivant (commitOrKeep), même après
-     * un redémarrage. Faux tant que la tablette n'a pas de famille : la page redemandera.
+     * tard, il n'écrase jamais un SOS en cours. Écrit sur la tablette AVANT de répondre à la page, qui l'oublie alors :
+     * Papote arrêté juste après, ou réseau qui retombe, le signalement repart au tour suivant (flushPending), 7 jours au
+     * plus. Faux tant que la tablette n'a pas de famille : la page redemandera.
      */
     boolean signalerSosRetard(long debut, boolean sur) {
-        if (prefs.getString("fid", null) == null || debut <= 0) return false;
-        long envoi = System.currentTimeMillis();
-        return handler.post(() -> {
-            String fid = prefs.getString("fid", null);
-            if (fid == null) return;
-            try {
-                commitOrKeep(memberWrite(fid, new JSONObject().put("sosRetard", sosRetardValeur(debut, sur, envoi)),
-                        new JSONArray().put("sosRetard"), null));
-            } catch (JSONException e) {
-                Log.w(TAG, "SOS en retard non signalé à la famille", e);
+        String fid = prefs.getString("fid", null);
+        if (fid == null || debut <= 0) return false;
+        try {
+            String garde = new JSONObject().put("fid", fid).put("debut", debut).put("sur", sur)
+                    .put("envoi", System.currentTimeMillis()).toString();
+            if (!prefs.edit().putString("sosRetard", garde).commit()) return false;
+        } catch (JSONException e) {
+            return false;
+        }
+        handler.post(this::envoyerSosRetard);
+        return true;
+    }
+
+    private static final long SOS_RETARD_GARDE_MS = 7 * 24 * 3600_000L;
+
+    /** Le signalement gardé, s'il y en a un. Effacé une fois écrit, s'il est d'une autre famille ou trop vieux. */
+    private void envoyerSosRetard() {
+        String garde = prefs.getString("sosRetard", null);
+        if (garde == null) return;
+        try {
+            JSONObject o = new JSONObject(garde);
+            String fid = o.optString("fid");
+            long envoi = o.optLong("envoi");
+            if (fid.equals(prefs.getString("fid", null)) && System.currentTimeMillis() - envoi < SOS_RETARD_GARDE_MS) {
+                firebase.commit(new JSONArray().put(memberWrite(fid, new JSONObject().put("sosRetard",
+                        sosRetardValeur(o.optLong("debut"), o.optBoolean("sur"), envoi)), new JSONArray().put("sosRetard"), null)));
             }
-        });
+        } catch (IOException e) {
+            Log.w(TAG, "SOS en retard pas encore signalé à la famille", e);
+            return; // gardé, refait au tour suivant (réseau, ou règles de la base pas encore à jour)
+        } catch (JSONException e) {
+            Log.w(TAG, "SOS en retard illisible", e);
+        }
+        // Un autre signalement arrivé pendant l'écriture n'est pas effacé.
+        if (garde.equals(prefs.getString("sosRetard", null))) prefs.edit().remove("sosRetard").apply();
     }
 
     static JSONObject sosRetardValeur(long debut, boolean sur, long envoi) throws JSONException {
@@ -2601,6 +2626,7 @@ final class Sync {
     }
 
     private void flushPending() {
+        envoyerSosRetard();
         JSONArray pending = pending();
         if (pending.length() == 0) return;
         JSONArray rest = new JSONArray();

@@ -127,6 +127,53 @@ test('Deux appuis, le deuxième annulé : le premier est dit quand même, à sa 
   } finally { await b.fermer(); }
 });
 
+test('Deux SOS perdus à une heure d’écart : la famille lit l’heure du dernier', async () => {
+  const b = await tablette();
+  try {
+    await appuyer(b);
+    await b.avancer(60 * MIN);
+    const premier = await note(b);
+    await appuyer(b);
+    await b.avancer(14 * MIN);
+    await b.etat({ reseau: reseau(true, false) });
+    await b.avancer(6000);
+    const d = await dits(b);
+    assert.strictEqual(d.length, 1);
+    assert.ok(d[0].debut - premier.debut >= 60 * MIN);
+    await sansErreur(b);
+  } finally { await b.fermer(); }
+});
+
+test('Tablette retirée de la famille pendant la coupure : rien n’est dit à la famille suivante', async () => {
+  for (const depart of ['onLeave', 'onFamilyLost']) {
+    const b = await tablette();
+    try {
+      await appuyer(b);
+      await b.avancer(14 * MIN);
+      assert.ok(await note(b));
+      await b.android(depart, {});
+      await b.etat({ reseau: reseau(true, false) });
+      await b.avancer(MIN);
+      assert.deepStrictEqual(await dits(b), [], depart);
+    } finally { await b.fermer(); }
+  }
+});
+
+test('Julie appelle en vidéo au retour d’internet : rien n’est dit tant que ça sonne', async () => {
+  const b = await tablette();
+  try {
+    await appuyer(b);
+    await b.avancer(14 * MIN);
+    await b.page.evaluate(() => { window.__appel = 'sonne'; window.papoteAppelsEtat = () => window.__appel; });
+    await b.etat({ reseau: reseau(true, false) });
+    await b.avancer(30000);
+    assert.deepStrictEqual(await dits(b), []);
+    await b.page.evaluate(() => { window.__appel = ''; });
+    await b.avancer(6000);
+    assert.strictEqual((await dits(b)).length, 1);
+  } finally { await b.fermer(); }
+});
+
 test('Android ne peut pas s’en charger tout de suite : gardé et redemandé', async () => {
   const b = await tablette({ ...BOX, sosRetardKo: true });
   try {

@@ -4764,21 +4764,25 @@
   // finalement. Sinon, une fois le SOS fini et internet revenu, Android l'écrit sur la fiche de la tablette
   // (members/{uid}.sosRetard, gardé et réessayé s'il ne passe pas) et le serveur prévient la famille
   // (functions/sos-retard.js : « Mamie a appuyé sur SOS à 14 h 10, internet était coupé »).
-  //   papote.sosRetard { debut, sur } : heure du premier appui resté sans suite ; sur : l'horloge était juste.
+  //   papote.sosRetard { debut, sur } : heure du dernier appui resté sans suite (un vieux SOS ne cache pas le nouveau) ;
+  //   sur : l'horloge était juste.
   var SOS_RETARD_CLE = 'papote.sosRetard';
   var SOS_RETARD_TOUR_MS = 5000;
+  var SOS_RETARD_RELANCE_MS = 2 * 60000;
   function sosRetardLu() {
     try { var r = JSON.parse(localStorage.getItem(SOS_RETARD_CLE) || 'null'); return r && r.debut > 0 ? r : null; } catch (e) { return null; }
   }
   function sosRetardNoter(debut) {
-    if (sosRetardLu()) return; // appuis répétés pendant la même coupure : la première heure reste
-    try { localStorage.setItem(SOS_RETARD_CLE, JSON.stringify({ debut: debut, sur: heureSure() })); } catch (e) { }
+    var deja = sosRetardLu();
+    if (deja && deja.debut === debut) return; // le même SOS, repris après une relance
+    try { localStorage.setItem(SOS_RETARD_CLE, JSON.stringify({ debut: debut, sur: heureSure() && debut <= Date.now() })); } catch (e) { }
   }
   function sosRetardOublier() {
     try { localStorage.removeItem(SOS_RETARD_CLE); } catch (e) { }
   }
   function sosRetardDire() {
-    if (sosEtat || gsm) return; // le SOS peut encore partir, ou elle est au téléphone
+    // Le SOS peut encore partir, ou repartir si l'appel qui sonne n'est pas décroché ; ou elle est en appel.
+    if (sosEtat || gsm || etatAppelsInternet() || Date.now() - sosARelancer < SOS_RETARD_RELANCE_MS) return;
     var r = sosRetardLu();
     if (!r || !internetLa()) return;
     var pris = false;
@@ -5005,7 +5009,7 @@
     if (!e) return false;
     if (!sosValable(e)) {
       // Tablette éteinte avant que l'écran ait pu dire « pas parti » : personne ne l'a su.
-      if (e.phase === 'internet' && !e.sonne && !e.telFait && e.debut <= Date.now()) sosRetardNoter(e.debut);
+      if (e.phase === 'internet' && !e.sonne && !e.telFait && e.debut) sosRetardNoter(e.debut);
       sosFini();
       return false;
     }
@@ -5947,13 +5951,13 @@
     onFamily: onFamily,
     onVoiceEnded: voiceEnded,
     onSpeech: onSpeech,
-    onLeave: function () { if (window.papoteAppelsLeave) window.papoteAppelsLeave(); },
+    onLeave: function () { sosRetardOublier(); if (window.papoteAppelsLeave) window.papoteAppelsLeave(); },
     // Famille supprimée ou installation annulée : le compte des appels oublie l'ancienne famille et
     // attendra le prochain jumelage (sa fiche a déjà disparu avec la famille).
     chezPapote: function () { return !!chezPapote; },
     // Bouton « Éteindre pour le colis » de l'écran « Prête pour… » (bienvenue.js) : le même cadre que l'appui de 5 s.
     eteindreColis: function () { ouvrirIdentite(); extinctionColis($('identite')); },
-    onFamilyLost: function () { if (window.papoteAppelsForget) window.papoteAppelsForget(); },
+    onFamilyLost: function () { sosRetardOublier(); if (window.papoteAppelsForget) window.papoteAppelsForget(); },
     // Réveil par le serveur (Push.java) : un proche appelle, un ordre, la famille a changé.
     onPush: function (p) { if (window.papoteReveil) window.papoteReveil(p && p.type, p && p.id); },
     // Jeton App Check : Android a fini de chercher un jeton neuf (réussi ou non), appels.js le relit.
