@@ -514,6 +514,18 @@ async function telephone(nom, { largeur, hauteur, fuseau = 'Europe/Paris', andro
   });
   // Caméra et micro permis, comme Chromium avec --use-fake-ui-for-media-stream (le proche a dit « Autoriser »).
   if (webkit && media) await context.grantPermissions(['camera', 'microphone']);
+  // La fausse caméra de ce moteur plante la page quand on dessine son image réduite à 960 × 540, la taille que l'appli demande
+  // (mémoire lue trop loin ; aucun plantage sur Mac). Ici, elle garde sa taille d'origine (WEBKIT.md, « Pièges du moteur »).
+  if (webkit) {
+    await context.addInitScript(() => {
+      const P = window.MediaDevices && MediaDevices.prototype;
+      if (!P || !P.getUserMedia) return;
+      const demander = P.getUserMedia;
+      P.getUserMedia = function (c) {
+        return demander.call(this, c && c.video && c.video.width ? { ...c, video: { ...c.video, width: { ideal: 1280 }, height: { ideal: 720 } } } : c);
+      };
+    });
+  }
   if (!media && !webkit) throw new Error('media: false : WebKit seulement (Chromium les autorise d\'office, --use-fake-ui-for-media-stream)');
   // Safari d'iPhone n'a pas le plein écran d'un élément (seulement celui d'une vidéo, webkitEnterFullscreen), que le
   // WebKit de Playwright (Linux) a : on l'enlève, pour que l'app prenne le chemin d'un iPhone.

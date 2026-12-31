@@ -288,9 +288,6 @@ async function repondre(db, ref, arrets, surFin) {
     };
     await pc.setRemoteDescription({ type: appel.offer.type, sdp: appel.offer.sdp });
     image.flux.getTracks().forEach((p) => pc.addTrack(p, image.flux));
-    // L'image de l'examinateur n'est montrée nulle part : sa page ne l'encode pas pour se l'envoyer à elle-même. Deux images à
-    // encoder dans la même page faisaient planter le moteur Safari des essais (31/12).
-    pc.getTransceivers().forEach((x) => { if (x.receiver.track.kind === 'video') x.direction = 'sendonly'; });
     const reponse = await pc.createAnswer();
     await pc.setLocalDescription(reponse);
     // Raccroché au même instant : l'appel reste fini.

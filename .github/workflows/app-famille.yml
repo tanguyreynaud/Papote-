@@ -3,33 +3,55 @@ on:
   workflow_dispatch:
     inputs:
       taches: { type: string, default: tout }
-run-name: "[partiel] Plantage WebKit de l'appel : quel dessin"
+run-name: "[partiel] Plantage WebKit de l'appel : réparation, essais répétés"
 env: { TZ: Europe/Paris }
 jobs:
-  linux:
-    strategy: { fail-fast: false, matrix: { x: [sansvideo, sansphoto, 1280x720, 640x480], n: [1, 2] } }
+  demo:
+    strategy: { fail-fast: false, matrix: { a: ['iPhone 15', 'iPhone SE (3rd gen)'], n: [1, 2, 3] } }
     runs-on: ubuntu-latest
-    timeout-minutes: 25
-    container: { image: 'mcr.microsoft.com/playwright:v1.63.0-noble', options: --ipc=host --privileged }
-    env: { PAPOTE_MOTEUR: webkit, PAPOTE_APPAREIL: iPhone 15, ZZ_PHOTO: '1', ZZ_X: '${{ matrix.x }}', ZZ_TOURS: '9' }
+    timeout-minutes: 30
+    container: { image: 'mcr.microsoft.com/playwright:v1.63.0-noble', options: --ipc=host }
+    env: { PAPOTE_MOTEUR: webkit, PAPOTE_APPAREIL: '${{ matrix.a }}', FICHIERS: scenarios/demo-magasins.test.js, FOIS: '3' }
     steps:
       - uses: actions/checkout@v4
         with: { fetch-depth: 0 }
       - run: git config --global --add safe.directory '*'
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
-      - run: apt-get update -qq && apt-get install -y -qq --no-install-recommends openjdk-21-jdk-headless gdb >/dev/null
+      - run: apt-get update -qq && apt-get install -y -qq --no-install-recommends openjdk-21-jdk-headless >/dev/null
       - run: git worktree add -q --detach /tmp/srv origin/claude/project-thread-tdwa6y && cd /tmp/srv/functions && npm ci --omit=dev --no-audit --no-fund | tail -1
       - { run: npm ci && PAPOTE_FONCTIONS=/tmp/srv/functions node preparer.js, working-directory: tests/app-famille }
       - working-directory: tests/app-famille
         shell: bash {0}
         run: |
-          echo /tmp/core.%e.%p > /proc/sys/kernel/core_pattern; ulimit -c unlimited
-          export PAPOTE_FONCTIONS=/tmp/srv/functions
-          npx --yes firebase-tools@14 emulators:exec --only firestore,auth,storage --project demo-papote --config firebase.json "node --test --test-timeout=1200000 --test-reporter=spec scenarios/zz-appels.test.js" > s.txt 2>&1
-          grep "# ZZ" s.txt
-          ls /tmp/core.* 2>/dev/null
-          for c in $(ls /tmp/core.* 2>/dev/null | head -2); do
-            x=$(find /ms-playwright -name WPEWebProcess -type f | head -1)
-            echo "== PILE $c $x"; timeout 200 gdb -batch -ex "bt 30" -ex "info threads" "$x" "$c" 2>&1 | grep -E "^#|Program|Thread|^\*|^ +[0-9]+ " | cut -c1-260 | head -90
-          done; true
+          export PAPOTE_FONCTIONS=/tmp/srv/functions; r=0
+          for i in $(seq 1 $FOIS); do
+            npx --yes firebase-tools@14 emulators:exec --only firestore,auth,storage --project demo-papote --config firebase.json "node --test --test-concurrency=1 --test-timeout=600000 --test-reporter=spec $FICHIERS" > s.txt 2>&1 || r=1
+            echo "# ZZ tour $i reussis=$(grep -c '^✔' s.txt) rates=$(sed '/failing tests/,$d' s.txt | grep -c '^✖') plantes=$(grep -c 'page plantée' s.txt)"
+            sed -n '/failing tests/,$p' s.txt | head -120
+          done; exit $r
+  appels:
+    strategy: { fail-fast: false, matrix: { f: ['appels appel-android appel-sombre', 'reseau hors-reseau qualite-visio natif', 'autorisations interruptions retourner-camera boite-noire', 'tablette-occupee tablette-arrivee ne-repond-pas plusieurs-proches sos-rappel forfait'] } }
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    container: { image: 'mcr.microsoft.com/playwright:v1.63.0-noble', options: --ipc=host }
+    env: { PAPOTE_MOTEUR: webkit, PAPOTE_APPAREIL: iPhone 15, FOIS: '1' }
+    steps:
+      - run: for f in ${{ matrix.f }}; do printf 'scenarios/%s.test.js ' $f; done > /tmp/f; echo "FICHIERS=$(cat /tmp/f)" >> $GITHUB_ENV
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - run: git config --global --add safe.directory '*'
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: apt-get update -qq && apt-get install -y -qq --no-install-recommends openjdk-21-jdk-headless >/dev/null
+      - run: git worktree add -q --detach /tmp/srv origin/claude/project-thread-tdwa6y && cd /tmp/srv/functions && npm ci --omit=dev --no-audit --no-fund | tail -1
+      - { run: npm ci && PAPOTE_FONCTIONS=/tmp/srv/functions node preparer.js, working-directory: tests/app-famille }
+      - working-directory: tests/app-famille
+        shell: bash {0}
+        run: |
+          export PAPOTE_FONCTIONS=/tmp/srv/functions; r=0
+          for i in $(seq 1 $FOIS); do
+            npx --yes firebase-tools@14 emulators:exec --only firestore,auth,storage --project demo-papote --config firebase.json "node --test --test-concurrency=1 --test-timeout=600000 --test-reporter=spec $FICHIERS" > s.txt 2>&1 || r=1
+            echo "# ZZ tour $i reussis=$(grep -c '^✔' s.txt) rates=$(sed '/failing tests/,$d' s.txt | grep -c '^✖') plantes=$(grep -c 'page plantée' s.txt)"
+            sed -n '/failing tests/,$p' s.txt | head -120
+          done; exit $r

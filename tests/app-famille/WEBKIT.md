@@ -176,6 +176,11 @@ Linux), pas de l'appli. Reproduits sur des pages d'essai sans Papote :
     raccroche (2 et 3 fois sur 16 sur la page d'essai, jamais avec 1.63 ni 1.64). À réessayer avec une version suivante ;
   - peindre tout le canevas avant chaque image, réglages de la mémoire du navigateur, un seul cœur : plante encore ;
   - ne proposer que le VP8 dans l'appli : l'image se fige au lieu de changer de codec.
+- **Appel vidéo : page plantée (RÉPARÉ dans le banc le 31/12).** La mémoire lue trop loin est celle de la FAUSSE CAMÉRA,
+  réduite à 960 × 540 et dessinée dans un canevas (`drawImage`, pile lue dans gdb : toujours la même). Mesuré sur la
+  démonstration des magasins, par téléphone ouvert : 960 × 540, environ 1 sur 5 ; sans ce dessin, 0 sur 18 ;
+  caméra à 1280 × 720 (sa taille d'origine), 0 sur 18 ; WebKit sur Mac, avec les composants d'Apple, 0 en 308 appels.
+  `banc.js` demande donc 1280 × 720 à la fausse caméra. L'appli, elle, demande toujours 960 × 540.
 - **Appli fermée pendant un envoi : mémoire du téléphone vide, page qui ne charge pas.** Fermer un onglet pendant que
   Playwright retient une de ses requêtes faisait planter le processus réseau. Pour retenir une requête dans un essai
   où l'onglet se ferme, toujours passer par `banc.retenue()`, jamais par un `page.route` laissé sans réponse.
