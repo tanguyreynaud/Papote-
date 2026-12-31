@@ -2557,7 +2557,7 @@ function renderMessages(posts) {
     if (moi) mesCartes.push([carte, post.id]);
   }
   // Un message en route que la base renvoie (le mien, même texte) : sa bulle grise s'efface.
-  for (const b of bullesEnRoute.slice()) {
+  for (const b of bullesDIci()) {
     const arrive = shown.some((p) => p.authorUid === session.uid && p.type === 'message' && p.text === b.text
       && (!p.createdAt || toDate(p.createdAt).getTime() >= b.depuis - 60_000));
     if (arrive) retirerBulleEnRoute(b);
@@ -2614,15 +2614,31 @@ const brouillonRecent = (b) => !!b && Date.now() - b.le < REPRISE_ECRAN_MS;
 // appli, écran verrouillé longtemps), ou ferme l'appli. Le message commencé revient, au lieu d'être à retaper (passe
 // « interruptions » du 04/12). Gardé pour ce compte et cette famille ; effacé dès que le champ est vide (message envoyé).
 const MESSAGE_BROUILLON_KEY = 'papote-message-brouillon';
+// Plusieurs familles (31/12) : le message commencé pour une autre attend à part (une clé par famille), au lieu d'être
+// remplacé par celui d'ici.
+const brouillonDe = (fid) => `${MESSAGE_BROUILLON_KEY}.${fid}`;
+function mettreDeCoteBrouillon() {
+  const b = brouillonLire(MESSAGE_BROUILLON_KEY, session.uid);
+  if (!b || b.fid === session.fid) return;
+  try { localStorage.setItem(brouillonDe(b.fid), JSON.stringify(b)); localStorage.removeItem(MESSAGE_BROUILLON_KEY); } catch (e) { /* rien */ }
+}
+function oublierBrouillonsMessage() {
+  try {
+    for (const cle of Object.keys(localStorage)) if (cle.startsWith(MESSAGE_BROUILLON_KEY)) localStorage.removeItem(cle);
+  } catch (e) { /* rien */ }
+}
 function garderBrouillonMessage() {
   if (!session) return;
   const texte = $('message-text').value;
+  mettreDeCoteBrouillon();
   brouillonEcrire(MESSAGE_BROUILLON_KEY, texte.trim() ? { uid: session.uid, fid: session.fid, texte } : null);
 }
 /** Remet le message commencé dans son champ. Rend true s'il vient d'être écrit (moins d'une heure). */
 function reprendreBrouillonMessage() {
   try { sessionStorage.removeItem(MESSAGE_BROUILLON_KEY); } catch (e) { /* version d'avant */ }
-  const b = brouillonLire(MESSAGE_BROUILLON_KEY, session.uid);
+  mettreDeCoteBrouillon();
+  const b = brouillonLire(MESSAGE_BROUILLON_KEY, session.uid) || brouillonLire(brouillonDe(session.fid), session.uid);
+  try { localStorage.removeItem(brouillonDe(session.fid)); } catch (e) { /* rien */ }
   if (!b || b.fid !== session.fid || typeof b.texte !== 'string' || $('message-text').value) return false;
   $('message-text').value = b.texte.slice(0, 160);
   updateCount();
@@ -2668,6 +2684,9 @@ let messagesEnRoute = 0;
 // en gris avec « Envoi… », et devient indigo quand la base le renvoie (4 s de vide sinon en 4G,
 // relecture du 28/10). Sans réseau, la bulle reste avec « En attente de réseau ».
 const bullesEnRoute = [];
+// Celles de ce compte et de cette famille seulement (31/12 : un message en attente pour une famille se montrait dans la
+// conversation de l'autre).
+const bullesDIci = () => bullesEnRoute.filter((b) => b.fid === session?.fid && b.uid === session?.uid);
 function bulleEnRoute(text, etat) {
   // Même carte que les messages partis (écran refait le 23/12), en pointillés, avec « Envoi… » à la place de « Vu ».
   const li = document.createElement('li');
@@ -2713,9 +2732,10 @@ function poubelleEnAttente(bulle, id) {
 function montrerBullesEnRoute() {
   const list = $('messages');
   list.querySelectorAll('.en-route').forEach((e) => e.remove());
-  if (!bullesEnRoute.length) return;
-  list.append(...bullesEnRoute.map((b) => b.li));
-  for (const b of bullesEnRoute) if (b.li.__fondu != null) fonduDepuis(b.li, b.li.__fondu);
+  const bulles = bullesDIci();
+  if (!bulles.length) return;
+  list.append(...bulles.map((b) => b.li));
+  for (const b of bulles) if (b.li.__fondu != null) fonduDepuis(b.li, b.li.__fondu);
   $('messages-empty').hidden = true;
   requestAnimationFrame(() => window.scrollTo(0, document.body.scrollHeight));
 }
@@ -2755,7 +2775,8 @@ async function envoyerMessage(text) {
   const item = { kind: 'message', text, author: { authorUid: session.uid, authorName: session.member.name } };
   $('message-text').value = '';
   updateCount();
-  const bulle = { text, li: bulleEnRoute(text, 'Envoi…'), depuis: Date.now() };
+  const { uid, fid } = session;
+  const bulle = { text, li: bulleEnRoute(text, 'Envoi…'), depuis: Date.now(), uid, fid };
   bullesEnRoute.push(bulle);
   montee = performance.now();
   montrerBullesEnRoute();
@@ -2787,7 +2808,9 @@ async function envoyerMessage(text) {
     if (await refusParLimite(err)) {
       await oublierEnvoi(item);
       retirerBulleEnRoute(bulle);
-      if (!$('message-text').value) { $('message-text').value = text; updateCount(); }
+      // Passé à une autre famille entre-temps : il attend dans la sienne, jamais dans le champ d'ici.
+      if (session?.fid !== fid) { if (session?.uid === uid) brouillonEcrire(brouillonDe(fid), { uid, fid, texte: text }); }
+      else if (!$('message-text').value) { $('message-text').value = text; updateCount(); }
       return;
     }
     console.warn('Message mis en attente', err);
@@ -4457,14 +4480,17 @@ $('form-post').addEventListener('submit', async (e) => {
     fermer();
     // Dit quoi et à qui, et reste 5 s : en 2,5 s, une personne qui lit lentement ou voit mal le ratait et croyait
     // que rien n'était parti (banc utilisateurs du 19/11).
-    const qui = session?.family?.name || 'la tablette';
+    // La famille de l'envoi, pas celle ouverte entre-temps (31/12 : photo pour Papi Jean, passé chez Mamie Emma pendant
+    // le transfert, « Photo envoyée à Mamie Emma »).
+    const memeFamille = items[0].fid === session?.fid;
+    const qui = items[0].pour || (memeFamille && session.family?.name) || 'la tablette';
     // Forfait de la tablette à 95 % (sur la carte SIM) : la vidéo est bien partie, mais la tablette ne la télécharge
     // qu'au retour du Wi-Fi ou du forfait (Forfait.java). Le dire tout de suite (Tanguy, 07/12 : sinon « pas vu » sans raison).
-    const attente = kind === 'video' ? videosEnAttenteWifi(Date.now()) : null;
+    const attente = kind === 'video' && memeFamille ? videosEnAttenteWifi(Date.now()) : null;
     if (attente) toast(texteAttenteVideo(attente, 'envoi'), 7000);
     else if (depuis && montrerEnvoi({ kind, image: apercu, texte: text, auteur: session?.member?.name || '', nom: qui, nombre: photosEnvoyees.length, depuis })) { /* l'animation le dit */ }
     else toast(kind === 'video' ? `Vidéo envoyée à ${qui}` : (items[0]?.photos?.length || 0) > 1 ? `Photos envoyées à ${qui}` : `Photo envoyée à ${qui}`, 4000);
-    pruneOld(kind);
+    if (memeFamille) pruneOld(kind);
   } catch (err) {
     if (ici()) setBusy('');
     if (/trop lourde/.test(err.message)) {
@@ -13346,7 +13372,9 @@ function oublierCompte() {
     try { localStorage.removeItem(cle); } catch (e) { /* rien */ }
   }
   // Ce qui était commencé (message, « Vos informations », photo choisie, rappel) ne reste pas pour le compte suivant.
-  for (const cle of [MESSAGE_BROUILLON_KEY, MOI_BROUILLON_KEY]) brouillonEcrire(cle, null);
+  brouillonEcrire(MOI_BROUILLON_KEY, null);
+  oublierBrouillonsMessage();
+  bullesEnRoute.length = 0; // ses envois en attente restent gardés pour lui (mesEnvoisGardes)
   oublierAgendaCommence();
   oublierBrouillonEnvoi();
   $('message-text').value = '';
@@ -13830,6 +13858,19 @@ function forgetInviteCode() {
   try { localStorage.removeItem(INVITE_CODE_KEY); localStorage.removeItem(`${INVITE_CODE_KEY}.pour`); localStorage.removeItem(`${INVITE_CODE_KEY}.de`); } catch (e) { /* rien */ }
 }
 
+// Autre famille (ou autre compte) que juste avant, sans recharger la page : le message commencé pour l'une ne reste pas
+// dans le champ de l'autre (31/12 : il pouvait partir à la mauvaise personne).
+let familleDAvant = '';
+function nouvelleFamille() {
+  const cle = `${session.uid}/${session.fid}`;
+  const change = !!familleDAvant && familleDAvant !== cle;
+  familleDAvant = cle;
+  if (!change) return false;
+  $('message-text').value = ''; // gardé sous sa famille (garderBrouillonMessage) ; sans updateCount, qui l'effacerait
+  $('message-text').style.height = 'auto';
+  $('message-count').textContent = '';
+  return true;
+}
 function stopSession() {
   stopPage?.();
   stopPage = null;
@@ -14710,6 +14751,7 @@ async function entrerDansLAppli() {
     if (await telALEntree()) return;
     forgetInviteCode();
   }
+  const familleChangee = nouvelleFamille();
   applyFamily();
   watchFamily();
   abonnerMembres();
@@ -14751,7 +14793,8 @@ async function entrerDansLAppli() {
   rendreEcran($(VIEWS.find((v) => !$(v).hidden)));
   prechargerQr();
   if (myFamilies.length > 1) lireTablettesDesFamilles(); // photos prêtes avant d'ouvrir « Changer de famille »
-  const messageRecent = reprendreBrouillonMessage();
+  // En changeant de famille, son message commencé revient dans le champ, sans ouvrir la page Messages.
+  const messageRecent = reprendreBrouillonMessage() && !familleChangee;
   renderOutbox();
   flushOutbox();
   annoncerDemande();
