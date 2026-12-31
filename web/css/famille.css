@@ -4327,3 +4327,18 @@ body:has(.dialog-back:not(.closing):not(.sous-appel)) .call-forfait { visibility
 /* Abonnement arrêté : le bouton gris ne laisse plus voir le texte dessous, et rien n'invite à le toucher. */
 body.abo-arrete #view-videos > .fab.fab-texte[data-add] { opacity: 1; filter: none; background: #6b6670; color: #fff; }
 body.abo-arrete #videos-empty:not(.charge) > p:not(.vide-titre) { display: none; }
+
+/* ---------- La famille, Mon profil, Abonnement, 2e passe du 31/12 ---------- */
+/* Paiement refusé alors que l'arrêt est déjà demandé : sa date reste écrite sous la carte. */
+.rg-abo.a-regler.arret-prevu .rg-abo-tete { display: flex; }
+#abo-page-resume.a-regler.arret-prevu #abo-page-etat { display: block; margin: 14px 0 0; }
+#abo-page-resume.a-regler.arret-prevu #abo-page-details { display: block; margin: 2px 0 0; }
+#abo-page-details:empty { display: none; }
+/* Textes agrandis : « Réglag / es » se coupait, c'est « Besoin d'aide ? » qui passe sur deux lignes. */
+:is(#view-settings, #view-profile) .page-head h1 { flex: 1 0 auto; overflow-wrap: normal; }
+:is(#view-settings, #view-profile) .page-head .aide-pastille { white-space: normal; text-align: left; line-height: 1.15; }
+/* 320 px : « Modifier » et « Ajouter » restent à côté d'un nom qui tient, au lieu de laisser un trou dessous. */
+@media (min-width: 311px) and (max-width: 345px) {
+  #my-name-card > .setting-head > .rg-qui-tete { flex-basis: 118px; }
+  #numero-mamie > .member-name { flex-basis: 104px; }
+}
