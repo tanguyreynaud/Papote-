@@ -278,6 +278,7 @@ final class Sync {
             // Tablette encore sur un ancien compte anonyme : elle passe à son compte e-mail
             // et rejoint la famille avec le nouveau code.
             firebase.forgetAnonymous();
+            boolean autreFamille = prefs.getString("fid", null) != null;
             prefs.edit().remove("fid").apply();
             posts.clear();
             dropCache();
@@ -290,6 +291,14 @@ final class Sync {
             Telephone.garderNumeros(context, null);
             prefs.edit().remove(SmsEnvoi.A_REFAIRE).apply();
             Journal.effacer(context);
+            // Nouveau code sur une tablette qui avait déjà une famille : rien d'elle ne suit, et la page repart à neuf
+            // (sinon ses appels vidéo restaient dans l'ancienne famille). Tablette neuve : rien à oublier.
+            if (autreFamille) {
+                // Son jumelage aussi : le compte des appels s'en sert avant le code, il rentrait dans l'ancienne famille.
+                prefs.edit().remove("pairing").remove("pairingExpires").remove("pairingFait").apply();
+                oublierRestes();
+                listener.onFamilyLost();
+            }
         });
         start();
     }
@@ -408,7 +417,58 @@ final class Sync {
         prefs.edit().remove("alertNumbers").remove("smsAlerted").remove(SmsEnvoi.A_REFAIRE).apply();
         // Le journal part à la famille : la suivante ne doit pas y lire les prénoms de celle d'avant.
         Journal.effacer(context);
+        oublierRestes();
     }
+
+    /**
+     * Le reste de l'ancienne famille : son nom (réponse aux SMS), sa ville et sa météo, ses proches déjà prévenus par
+     * SMS, ses réponses en attente, et tout ce que Sync garde en mémoire jusqu'au prochain redémarrage. L'heure d'un appel
+     * du 15 reste : le SAMU doit pouvoir rappeler dans l'heure.
+     */
+    private void oublierRestes() {
+        android.content.SharedPreferences.Editor e = prefs.edit();
+        for (String cle : prefs.getAll().keySet()) if (resteDeFamille(cle)) e.remove(cle);
+        e.apply();
+        Meteo.forget(context);
+        new File(context.getFilesDir(), "dernier-etat.json.tmp").delete();
+        essaisMedia.clear();
+        familyName = null;
+        familyCode = null;
+        textSize = null;
+        subscription = "";
+        options = new JSONObject();
+        sosOrdre = null;
+        sosPris = null;
+        reglagesAppel = null;
+        createdBy = null;
+        admins.clear();
+        alerteNonVusDepuis = 0;
+        bonjourUrl = null;
+        bonjourTexte = null;
+        bonjourUrlLocal = null;
+        bonjourPath = null;
+        essaiUrl = null;
+        essaiTexte = null;
+        essaiUrlLocal = null;
+        essaiFichier = null; // rangé avec les photos, déjà effacé
+        photoLimit = 6;
+        loadedOnce = false; // la première lecture de la famille suivante n'est pas une arrivée de nouveaux envois
+        lastRev = Long.MIN_VALUE;
+        lastFullRefresh = 0;
+        lastWifiReported = null;
+        lastReminders = 0;
+        lastFamilyExtras = 0;
+        meteoReported = false;
+    }
+
+    /** Réglage gardé sur la tablette qui parle d'une famille précise, à effacer quand elle la quitte (oublierRestes). */
+    static boolean resteDeFamille(String cle) {
+        return cle.startsWith("smsReponse_") || cle.startsWith("essaisJour:") || RESTES.contains(cle);
+    }
+
+    private static final java.util.Set<String> RESTES = new java.util.HashSet<>(java.util.Arrays.asList("nomFamille",
+            "tabletName", "meteoDerniere", "meteoDerniereA", "wifiReponse", "ordreRedemarrage", "ordreRedemarrageLe",
+            "ordreRedemarrageTexte", "bonjourADire"));
 
     private void dropCache() {
         cacheFile().delete();
@@ -2330,8 +2390,10 @@ final class Sync {
 
     /** Retire la tablette de la famille (maintenance, avant désinstallation). */
     void leave() {
+        // Oubliée tout de suite (jumelage compris) : la page, qui repart à neuf, ne doit pas y rentrer de nouveau.
+        String fid = prefs.getString("fid", null);
+        prefs.edit().remove("fid").remove("code").remove("pairing").remove("pairingExpires").remove("pairingFait").apply();
         handler.post(() -> {
-            String fid = prefs.getString("fid", null);
             try {
                 if (fid != null && firebase.uid() != null) {
                     JSONObject write = new JSONObject().put("delete",
@@ -2341,7 +2403,6 @@ final class Sync {
             } catch (Exception e) {
                 Log.w(TAG, "Départ de la famille", e);
             }
-            prefs.edit().remove("fid").remove("code").apply();
             oublierChezPapote();
             posts.clear();
             dropCache();

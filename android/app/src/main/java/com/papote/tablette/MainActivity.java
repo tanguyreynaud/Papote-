@@ -282,7 +282,9 @@ public class MainActivity extends Activity implements Sync.Listener {
         prepareTts();
         wifi = new Wifi(this, admin());
         smsAlert = new SmsAlert(this, prefs, wifi);
-        handleIntent(getIntent());
+        // Écran refait (page arrêtée, Android manque de mémoire) : l'ordre d'ouverture a déjà été suivi, jamais deux fois.
+        if (savedInstanceState == null) handleIntent(getIntent());
+        ordreSuivi();
         setupDeviceOwner();
         setVolumes();
         registerReceiver(screenOff, new IntentFilter(Intent.ACTION_SCREEN_OFF));
@@ -361,8 +363,13 @@ public class MainActivity extends Activity implements Sync.Listener {
     @Override
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
-        setIntent(intent);
         handleIntent(intent);
+        ordreSuivi();
+    }
+
+    /** L'ordre reçu par câble est suivi une seule fois : l'écran refait plus tard ne doit pas requitter la famille. */
+    private void ordreSuivi() {
+        setIntent(new Intent(Intent.ACTION_MAIN));
     }
 
     /** Débogage USB allumé (l'activité est ouverte aux autres applis, un essai ne doit pas se lancer tout seul). */
@@ -431,7 +438,9 @@ public class MainActivity extends Activity implements Sync.Listener {
         // Remise sur l'écran Bienvenue (test du parcours client) : quitte la famille, sans rien effacer d'autre.
         if (intent.getBooleanExtra("bienvenue", false) && sync != null) {
             sync.resetToWelcome();
-            callPage("onLeave", new JSONObject());
+            JSONObject bienvenue = new JSONObject();
+            try { bienvenue.put("bienvenue", true); } catch (org.json.JSONException ignored) { }
+            callPage("onLeave", bienvenue);
             // La page repart de zéro (appels compris) : plus rien de l'ancienne famille en mémoire.
             handler.postDelayed(() -> {
                 android.webkit.WebStorage.getInstance().deleteAllData();
