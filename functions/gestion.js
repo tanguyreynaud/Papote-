@@ -1106,6 +1106,7 @@ exports.gestionDonnees = onCall(async (request) => {
           anticipe: c.restitution.anticipe === true, prolongations: (c.restitution.prolongations || []).length,
           rembourse: c.restitution.rembourse ? { statut: c.restitution.rembourse.statut || null, montant: c.restitution.rembourse.montant || null,
             deja: c.restitution.rembourse.deja || null, conteste: c.restitution.rembourse.conteste || null } : null,
+          perduEnRoute: c.restitution.perduEnRoute === true,
           // Éléments notés manquants au retour (tabletteRendue) : « Facturer la casse » ne les propose pas.
           manquants: c.restitution.manquants || [] } : null,
         // Matériel rendu cassé (casse.js) : statut, cas, montant, dates, actions permises ; jamais le jeton du lien.
@@ -1115,6 +1116,8 @@ exports.gestionDonnees = onCall(async (request) => {
         // Tablette en panne en attente de retour (A9), mois remboursés (A9), hospitalisations passées (A8).
         remplacement: c.remplacement ? { statut: c.remplacement.statut || null, raison: c.remplacement.raison || null, le: c.remplacement.le || null, kit: c.remplacement.kit || null, annuleLe: c.remplacement.annuleLe || null, annulePar: c.remplacement.annulePar || null,
           nouvelle: c.remplacement.nouvelle || null, recueLe: c.remplacement.recueLe || null, renvoyeeLe: c.remplacement.renvoyeeLe || null, arriveeLe: c.remplacement.arriveeLe || null,
+          // Partie et pas arrivée : « Colis perdu » en envoie une autre, gratuite (raison « transport »).
+          enRoute: !statuts.refusRemplacementPerdu(c, c.remplacement.nouvelle),
           // Encore chez Papote, à déposer au relais : la même règle que le récap (statuts.js).
           aPartir: statuts.remplacementAPartir(c, fiches.get(c.remplacement.nouvelle)) } : null,
         // Promise « sous 3 à 5 jours ouvrés », pas partie : à envoyer d'abord.
@@ -1600,6 +1603,67 @@ async function remplacerPanne(d, qui, kit, commande, motif) {
   return { ok: true, montant: 0, retour: false };
 }
 
+// Tablette perdue par le transporteur : mêmes gestes que « volée ou perdue » (tablette-volee.js), et elle sort de sa famille
+// si elle y est déjà (reliée avant l'envoi, 23/12). Un raté est journalisé et n'empêche pas d'envoyer l'autre tablette.
+async function perdreEnRoute(t, { commande, qui }) {
+  const maintenant = Date.now();
+  if (t.get('serieAndroid')) {
+    const r = await require('./tablette-volee').revoquer({
+      db: db(), auth: require('firebase-admin').auth(), qui, maintenant: () => maintenant,
+      supprimerChamp: () => FieldValue.delete(), ajouterHistorique: null, horodatage: () => FieldValue.serverTimestamp(),
+    }, { serie: t.get('serieAndroid'), effacer: true }).catch((e) => ({ ok: false, erreur: e.message }));
+    // Compte jamais créé (tablette perdue avant son premier allumage, donc sans compte des appels) : rien à fermer.
+    const erreurs = (r.erreurs || []).filter((e) => !/no user record|user-not-found/i.test(e));
+    if (!r.ok || erreurs.length) logger.error(`Commande ${commande} : colis perdu, tablette ${t.id} pas entièrement fermée`, r.erreur || erreurs.join(' ; '));
+  }
+  if (t.get('fid')) await retirerDeLaFamille(t.data(), t.ref);
+  await t.ref.update({
+    ...(t.get('fid') ? { fid: null, tabletUid: null, callsUid: null, jumeleeLe: FieldValue.delete() } : {}),
+    etat: 'perdue', commande: null, majLe: FieldValue.serverTimestamp(),
+    historique: FieldValue.arrayUnion({ le: maintenant, etat: 'perdue', par: qui, commande, motif: 'colis perdu par le transporteur' }),
+  });
+  await perdreSim(t.id, qui);
+}
+
+// Colis de la tablette réparée ou de remplacement perdu par le transporteur (3e semaine jouée, 31/12) : « Colis perdu »
+// refusait (la première tablette était bien arrivée), et « Perdue » prélevait 200 € au client. Une autre part, gratuite ;
+// la raison et le paiement du remplacement d'avant restent, comme les jours sans tablette (panne-prorata.js).
+async function remplacerColisPerdu(d, qui, kit, commande) {
+  const ref = db().doc(`commandes/${commande}`);
+  const neuve = await db().doc(`stock/${d.nouveau || '-'}`).get();
+  const fait = (await ref.get()).get('remplacement') || {};
+  // Rejoué (double clic) : l'autre est déjà notée pour cette commande.
+  if (kit.id === d.nouveau && fait.nouvelle === kit.id && (fait.colisPerdus || []).length) return { ok: true, montant: 0, retour: false, deja: true };
+  if (!neuve.exists || neuve.get('fid')) throw new HttpsError('failed-precondition', 'Choisissez une tablette disponible du stock.');
+  const refusSim = await refusSimAvantDepart(commande, neuve.data());
+  if (refusSim) throw erreurSim(refusSim, neuve.data(), neuve.id);
+  const c = await db().runTransaction(async (tx) => {
+    const [x, n] = await Promise.all([tx.get(ref), tx.get(neuve.ref)]);
+    const r = x.get('remplacement') || {};
+    const refus = statuts.refusRemplacementPerdu(x.data(), kit.id);
+    if (refus) throw new HttpsError('failed-precondition', refus);
+    if (n.get('commande') || !['en-stock', 'preparee'].includes(n.get('etat'))) throw new HttpsError('failed-precondition', 'Choisissez une tablette disponible du stock.');
+    const { renvoyeeLe, mailDepart, etiquetteDemandeLe, recueLe, ...reste } = r;
+    tx.update(ref, { remplacement: { ...reste, nouvelle: neuve.id, statut: r.statut === 'reparation' ? 'fait' : r.statut, envoiLe: Date.now(),
+      colisPerdus: [...(r.colisPerdus || []), { kit: kit.id, le: Date.now(), par: qui, renvoyeeLe }] } });
+    tx.update(kit.ref, { commande: null });
+    tx.update(neuve.ref, {
+      etat: 'envoyee', enVente: false, commande, accessoires: kit.get('accessoires') || [], majLe: FieldValue.serverTimestamp(),
+      historique: FieldValue.arrayUnion({ le: Date.now(), etat: 'envoyee', par: qui, commande, remplacement: true, raison: 'transport' }),
+    });
+    return x.data();
+  });
+  await perdreEnRoute(kit, { commande, qui });
+  await articlesRemplacement(d, qui, kit, neuve, commande);
+  if (c.email && !c.offerte) {
+    await mail.envoyer({
+      smtp: MAIL_SMTP.value(), expediteur: MAIL_EXPEDITEUR.value(), motDePasse: MAIL_MOT_DE_PASSE.value(),
+      a: c.email, contenu: mail.colisPerdu({ nom: c.nom }),
+    }).catch((e) => logger.error(`Commande ${commande} : e-mail « colis perdu » non parti`, e.message));
+  }
+  return { ok: true, montant: 0, retour: false };
+}
+
 // Test de la carte SIM d'abord : il passe par le code de la tablette, fermé une fois dans la famille.
 async function relierChezPapote(stock, commande) {
   if (!stock || !commande) throw new HttpsError('invalid-argument', 'Tablette ou commande manquante.');
@@ -1713,6 +1777,7 @@ async function remplacer(d, qui) {
   }
   if (d.element === 'tablette') quantitesPropres(d.articles); // illisible : refusé avant le paiement
   if (d.element === 'tablette' && d.raison === 'panne') return remplacerPanne(d, qui, kit, commande, motif);
+  if (d.element === 'tablette' && d.raison === 'transport') return remplacerColisPerdu(d, qui, kit, commande);
   if (d.element === 'tablette') {
     const neuve = await db().doc(`stock/${d.nouveau || '-'}`).get();
     if (!neuve.exists || neuve.get('commande') || !['en-stock', 'preparee'].includes(neuve.get('etat'))) {
@@ -1747,7 +1812,7 @@ async function remplacer(d, qui) {
     });
     await articlesRemplacement(d, qui, kit, neuve, commande);
     // Cassée : sa carte SIM reste notée dessus, elle revient avec elle.
-    if (perdue && kit.get('simId')) await enregistrerSim(kit.get('simId'), { statut: 'suspendue', tablette: null }, qui);
+    if (perdue) await perdreSim(kit.id, qui);
     // La nouvelle tablette est notée sur la commande : son étiquette d'envoi est à part (etiquetteRemplacement).
     await db().doc(`commandes/${commande}`).set({ remplacement: { kit: kit.id, nouvelle: neuve.id, raison, envoiLe: Date.now(),
       // Gratuit (commande offerte) : pas de prélèvement noté juste avant. Les dates d'un remplacement d'avant ne comptent plus.
@@ -1946,6 +2011,10 @@ exports.gestionStock = onCall({ secrets: [STRIPE_SECRET, MAIL_MOT_DE_PASSE, SEND
           Object.assign(maj, { remplaceePour: FieldValue.delete(), alerteJumelage: null });
         }
         const commande = maj.commande !== undefined ? maj.commande : snap.get('commande') || null;
+        // Mise de côté avant le départ (écran abîmé vu en préparant le colis) : elle quitte la commande. Restée dessus,
+        // elle passait pour la tablette du client à la première panne (3e semaine jouée, 31/12).
+        if (['a-reparer', 'hors-service', 'perdue'].includes(champs.etat) && ['en-stock', 'preparee'].includes(snap.get('etat')) && commande
+          && (await db().doc(`commandes/${commande}`).get()).get('expedition') !== 'envoyee') maj.commande = null;
         // Départ du colis : les accessoires qui partent avec cette formule sortent du stock.
         if (champs.etat === 'envoyee' && commande) {
           const refusSim = await refusSimAvantDepart(commande, snap.data());
@@ -1997,6 +2066,7 @@ exports.gestionStock = onCall({ secrets: [STRIPE_SECRET, MAIL_MOT_DE_PASSE, SEND
       }
     }
     await ref.update(maj);
+    if (maj.etat === 'perdue') await perdreSim(ref.id, qui);
     await libererSim(snap, maj.etat, qui);
     await reprendreSim(snap, maj.etat, qui);
     // « Plus que 2 tablettes » du site : combien il y en a à vendre après ce réassort (stock.js).
@@ -2313,6 +2383,7 @@ async function enregistrerSim(id, c, qui) {
     ...champs,
     tablette,
     ...(tablette && avant.aSortirDe ? { aSortirDe: FieldValue.delete() } : {}),
+    ...(tablette && avant.perdueDans ? { perdueDans: FieldValue.delete() } : {}),
     majLe: FieldValue.serverTimestamp(),
     ...(!id ? { creeLe: FieldValue.serverTimestamp(), par: qui } : {}),
   }, { merge: true });
@@ -2333,9 +2404,26 @@ async function libererSim(fiche, etat, qui) {
   await enregistrerSim(simId, { tablette: null }, qui);
   await sim.ref.update({ aSortirDe: { fiche: fiche.id, ref: fiche.get('ref') || fiche.get('numero') || null, le: Date.now() } });
 }
+// Tablette perdue ou volée, par n'importe quel bouton : sa carte SIM l'est avec elle, même notée « à sortir de » cette
+// tablette. Suspendue ; « perdueDans » la retrouve si la tablette revient (reprendreSim).
+async function perdreSim(fiche, qui) {
+  const [dedans, aSortir] = await Promise.all(['tablette', 'aSortirDe.fiche'].map((k) => db().collection('sims').where(k, '==', fiche).get()));
+  for (const l of [...dedans.docs, ...aSortir.docs.filter((x) => !x.get('tablette'))]) {
+    if (l.get('statut') === 'resiliee') continue;
+    await enregistrerSim(l.id, { statut: 'suspendue', tablette: null }, qui);
+    await l.ref.update({ perdueDans: fiche, aSortirDe: FieldValue.delete() });
+  }
+}
+exports.perdreSim = perdreSim;
 // Réparée et remise en stock : sa carte SIM, encore dedans et pas reprise ailleurs, est de nouveau la sienne. Sinon la
 // tablette semblait vide, et « Préparer l'envoi » lui donnait une carte neuve par-dessus (semaine rejouée, 31/12).
 async function reprendreSim(fiche, etat, qui) {
+  // Retrouvée : sa carte est toujours dedans, suspendue. Elle repart avec elle, une fois la ligne réactivée.
+  if (etat === 'revenue' && fiche.get('etat') === 'perdue' && !fiche.get('simId')) {
+    const l = (await db().collection('sims').where('perdueDans', '==', fiche.id).get()).docs.find((x) => !x.get('tablette') && x.get('statut') !== 'resiliee');
+    if (l) await enregistrerSim(l.id, { tablette: fiche.id }, qui);
+    return;
+  }
   if (etat !== 'en-stock' || fiche.get('etat') !== 'a-reparer' || fiche.get('simId')) return;
   const sim = (await db().collection('sims').where('aSortirDe.fiche', '==', fiche.id).get()).docs
     .find((l) => !l.get('tablette') && ['stock', 'active'].includes(l.get('statut')));
@@ -4938,25 +5026,9 @@ exports.gestionReprendreColis = onCall({ secrets: [MAIL_MOT_DE_PASSE] }, avecHis
     const parties = tablettes.docs.filter((x) => ['envoyee', 'perdue'].includes(x.get('etat')));
     const dansLeColis = parties.length ? parties : tablettes.docs.filter((x) => x.get('etat') === 'preparee');
     for (const t of dansLeColis) {
-      // Mêmes gestes que « volée ou perdue » (tablette-volee.js), et elle sort de sa famille si elle y est déjà (reliée
-      // avant l'envoi, 23/12). Un raté est journalisé et n'empêche pas de préparer l'autre tablette.
-      if (t.get('serieAndroid')) {
-        const r = await require('./tablette-volee').revoquer({
-          db: db(), auth: require('firebase-admin').auth(), qui, maintenant: () => maintenant,
-          supprimerChamp: () => FieldValue.delete(), ajouterHistorique: null, horodatage: () => FieldValue.serverTimestamp(),
-        }, { serie: t.get('serieAndroid'), effacer: true }).catch((e) => ({ ok: false, erreur: e.message }));
-        // Compte jamais créé (tablette perdue avant son premier allumage, donc sans compte des appels) : rien à fermer.
-        const erreurs = (r.erreurs || []).filter((e) => !/no user record|user-not-found/i.test(e));
-        if (!r.ok || erreurs.length) logger.error(`Commande ${id} : colis perdu, tablette ${t.id} pas entièrement fermée`, r.erreur || erreurs.join(' ; '));
-      }
-      if (t.get('fid')) await retirerDeLaFamille(t.data(), t.ref);
-      await t.ref.update({
-        ...(t.get('fid') ? { fid: null, tabletUid: null, callsUid: null, jumeleeLe: FieldValue.delete() } : {}),
-        etat: 'perdue', commande: null, articlesPartis: [], majLe: FieldValue.serverTimestamp(),
-        historique: FieldValue.arrayUnion({ le: maintenant, etat: 'perdue', par: qui, commande: id, motif: 'colis perdu par le transporteur' }),
-      });
+      await perdreEnRoute(t, { commande: id, qui });
       await noterPerdus(t.get('articlesPartis') || [], { motif: 'Colis perdu', par: qui, commande: id });
-      if (t.get('simId')) await enregistrerSim(t.get('simId'), { statut: 'suspendue', tablette: null }, qui);
+      await t.ref.update({ articlesPartis: [] });
       perdues = t.get('ref') || t.get('numero') || t.id;
     }
     // Le client le sait tout de suite (Tanguy, 10/12) ; rien pour une commande offerte.
@@ -5351,6 +5423,10 @@ function aFaire({ commandes, stock, depenses, automatique, maintenant, sims = []
   const vingtJours = actives.filter((c) => horsFamille(c) && ms(c.envoyeeLe) && maintenant - ms(c.envoyeeLe) > JOURS(20));
   ajouter(vingtJours.filter((c) => !livraison.arriveeTablette(c)).length, 'colis jamais retiré(s) après 20 jours : regarder le suivi, puis « Colis perdu » ou « Colis revenu » sur la commande');
   ajouter(vingtJours.filter((c) => livraison.arriveeTablette(c)).length, 'tablette(s) reçue(s) mais pas jumelée(s) après 20 jours');
+  // Réparée ou de remplacement, partie depuis 20 jours et jamais allumée : le client est sans tablette (31/12).
+  for (const c of actives.filter((x) => x.remplacement && !statuts.refusRemplacementPerdu(x, x.remplacement.nouvelle) && maintenant - x.remplacement.renvoyeeLe > JOURS(20))) {
+    liste.push(`Tablette renvoyée à ${c.nom || c.email || c.id} depuis 20 jours, toujours pas allumée : regarder le suivi, puis « Remplacer » sur la commande si le colis est perdu`);
+  }
   // « Branchée depuis 5 jours, personne dans l'appli » : plus dans « À faire » (Tanguy, 08/12 : « s'ils ont un souci ils
   // me contacteront »). Celui qui a payé reçoit toujours sa relance ; alerteSansProche reste noté sur la commande.
   // Rallumée après « Éteindre pour le colis », et le colis n'est pas noté déposé (chez-papote.js).
