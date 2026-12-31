@@ -4324,3 +4324,12 @@ body:has(.dialog-back:not(.closing):not(.sous-appel)) .call-forfait { visibility
 /* Abonnement arrêté : le bouton gris ne laisse plus voir le texte dessous, et rien n'invite à le toucher. */
 body.abo-arrete #view-videos > .fab.fab-texte[data-add] { opacity: 1; filter: none; background: #6b6670; color: #fff; }
 body.abo-arrete #videos-empty:not(.charge) > p:not(.vide-titre) { display: none; }
+/* Page Photos, texte du téléphone agrandi ou nom long : « Envoyé, pas vu » passe dessous au lieu de recouvrir le nom. */
+@media (min-width: 350px) {
+  #photos .shot-meta { position: relative; flex-wrap: wrap; row-gap: 6px; padding-right: 50px; }
+  #photos .shot-meta .read-badge:last-child { margin-right: -36px; } /* pas de corbeille : sa place est rendue */
+  #photos .shot-info { min-width: min-content; }
+  #photos .shot-meta .icon-btn.del { position: absolute; right: 6px; top: 9px; }
+}
+#photos .shot-qui, #photos .shot-qui :is(strong, .shot-quand) { display: block; }
+#photos .shot-qui strong { max-width: 58vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
