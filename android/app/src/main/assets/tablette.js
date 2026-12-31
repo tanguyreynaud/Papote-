@@ -6516,6 +6516,7 @@
     var parent = noeud.parentNode, p, i, trouve = false, max = 17;
     if (!parent || noeud.data.indexOf('-') < 0) return;
     for (p = parent; p && p !== document.body; p = p.parentNode) {
+      if (p.id === 'view-jeux') return; // Loisirs : textes mis en page à la ligne près, sans nom de la famille (« Franche-Comté » débordait)
       if (/^(mot-entier|script|style|textarea|option|svg)$/i.test(p.nodeName) || /\b(call-person-name|nom-entier)\b/.test(p.className)) return;
       if (/\bln-sign\b/.test(p.className)) max = 12; // signature à côté d'une photo : colonne étroite
     }
