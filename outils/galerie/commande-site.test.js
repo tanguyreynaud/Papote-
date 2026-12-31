@@ -162,20 +162,49 @@ test('E-mail relu avant de payer : « Oui, payer » attend, « Modifier » corri
   assert.deepStrictEqual(erreurs, []);
   await ctx.close();
 });
-for (const [bouton, attendu] of [['#mel-oui:not([aria-disabled])', 'marie@gmail.com'], ['#mel-garder', 'marie@gmial.com']]) {
-  test(`E-mail « gmial.com » : la bonne adresse est proposée, la sienne peut être gardée (${attendu})`, async () => {
-    const { ctx, page, appels } = await ouvrir('commande.html', { commander: 'attend' });
-    await remplir(page, { email: 'marie@gmial.com' });
-    await page.locator('#payer').tap();
-    assert.match(await page.locator('#mel-titre').innerText(), /Vouliez-vous dire gmail\.com/);
-    assert.strictEqual(await page.locator('#mel-adresse').innerText(), 'marie@gmail.com');
-    await page.waitForTimeout(600);
-    await page.locator(bouton).tap();
-    await page.waitForTimeout(400);
-    assert.deepStrictEqual(appels.map((u) => new URL(u).searchParams.get('email')), [attendu]);
-    await ctx.close();
-  });
-}
+// Faute sûre : pas moyen de garder « gmial.com » (Tanguy, 31/12). Doute (« grange.fr » existe) : le client choisit.
+test('E-mail « gmial.com » : refusé, la bonne adresse est proposée, même retapé', async () => {
+  const { ctx, page, appels } = await ouvrir('commande.html', { commander: 'attend' });
+  await remplir(page, { email: 'marie@gmial.com' });
+  await page.locator('#payer').tap();
+  assert.match(await page.locator('#mel-titre').innerText(), /Vouliez-vous dire gmail\.com/);
+  assert.strictEqual(await page.locator('#mel-adresse').innerText(), 'marie@gmail.com');
+  assert.ok(!(await visible(page, '#mel-garder')));
+  await page.waitForTimeout(600);
+  await toucher(page, '#mel-non');
+  await page.fill('#mel-champ', 'marie@hotmial.fr');
+  await toucher(page, '#mel-oui');
+  assert.strictEqual(await page.locator('#mel-adresse').innerText(), 'marie@hotmail.fr');
+  assert.strictEqual(appels.length, 0);
+  await page.locator('#mel-oui:not([aria-disabled])').tap();
+  await page.waitForTimeout(400);
+  assert.deepStrictEqual(appels.map((u) => new URL(u).searchParams.get('email')), ['marie@hotmail.fr']);
+  await ctx.close();
+});
+test('E-mail qui ressemble à une faute sans certitude : le client peut garder le sien', async () => {
+  const { ctx, page, appels } = await ouvrir('commande.html', { commander: 'attend' });
+  await remplir(page, { email: 'marie@grange.fr' });
+  await page.locator('#payer').tap();
+  await page.waitForTimeout(600);
+  await page.locator('#mel-garder').tap();
+  await page.waitForTimeout(400);
+  assert.deepStrictEqual(appels.map((u) => new URL(u).searchParams.get('email')), ['marie@grange.fr']);
+  await ctx.close();
+});
+test('Adresse qui ne peut rien recevoir (?refus=email) : la page le dit, « Payer » attend une autre adresse', async () => {
+  let n = 0;
+  const { ctx, page } = await ouvrir('commande.html', { commander: (r) => (++n === 1 ? renvoi(r, `${srv.url}/commande.html?refus=email`) : versStripe(r)) });
+  await remplir(page, { email: 'marie@monentreprsie.fr' });
+  await payer(page);
+  await page.locator('#avis').waitFor({ state: 'visible' });
+  await capture(page, 'refus-email');
+  assert.match(await page.locator('#avis').innerText(), /ne peut pas recevoir/);
+  assert.strictEqual(await page.locator('#payer').getAttribute('aria-disabled'), 'true');
+  await page.fill('#email', 'marie@monentreprise.fr');
+  await payer(page);
+  await page.waitForURL(/checkout\.stripe\.test/);
+  await ctx.close();
+});
 
 test('Le lien de paiement porte tout ce que le serveur exige (adresse, relais, nom, e-mail)', async () => {
   const { ctx, page, appels } = await ouvrir('commande.html', { commander: 'attend' });

@@ -999,6 +999,13 @@ exports.commander = onRequest({ secrets: [STRIPE_SECRET, MAIL_MOT_DE_PASSE] }, a
     res.redirect(303, `${SITE_VITRINE.value()}/commande.html?formule=${formule}`);
     return;
   }
+  // Adresse qui ne peut rien recevoir (domaine inexistant) : dite avant de payer (Tanguy, 31/12). Pas dans les émulateurs,
+  // dont les fausses adresses n'existent pas.
+  if (process.env.FUNCTIONS_EMULATOR !== 'true' && !(await require('./domaine-email').recoitDesEmails(email, { logger }))) {
+    logger.info(`commander : ${email.split('@').pop()} ne reçoit pas d'e-mails`);
+    res.redirect(303, `${SITE_VITRINE.value()}/commande.html?formule=${formule}&refus=email`);
+    return;
+  }
   const accord = req.query.accord === '1';
   try {
     // Une seule page de paiement ouverte par e-mail (stock.js, audit du 11/11) : la même demande rouvre la même

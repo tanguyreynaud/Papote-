@@ -1037,6 +1037,7 @@ body .ps-bouton { bottom: 6.5rem; }
   var destinataire = document.getElementById('destinataire');
   var champNomProche = document.getElementById('proche-nom');
   var champEmail = document.getElementById('email');
+  var melRefuse = ''; // adresse que le serveur a refusée (?refus=email) : « Payer » attend qu'elle change
   var accord = document.getElementById('accord');
   var ok = [1, 2, 3].map(function (i) { return document.getElementById('ok' + i); });
 
@@ -1059,7 +1060,7 @@ body .ps-bouton { bottom: 6.5rem; }
     manque.className = 'manque';
     var nom = destinataire.value.trim().replace(/\s+/g, ' ');
     var mel = champEmail.value.replace(/\s+/g, '').toLowerCase();
-    var melOk = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(mel);
+    var melOk = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(mel) && mel !== melRefuse;
     var nomOk = nom.split(' ').length >= 2;
     var nomProche = champNomProche.value.trim().replace(/\s+/g, ' ');
     var nomProcheOk = nomProcheValide(nomProche);
@@ -1074,7 +1075,7 @@ body .ps-bouton { bottom: 6.5rem; }
       manque.textContent = !procheOk() ? (proche && !proche.eligible ? 'La 4G ne passe pas assez bien chez votre proche (étape 1).' : (villeProche ? 'Il reste à indiquer l\'adresse de votre proche (étape 1).' : 'Il reste à indiquer la ville de votre proche (étape 1).'))
         : !nomProcheOk ? (nomProcheInterdit(nomProche) ? 'Le nom de votre proche ne peut pas contenir < > { } [ ] (étape 1).' : 'Il reste à indiquer comment vous appelez votre proche (étape 1).')
         : !relais ? 'Il reste à choisir un point relais (étape 2).'
-        : !nomOk ? 'Il reste à indiquer votre prénom et votre nom (étape 3).' : 'Il reste à indiquer votre e-mail (étape 3).';
+        : !nomOk ? 'Il reste à indiquer votre prénom et votre nom (étape 3).' : mel && mel === melRefuse ? 'Il reste à corriger votre e-mail (étape 3).' : 'Il reste à indiquer votre e-mail (étape 3).';
       manque.hidden = !(nom || mel || relais || proche || nomProche);
       cible = !procheOk() ? champAdresse : !nomProcheOk ? champNomProche : !relais ? document.getElementById('etape-relais') : !nomOk ? destinataire : champEmail;
       return;
@@ -1115,8 +1116,9 @@ body .ps-bouton { bottom: 6.5rem; }
 
   // « C'est bien votre e-mail ? » (Tanguy, 31/12). Une adresse déjà confirmée n'est pas redemandée (retour depuis la page
   // de paiement) ; une adresse corrigée dans la fenêtre vient d'être tapée : « Valider et payer », sans deuxième question.
-  // Fin d'adresse qui ressemble à une faute (« gmial.com », email-correcteur.js) : la bonne est proposée en gros, celle
-  // du client se garde en bas. Jamais refusée : une adresse rare peut être vraie.
+  // Fin d'adresse qui ressemble à une faute (« gmial.com », email-correcteur.js) : la bonne est proposée en gros.
+  // Faute sûre (« gmial », « hotmial », « .con ») : on ne passe pas sans la corriger (Tanguy, 31/12). S'il y a un doute
+  // (« grange.fr » ou « orange.fr » ?), le client peut garder la sienne, en petit : elle peut être vraie.
   var MEL_ATTENTE = 2500;
   var melFond = document.getElementById('mel-fond'), melBoite = document.getElementById('mel-boite');
   var melTitre = document.getElementById('mel-titre'), melAdresse = document.getElementById('mel-adresse');
@@ -1146,7 +1148,7 @@ body .ps-bouton { bottom: 6.5rem; }
     var morceaux = (melProposee || tapee).split('@');
     melAdresse.replaceChildren(morceaux[0], document.createElement('wbr'), '@' + morceaux[1]);
     melGarder.textContent = 'Garder ' + tapee.split('@').pop();
-    melGarder.hidden = !melProposee;
+    melGarder.hidden = !melProposee || Boolean(papoteEmail.sure && papoteEmail.sure(tapee));
     melAdresse.hidden = false;
     melChamp.hidden = true;
     melErreur.hidden = true;
@@ -1662,7 +1664,8 @@ body .ps-bouton { bottom: 6.5rem; }
     trop: ['Plusieurs paiements ont été ouverts sans aboutir depuis cette connexion.', 'Par sécurité, attendez une heure avant de réessayer. Une question ? Le chat, en bas de l\'écran, vous répond tout de suite.'],
     erreur: ['Le paiement n\'a pas pu s\'ouvrir.', 'Votre commande est toujours remplie : touchez à nouveau le bouton du paiement, en bas, pour réessayer. Si cela continue, posez votre question dans le chat, en bas de l\'écran.'],
     '4g': ['Nous n\'avons pas pu vérifier la 4G chez votre proche.', 'Indiquez à nouveau sa ville, à l\'étape 1. Le reste de votre commande est gardé.'],
-    relais: ['Le point relais n\'a pas été retenu.', 'Choisissez-le à nouveau, à l\'étape 2. Le reste de votre commande est gardé.']
+    relais: ['Le point relais n\'a pas été retenu.', 'Choisissez-le à nouveau, à l\'étape 2. Le reste de votre commande est gardé.'],
+    email: ['Cette adresse ne peut pas recevoir d\'e-mails.', 'Corrigez votre e-mail, à l\'étape 3. Le reste de votre commande est gardé.']
   };
   var motif = q.get('trop') === '1' ? 'trop' : q.get('erreur') === '1' ? 'erreur' : q.get('refus');
   if (MOTIFS[motif]) {
@@ -1676,6 +1679,7 @@ body .ps-bouton { bottom: 6.5rem; }
     // L'étape refusée est à refaire : elle n'est plus cochée, « Payer » y ramène.
     if (motif === '4g') { proche = null; verdict.hidden = true; demanderRue(null); }
     if (motif === 'relais') { relais = null; document.getElementById('choisi').hidden = true; }
+    if (motif === 'email') melRefuse = champEmail.value.replace(/\s+/g, '').toLowerCase();
     if (motif === '4g' || motif === 'relais') retenir();
     // Le motif ne reste pas dans l'adresse : une page rechargée ne le répète pas.
     try { history.replaceState(null, '', location.pathname); } catch (_) {}
