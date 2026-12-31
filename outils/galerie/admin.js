@@ -186,6 +186,23 @@ function gestionDonnees(o = {}) {
   const relies = require('../../functions/services').relier(d.services.map((s) => ({ creeLe: il(60), ...s })), d.depenses, MAINTENANT);
   d.services = relies.services;
   for (const x of d.depenses) x.serviceLie = relies.liens.get(x.id) || null;
+  // Réglages > Automatique (taches-admin.js, 29/12) : les tâches et leur dernier résultat, comme interrupteurs.pourAdmin.
+  d.taches = d.taches || {
+    taches: [
+      ['courrier', 'Ranger les factures reçues', true, true], ['depenses', 'Ajouter les dépenses du mois', true, true],
+      ['factures', 'Faire les factures et avoirs', true, true], ['materiel', 'Prélever le matériel pas rendu', true, false],
+      ['impayes', 'Arrêter les impayés', true, false], ['livres', 'Envoyer les comptes du mois', true, true],
+      ['attestations', 'Envoyer les attestations fiscales', true, false], ['recap', 'Envoyer mon récap du lundi', false, true],
+      ['photos', 'Demander une photo pour Mamie', false, false], ['anniversaires', 'Annoncer les anniversaires', false, false],
+      ['paniers', 'Relancer les commandes pas finies', false, false], ['forfait', 'Prévenir si internet s\'épuise', false, false],
+    ].map(([id, nom, argent, lancer], i) => ({ id, nom, argent, lancer, coupee: id === 'paniers' ? { le: il(-3), par: 'Tanguy' } : null,
+      resultat: i % 3 === 2 ? null : { le: il(-1), dernier: { n: i + 1, le: il(-1) } } })),
+    securite: [
+      { id: 'tablettes', nom: 'Alerter si la tablette s\'éteint', le: il(0) - 6e5, ok: true },
+      { id: 'colis', nom: 'Suivre les colis', le: il(-1), ok: true, lancer: true },
+      { id: 'sauvegarde', nom: 'Vérifier la sauvegarde', le: il(-1), ok: true },
+    ],
+  };
   if (o.vide) {
     for (const k of ['commandes', 'stock', 'depenses', 'familles', 'sims', 'alertes', 'accessoires']) d[k] = [];
     d.automatique = null; d.aVendre = 0;
@@ -346,6 +363,14 @@ function avecPreparation(etape, faites) {
 function arretPrevu() {
   const g = gestionDonnees({});
   return { ...g, commandes: g.commandes.map((c) => (c.id === 'CMD-GH78' ? { ...c, resiliationLe: il(-27) } : c)) };
+}
+
+// Argent (31/12) : paiement repris par la banque, et paiement à vérifier avant l'envoi.
+function argentAFaire() {
+  const g = gestionDonnees({});
+  return { ...g, commandes: g.commandes.map((c) => (c.id === 'CMD-GH78'
+    ? { ...c, contestations: [{ id: 'dp_1', montant: 2990, motif: 'fraudulent', le: il(-40), issue: 'perdue' }], contestationAFaire: `Paiement repris par la banque : ${c.nom} doit encore 29,90 €, l'appeler` }
+    : c.id === 'CMD-AB12' ? { ...c, alerteFraude: { raisons: ['Stripe juge ce paiement risqué', 'adresse de livraison loin de la carte'], le: il(-1) } } : c)) };
 }
 
 // Tablette à récupérer : Papote a noté qu'il la récupère en main propre (admin seulement, 31/10).
@@ -666,6 +691,9 @@ const SCENES = [
   { groupe: 'Commandes', titre: 'Commande en route, colis revenu jamais retiré : « Colis revenu (jamais retiré) »', page: '#commande/CMD-RX31', tailles: ['pc'], donnees: () => donnees(), faire: toucher('[aria-label^="Actions pour la commande"]') },
   { groupe: 'Commandes', titre: 'Commande en service', page: '#commande/CMD-GH78', tailles: ['pc', 'tel'], plein: true, donnees: () => donnees() },
   { groupe: 'Commandes', titre: 'Commande en service, paiement en retard', page: '#commande/CMD-IM90', tailles: ['pc'], plein: true, donnees: () => donnees() },
+  { groupe: 'Accueil', titre: 'Accueil : l’argent en premier (paiement contesté, paiement à vérifier)', page: '#accueil', tailles: ['pc'], plein: true, donnees: () => donnees({ donnees: argentAFaire() }) },
+  { groupe: 'Commandes', titre: 'Commande : paiement contesté à la banque', page: '#commande/CMD-GH78', tailles: ['pc', 'tel'], plein: true, donnees: () => donnees({ donnees: argentAFaire() }) },
+  { groupe: 'Commandes', titre: 'Commande : paiement à vérifier avant l’envoi', page: '#commande/CMD-AB12', tailles: ['pc', 'tel'], plein: true, donnees: () => donnees({ donnees: argentAFaire() }) },
   { groupe: 'Commandes', titre: 'Commande résiliée, tablette à récupérer', page: '#commande/CMD-RS45', tailles: ['pc'], plein: true, donnees: () => donnees() },
   { groupe: 'Commandes', titre: 'Commande offerte', page: '#commande/CMD-OF01', tailles: ['pc'], plein: true, donnees: () => donnees() },
   { groupe: 'Commandes', titre: 'Commande annulée et remboursée', page: '#commande/CMD-AN77', tailles: ['pc'], plein: true, donnees: () => donnees() },
@@ -753,6 +781,18 @@ const SCENES = [
   { groupe: 'Clients', titre: 'E-mail d’information', page: '#clients/email', tailles: ['pc'], plein: true, donnees: () => donnees() },
 
   { groupe: 'Stock', titre: 'Stock : tablettes', page: '#stock/tablettes', tailles: ['pc', 'tel'], plein: true, donnees: () => donnees() },
+  // Liste longue (Tanguy 30/12 : « pas de voir 15 de plus, pas de tri, pas de filtre ») : 60 tablettes.
+  { groupe: 'Stock', titre: 'Stock : 60 tablettes (liste longue)', page: '#stock/tablettes', tailles: ['pc', 'tel'], plein: true, donnees: () => {
+    const d = gestionDonnees();
+    const etats = ['en-stock', 'chez-client', 'envoyee', 'revenue', 'preparee', 'a-reparer'];
+    const noms = ['Martin', 'Bernard', 'Dubois', 'Thomas', 'Robert', 'Richard', 'Petit', 'Durand', 'Leroy', 'Moreau'];
+    for (let i = 14; i < 74; i++) {
+      const n = String(i).padStart(3, '0');
+      d.stock.push({ id: `T-${n}`, ref: `T-${n}`, numero: `BV60P-0${n}`, modele: 'Blackview Tab 60 Pro', etat: etats[(i * 7) % etats.length], prixAchat: 12999, acheteeLe: il(i * 3), depense: 'D-A0', creeLe: il(i * 3),
+        ...(i % 5 === 0 ? { notes: `Rayure légère, client ${noms[i % noms.length]}` } : {}) });
+    }
+    return donnees({ donnees: d });
+  } },
   { groupe: 'Stock', titre: 'Tablette chez le client (batterie, SIM, famille)', page: '#tablette/T-001', tailles: ['pc', 'tel'], plein: true, donnees: () => donnees() },
   { groupe: 'Stock', titre: 'Tablette chez le client, carte SIM sans réseau ici (antennes)', page: '#tablette/T-006', tailles: ['pc', 'tel'], plein: true, donnees: () => donnees() },
   { groupe: 'Stock', titre: 'Tablette chez le client : « Modifier » (carte SIM et notes seulement)', page: '#tablette/T-001', tailles: ['pc', 'tel'], note: 'Fiche en gros (Tanguy 29/12) : chez le client, seuls la carte SIM et les notes changent encore.', donnees: () => donnees(), faire: async (p) => { await toucher('[data-modifier-tablette]')(p); await p.locator('dialog[open]').last().waitFor({ timeout: 5000 }); await p.waitForTimeout(400); } },
