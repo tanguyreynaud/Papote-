@@ -69,6 +69,18 @@ test('zz appels', { skip: ABSENTES, timeout: 1500000 }, async () => {
       const V = window.RTCPeerConnection; window.__pcs = [];
       window.RTCPeerConnection = class extends V { constructor(...x) { super(...x); window.__pcs.push(this); } };
     });
+    await t.page.addInitScript((x) => {
+      const d = CanvasRenderingContext2D.prototype.drawImage;
+      if (x === 'sansvideo' || x === 'sansphoto') CanvasRenderingContext2D.prototype.drawImage = function (i, ...r) {
+        const v = i instanceof HTMLVideoElement;
+        if (v && x === 'sansvideo') { this.fillStyle = '#' + (Date.now() % 900 + 100); this.fillRect(0, 0, this.canvas.width, this.canvas.height); return undefined; }
+        if (!v && x === 'sansphoto' && this.canvas.width === 640 && this.canvas.height === 480) { this.fillStyle = '#' + (Date.now() % 900 + 100); this.fillRect(0, 0, 640, 480); return undefined; }
+        return d.call(this, i, ...r);
+      };
+      const m = /^(\d+)x(\d+)$/.exec(x || '');
+      if (m) { const g = MediaDevices.prototype.getUserMedia; MediaDevices.prototype.getUserMedia = function (c) {
+        return g.call(this, c.video ? { ...c, video: { ...c.video, width: { ideal: +m[1] }, height: { ideal: +m[2] } } } : c); }; }
+    }, process.env.ZZ_X || '');
     try {
       await entrer(t, email, code);
       await g.attendreVue(t, 'view-home', 30_000);

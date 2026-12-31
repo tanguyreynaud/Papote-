@@ -3,15 +3,15 @@ on:
   workflow_dispatch:
     inputs:
       taches: { type: string, default: tout }
-run-name: "[partiel] Plantage WebKit de l'appel : cause"
+run-name: "[partiel] Plantage WebKit de l'appel : quel dessin"
 env: { TZ: Europe/Paris }
 jobs:
   linux:
-    strategy: { fail-fast: false, matrix: { photo: ['', '1'], suivi: ['', '1'], n: [1, 2] } }
+    strategy: { fail-fast: false, matrix: { x: [sansvideo, sansphoto, 1280x720, 640x480], n: [1, 2] } }
     runs-on: ubuntu-latest
     timeout-minutes: 25
     container: { image: 'mcr.microsoft.com/playwright:v1.63.0-noble', options: --ipc=host --privileged }
-    env: { PAPOTE_MOTEUR: webkit, PAPOTE_APPAREIL: iPhone 15, ZZ_PHOTO: '${{ matrix.photo }}', ZZ_SUIVI: '${{ matrix.suivi }}', ZZ_TOURS: '9' }
+    env: { PAPOTE_MOTEUR: webkit, PAPOTE_APPAREIL: iPhone 15, ZZ_PHOTO: '1', ZZ_X: '${{ matrix.x }}', ZZ_TOURS: '9' }
     steps:
       - uses: actions/checkout@v4
         with: { fetch-depth: 0 }
