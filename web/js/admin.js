@@ -125,7 +125,10 @@ $('btn-signout').addEventListener('click', async () => {
   if (!$('btn-notif-couper').hidden) {
     await Promise.race([import('./notif-admin.js').then((n) => n.couperNotif(appeler)), new Promise((ok) => setTimeout(ok, 4000))]).catch(() => {});
   }
-  signOut(auth);
+  await signOut(auth);
+  // Rien des clients ne reste en mémoire ni dans la page cachée, même si une relecture était en route.
+  try { sessionStorage.removeItem('papote-admin-donnees'); } catch (e) { /* privé */ }
+  location.reload();
 });
 // Plus de bouton « Actualiser » : les données se relisent après chaque action, quand on revient sur l'onglet après
 // plus de 15 secondes ailleurs, et toutes les 2 minutes quand la page est à l'écran (gestion.js), sans rien montrer.
