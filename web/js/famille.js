@@ -2425,6 +2425,9 @@ $('viewer-close').addEventListener('click', () => history.back());
     $('viewer-duree').textContent = d ? `${mmss(v.currentTime)} / ${mmss(d)}` : mmss(v.currentTime || 0);
   };
   for (const ev of ['play', 'pause', 'ended', 'emptied', 'timeupdate', 'loadedmetadata', 'durationchange', 'seeked']) v.addEventListener(ev, maj);
+  // Réseau lent : la vidéo doit partir mais n'est pas encore là, une roue le dit (31/12 ; avant, une image figée).
+  const roue = () => v.parentElement.classList.toggle('attend', !v.hidden && !v.paused && !v.ended && v.readyState < 3);
+  for (const ev of ['play', 'waiting', 'seeking', 'playing', 'canplay', 'timeupdate', 'pause', 'ended', 'emptied', 'error']) v.addEventListener(ev, roue);
   // Double toucher, en grand aussi : « J'adore » (Tanguy, 27/12). Le toucher simple sur la vidéo la met en pause ou la relance.
   $('viewer').addEventListener('click', (e) => {
     const post = viewerPost;
@@ -2457,6 +2460,9 @@ $('viewer-save').addEventListener('click', async () => {
   const post = viewerPost;
   const video = post.type === 'video';
   $('viewer-save').disabled = true;
+  // Une vidéo met plusieurs secondes à venir : le bouton le dit (31/12 ; avant, rien ne bougeait).
+  const mot = [...$('viewer-save').childNodes];
+  if (video) $('viewer-save').replaceChildren(Object.assign(document.createElement('span'), { className: 'spinner-inline' }), 'Un instant…');
   try {
     const src = (video ? post.videoUrl : post.imageUrl) || await loadMedia(session.fid, post, video ? 'video' : 'image');
     // Appli Android qui ne sait pas encore ranger un fichier : le navigateur du téléphone l'ouvre, et lui sait.
@@ -2479,7 +2485,7 @@ $('viewer-save').addEventListener('click', async () => {
       // Jamais autre chose qu'une adresse https (un envoi modifié pourrait contenir « javascript: »).
       if (!/^https:\/\//i.test(String(src))) { notice(video ? "La vidéo n'a pas pu être enregistrée." : "La photo n'a pas pu être enregistrée."); return; }
       window.open(src, '_blank', 'noopener');
-      toast("Appuyez longuement sur la photo pour l'enregistrer.");
+      toast(`Appuyez longuement sur la ${video ? 'vidéo' : 'photo'} pour l'enregistrer.`);
       return;
     }
     const ext = video ? ((post.mime || blob.type).includes('mp4') ? 'mp4' : 'webm') : 'jpg';
@@ -2516,6 +2522,7 @@ $('viewer-save').addEventListener('click', async () => {
         .then((oui) => { if (oui && viewerPost === post && !$('viewer').hidden) $('viewer-save').click(); });
     }
   } finally {
+    $('viewer-save').replaceChildren(...mot);
     $('viewer-save').disabled = false;
   }
 });
@@ -3980,6 +3987,8 @@ function questionNePasEnvoyer(b) {
 async function renoncerEnvoi() {
   const b = commence;
   const feuille = feuilleNo;
+  // Envoi refusé (vidéo trop longue) : plus rien à garder, la fenêtre se ferme.
+  if (b?.fini && !$('form-post').classList.contains('busy')) { history.back(); return; }
   const libre = () => b && commence === b && !b.fini && feuilleNo === feuille && !$('form-post').classList.contains('busy');
   if (!libre()) return;
   if (!await askConfirm(questionNePasEnvoyer(b), 'Ne pas envoyer', 'Continuer') || !libre()) return;
@@ -4384,7 +4393,10 @@ async function addVideoFile(file) {
   // Jusqu'à la première image (moins d'une seconde), les deux choix s'effacent sur place : la feuille ne saute pas.
   const feuille = $('form-post');
   feuille.classList.add('video-attend');
+  // Vidéo longue à ouvrir : la fenêtre ne reste pas vide, « Votre vidéo se prépare » vient sans l'image (31/12).
+  const lente = setTimeout(() => montrer(null), 900);
   const montrer = (image) => {
+    clearTimeout(lente);
     if (!vivant()) return;
     b.prep = { part: 0, image };
     if (!ici()) return;
@@ -4444,6 +4456,7 @@ async function addVideoFile(file) {
     if (ici()) direVideoRatee();
     else b.erreur = VIDEO_RATEE;
   } finally {
+    clearTimeout(lente);
     b.enCours = false;
     b.prep = null;
     b.toucher = null;
@@ -4576,8 +4589,17 @@ $('form-post').addEventListener('submit', async (e) => {
     if (ici()) setBusy('');
     if (/trop lourde/.test(err.message)) {
       for (const item of items.slice(sent)) await oublierEnvoi(item);
-      const trop = 'Cette vidéo est trop longue pour le moment : gardez-la sous 30 secondes.';
-      if (ici()) setStatus(trop); else notice(trop);
+      const trop = 'Cette vidéo est trop longue pour le moment : gardez-la sous 40 secondes.';
+      if (ici()) {
+        setStatus(trop);
+        // La fenêtre reste ouverte pour en choisir une plus courte : un envoi neuf, avec la même légende (31/12 ; avant,
+        // « Refilmer » et « Galerie » ne donnaient plus rien).
+        const neuf = commenceDe(kind);
+        lireFeuilleDans(neuf);
+        neuf.video = pendingVideo;
+        commence = neuf;
+        brouillonPid = neuf.pid;
+      } else notice(trop);
       return;
     }
     console.warn('Envoi mis en attente', err);
@@ -4987,7 +5009,7 @@ async function flushOutbox() {
         // l'attente, avec la même phrase que sur la fenêtre d'envoi.
         if (/trop lourde/.test(err?.message || '')) {
           await outbox('readwrite', (store) => store.delete(item.id)).catch(() => {});
-          notice('Cette vidéo est trop longue pour le moment : gardez-la sous 30 secondes.');
+          notice('Cette vidéo est trop longue pour le moment : gardez-la sous 40 secondes.');
           continue;
         }
         // Ce qui est déjà fait (photos transférées ou parties) est gardé pour le prochain essai.
