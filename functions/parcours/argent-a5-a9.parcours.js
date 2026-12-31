@@ -482,6 +482,30 @@ test('étiquette d\'envoi : casse puis perte : une étiquette par tablette de re
   assert.strictEqual(c2.etiquettes.remplacementsPasses[0].pour, n1.fiche);
 });
 
+// Tanguy, 31/12 : « Perdue » (à la main) ou remplacée pour perte ou vol, elle se verrouille sans autre geste.
+async function verifierCoupee(t, fid) {
+  const ordres = (await s.db.collection(`families/${fid}/commands`).where('target', '==', t.tabletUid).get()).docs.map((d) => d.data());
+  assert.deepStrictEqual(ordres.map((o) => [o.type, o.serie, o.revoquer, o.state]), [['verrouiller', t.serie, true, 'pending']]);
+  for (const uid of [t.tabletUid, t.callsUid]) assert.ok(!await s.lire(`families/${fid}/members/${uid}`), `${uid} hors de la famille`);
+  const f = await s.lire(`stock/${t.fiche}`);
+  assert.deepStrictEqual([f.etat, f.fid, f.tabletUid, f.callsUid], ['perdue', null, null, null]);
+}
+
+test('tablette remplacée pour vol, ou notée « Perdue » à la main : ordre de verrouillage envoyé, sortie de la famille', async () => {
+  const paul = await s.compte('Paul', 'paul@exemple.fr');
+  const { id, fid, t } = await familleAbonnee(paul);
+  const n1 = await a.tablettePreparee();
+  await a.simSurTablette(n1);
+  await s.appeler('gestionStock', { action: 'remplacer', commande: id, element: 'tablette', nouveau: n1.fiche, raison: 'vol', motif: 'plainte' }, a.TANGUY);
+  await s.calme();
+  await verifierCoupee(t, fid);
+  const lea = await s.compte('Léa', 'lea@exemple.fr');
+  const b = await familleAbonnee(lea);
+  await s.appeler('gestionStock', { action: 'modifier', id: b.t.fiche, champs: { etat: 'perdue' } }, a.TANGUY);
+  await s.calme();
+  await verifierCoupee(b.t, b.fid);
+});
+
 test('étiquette d\'envoi du remplacement : Sendcloud en panne puis nouvel essai : une étiquette, pas de blocage', async () => {
   const paul = await s.compte('Paul', 'paul@exemple.fr');
   const { id } = await familleAbonnee(paul);

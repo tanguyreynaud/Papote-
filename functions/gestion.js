@@ -1741,6 +1741,12 @@ async function remplacer(d, qui) {
       historique: FieldValue.arrayUnion(trace('envoyee', { remplacement: true, raison })),
     });
     await articlesRemplacement(d, qui, kit, neuve, commande);
+    // Perdue ou volée : verrouillée, vidée et sortie de la famille tout de suite, sans attendre un autre geste.
+    if (perdue && kit.get('fid')) {
+      await couperPerdue(kit, qui);
+      await retirerDeLaFamille(kit.data(), kit.ref);
+      await kit.ref.update({ fid: null, tabletUid: null, callsUid: null, jumeleeLe: FieldValue.delete() });
+    }
     if (perdue && kit.get('simId')) await enregistrerSim(kit.get('simId'), { statut: 'suspendue', tablette: null }, qui);
     else if (kit.get('simId') && !neuve.get('simId')) await enregistrerSim(kit.get('simId'), { tablette: neuve.id }, qui);
     // La nouvelle tablette est notée sur la commande : son étiquette d'envoi est à part (etiquetteRemplacement).
@@ -1928,6 +1934,8 @@ exports.gestionStock = onCall({ secrets: [STRIPE_SECRET, MAIL_MOT_DE_PASSE, SEND
         // plus d'accès à ses photos ; la fiche oublie la famille et les comptes de la tablette, pour que ses ordres,
         // ses relevés et son prochain jumelage ne visent jamais l'ancienne famille (inspection du 30/10).
         if (ETATS_RETIREES.includes(champs.etat) && snap.get('fid')) {
+          // Perdue ou volée : elle reçoit d'abord l'ordre de se verrouiller et d'effacer la famille.
+          if (champs.etat === 'perdue') await couperPerdue(snap, qui);
           await retirerDeLaFamille(snap.data(), snap.ref);
           Object.assign(maj, { fid: null, tabletUid: null, callsUid: null, jumeleeLe: FieldValue.delete() });
         }
@@ -5148,6 +5156,20 @@ async function copierBatteries(bilan) {
     const usure = usureBatterie(b, debutTablette(d.data()));
     if (usure && !usureBatterie(d.get('batterie'), debutTablette(d.data()))) bilan.stock.push(`${d.get('ref') || d.get('numero') || d.id} : ${usure}`);
   }
+}
+
+// Tablette notée « Perdue » ou remplacée pour perte ou vol alors qu'elle est dans une famille : mêmes gestes que
+// « Tablette volée : tout couper », verrouiller seulement (Tanguy, 31/12). AVANT de la sortir de la famille : après, plus
+// aucun ordre ne lui est adressé. Un raté est journalisé et n'empêche ni la fiche ni le remplacement.
+async function couperPerdue(fiche, qui) {
+  const nom = fiche.get('ref') || fiche.id;
+  if (!fiche.get('serieAndroid')) { logger.error(`Tablette ${nom} perdue : pas de n° de série, aucun ordre de verrouillage`); return; }
+  const r = await require('./tablette-volee').revoquer({
+    db: db(), auth: require('firebase-admin').auth(), qui, maintenant: () => Date.now(),
+    supprimerChamp: () => FieldValue.delete(), ajouterHistorique: null, horodatage: () => FieldValue.serverTimestamp(),
+  }, { serie: fiche.get('serieAndroid') }).catch((e) => ({ ok: false, erreur: e.message }));
+  const erreurs = (r.erreurs || []).filter((e) => !/no user record|user-not-found/i.test(e));
+  if (!r.ok || erreurs.length) logger.error(`Tablette ${nom} perdue : pas entièrement coupée`, r.erreur || erreurs.join(' ; '));
 }
 
 // Retire une tablette de sa famille (comptes Sync et appels) : elle revient sur l'écran Bienvenue.
