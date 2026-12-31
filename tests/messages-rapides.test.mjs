@@ -4,7 +4,7 @@ import assert from 'node:assert';
 import { messagesRapides } from '../web/js/messages-rapides.js';
 
 const hiver = (hm) => Date.parse(`2026-12-29T${hm}:00+01:00`);
-const premier = (hm, veille) => messagesRapides(veille, hiver(hm))[0];
+const premier = (hm, veille) => messagesRapides({ veille }, hiver(hm))[0];
 
 test('Chaque moment a sa première phrase, aux heures exactes', () => {
   for (const [hm, phrase] of [['05:00', 'Bonne journée'], ['10:59', 'Bonne journée'], ['11:00', 'Bon appétit'],
@@ -28,12 +28,12 @@ test('« Bonne nuit » seulement le soir, tant que la tablette est allumée ; ja
 
 test('Le réglage Nuit de la famille est suivi', () => {
   const veille = { active: true, de: 20, deMin: 30, a: 8 };
-  assert.ok(messagesRapides(veille, hiver('20:29')).includes('Bonne nuit'));
-  assert.ok(messagesRapides(veille, hiver('20:30')).includes("Je t'appelle bientôt"));
-  assert.ok(messagesRapides(veille, hiver('07:59')).includes("Je t'appelle bientôt"));
-  assert.ok(messagesRapides(veille, hiver('08:00')).includes("Je t'appelle ce soir"));
+  assert.ok(messagesRapides({ veille }, hiver('20:29')).includes('Bonne nuit'));
+  assert.ok(messagesRapides({ veille }, hiver('20:30')).includes("Je t'appelle bientôt"));
+  assert.ok(messagesRapides({ veille }, hiver('07:59')).includes("Je t'appelle bientôt"));
+  assert.ok(messagesRapides({ veille }, hiver('08:00')).includes("Je t'appelle ce soir"));
   // Coucher à minuit (de: 0).
-  assert.ok(messagesRapides({ active: true, de: 0, a: 5 }, hiver('23:59')).includes('Bonne nuit'));
+  assert.ok(messagesRapides({ veille: { active: true, de: 0, a: 5 } }, hiver('23:59')).includes('Bonne nuit'));
 });
 
 test("L'heure d'été est comptée", () => {
@@ -71,4 +71,36 @@ test('Noël et la nouvelle année : en premier, le soir aussi, avant le jour de 
   assert.strictEqual(le('2027-01-07T20:00')[0], 'Bonne année');
   assert.strictEqual(le('2027-01-07T23:30')[0], 'Bonne journée');
   assert.strictEqual(le('2027-01-08T09:00')[0], 'Bonne journée');
+});
+
+test('Pâques et les fêtes de famille : bonnes dates chaque année', () => {
+  const jours = (annee, name) => {
+    const r = {};
+    for (let t = Date.UTC(annee, 0, 8, 11); t < Date.UTC(annee, 11, 24); t += 86_400_000) {
+      const p = messagesRapides({ name }, t)[0];
+      if (/^(Joyeuses|Bonne fête)/.test(p)) (r[p] ||= []).push(new Date(t).toISOString().slice(5, 10));
+    }
+    return r;
+  };
+  assert.deepStrictEqual(jours(2027, 'Mamie Emma'), { 'Bonne fête des grands-mères': ['03-07'], 'Joyeuses Pâques': ['03-28', '03-29'], 'Bonne fête des mères': ['05-30'] });
+  assert.deepStrictEqual(jours(2027, 'Papi Henri'), { 'Joyeuses Pâques': ['03-28', '03-29'], 'Bonne fête des pères': ['06-20'], 'Bonne fête des grands-pères': ['10-03'] });
+  assert.deepStrictEqual(jours(2027, 'Maman'), { 'Joyeuses Pâques': ['03-28', '03-29'], 'Bonne fête des mères': ['05-30'] });
+  assert.deepStrictEqual(Object.keys(jours(2027, 'Papi et Mamie')).length, 5);
+  // Prénom seul, mot dans un mot : rien de deviné.
+  for (const n of ['Emma', 'Henri', 'Papillon', 'Mme Papin', '', undefined]) assert.deepStrictEqual(Object.keys(jours(2027, n)), ['Joyeuses Pâques'], n);
+  // Fête des mères repoussée à juin quand le dernier dimanche de mai est la Pentecôte (2012, 2023, 2034).
+  for (const [annee, date] of [[2012, '06-03'], [2023, '06-04'], [2026, '05-31'], [2028, '05-28'], [2034, '06-04']]) assert.deepStrictEqual(jours(annee, 'Mémé')['Bonne fête des mères'], [date], annee);
+  for (const [annee, date] of [[2024, '03-31'], [2025, '04-20'], [2026, '04-05'], [2028, '04-16'], [2038, '04-25']]) assert.strictEqual(jours(annee, 'Emma')['Joyeuses Pâques'][0], date, annee);
+});
+
+test('Son anniversaire, avant tout le reste', () => {
+  const le = (iso, naissance) => messagesRapides({ name: 'Mamie Emma', naissance }, Date.parse(`${iso}:00+01:00`));
+  assert.deepStrictEqual(le('2027-02-09T09:00', { day: 9, month: 2, year: 1933 }).slice(0, 2), ['Joyeux anniversaire', 'Bonne journée']);
+  assert.deepStrictEqual(le('2027-02-09T20:00', { day: 9, month: 2, year: 1933 }).slice(0, 2), ['Joyeux anniversaire', 'Bonne nuit']);
+  assert.strictEqual(le('2027-02-08T23:30', { day: 9, month: 2 })[0], 'Joyeux anniversaire'); // lu le 9 au réveil
+  assert.strictEqual(le('2027-02-10T09:00', { day: 9, month: 2 })[0], 'Bonne journée');
+  assert.strictEqual(le('2027-02-28T15:00', { day: 29, month: 2 })[0], 'Joyeux anniversaire');
+  assert.strictEqual(le('2028-02-28T15:00', { day: 29, month: 2 })[0], 'Bonne semaine');
+  assert.strictEqual(le('2028-02-29T15:00', { day: 29, month: 2 })[0], 'Joyeux anniversaire');
+  assert.deepStrictEqual(le('2026-12-25T09:00', { day: 25, month: 12 }).slice(0, 2), ['Joyeux anniversaire', 'Joyeux Noël']);
 });

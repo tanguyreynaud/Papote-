@@ -5,6 +5,7 @@ import { dialog } from './ui.js';
 import { appeler, messageErreur, signalerChangement } from './gestion-api.js';
 import { demander, prevenir, annoncer, menuPoints } from './dialogue.js';
 import { ESPACES, NOMS_ESPACES, mesDroits, roleAffiche } from './droits.js';
+import { chargerDemo } from './demo-admin.js';
 import { getApp } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-app.js';
 import { getAuth } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-auth.js';
 
@@ -102,6 +103,7 @@ async function retirerPoste(p) {
 export async function chargerPersonnes() {
   if (!$('personnes-liste') || !mesDroits().responsable || enCours) return;
   enCours = true;
+  chargerDemo();
   try {
     personnes = (await appeler('adminPersonnes', { action: 'lister' })).personnes || [];
     $('personnes-erreur').hidden = true;
@@ -190,3 +192,5 @@ const peutEtre = () => { if (surPage()) chargerPersonnes(); };
 window.addEventListener('hashchange', peutEtre);
 window.addEventListener('droits-admin', peutEtre);
 document.addEventListener('click', (e) => { if (e.target.closest('[data-panneau="outils"] .onglets button[data-onglet="personnes"]')) setTimeout(chargerPersonnes, 0); });
+// Connexion déjà faite avant l'écoute ci-dessus : la liste restait vide jusqu'au toucher suivant (29/12).
+if ($('dashboard') && !$('dashboard').hidden) peutEtre();

@@ -65,8 +65,7 @@ test('heure du serveur lue sur une copie du cache (Date vieille de 40 min, Age: 
   const { fid, tab } = await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie' });
   const uid = (await g.liste(`families/${fid}/members`)).find((m) => m.email === 'julie@exemple.fr').id;
   const mamie = await tablette.ouvrir(fid, tab);
-  await julie.page.reload(); // la mesure se fait au lancement de l'appli
-  await g.attendreVue(julie, 'view-home', 30_000);
+  await g.rechargerAccueil(julie, 30_000); // la mesure se fait au lancement de l'appli
 
   await banc.s.db.collection(`families/${fid}/calls`).add({
     callerUid: tab.callsUid, callerName: 'Mamie Emma', calleeUid: null, calleeName: null, state: 'ringing', offer: null, answer: null,

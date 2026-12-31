@@ -7,7 +7,7 @@
 //
 // L'appli parle par window.PapoteAndroid (Ouverture.java) ou window.PapoteiOS + messageHandlers (ios/, Pont.swift).
 
-import { fenetreAutoriser } from './ui.js';
+import { deOuD, fenetreAutoriser } from './ui.js';
 import { poserScene, poserTitre } from './premiers-pas.js';
 import { dansAppliAndroid, reglagesPuis } from './appli-android.js';
 import { inIosApp, ouvrirReglagesIos, appliIosPrete } from './push.js';
@@ -89,7 +89,7 @@ export function ouvrirConfigurer(d) {
     tel: { titre: `${nom} pourra vous appeler`,
       texte: 'Sa tablette appellera ce numéro. Un code par SMS le confirme.', bouton: 'Ajouter mon numéro' },
     contact: { titre: 'Reconnaissez ses appels',
-      texte: `Le nom de ${nom} s'affichera quand sa tablette vous appelle.`, bouton: 'Enregistrer son numéro' },
+      texte: `Le nom ${deOuD(nom)}${nom} s'affichera quand sa tablette vous appelle.`, bouton: 'Enregistrer son numéro' },
   };
   const bouger = !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
@@ -167,8 +167,9 @@ export function ouvrirConfigurer(d) {
     action.textContent = 'C\'est fait';
     if (points[ici]) points[ici].className = 'fait';
     await new Promise((r) => setTimeout(r, bouger ? 650 : 300));
-    enRelais = false;
-    await aller(prochaine());
+    // Libre seulement une fois l'étape suivante à l'écran : une relecture pendant le fondu comptait celle-ci deux fois et
+    // sautait la suivante (29/12).
+    try { await aller(prochaine()); } finally { enRelais = false; }
   }
 
   // Relit ce que le téléphone et la fiche disent maintenant (retour des réglages, code SMS validé…).

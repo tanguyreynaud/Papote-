@@ -931,7 +931,7 @@ button.incomplet.primary { background: var(--surface); color: var(--accent); box
 .clavier-dessus :is(.sheet, .dialog-back, .guide-back) { inset: auto 0; top: var(--vue-dessus, 0); height: var(--vue-haut, 100%); }
 .clavier-dessus .sheet-body { max-height: 100%; }
 .clavier-dessus .sheet-valider { position: static; box-shadow: none; }
-/* « Tout retirer » (envoi gardé, 23/12) se range le temps d'écrire la légende : sur iPhone, ses 50 px faisaient défiler
+/* « Annuler » (envoi gardé, 23/12) se range le temps d'écrire la légende : sur iPhone, ses 50 px faisaient défiler
    la feuille et cachaient sa croix et son titre au-dessus de la partie visible. Il revient clavier refermé. */
 .clavier-dessus #post-retirer { display: none; }
 .clavier-dessus .chat-bar { bottom: auto; top: calc(var(--vue-dessus, 0px) + var(--vue-haut, 100%)); transform: translateY(-100%); padding-bottom: 10px; }
@@ -1396,8 +1396,9 @@ body:has(#hors-ligne-bandeau:not([hidden])) .install-encart { display: none; }
 /* Sans la flèche, le titre (Photos, Réglages) collait au bord de l'écran : aligné sur les cartes (Tanguy, 20/11). */
 .depuis-barre .page-head { padding-left: 16px; }
 .depuis-barre .chat-bar { bottom: calc(var(--barre-bas) + env(safe-area-inset-bottom)); }
-/* Le bouton + garde un espace au-dessus de la barre du bas, il ne la touche pas (Tanguy, 27/10). */
-.depuis-barre .fab { bottom: calc(var(--barre-bas) + 16px + env(safe-area-inset-bottom)); }
+/* Le bouton + garde un espace au-dessus de la barre du bas, il ne la touche pas (Tanguy, 27/10). La barre fait
+   en vrai 73 px, pas 64 : avec 16 px, il n'en restait que 7 (Tanguy, 29/12 : « trop collé en bas »). 20 px, comme à droite. */
+.depuis-barre .fab { bottom: calc(var(--barre-bas) + 29px + env(safe-area-inset-bottom)); }
 .depuis-barre .chat-bar { padding-bottom: 10px; }
 .depuis-barre #view-photos, .depuis-barre #view-videos { padding-bottom: calc(var(--barre-bas) + 96px + env(safe-area-inset-bottom)); }
 .depuis-barre #view-settings { padding-bottom: calc(var(--barre-bas) + 24px + env(safe-area-inset-bottom)); }
@@ -1983,8 +1984,10 @@ a { text-decoration: none; }
 @keyframes sq-respire { 50% { opacity: .45; } }
 #view-abonnement .abo-sortie { margin-left: 4px; }
 #view-abonnement .abo-sortie-info { margin: 18px 4px 0; }
-.retour-qr { margin: 4px 0 8px; text-align: center; }
-.retour-qr img { display: block; width: 100%; max-width: 320px; margin: 0 auto 8px; background: #fff; border-radius: 8px; }
+/* Le QR code de retour (Tanguy, 29/12) : dans sa fenêtre, aussi large qu'elle, sur fond blanc pour le scanner du point relais. */
+.dialog-qr-retour { text-align: center; }
+.dialog-qr-retour .dialog-ecran { display: block; width: min(100%, 48vh); margin: 0 auto 12px; background: #fff; border-radius: 12px; }
+.dialog-qr-retour > p { margin-bottom: 14px; font-size: 16px; }
 
 /* Accessibilité (30/10) : un lien dans une phrase se voit autrement que par sa couleur. */
 .activity a, .card p a { text-decoration: underline; text-underline-offset: 3px; }
@@ -2618,7 +2621,8 @@ details.card.rg > p:last-child { margin-bottom: 16px; }
    tiennent ; sinon celui qui renonce (« Annuler ») cède de la place au mot long (« Rendre responsable »). */
 .dialog-buttons:not(.stack) { grid-auto-columns: minmax(max-content, 1fr); }
 .dialog-buttons:not(.stack) button { white-space: nowrap; }
-.sans-coupure { white-space: nowrap; }
+.sans-coupure, mot-entier { white-space: nowrap; }
+@media (max-width: 300px) { mot-entier { white-space: normal; } }
 /* Le bouton qui a la main : le même anneau indigo partout (avant, l'anneau noir du navigateur sur les fenêtres
    ouvertes sans toucher : « Voulez-vous quitter ? », « Abonnement activé »). */
 .sheet-head h2:focus { outline: none; }
@@ -2646,7 +2650,7 @@ details.rg[open] > :not(summary), .faq details[open] > :not(summary) { animation
 /* Lot 1 validé par Tanguy le 23/11 : croix des petits menus, date des envois sur une ligne */
 .dialog-menu-croix .dialog-title, .dialog-menu-croix .dialog-tete { padding-right: 40px; }
 .dialog.dialog-menu-croix { padding-bottom: 14px; }
-/* Choix sans icône (« Mettre en pause », « Changer de famille ») : de vrais boutons de même taille, pas une liste de
+/* Choix sans icône (« Mettre en pause ») : de vrais boutons de même taille, pas une liste de
    mots en gras qui ressemblait à un ancien écran (Tanguy, 11/12). */
 .dialog-menu-boutons .dialog-buttons.stack { gap: 10px; }
 .dialog-menu.dialog-menu-boutons .dialog-buttons.stack .secondary {
@@ -3871,6 +3875,24 @@ body:not(.admin-body) :is(input, textarea)::placeholder { color: var(--exemple);
   .dialog-menu-croix:not(.dialog-menu-boutons) .dialog-buttons.stack .secondary { gap: 10px; padding-left: 9px; padding-right: 9px; font-size: 16px; }
 }
 
+/* ---------- Pas de vide inutile dans les fenêtres (Tanguy, 29/12) ---------- */
+/* Un lien en bas de fenêtre (« Fermer », « Chercher à nouveau »…) garde ses 44 px à toucher, mais sa marge invisible ne
+   s'ajoute plus à celle de la fenêtre. */
+body:not(.admin-body) .dialog-buttons.stack > .link:last-child { margin-bottom: -10px; }
+#post-retirer, #btn-wifi-scan { margin-bottom: -12px; }
+/* Dernier texte ou dernière ligne d'une feuille : la marge de la feuille suffit. */
+#wifi-scan-info { margin: 0 0 8px; }
+#wifi-scan-info:empty { display: none; }
+#sheet-zip .sheet-body > .zip-mois:has(+ #zip-tout[hidden]) { margin-bottom: 0; }
+#video-hint { margin-bottom: 0; }
+#post-status { margin: 10px 0 0; }
+/* La date d'un anniversaire n'est pas plus loin du champ du dessus que les autres lignes. */
+.bday-date label { margin-top: 4px; }
+/* Fenêtre sans dessin ni titre : la question se met à la hauteur de la croix, comme un titre (suite du 10/12). */
+body:not(.admin-body) .dialog:has(> .dialog-croix.ajoutee):has(> .dialog-msg):not(:has(> .dialog-icone)):not(:has(> .dialog-title:not(:empty))) { padding-top: 24px; }
+body:not(.admin-body) .dialog:has(> .dialog-croix.ajoutee):not(:has(> .dialog-icone)) > .dialog-msg > .dialog-q { box-sizing: border-box; padding: 0 28px; }
+body:not(.admin-body) .dialog:has(> .dialog-croix.ajoutee):not(:has(> .dialog-icone)) > .dialog-msg.seul { padding: 0 28px; }
+
 /* « Supprimer votre compte ? » : la case pour emporter aussi ses envois. */
 .case-effacer { display: flex; align-items: center; gap: 12px; margin: 4px 0 18px; padding: 13px 14px; border: 1.5px solid var(--line); border-radius: 16px; text-align: left; cursor: pointer; }
 .case-effacer input { flex: none; width: 24px; height: 24px; margin: 0; accent-color: var(--danger); }
@@ -4048,3 +4070,24 @@ body.abo-pause #view-home > #abo-banner:not([hidden]) { flex: 1 0 auto; }
 @keyframes cb-croix { from { opacity: 0; transform: scale(.2) rotate(-40deg); } }
 @keyframes retard-pose { from { opacity: 0; transform: translateY(50px) rotate(4deg); } }
 @keyframes retard-monte { from { opacity: 0; transform: translateY(14px); } }
+
+/* « Changer de famille » (Tanguy, 29/12) : une carte par famille, avec la photo de la personne, son nom et l'état de sa
+   tablette ; celle qui est ouverte est teintée et cochée. La ligne d'état garde sa place avant la réponse : rien ne bouge. */
+.dialog.dialog-familles > .dialog-title { margin: 0 0 18px; padding: 0 40px; text-align: center; font-size: 22px; }
+@media (max-width: 359px) { .dialog.dialog-familles > .dialog-title { padding: 0 32px; font-size: 19px; } }
+/* Petit écran : la liste défile avec le titre (les boutons collés en bas des autres fenêtres le recouvraient). */
+.dialog.dialog-familles .dialog-buttons.stack { position: static; margin-bottom: 0; padding: 0; }
+.dialog.dialog-familles .dialog-buttons.stack .famille-carte { gap: 14px; min-height: 80px; padding: 11px 14px 11px 12px; border-radius: 20px; font-weight: 400; }
+.dialog.dialog-familles .dialog-buttons.stack .famille-carte.ouverte { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, var(--surface)); }
+.famille-photo { position: relative; flex: none; display: grid; place-items: center; width: 56px; height: 56px; overflow: hidden; border-radius: 50%; background: color-mix(in srgb, var(--accent) 16%, var(--surface)); }
+.famille-initiale { color: var(--accent); font: 700 24px/1 var(--display); }
+.famille-photo img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; animation: fade-in .2s ease-out; }
+.famille-qui { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.famille-nom { color: var(--text); font: 700 19px/1.2 var(--display); overflow-wrap: anywhere; }
+.famille-etat { display: flex; align-items: center; gap: 7px; min-height: 20px; color: var(--muted); font-size: 15px; line-height: 20px; opacity: 0; transition: opacity .2s ease-out; }
+.famille-etat.su { opacity: 1; }
+.famille-etat::before { content: ""; flex: none; width: 9px; height: 9px; border-radius: 50%; background: currentColor; opacity: .6; }
+.famille-etat.ok::before { background: var(--ok); opacity: 1; }
+.famille-coche { flex: none; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; color: #fff; background: var(--accent-fond); }
+.dialog-familles .famille-carte .famille-coche svg { width: 17px; height: 17px; color: #fff; stroke: #fff; stroke-width: 3; }
+@media (prefers-reduced-motion: reduce) { .famille-photo img { animation: none; } .famille-etat { transition: none; } }

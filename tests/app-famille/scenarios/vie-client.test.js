@@ -89,8 +89,7 @@ test('avant l\'arrivée : photos et invitation seulement, pas de question sur le
   assert.strictEqual((await g.liste(`families/${fid}/posts`))[0].garder, undefined);
   await arriver();
   await g.attendreBase(async () => (await g.liste(`families/${fid}/posts`))[0].seenAt, 'photo comptée comme vue');
-  await p.reload();
-  await g.attendreVue(marie, 'view-home', 30_000);
+  await g.rechargerAccueil(marie, 30_000);
   await g.fermerAccueil(marie).catch(() => {});
   await p.click('#btn-bell');
   await g.attendreVue(marie, 'view-notifs');
@@ -128,7 +127,7 @@ test('annuler dans les 30 jours : « Garder Papote » à côté, puis « Je renv
   assert.deepStrictEqual((await fenetre.getByRole('button').allInnerTexts()).filter((x) => x.trim()).sort(), ['Annuler ma commande', 'Garder Papote', 'Mamie Emma nous a quittés']);
   await capture(marie, 'annuler-la-commande');
   await g.repondre(marie, 'Annuler ma commande');
-  await p.locator('.dialog-back:not(.closing)', { hasText: 'Je renvoie la tablette' }).waitFor({ timeout: 15_000 });
+  await p.locator('.dialog-back:not(.closing)', { hasText: 'imprimez le bon de retour' }).waitFor({ timeout: 15_000 });
   await capture(marie, 'commande-annulee');
   await g.repondre(marie, 'OK');
   await g.attendreVue(marie, 'view-profile');

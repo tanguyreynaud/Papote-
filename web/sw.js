@@ -1,14 +1,15 @@
 // Service worker : nécessaire pour que Chrome Android propose l'installation.
 // Il garde une copie de l'interface (pages, styles, scripts, Firebase, polices) pour que l'app
 // s'ouvre même sans réseau et affiche son message « Pas de connexion » au lieu de la page
-// d'erreur du navigateur. Réseau d'abord : en ligne, on sert toujours la dernière version.
+// d'erreur du navigateur. Réseau d'abord : en ligne, on sert la dernière version ; réseau muet ou très lent, la
+// copie s'ouvre tout de suite et se met à jour derrière (26/12).
 // Les données (Firestore, photos) ne passent pas par ici.
 // « Partager vers Papote » : les photos ou la vidéo partagées sont gardées dans un cache,
 // puis l'app s'ouvre avec ?partage=1 pour les envoyer.
 const CACHE = 'papote-app-1';
 const FIREBASE = 'https://www.gstatic.com/firebasejs/12.19.0/';
 const PRECACHE = [
-  '/', 'manifest.webmanifest', 'css/famille.css', 'icons/icon.svg', 'icons/icon-192.png',
+  '/', 'manifest.webmanifest', 'css/famille.css', 'icons/icon.svg', 'icons/grand-mere.svg', 'icons/grand-pere.svg', 'icons/icon-192.png',
   // Petite icône de la barre du haut d'Android (16/12) : une silhouette blanche sur fond transparent, comme Android
   // l'exige. Avec l'icône en couleur, il n'affichait qu'un carré blanc à la place du logo.
   'icons/badge-96.png', 'icons/tablette-pause.webp',
@@ -16,7 +17,7 @@ const PRECACHE = [
   'js/push.js', 'js/video.js', 'js/autorisations.js', 'js/boite-noire.js', 'js/agenda.js', 'js/mon-agenda.js', 'js/abonnement.js', 'js/prix-formule.js', 'js/compte.js', 'js/notifs.js',
   'js/parcours.js', 'js/email-correcteur.js', 'js/sim.js', 'js/frequences.js', 'js/gestion-api.js', 'js/silence.js', 'js/messages-rapides.js', 'js/suite.js', 'js/impaye.js', 'js/reclamation.js', 'js/retard.js', 'vendor/qrcode.js',
   // retour.js manquait (02/12) : après une seule visite, l'appli ne s'ouvrait pas sans réseau (tests/copie-hors-ligne.test.js).
-  'js/retour.js', 'js/reactions.js', 'js/zip.js', 'js/villes.js', 'js/vieux-navigateur.js', 'js/renfort-voix.js',
+  'js/retour.js', 'js/reactions.js', 'js/zip.js', 'js/villes.js', 'js/ecoute.js', 'js/rafraichir.js', 'js/vieux-navigateur.js', 'js/renfort-voix.js', 'js/tablette-demo.js',
   // Page « Inviter la famille » (29/12) : ce que montre la tablette dessinée.
   'img/tablette-plage.webp', 'img/tablette-pluie.webp', 'img/tablette-repas.webp',
   // Applis Papote (23/12) : pont Android et page « Configurer votre téléphone ».
@@ -45,26 +46,69 @@ self.addEventListener('activate', (event) => event.waitUntil((async () => {
   await self.clients.claim();
 })()));
 
-// Réseau d'abord, copie gardée en secours. Pour l'ouverture de l'app (navigation), si le
-// réseau traîne plus de 6 s on sert la copie : l'app vérifie ensuite la connexion elle-même.
-async function reseauDabord(request, cle, attente) {
+// Réseau d'abord, copie gardée en secours. Pour l'ouverture de l'app (navigation), si le réseau n'a pas répondu en
+// 1,5 s on sert la copie : l'app vérifie ensuite la connexion elle-même. Avant (Tanguy, 26/12, 4G et Wi-Fi coupés mais
+// VPN allumé : le téléphone se croit en ligne et rien ne répond), la page attendait 6 s, puis chaque script et le style
+// attendaient à leur tour, sans limite : l'appli restait sur son logo.
+const PAGE_MS = 1500;
+// Page venue du réseau, puis plus de réponse : large, pour ne jamais mêler un vieux script à une page neuve sur une 4G lente.
+const FICHIER_MS = 15000;
+// Pages ouvertes sur la copie : tous leurs fichiers viennent d'elle aussi, donc de la même version.
+const surCopie = new Set();
+async function ouvrirPage(event, cle) {
+  const appli = cle === `${self.location.origin}/`; // l'espace admin garde ses 6 s
   const cache = await caches.open(CACHE);
+  let copieServie = false;
+  const reseau = fetch(event.request).then((rep) => {
+    // Réponse arrivée après la copie : la page gardée ne change qu'avec tous ses fichiers (rafraichirCopie).
+    if (rep.ok && !copieServie) cache.put(cle, rep.clone()).catch(() => {});
+    return rep;
+  });
+  const arrive = reseau.catch(() => null);
+  const premier = await Promise.race([arrive, new Promise((ok) => setTimeout(ok, appli ? PAGE_MS : 6000))]);
+  if (premier) return premier;
+  const garde = await cache.match(cle, { ignoreSearch: true });
+  if (garde && appli) {
+    copieServie = true;
+    if (event.resultingClientId) surCopie.add(event.resultingClientId);
+    event.waitUntil(arrive.then((rep) => (rep && rep.ok ? rafraichirCopie() : null)));
+  }
+  return garde || (await arrive) || pageHorsLigne();
+}
+// Le réseau est là, seulement lent : la copie entière est relue, puis remplacée d'un seul coup. L'appli compare ensuite
+// les versions et se recharge quand rien n'est en cours (js/famille.js, verifierMiseAJour).
+async function rafraichirCopie() {
+  try {
+    const cache = await caches.open(CACHE);
+    const lus = await Promise.all(PRECACHE.filter((u) => !u.startsWith('https://')).map(async (u) => {
+      const rep = await fetch(u, { cache: 'no-cache' });
+      if (!rep.ok) throw new Error(u);
+      await rep.clone().blob(); // reçu jusqu'au bout
+      return [new URL(u, self.location.origin).href, rep];
+    }));
+    await Promise.all(lus.map(([u, rep]) => cache.put(u, rep)));
+    for (const w of await self.clients.matchAll({ type: 'window' })) w.postMessage({ type: 'copie-a-jour' });
+  } catch (e) { /* réseau reparti : la prochaine ouverture recommence */ }
+}
+async function reseauDabord(request, cle, client) {
+  const cache = await caches.open(CACHE);
+  if (client && surCopie.has(client)) {
+    const garde = await cache.match(cle, { ignoreSearch: true });
+    if (garde) return garde;
+  }
   const reseau = fetch(request).then((rep) => {
     if (rep.ok || rep.type === 'opaque') cache.put(cle, rep.clone()).catch(() => {});
     return rep;
   });
   const copie = () => cache.match(cle, { ignoreSearch: true });
-  if (attente) {
-    const viteFait = new Promise((ok) => setTimeout(ok, attente)).then(copie);
-    const premier = await Promise.race([reseau.catch(() => null), viteFait]);
-    if (premier) return premier;
-  }
+  const tropLong = new Promise((ok) => setTimeout(ok, FICHIER_MS)).then(copie);
+  const premier = await Promise.race([reseau.catch(() => null), tropLong]);
+  if (premier) return premier;
   try {
     return await reseau;
   } catch (e) {
     const garde = await copie();
     if (garde) return garde;
-    if (request.mode === 'navigate') return pageHorsLigne();
     throw e;
   }
 }
@@ -115,12 +159,14 @@ self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
   if (url.origin === self.location.origin) {
     // /__/ : connexion Google et réglages Firebase ; ?verif= : test de connexion de l'app.
-    if (url.pathname.startsWith('/__/') || url.searchParams.has('verif')) return;
-    const nav = event.request.mode === 'navigate';
+    // /__natif/ : fichiers donnés par l'appli Android à la page (partage reçu, vidéo prête). L'appli ne répond qu'à la
+    // page : demandés d'ici, ils partaient sur internet et n'existaient pas (30/12 : un partage n'ouvrait rien).
+    if (/^\/__(natif)?\//.test(url.pathname) || url.searchParams.has('verif')) return;
     // Images des scènes : elles ne changent pas (un nouveau dessin prend un nouveau nom), la copie du téléphone suffit.
     if (url.pathname.startsWith('/scenes/')) { event.respondWith(copieDabord(event.request)); return; }
     const cle = url.origin + (url.pathname === '/index.html' ? '/' : url.pathname);
-    event.respondWith(reseauDabord(event.request, cle, nav ? 6000 : 0));
+    if (event.request.mode === 'navigate') event.respondWith(ouvrirPage(event, cle));
+    else event.respondWith(reseauDabord(event.request, cle, event.clientId));
   } else if (url.href.startsWith(FIREBASE)) {
     event.respondWith(copieDabord(event.request));
   }

@@ -126,8 +126,7 @@ test('« Installer Papote » : en haut de l\'accueil, sa raison selon le télép
   assert.strictEqual(await p.locator('#btn-install').getAttribute('style'), null, 'rien ne reste du fondu');
   // Ouverte depuis l'écran d'accueil de l'iPhone : jamais d'encart, même un instant.
   await p.evaluate(() => sessionStorage.setItem('installeeEssai', '1'));
-  await p.reload();
-  await g.attendreVue(julie, 'view-home');
+  await g.rechargerAccueil(julie);
   await p.waitForTimeout(1500);
   assert.strictEqual(await p.locator('#btn-install').isHidden(), true, 'appli installée : pas d\'encart');
   assert.deepStrictEqual(echecs, []);
@@ -145,8 +144,7 @@ test('« Installer » : proposé dans Chrome malgré le jeton d\'une app Android
   const p = julie.page;
   // L'app Android a été ouverte une fois (jeton gardé), puis désinstallée : on revient dans Chrome.
   await p.evaluate(() => localStorage.setItem('papote.natif', 'jeton_natif_de_test_0123456789abcdef'));
-  await p.reload();
-  await g.attendreVue(julie, 'view-home', 30_000);
+  await g.rechargerAccueil(julie, 30_000);
   await p.locator('#btn-install').waitFor({ state: 'visible' });
   // Réglages, Mon profil, Ce téléphone : la ligne « Installer l'appli » juste sous Notifications, qui ouvre le chemin.
   await p.click('#nav-reglages');
@@ -169,8 +167,7 @@ test('« Installer » : proposé dans Chrome malgré le jeton d\'une app Android
   await p.locator('.dialog-back:not(.closing) .dialog').waitFor({ state: 'detached' });
   // Dans l'app Android elle-même : rien à installer, ni sur l'accueil ni dans Réglages.
   await p.evaluate(() => sessionStorage.setItem('papote.app', '1'));
-  await p.reload();
-  await g.attendreVue(julie, 'view-home', 30_000);
+  await g.rechargerAccueil(julie, 30_000);
   await p.waitForTimeout(1500);
   assert.ok(await p.locator('#btn-install').isHidden(), 'dans l\'app : pas d\'encart');
   assert.ok(await p.locator('#phone-install').isHidden(), 'dans l\'app : pas de ligne dans Réglages');
@@ -183,8 +180,7 @@ test('« Inviter » : le QR code est prêt dès l\'ouverture de la page', async 
   const julie = await banc.telephone('Julie');
   await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie' });
   const p = julie.page;
-  await p.reload();
-  await g.attendreVue(julie, 'view-home', 30_000);
+  await g.rechargerAccueil(julie, 30_000);
   await p.waitForFunction(() => typeof window.qrcode === 'function', null, { timeout: 8000 });
   await p.click('#btn-invite');
   // Dans la même image que l'ouverture (ou presque) : pas d'attente du réseau.

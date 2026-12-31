@@ -81,8 +81,8 @@ test('témoin de « Envoyer une photo » : rien quand tout va bien ; toucher san
   await p.click('#pick-gallery');
   await (await galerie).setFiles(await g.photo({ texte: 'Tout va bien', nom: 'bien.jpg' }));
   await g.visible(julie, '#btn-send').waitFor();
-  await p.click('#post-retirer'); // sinon la photo est gardée et revient à la réouverture (Tanguy, 22/12)
-  await p.click('#post-close');
+  await p.click('#post-retirer'); // « Annuler » : sinon la photo est gardée et revient à la réouverture (Tanguy, 22/12)
+  await g.repondre(julie, 'Ne pas envoyer');
   await p.locator('#sheet-post').waitFor({ state: 'hidden' });
   await p.waitForTimeout(2500);
   assert.deepStrictEqual(await p.evaluate(() => window.__papoteErreurs), [], 'aucun relevé quand tout marche');
@@ -132,8 +132,7 @@ test('iPhone qui recharge l\'appli au retour de l\'appareil photo (feuille d\'en
   await p.click('#pick-camera');
   await galerie;
   // Le téléphone manque de mémoire pendant la photo : il recharge la page au retour.
-  await p.reload();
-  await g.attendreVue(julie, 'view-home');
+  await g.rechargerAccueil(julie);
   // Depuis « Garder où l'on en était » (Tanguy, 04/12, progression.test.js) : la feuille commencée revient, vide (la
   // photo prise est perdue), les deux boutons de choix prêts. Avant, l'accueil revenait sans elle.
   await p.locator('#sheet-post').waitFor({ state: 'visible', timeout: 5_000 });

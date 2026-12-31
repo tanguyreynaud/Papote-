@@ -39,8 +39,7 @@ async function premierIlYa(t, fid, jours) {
 }
 
 async function recharger(t) {
-  await t.page.reload();
-  await g.attendreVue(t, 'view-home');
+  await g.rechargerAccueil(t);
 }
 
 test('Payé par carte : rien avant 15 jours, puis l\'encart doré ; « Plus tard » le cache 7 jours, même après rechargement', async () => {

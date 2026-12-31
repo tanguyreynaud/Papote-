@@ -57,15 +57,33 @@ test('Dans les 30 jours : seule « Annuler ma commande » est proposée ; annula
   await julie.page.locator('#retour-box', { hasText: 'Tablette à nous rendre' }).waitFor();
   assert.ok(g.dernierMail('julie@exemple.fr'), 'e-mail avec les instructions de retour');
   assert.strictEqual(s.sendcloud.colis.size, 0, 'pas d\'étiquette créée d\'office');
-  // Prête à déposer le colis : « Je renvoie la tablette » affiche le QR code, sans impression.
+  // Prête à déposer le colis : « Afficher le QR code » l'ouvre dans une fenêtre, sans impression.
   await s.db.doc('gestion/reglages').set({ expediteur: { nom: 'Papote', adresse: '1 rue de test', cp: '07000', ville: 'Privas' } }, { merge: true });
   // L'image du QR code est rangée dans Storage (simulé) : une petite image à la place.
   const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=', 'base64');
   await julie.page.route('https://firebasestorage.googleapis.com/**', (r) => r.fulfill({ contentType: 'image/png', body: PNG }));
   await julie.page.click('#btn-renvoyer');
-  await julie.page.locator('#retour-qr-box').waitFor({ state: 'visible' });
-  assert.strictEqual(await julie.page.locator('#btn-renvoyer').isVisible(), false);
+  const qr = julie.page.locator('.dialog-qr-retour img');
+  await qr.waitFor({ state: 'visible' });
   assert.strictEqual(s.sendcloud.colis.size, 1, 'un seul QR code');
+  await g.repondre(julie, 'OK');
+  await s.calme();
+  // Elle veut aussi un papier (Tanguy, 29/12) : le PDF s'ouvre, les deux marchent, et rien n'est recréé ensuite.
+  const pdf = async () => {
+    const [page] = await Promise.all([julie.context.waitForEvent('page'), julie.page.locator('#btn-retour-bon:not([disabled])', { hasText: 'Imprimer le bon de retour' }).click()]);
+    await page.waitForURL(/\.pdf/, { waitUntil: 'commit' }).catch(() => {});
+    const url = page.url();
+    await page.close();
+    return url;
+  };
+  await julie.context.route('https://firebasestorage.googleapis.com/**', (r) => r.fulfill({ contentType: 'text/html', body: 'bon' }));
+  assert.match(await pdf(), /\.pdf/);
+  await s.calme();
+  assert.match(await pdf(), /\.pdf/);
+  await julie.page.click('#btn-renvoyer');
+  await qr.waitFor({ state: 'visible' });
+  await g.repondre(julie, 'OK');
+  assert.deepStrictEqual([...s.sendcloud.colis.values()].map((x) => x.annule), [false, false], 'les deux restent valables');
   // Plus d'envoi possible : l'abonnement est arrêté (sans « doit être réglé » : rien à régler).
   await julie.page.click('.nav-item[data-tab="home"]');
   await julie.page.locator('#abo-banner', { hasText: 'abonnement Papote est arrêté' }).waitFor();
@@ -77,8 +95,7 @@ test('Après 30 jours : résilier (avec l\'étape « Avant de partir »), puis g
   s.avancer(31);
   s.stripe.finirEssai(tab.commande);
   await s.calme();
-  await julie.page.reload();
-  await g.attendreVue(julie, 'view-home');
+  await g.rechargerAccueil(julie);
   await profil(julie);
   await pageAbonnement(julie);
   await julie.page.locator('#btn-resilier').waitFor({ state: 'visible' });

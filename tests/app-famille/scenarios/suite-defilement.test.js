@@ -64,8 +64,7 @@ async function preparer(email) {
     ...Array.from({ length: 12 }, (_, i) => ({ id: `video${i}`, data: { ...base, type: 'video', thumb: dessin(COULEURS[i % 4]), duration: 12, createdAt: le(600 + i * 12) } })),
     ...Array.from({ length: 130 }, (_, i) => ({ id: `mot${i}`, data: { ...base, type: 'message', text: `Message numéro ${i}`, createdAt: le(800 + i * 5) } })),
   ]);
-  await julie.page.reload();
-  await g.attendreVue(julie, 'view-home');
+  await g.rechargerAccueil(julie);
   await lenteur(julie, 0);
   // Avec la photo de bienvenue, s'il y en a une.
   const total = async (type) => (await s.db.collection(`families/${fid}/posts`).where('type', '==', type).get()).size;
@@ -104,7 +103,7 @@ test('Sans réseau en bas des photos : une phrase calme, puis la suite au retour
   // La copie du téléphone peut déjà avoir quelques photos de plus (la cloche les a lues) : on descend jusqu'au bout.
   await p.waitForFunction(() => {
     window.scrollTo(0, document.body.scrollHeight);
-    return /Pas de connexion/.test(document.querySelector('#photos-more.attend.coupe .suite-mot')?.textContent || '');
+    return /La suite arrivera toute seule/.test(document.querySelector('#photos-more.attend.coupe .suite-mot')?.textContent || '');
   }, null, { timeout: 15_000, polling: 300 });
   await capture(julie, 'photos-sans-reseau');
   const avant = await nombre(julie, 'photos');

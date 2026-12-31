@@ -1,7 +1,7 @@
 // Appel vidéo de la famille vers la tablette, en WebRTC.
 // La signalisation passe par Firestore : families/{fid}/calls/{cid} et ses sous-collections de candidats.
 import {
-  db, auth, doc, getDoc, collection, addDoc, updateDoc, onSnapshot, serverTimestamp, jetonsRest, adresseRest,
+  db, auth, doc, getDoc, collection, addDoc, updateDoc, onSnapshot, ecouter, serverTimestamp, jetonsRest, adresseRest,
   ecrireMaintenant, horsReseau, PasDeReseauError,
 } from './firebase.js';
 import { query, where, limit, getDocs, getDocsFromServer, runTransaction } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-firestore.js';
@@ -48,7 +48,7 @@ const STUN = [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:
 // c'était l'étape la plus lente au moment de répondre.
 let iceCache = null;
 let iceEnCours = null; // demande déjà partie : partagée, jamais deux à la fois (27/12)
-async function iceServers() {
+export async function iceServers() {
   if (iceCache && Date.now() - iceCache.at < 30 * 60_000) return iceCache.value;
   if (!iceEnCours) {
     iceEnCours = loadIceServers().then((value) => {
@@ -819,7 +819,7 @@ export function watchTabletBusy(fid, onChange) {
     const busy = calls.some(isBusyCall);
     if (busy !== last) { last = busy; onChange(busy); }
   };
-  const stop = onSnapshot(busyQuery(fid), (snap) => {
+  const stop = ecouter(busyQuery(fid), {}, (snap) => {
     calls = snap.docs.map((d) => d.data({ serverTimestamps: 'estimate' }));
     evaluate();
   }, () => { calls = []; evaluate(); });
@@ -854,6 +854,8 @@ const PREPARATION_MS = 15_000;
  * Renvoie { hangup() }, ou lève une AbortError si l'appel a été annulé pendant le démarrage, une PasDeReseauError si le
  * téléphone n'a pas de réseau (ou si le serveur reste muet).
  */
+// Dernier appel écrit par cette page (tablette-demo.js, qui peut finir de démarrer après lui).
+export let dernierAppel = null;
 export async function startCall(fid, caller, ui) {
   // Raccrocher pendant le démarrage ne doit jamais laisser la caméra tourner ni l'appel sonner
   // chez Mamie (elle peut décrocher toute seule en regardant l'écran).
@@ -965,6 +967,9 @@ export async function startCall(fid, caller, ui) {
   }
   enAttente.forEach(donnerCandidat);
   enAttente = null;
+  // Compte de démonstration des magasins : sa tablette, jouée par cette page, ne répond qu'à cet appel (tablette-demo.js).
+  dernierAppel = { fid, id: callRef.id };
+  window.dispatchEvent(new CustomEvent('papote-appel-ecrit', { detail: dernierAppel }));
   // Deux proches qui appellent au même instant passent tous deux la vérification d'avant la caméra (audit du 19/11) :
   // l'appel écrit le premier garde la tablette, l'autre s'efface et entend « déjà en communication » au lieu de sonner
   // dans le vide puis de lire « n'a pas répondu ». Même instant au serveur : le plus petit identifiant l'emporte.
@@ -1176,7 +1181,7 @@ export function watchIncomingCalls(fid, uid, isTablet, onChange) {
     const key = list.map((c) => c.id).join(',');
     if (key !== last) { last = key; onChange(list); }
   };
-  const stop = onSnapshot(query(collection(db, 'families', fid, 'calls'), where('state', '==', 'ringing')), (snap) => {
+  const stop = ecouter(query(collection(db, 'families', fid, 'calls'), where('state', '==', 'ringing')), {}, (snap) => {
     calls = snap.docs.map((d) => ({ id: d.id, ...d.data({ serverTimestamps: 'estimate' }) }));
     evaluate();
   }, () => { calls = []; evaluate(); });

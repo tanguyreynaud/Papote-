@@ -3,7 +3,7 @@ import {
   query, orderBy, limit, startAfter, getDocsFromServer,
 } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-firestore.js';
 import {
-  db, collection, onSnapshot, toDate, doc, updateDoc, serverTimestamp,
+  db, collection, ecouter, toDate, doc, updateDoc, serverTimestamp,
 } from './firebase.js';
 import { heureFr, deOuD, poserSansCoupure } from './ui.js';
 import { signeSuite } from './suite.js';
@@ -508,10 +508,10 @@ export function startNotifs(current) {
     const encore = new Set(snap.docs.map((d) => d.id));
     for (const x of avant) if (!encore.has(x.id) && heure(x.createdAt) <= bout) source.anciens.set(x.id, x);
   };
-  stops.push(onSnapshot(query(base('posts'), orderBy('createdAt', 'desc'), limit(VIVANTS)),
+  stops.push(ecouter(query(base('posts'), orderBy('createdAt', 'desc'), limit(VIVANTS)), {},
     (snap) => { suivre('posts', posts, snap); posts = read(snap); envoisLus = true; render(); },
     (err) => console.error('Notifications : envois illisibles', err)));
-  stops.push(onSnapshot(query(base('calls'), orderBy('createdAt', 'desc'), limit(VIVANTS)),
+  stops.push(ecouter(query(base('calls'), orderBy('createdAt', 'desc'), limit(VIVANTS)), {},
     (snap) => { suivre('calls', calls, snap); calls = read(snap); render(); },
     (err) => console.error('Notifications : appels illisibles', err)));
 }

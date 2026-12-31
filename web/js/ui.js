@@ -118,6 +118,48 @@ export function poserSansCoupure(el, texte) {
   }).filter(Boolean));
 }
 
+// Un mot à tiret ne se coupe jamais après son tiret : « Essai T- / 004 », « Marie- / Claude », « Wi- / Fi » (Tanguy, 29/12).
+// Une seule règle pour toute la page, textes à venir compris : le mot est posé dans un <mot-entier> (nowrap, famille.css
+// et admin.css). Balise à part : aucun style de « span » ne s'y applique. Le texte lu (textContent) ne change pas. Au-delà
+// de 17 caractères (« Jean-Christophe-Alexandre »), le mot garde le droit de passer à la ligne.
+const A_TIRET = /([^\s\-/@.,;:!?()«»"'’]+(?:-[^\s\-/@.,;:!?()«»"'’]+)+)/;
+const motEntier = (m) => m.length <= 17 && /^[A-ZÀ-Þ]/.test(m);
+function garderEntiers(noeud) {
+  const parent = noeud.parentElement;
+  if (!parent || !noeud.data.includes('-') || parent.closest('mot-entier, .sans-coupure, script, style, title, textarea, option, svg, [contenteditable]')) return;
+  const morceaux = noeud.data.split(A_TIRET);
+  if (!morceaux.some((m, i) => i % 2 && motEntier(m))) return;
+  const bouts = morceaux.map((m, i) => {
+    if (!(i % 2 && motEntier(m))) return m;
+    const e = document.createElement('mot-entier');
+    e.textContent = m;
+    return e;
+  }).filter(Boolean);
+  // Rangée (flex, grille) : chaque bout y deviendrait une case à part, le texte reste donc d'un seul tenant.
+  if (bouts.length > 1 && /flex|grid/.test(getComputedStyle(parent).display)) {
+    const tout = document.createElement('texte-entier');
+    tout.append(...bouts);
+    noeud.replaceWith(tout);
+  } else noeud.replaceWith(...bouts);
+}
+function garderEntiersDans(racine) {
+  if (racine.nodeType === 3) { garderEntiers(racine); return; }
+  if (racine.nodeType !== 1 || !racine.textContent.includes('-')) return;
+  const noeuds = [];
+  const marche = document.createTreeWalker(racine, NodeFilter.SHOW_TEXT);
+  while (marche.nextNode()) if (marche.currentNode.data.includes('-')) noeuds.push(marche.currentNode);
+  noeuds.forEach(garderEntiers);
+}
+export function garderLesNomsEntiers() {
+  garderEntiersDans(document.body);
+  new MutationObserver((ms) => {
+    for (const m of ms) {
+      if (m.type === 'characterData') garderEntiers(m.target);
+      else for (const n of m.addedNodes) if (n.isConnected) garderEntiersDans(n);
+    }
+  }).observe(document.body, { subtree: true, childList: true, characterData: true });
+}
+
 // « Écrivez-nous à contact@mapapote.fr » : l'adresse se touche (elle ouvre la messagerie du téléphone), on n'a pas à
 // la recopier (un message qui renvoie ailleurs donne le lien direct, Tanguy 07/12). Le texte lu ne change pas.
 const ADRESSE_PAPOTE = 'contact@mapapote.fr';
@@ -837,6 +879,12 @@ export function fenetreEcranTablette(image, heure) {
     { title: 'L\'écran de la tablette', image, imageAlt: 'Ce que la tablette affiche en ce moment', cls: 'dialog-ecran-tablette', croix: true });
 }
 
+/** Le QR code de retour, à montrer au point relais (Tanguy, 29/12 : « une popup qui l'affiche, ça sera plus joli »). */
+export function fenetreQrRetour(image) {
+  return dialog('Montrez-le au point relais Mondial Relay, avec le colis. Il est aussi dans votre e-mail.', [{ label: 'OK', value: true, cls: 'primary' }],
+    { title: 'QR code de retour', image, imageAlt: 'QR code de retour à montrer au point relais', cls: 'dialog-qr-retour', croix: true });
+}
+
 /**
  * Dépanner (Tanguy, 14/12 : « une popup à chaque fois ») : chaque réponse ou échec de la tablette dans une fenêtre,
  * jamais un texte en bas. Un titre, une phrase ; « Fermer » et « Réessayer » côte à côte, même taille, quand réessayer
@@ -917,6 +965,69 @@ export function chooseAction(title, options, tete = null, icone = '', note = '')
   return dialog(note, [
     ...options.map((o) => ({ label: o.label, sous: o.sous, value: o.value, icone: o.icone, action: o.faire && (() => { api.fermer(o.value); o.faire(); }), cls: o.danger ? 'secondary action-danger' : 'secondary' })),
   ], { title, stack: true, cls: 'dialog-menu dialog-menu-croix' + (options.some((o) => o.icone) ? '' : ' dialog-menu-boutons') + (note ? ' dialog-menu-note' : ''), tete, croix: true, icone, api: (a) => { api = a; } });
+}
+
+/**
+ * Sans photo : le dessin d'une grand-mère ou d'un grand-père, seulement quand le nom le dit en toutes lettres (Tanguy,
+ * 29/12 : « pas sûr de la fiabilité »). Mot entier, jamais deviné d'après un prénom ; les deux à la fois (« Papi et
+ * Mamie ») ou aucun : '' (l'initiale).
+ */
+export function dessinDuNom(nom) {
+  const mots = ` ${String(nom || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z]+/g, ' ')} `;
+  const elle = / (mamie|mamy|mami|meme|memere|grand mere) /.test(mots);
+  const lui = / (papi|papy|pepe|pepere|grand pere) /.test(mots);
+  return elle === lui ? '' : elle ? 'grand-mere' : 'grand-pere';
+}
+
+/**
+ * « Changer de famille » (Tanguy, 29/12) : une carte par famille, celle qui est ouverte comprise (cochée). Dans chaque
+ * carte, la photo de la personne ou son initiale, son nom, l'état de sa tablette. La fenêtre s'ouvre tout de suite ;
+ * maj(fid, { photo, etat }) complète une carte quand sa réponse arrive, sans que rien ne bouge.
+ * lignes : [{ fid, nom, ouverte, photo, etat }] ; etat : { texte, ok } ou null (pas encore su).
+ * Rend { fin, maj } ; fin : le fid touché, ou false.
+ */
+export function fenetreFamilles(lignes) {
+  const repere = document.createElement('span'); // retrouve la fenêtre que dialog() vient d'ouvrir
+  const fin = dialog('', lignes.map((l) => ({ label: '', value: l.fid, cls: 'secondary famille-carte' })), {
+    title: 'Changer de famille', stack: true, cls: 'dialog-menu dialog-menu-croix dialog-familles', croix: true, corps: repere,
+  });
+  const cartes = [...repere.closest('.dialog').querySelectorAll('.famille-carte')];
+  repere.remove();
+  const poser = (carte, { photo, etat }) => {
+    const rond = carte.querySelector('.famille-photo');
+    if (photo && !rond.querySelector('img.photo')) {
+      const img = document.createElement('img');
+      img.className = 'photo';
+      img.alt = '';
+      img.src = photo;
+      rond.append(img); // par-dessus l'initiale ou le dessin
+    }
+    if (!etat) return;
+    const e = carte.querySelector('.famille-etat');
+    e.textContent = etat.texte;
+    e.classList.toggle('ok', !!etat.ok);
+    e.classList.add('su');
+  };
+  lignes.forEach((l, i) => {
+    const carte = cartes[i];
+    carte.innerHTML = '<span class="famille-photo"><span class="famille-initiale" aria-hidden="true"></span></span>'
+      + '<span class="famille-qui"><span class="famille-nom"></span><span class="famille-etat"></span></span>'
+      + (l.ouverte ? '<span class="famille-coche" aria-hidden="true"><svg><use href="#i-check"/></svg></span>' : '');
+    carte.querySelector('.famille-initiale').textContent = l.initiale;
+    carte.querySelector('.famille-nom').textContent = l.nom;
+    const dessine = dessinDuNom(l.nom);
+    if (dessine) {
+      const img = document.createElement('img');
+      img.alt = '';
+      img.src = `icons/${dessine}.svg`;
+      img.addEventListener('error', () => img.remove()); // l'initiale reste dessous
+      carte.querySelector('.famille-photo').append(img);
+    }
+    if (l.ouverte) { carte.classList.add('ouverte'); carte.setAttribute('aria-current', 'true'); }
+    poser(carte, l);
+  });
+  cartes[0].closest('.dialog').scrollTop = 0; // cartes remplies après l'ouverture : petit écran, toujours sur le titre
+  return { fin, maj: (fid, infos) => { const i = lignes.findIndex((l) => l.fid === fid); if (i >= 0) poser(cartes[i], infos); } };
 }
 
 /**
@@ -1070,7 +1181,7 @@ export function etapesFicheContact(nom, fichier, nav = '') {
     { label: 'Compris', value: true, cls: 'primary' },
   ], {
     title: `Enregistrer ${nom}`, stack: true, cls: 'dialog-que-faire',
-    etapes: [...debut, { icone: 'i-user-plus', titre: 'Choisissez Contacts et validez', texte: `Le numéro de ${nom} est alors dans vos contacts.` }],
+    etapes: [...debut, { icone: 'i-user-plus', titre: 'Choisissez Contacts et validez', texte: `Le numéro ${deOuD(nom)}${nom} est alors dans vos contacts.` }],
   });
 }
 
@@ -1221,6 +1332,9 @@ export function fonduNouveaux(liste, cles) {
   [...liste.children].forEach((e, i) => { if (cles[i] != null) cleDe.set(e, cles[i]); });
   const avant = dejaVues.get(liste);
   dejaVues.set(liste, new Set(cles.filter((c) => c != null)));
+  // Page rechargée : la copie de la page est encore dessus (rafraichir.js). Ces lignes étaient déjà à l'écran, elles n'arrivent pas
+  // une deuxième fois (Tanguy, 29/12 : « c'est l'ancien message qui a un effet »).
+  if (document.getElementById('rafraichir')) return;
   const debuts = enArrivee.get(liste) || new Map();
   enArrivee.set(liste, debuts);
   const maintenant = performance.now();
@@ -1304,6 +1418,8 @@ export function heureFr(v) {
 
 // « de Jeanne », « d'Anne », « d'Henri » : l'élision devant une voyelle ou un h (Tanguy, 27/11).
 export const deOuD = (nom) => (/^[aeiouyhàâäéèêëîïôöùûü]/i.test(String(nom || '').trim()) ? 'd\'' : 'de ');
+// « que Mamie », « qu'Essai T-004 » (29/12).
+export const queOuQu = (nom) => (deOuD(nom) === 'de ' ? 'que ' : 'qu\'');
 
 // Appui long sur une photo, une vidéo ou un message (Tanguy, 07/12 : « si on reste appuyé, une action doit être
 // proposée ») : au bout d'une demi-seconde sans bouger, actions() ouvre son menu, le doigt encore posé. Le doigt qui

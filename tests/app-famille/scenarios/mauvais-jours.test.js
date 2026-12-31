@@ -65,8 +65,7 @@ test('Décès : « Résilier », puis « Mamie Emma nous a quittés », arrête 
   s.avancer(31);
   s.stripe.finirEssai(tab.commande);
   await s.calme();
-  await julie.page.reload();
-  await g.attendreVue(julie, 'view-home');
+  await g.rechargerAccueil(julie);
   await g.ouvrirProfil(julie);
   await g.attendreVue(julie, 'view-profile');
   await julie.page.click('#btn-abo-page');

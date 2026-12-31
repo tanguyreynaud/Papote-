@@ -715,11 +715,11 @@ export function ligneModifiable(libelle, affiche, opts) {
 }
 
 // La même fenêtre « Modifier » pour plusieurs champs d'un coup (volumes d'une tablette…) : champs [{ nom, libelle,
-// valeur, mode, aide, suffixe }], enregistrer({ nom: texte }) → promesse (vraie si enregistré). Rend true si enregistré.
+// valeur, type, mode, aide, suffixe }], enregistrer({ nom: texte }) → promesse (vraie si enregistré). Rend true si enregistré.
 export function modifierDansFenetre(titre, champs, enregistrer) {
   return new Promise((fini) => {
     const entrees = champs.map((c) => {
-      const input = h('input', { type: 'text', inputmode: c.mode || null, class: 'feuille-champ', placeholder: c.aide || null, 'aria-label': c.libelle });
+      const input = h('input', { type: c.type || 'text', inputmode: c.mode || null, class: 'feuille-champ', placeholder: c.aide || null, 'aria-label': c.libelle });
       input.value = c.valeur == null ? '' : String(c.valeur);
       return [c.nom, input, h('label', { class: 'feuille-etiquette' }, h('span', {}, c.libelle),
         h('span', { class: 'feuille-ligne' }, input, c.suffixe ? h('span', { class: 'feuille-suffixe' }, c.suffixe) : null))];

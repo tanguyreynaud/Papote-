@@ -22,6 +22,10 @@ async function ouvrirAjout(t) {
 }
 
 test('Rappels : ajout, erreurs, modification, pause, confirmation par la tablette, suppression', async () => {
+  // Dans l'heure qui suit la sonnerie, l'appli ne propose pas « Seulement … » (le rappel est encore affiché) : l'essai était
+  // rouge le mardi et le vendredi entre 14 h 30 et 15 h 30 (vu le 29/12). Une autre heure est prise à ce moment-là.
+  const heureParis = new Intl.DateTimeFormat('fr-FR', { timeZone: 'Europe/Paris', hour: '2-digit', minute: '2-digit' }).format(new Date());
+  const heureKine = heureParis >= '14:20' && heureParis < '15:35' ? '18:30' : '14:30';
   const julie = await banc.telephone('Julie');
   const { fid } = await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie' });
   // L'anniversaire donné à l'inscription est déjà là, dans l'onglet Anniversaires (21/12).
@@ -58,7 +62,7 @@ test('Rappels : ajout, erreurs, modification, pause, confirmation par la tablett
   await julie.page.fill('#rem-title', 'Kiné');
   await julie.page.check('input[name="rem-kind"][value="rdv"]');
   await julie.page.selectOption('#rem-repeat', 'weekly');
-  await julie.page.fill('#rem-time', '14:30');
+  await julie.page.fill('#rem-time', heureKine);
   await julie.page.click('#btn-reminder');
   await julie.page.locator('#rem-error', { hasText: 'Choisissez au moins un jour' }).waitFor();
   await julie.page.locator('#rem-days label', { hasText: 'Mar' }).locator('input').check();
@@ -71,7 +75,7 @@ test('Rappels : ajout, erreurs, modification, pause, confirmation par la tablett
   await julie.page.click('#btn-reminder');
   const kine = julie.page.locator('#reminders li', { hasText: 'Kiné' });
   await kine.waitFor();
-  assert.match(await kine.innerText(), /Le mar, ven à 14 h 30/);
+  assert.match(await kine.innerText(), new RegExp(`Le mar, ven à ${heureKine.replace(':', ' h ')}`));
   assert.match(await kine.innerText(), /La tablette prévient 1 h avant · jusqu'au/);
 
   // Une seule fois, demain.
@@ -86,7 +90,7 @@ test('Rappels : ajout, erreurs, modification, pause, confirmation par la tablett
   const rappels = await g.attendreBase(async () => { const l = await g.liste(`families/${fid}/reminders`); return l.length === 3 && l; }, '3 rappels enregistrés');
   const k = rappels.find((r) => r.title === 'Kiné');
   assert.deepStrictEqual({ kind: k.kind, repeat: k.repeat, days: k.days.sort(), time: k.time, avanceMin: k.avanceMin, finLe: k.finLe },
-    { kind: 'rdv', repeat: 'weekly', days: [2, 5], time: '14:30', avanceMin: 60, finLe: jour(60) });
+    { kind: 'rdv', repeat: 'weekly', days: [2, 5], time: heureKine, avanceMin: 60, finLe: jour(60) });
   assert.strictEqual(rappels.find((r) => r.title === 'Coiffeur').date, jour(1));
 
   // Modifier : le Doliprane passe à 10 h 30.
@@ -111,12 +115,15 @@ test('Rappels : ajout, erreurs, modification, pause, confirmation par la tablett
   // Sauter seulement la prochaine fois (ap13, 19/12) : le Kiné (mardi et vendredi 14 h 30) ne sonnera pas au prochain
   // mardi ou vendredi, puis sonne à nouveau. La tablette suit enPauseJusquau, rien d'autre.
   // À l'heure de Paris, comme la page.
+  // Un mardi ou un vendredi entre 14 h 30 et 15 h 30, la tablette montre encore le Kiné et l'appli ne propose pas de
+  // le sauter (voulu) : Mamie l'a confirmé, pour que l'essai passe à toute heure.
+  await s.db.doc(`families/${fid}/reminders/${k.id}`).update({ lastAck: `${jour(0)}T14:31` });
   const prochain = (() => {
     const p = Object.fromEntries(new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Paris', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
       .formatToParts(new Date()).map((x) => [x.type, x.value]));
     for (let i = 0; i < 8; i++) {
       const d = new Date(Date.UTC(Number(p.year), Number(p.month) - 1, Number(p.day) + i));
-      if (i === 0 && `${p.hour}:${p.minute}` >= '14:30') continue;
+      if (i === 0 && `${p.hour}:${p.minute}` >= heureKine) continue;
       if ([2, 5].includes(d.getUTCDay())) return d.toISOString().slice(0, 10);
     }
     return null;
@@ -402,4 +409,94 @@ test('Ajouter à mon agenda : Google rempli à l\'heure de Paris, répétition r
   assert.strictEqual(pont[0], 'Kiné (Mamie Emma)');
   assert.strictEqual(pont[3] - pont[2], 3600_000);
   assert.strictEqual(pont[4], 'FREQ=WEEKLY;BYDAY=TU,FR');
+});
+
+// 30/12 : 9 h et « Aujourd'hui » sont proposés d'office. L'après-midi, « Rappel ajouté » s'affichait et la tablette ne
+// sonnait jamais (elle ne montre un rappel que jusqu'à une heure après).
+test('Rappel d\'une seule fois à une heure ou un jour déjà passés : dit sous le champ, rien n\'est ajouté pour rien', async () => {
+  const julie = await banc.telephone('Julie');
+  const { fid } = await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie' });
+  await g.ouvrirTuile(julie, 'agenda');
+  await ouvrirAjout(julie);
+  await julie.page.fill('#rem-title', 'Appeler le docteur');
+  await julie.page.selectOption('#rem-repeat', 'once');
+  await julie.page.fill('#rem-date', jour(0));
+  await julie.page.fill('#rem-time', '00:00');
+  await julie.page.click('#btn-reminder');
+  await julie.page.locator('#rem-error', { hasText: 'Cette heure est déjà passée aujourd\'hui' }).waitFor();
+  await julie.page.fill('#rem-date', jour(-1));
+  await julie.page.click('#btn-reminder');
+  await julie.page.locator('#rem-error', { hasText: 'Ce jour est déjà passé' }).waitFor();
+  assert.strictEqual((await g.liste(`families/${fid}/reminders`)).length, 0);
+  // Une heure à venir : ajouté.
+  await julie.page.fill('#rem-date', jour(1));
+  await julie.page.click('#btn-reminder');
+  const ligne = julie.page.locator('#reminders li', { hasText: 'Appeler le docteur' });
+  await ligne.waitFor();
+  await julie.page.locator('#sheet-reminder').waitFor({ state: 'hidden' });
+  // Rappel d'aujourd'hui déjà sonné : corriger seulement son texte reste possible.
+  const [r] = await g.attendreBase(async () => { const l = await g.liste(`families/${fid}/reminders`); return l.length === 1 && l; }, 'rappel écrit');
+  await s.db.doc(`families/${fid}/reminders/${r.id}`).update({ date: jour(0) });
+  await ligne.locator('.member-more').click();
+  await g.repondre(julie, 'Modifier');
+  await julie.page.locator('#sheet-reminder').waitFor({ state: 'visible' });
+  await julie.page.waitForFunction((d) => document.getElementById('rem-date').value === d, jour(0));
+  await julie.page.fill('#rem-title', 'Appeler le docteur Roux');
+  await julie.page.click('#btn-reminder');
+  await julie.page.locator('#reminders li', { hasText: 'docteur Roux' }).waitFor();
+});
+
+// Tanguy, 31/12 : « l'heure devrait tout simplement s'adapter si on met aujourd'hui ».
+test('Rappel d\'une seule fois, aujourd\'hui : l\'heure proposée est à venir, les heures passées ne sont pas dans la liste', async () => {
+  const julie = await banc.telephone('Julie');
+  await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie' });
+  await g.ouvrirTuile(julie, 'agenda');
+  // Une heure de Paris, aujourd'hui, quelle que soit celle de l'essai.
+  const aParis = async (hhmm) => {
+    const utc = new Date(`${jour(0)}T${hhmm}:00Z`);
+    const la = new Date(utc.toLocaleString('sv-SE', { timeZone: 'Europe/Paris' }).replace(' ', 'T') + 'Z');
+    await julie.page.clock.setFixedTime(new Date(utc.getTime() - (la - utc)));
+  };
+  const heure = () => julie.page.inputValue('#rem-time');
+  const options = async (n) => {
+    await julie.page.locator('.heure-papote .liste-papote').nth(n).click();
+    const menu = julie.page.locator('.liste-papote-menu');
+    await menu.waitFor();
+    const l = await menu.getByRole('option').allInnerTexts();
+    await julie.page.keyboard.press('Escape');
+    await menu.waitFor({ state: 'detached' });
+    return l.map((t) => t.trim());
+  };
+  await aParis('14:22');
+  await ouvrirAjout(julie);
+  assert.strictEqual(await heure(), '09:00', 'tous les jours : 9 h');
+  await julie.page.selectOption('#rem-repeat', 'once');
+  assert.strictEqual(await heure(), '15:00');
+  assert.strictEqual((await options(0))[0], '14 h');
+  // 14 h choisi : la première minute encore à venir.
+  await g.choisirDansListe(julie, '.heure-papote .liste-papote >> nth=0', '14 h');
+  assert.strictEqual(await heure(), '14:25');
+  assert.strictEqual((await options(1))[0], '25');
+  // Heure choisie à la main : gardée un autre jour, où toutes les heures reviennent.
+  await julie.page.fill('#rem-date', jour(1));
+  assert.strictEqual(await heure(), '14:25');
+  assert.strictEqual((await options(0)).length, 24);
+  // 9 h demain, puis aujourd'hui, puis demain : 9 h revient.
+  await julie.page.fill('#rem-time', '09:00');
+  await julie.page.fill('#rem-date', jour(0));
+  assert.strictEqual(await heure(), '15:00');
+  await julie.page.fill('#rem-date', jour(1));
+  assert.strictEqual(await heure(), '09:00');
+  await julie.page.click('#reminder-close');
+  await julie.page.locator('#sheet-reminder').waitFor({ state: 'hidden' });
+  // Tard le soir : demain, 9 h.
+  await julie.page.evaluate(() => { document.getElementById('rem-date').value = ''; });
+  await aParis('23:20');
+  await ouvrirAjout(julie);
+  await julie.page.selectOption('#rem-repeat', 'once');
+  assert.strictEqual(await julie.page.inputValue('#rem-date'), jour(1));
+  assert.strictEqual(await heure(), '09:00');
+  // Aujourd'hui choisi quand même à cette heure-là : la première minute à venir.
+  await julie.page.fill('#rem-date', jour(0));
+  assert.strictEqual(await heure(), '23:25');
 });
