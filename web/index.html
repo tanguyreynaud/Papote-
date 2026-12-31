@@ -1220,9 +1220,9 @@
           <button type="button" id="btn-garder" class="secondary wide" hidden>Garder mon abonnement</button>
           <div id="retour-box" class="abo-retour" hidden>
             <p id="retour-text" class="abo-retour-title"></p>
-            <p id="retour-aide" class="muted small" hidden>Colis prêt ? Ce bouton affiche un QR code de retour (le retour est offert), à montrer au point relais Mondial Relay.</p>
+            <p id="retour-aide" class="muted small" hidden><strong>Je renvoie la tablette</strong> : le retour est offert. Montrez le QR code au point relais Mondial Relay, ou collez le bon imprimé sur le carton.</p>
             <div id="retour-adresse" hidden>
-              <p class="muted small">Mondial Relay demande votre adresse pour le QR code de retour.</p>
+              <p class="muted small">Mondial Relay demande votre adresse pour le retour.</p>
               <label>Numéro et rue
                 <input id="retour-rue" autocomplete="street-address" maxlength="100" placeholder="3 place Bellecour">
               </label>
@@ -1233,12 +1233,8 @@
                 <input id="retour-ville" autocomplete="address-level2" autocapitalize="words" maxlength="60" placeholder="Lyon">
               </label>
             </div>
-            <button type="button" id="btn-renvoyer" class="primary wide" hidden>Je renvoie la tablette</button>
-            <div id="retour-qr-box" class="retour-qr" hidden>
-              <img id="retour-qr" alt="QR code de retour à montrer au point relais">
-              <p class="muted small">Au point relais Mondial Relay, montrez ce QR code avec le colis. Il est aussi dans votre e-mail.</p>
-            </div>
-            <a id="retour-etiquette" class="primary wide" target="_blank" rel="noopener" hidden>Imprimer le bon de retour</a>
+            <button type="button" id="btn-renvoyer" class="primary wide" hidden>Afficher le QR code</button>
+            <button type="button" id="btn-retour-bon" class="secondary wide" hidden>Imprimer le bon de retour</button>
             <p id="retour-info" class="muted small" hidden></p>
             <button type="button" id="btn-reprendre" class="secondary wide" hidden>Garder la tablette</button>
           </div>

@@ -837,6 +837,12 @@ export function fenetreEcranTablette(image, heure) {
     { title: 'L\'écran de la tablette', image, imageAlt: 'Ce que la tablette affiche en ce moment', cls: 'dialog-ecran-tablette', croix: true });
 }
 
+/** Le QR code de retour, à montrer au point relais (Tanguy, 29/12 : « une popup qui l'affiche, ça sera plus joli »). */
+export function fenetreQrRetour(image) {
+  return dialog('Montrez-le au point relais Mondial Relay, avec le colis. Il est aussi dans votre e-mail.', [{ label: 'OK', value: true, cls: 'primary' }],
+    { title: 'QR code de retour', image, imageAlt: 'QR code de retour à montrer au point relais', cls: 'dialog-qr-retour', croix: true });
+}
+
 /**
  * Dépanner (Tanguy, 14/12 : « une popup à chaque fois ») : chaque réponse ou échec de la tablette dans une fenêtre,
  * jamais un texte en bas. Un titre, une phrase ; « Fermer » et « Réessayer » côte à côte, même taille, quand réessayer

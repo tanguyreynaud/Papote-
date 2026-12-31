@@ -33,7 +33,7 @@ import { listeReactions, ligneReactions, fenetreQuiAReagi, barreReactions, reagi
 import { montrerCoeur, montrerEnvoi, montrerAdore, monterBulle, hauteurMontee, coeursBulle, fermerEnvol } from './envols.js';
 import { feteAMontrer, montrerFete } from './fete.js';
 import { habillerCarte, sceneInstaller, sceneDemande, sceneNumero, sceneCode, sceneContact, scenePhoto, sceneNotifs, scenePrelevement, scenePaiementRegle, sceneCarteExpire } from './scenes.js';
-import { choisirAccueil, ACCUEILS, fenetreEtapes, fenetreReessayer, fenetreAutoriser, askConfirm, demanderSuppression, notice, noticeAide, avantDePartir, chooseAction, fenetreFamilles, choisirPhoto, fermerFenetre, toujoursEnAppel, demanderQuitter, fenetreSos, fenetreSosSuivie, lireEtatTablette, fenetreEtatTablette, fenetreCamera, fenetreReglage, fenetreEcranTablette, fenetreDepanner, direReponseTablette, queFaireTablette, etapesInstaller, fonduNouveaux, glisserDebut, partir, heureFr, deOuD, hauteurDouce, voileSortie, appuiLong, fenetreForfait, fenetreChamp, fenetreContinuerSans, tenirLaMain, fenetreFaite, questionFaire, questionAnnulation, Rate, GARDE } from './ui.js';
+import { choisirAccueil, ACCUEILS, fenetreEtapes, fenetreReessayer, fenetreAutoriser, askConfirm, demanderSuppression, notice, noticeAide, avantDePartir, chooseAction, fenetreFamilles, choisirPhoto, fermerFenetre, toujoursEnAppel, demanderQuitter, fenetreSos, fenetreSosSuivie, lireEtatTablette, fenetreEtatTablette, fenetreCamera, fenetreReglage, fenetreEcranTablette, fenetreQrRetour, fenetreDepanner, direReponseTablette, queFaireTablette, etapesInstaller, fonduNouveaux, glisserDebut, partir, heureFr, deOuD, hauteurDouce, voileSortie, appuiLong, fenetreForfait, fenetreChamp, fenetreContinuerSans, tenirLaMain, fenetreFaite, questionFaire, questionAnnulation, Rate, GARDE } from './ui.js';
 import { guideVu, guideDejaVu, premierEnvoiEnCours, premierEnvoiOuvert } from './guide.js';
 import { poserScene, poserTitre, repondreScene, suivreMoi, erreurDouce, peindreCases } from './premiers-pas.js';
 import { habillerLesListes, fermerListeOuverte } from './listes.js';
@@ -9391,27 +9391,18 @@ async function renderFinDeContrat(abo) {
   if (reprisePossible()) $('abo-choices').hidden = true;
   const box = $('retour-box');
   box.hidden = true;
-  $('retour-etiquette').hidden = true;
+  $('btn-retour-bon').hidden = true;
   $('retour-info').hidden = true;
   $('retour-aide').hidden = true;
   $('btn-renvoyer').hidden = true;
-  $('retour-qr-box').hidden = true;
   // Matériel non rendu déjà prélevé (Tanguy, 12/11, A6) : la tablette peut encore revenir, et c'est remboursé.
   const preleve = rest?.statut === 'facturee';
   if (rest && (['attendue', 'echec'].includes(rest.statut) || preleve)) {
     box.hidden = false;
     $('retour-text').textContent = preleve ? 'Tablette pas encore rendue'
       : rest.avant ? `Tablette à nous rendre avant le ${jourMois(rest.avant)}` : 'Tablette à nous rendre';
-    // Le QR code n'est créé qu'au moment de déposer le colis (« Je renvoie la tablette »).
-    if (rest.qr) {
-      $('retour-qr').src = rest.qr;
-      $('retour-qr-box').hidden = false;
-    } else if (rest.etiquette) {
-      $('retour-etiquette').href = rest.etiquette;
-      $('retour-etiquette').hidden = false;
-    } else if (amFamilyAdmin()) {
-      montrerChoixRetour();
-    }
+    // Chacun n'est créé qu'au premier appui, au moment de déposer le colis. Un autre proche voit ceux qui existent.
+    montrerChoixRetour(rest);
     const infos = [];
     if (remb?.statut === 'au-retour') infos.push(`${euros(remb.montant)} remboursés dès réception de la tablette.`);
     if (preleve && rest.preleve) infos.push(`${euros(rest.preleve)} ont été prélevés pour le matériel non rendu : ils vous sont remboursés dès que la tablette nous parvient, ou si vous reprenez l'abonnement.`);
@@ -9421,7 +9412,7 @@ async function renderFinDeContrat(abo) {
     // Arrêt prévu : renvoyer la tablette sans attendre la date d'arrêt (Tanguy, 30/10). Elle marche jusqu'au dépôt.
     box.hidden = false;
     $('retour-text').textContent = 'Vous pouvez nous renvoyer la tablette dès maintenant';
-    montrerChoixRetour();
+    montrerChoixRetour(null);
   } else if (rest?.statut === 'reste-du') {
     // Colis reçu, prélèvement de ce qui manquait pas passé : plus rien à renvoyer, une somme à régler.
     box.hidden = false;
@@ -9442,43 +9433,61 @@ async function renderFinDeContrat(abo) {
 }
 
 // Mondial Relay, toujours (Tanguy, 31/10 : la main propre ne se propose jamais à la famille).
-// Sans adresse connue, le premier appui ouvre les champs d'adresse et le bouton devient « Créer le QR code ».
-const texteRenvoyer = () => ($('retour-adresse').hidden ? 'Je renvoie la tablette' : 'Créer le QR code');
-function montrerChoixRetour() {
-  $('retour-aide').hidden = false;
-  $('btn-renvoyer').hidden = false;
-  $('btn-renvoyer').textContent = texteRenvoyer();
+// QR code à montrer ou bon à imprimer (PDF), et les deux si la famille veut (Tanguy, 29/12 : le QR code seul « peut
+// perdre les gens »). Sans adresse connue, le premier appui ouvre les champs d'adresse.
+const BOUTONS_RETOUR = { qr: ['btn-renvoyer', 'Afficher le QR code'], bon: ['btn-retour-bon', 'Imprimer le bon de retour'] };
+// Ce qui est déjà créé. Serveur d'avant le 29/12 : pas de « bon », l'étiquette sans QR code en est un.
+const retourPret = (rest, forme) => (forme === 'qr' ? rest?.qr : rest?.bon || (!rest?.qr && rest?.etiquette)) || null;
+function montrerChoixRetour(rest) {
+  for (const [forme, [id]] of Object.entries(BOUTONS_RETOUR)) $(id).hidden = !amFamilyAdmin() && !retourPret(rest, forme);
+  $('retour-aide').hidden = $('btn-renvoyer').hidden && $('btn-retour-bon').hidden;
 }
 function ouvrirAdresse() {
   $('retour-adresse').hidden = false;
-  $('btn-renvoyer').textContent = texteRenvoyer();
   $('retour-rue').focus();
   // Les champs viennent au milieu de l'écran : ils restent visibles quand le clavier s'ouvre (l'abonnement est
   // plus haut dans « Mon profil » depuis le 21/11).
   $('retour-adresse').scrollIntoView({ block: 'center' });
 }
 
-$('btn-renvoyer').addEventListener('click', async () => {
-  const b = $('btn-renvoyer');
-  if (b.disabled) return;
+// Le PDF s'ouvre à part. Juste après sa création, le téléphone peut bloquer l'ouverture (le toucher est trop loin) :
+// une fenêtre le propose, et ce toucher-là l'ouvre.
+async function ouvrirBon(url) {
+  if (window.open(url, '_blank')) return;
+  if (await askConfirm('Votre bon de retour est prêt.\nImprimez-le et collez-le sur le carton. Il est aussi dans votre e-mail.', 'Ouvrir le PDF', 'Fermer')) window.open(url, '_blank');
+}
+const montrerRetour = (forme, url) => (forme === 'qr' ? fenetreQrRetour(url) : ouvrirBon(url));
+
+async function demanderRetour(forme) {
+  const boutons = Object.values(BOUTONS_RETOUR).map(([id]) => $(id));
+  if (boutons.some((x) => x.disabled)) return;
+  const pret = retourPret(finInfo?.restitution, forme);
+  if (pret) { montrerRetour(forme, pret); return; }
   if (finInfo && finInfo.adresse === false && $('retour-adresse').hidden) { ouvrirAdresse(); return; }
   const adresse = $('retour-adresse').hidden ? null
     : { rue: $('retour-rue').value, cp: $('retour-cp').value.trim(), ville: $('retour-ville').value };
-  b.disabled = true;
+  const b = $(BOUTONS_RETOUR[forme][0]);
+  for (const x of boutons) x.disabled = true;
   b.replaceChildren(Object.assign(document.createElement('span'), { className: 'spinner-inline' }), 'Un instant…');
+  let cree = null;
   await withAboError(async () => {
     try {
-      await renvoyerTablette(session.fid, adresse);
+      cree = await renvoyerTablette(session.fid, adresse, forme);
     } catch (err) {
       if (err?.details?.adresse) ouvrirAdresse();
       throw err;
     }
+    $('retour-adresse').hidden = true;
     finCle = null;
     await renderFinDeContrat(session.family.abonnement);
   });
-  b.disabled = false;
-  b.textContent = texteRenvoyer();
-});
+  for (const x of boutons) x.disabled = false;
+  b.textContent = BOUTONS_RETOUR[forme][1];
+  // Bon collé à la main par Papote : pas de QR code, c'est lui qui s'ouvre.
+  if (cree) montrerRetour(cree.qr ? 'qr' : 'bon', cree.qr || cree.etiquette);
+}
+$('btn-renvoyer').addEventListener('click', () => demanderRetour('qr'));
+$('btn-retour-bon').addEventListener('click', () => demanderRetour('bon'));
 
 function reprisePossible() {
   return session?.family?.abonnement?.statut === 'resilie' && amFamilyAdmin()
@@ -9504,13 +9513,13 @@ $('btn-retracter').addEventListener('click', async () => {
   const qui = session.family.nomAChoisir || !session.family.name ? 'Votre proche' : session.family.name;
   const fait = await questionAnnulation(`Annuler votre commande ? Votre abonnement s'arrête tout de suite.${montant}`, () => aboIci('Votre commande n\'est pas annulée', async () => {
     const res = await retracter(session.fid);
-    // Relu tout de suite : une lecture partie pendant l'annulation était jetée, et « Je renvoie la tablette » manquait
+    // Relu tout de suite : une lecture partie pendant l'annulation était jetée, et les boutons du retour manquaient
     // jusqu'à la réouverture de l'appli (24/12).
     finCle = null;
     await renderFinDeContrat(session.family.abonnement);
     if (res?.remboursement === 'fait') return ['Commande annulée', res.montant ? `${euros(res.montant)} vous sont remboursés.` : ''];
     mener = true;
-    return ['Commande annulée', 'Quand le colis est prêt, touchez « Je renvoie la tablette » : le retour est offert, et vous êtes remboursé dès sa réception.'];
+    return ['Commande annulée', 'Quand le colis est prêt, affichez le QR code ou imprimez le bon de retour : le retour est offert, et vous êtes remboursé dès sa réception.'];
   }), qui);
   if (fait === 'deces') { await resilierDeces(r); return; }
   // Le bouton du retour est dans « Mon profil » : on y mène, au lieu de laisser sur une page qui n'en dit rien (24/12).

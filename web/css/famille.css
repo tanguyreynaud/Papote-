@@ -1984,8 +1984,10 @@ a { text-decoration: none; }
 @keyframes sq-respire { 50% { opacity: .45; } }
 #view-abonnement .abo-sortie { margin-left: 4px; }
 #view-abonnement .abo-sortie-info { margin: 18px 4px 0; }
-.retour-qr { margin: 4px 0 8px; text-align: center; }
-.retour-qr img { display: block; width: 100%; max-width: 320px; margin: 0 auto 8px; background: #fff; border-radius: 8px; }
+/* Le QR code de retour (Tanguy, 29/12) : dans sa fenêtre, aussi large qu'elle, sur fond blanc pour le scanner du point relais. */
+.dialog-qr-retour { text-align: center; }
+.dialog-qr-retour .dialog-ecran { display: block; width: min(100%, 48vh); margin: 0 auto 12px; background: #fff; border-radius: 12px; }
+.dialog-qr-retour > p { margin-bottom: 14px; font-size: 16px; }
 
 /* Accessibilité (30/10) : un lien dans une phrase se voit autrement que par sa couleur. */
 .activity a, .card p a { text-decoration: underline; text-underline-offset: 3px; }
