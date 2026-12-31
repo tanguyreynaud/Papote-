@@ -4456,14 +4456,17 @@ $('form-post').addEventListener('submit', async (e) => {
     fermer();
     // Dit quoi et à qui, et reste 5 s : en 2,5 s, une personne qui lit lentement ou voit mal le ratait et croyait
     // que rien n'était parti (banc utilisateurs du 19/11).
-    const qui = session?.family?.name || 'la tablette';
+    // La famille de l'envoi, pas celle ouverte entre-temps (31/12 : photo pour Papi Jean, passé chez Mamie Emma pendant
+    // le transfert, « Photo envoyée à Mamie Emma »).
+    const memeFamille = items[0].fid === session?.fid;
+    const qui = items[0].pour || (memeFamille && session.family?.name) || 'la tablette';
     // Forfait de la tablette à 95 % (sur la carte SIM) : la vidéo est bien partie, mais la tablette ne la télécharge
     // qu'au retour du Wi-Fi ou du forfait (Forfait.java). Le dire tout de suite (Tanguy, 07/12 : sinon « pas vu » sans raison).
-    const attente = kind === 'video' ? videosEnAttenteWifi(Date.now()) : null;
+    const attente = kind === 'video' && memeFamille ? videosEnAttenteWifi(Date.now()) : null;
     if (attente) toast(texteAttenteVideo(attente, 'envoi'), 7000);
     else if (depuis && montrerEnvoi({ kind, image: apercu, texte: text, auteur: session?.member?.name || '', nom: qui, nombre: photosEnvoyees.length, depuis })) { /* l'animation le dit */ }
     else toast(kind === 'video' ? `Vidéo envoyée à ${qui}` : (items[0]?.photos?.length || 0) > 1 ? `Photos envoyées à ${qui}` : `Photo envoyée à ${qui}`, 4000);
-    pruneOld(kind);
+    if (memeFamille) pruneOld(kind);
   } catch (err) {
     if (ici()) setBusy('');
     if (/trop lourde/.test(err.message)) {

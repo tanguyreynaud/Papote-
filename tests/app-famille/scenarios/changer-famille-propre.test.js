@@ -23,7 +23,7 @@ async function deuxFamilles() {
   await g.ouvrir(paul);
   await g.attendreVue(paul, 'view-home');
   await paul.page.locator('#family-switch', { hasText: 'Pour Papi Jean' }).waitFor();
-  return { paul };
+  return { paul, emma, jean };
 }
 async function changer(t, nom) {
   await t.page.click('#family-switch');
@@ -61,4 +61,34 @@ test('Message envoyé sans réseau à Papi Jean : sa bulle « En attente » n\'a
   await g.ouvrirTuile(paul, 'messages');
   await paul.page.waitForTimeout(1500);
   assert.doesNotMatch(await paul.page.locator('#messages').innerText(), /Secret pour Papi/);
+});
+
+test('Photo pour Papi Jean encore en route quand on passe chez Mamie Emma : « envoyée à Papi Jean », et elle est chez lui', async () => {
+  const { paul, emma, jean } = await deuxFamilles();
+  const st = banc.hote('FIREBASE_STORAGE_EMULATOR_HOST');
+  const lent = banc.retenue();
+  let tenues = 0;
+  await paul.page.route((u) => Number(u.port) === st.p, async (route) => {
+    if (route.request().method() !== 'POST') return route.fallback();
+    tenues++;
+    return lent.tenir(route);
+  });
+  await g.ouvrirTuile(paul, 'photos');
+  await paul.page.click('.fab[data-add="photo"]');
+  await paul.page.setInputFiles('#in-photo-gallery', await g.photo({ texte: 'Papi' }));
+  await paul.page.locator('#previews img').first().waitFor();
+  await paul.page.locator('#btn-send:not([disabled])').waitFor();
+  await paul.page.fill('#post-text', 'Pour Papi');
+  await paul.page.click('#btn-send');
+  await g.attendreBase(() => tenues > 0, 'transfert commencé');
+  await paul.page.locator('#post-close').click();
+  await paul.page.locator('#sheet-post').waitFor({ state: 'hidden' });
+  await g.retourAccueil(paul);
+  await changer(paul, 'Mamie Emma');
+  lent.lacher();
+  await g.toast(paul, 'Photo envoyée à Papi Jean');
+  // L'essai d'installation y a déjà laissé « Bonjour Mamie » : on suit la légende de celle-ci.
+  const chez = async (fid) => (await g.liste(`families/${fid}/posts`)).filter((p) => p.text === 'Pour Papi').length;
+  await g.attendreBase(async () => await chez(jean) === 1, 'photo chez Papi Jean');
+  assert.strictEqual(await chez(emma), 0);
 });
