@@ -945,6 +945,9 @@ function verifierAdmin(request, fonction) {
   droitsAdmin.exigerDroit(request, fonction, HttpsError);
 }
 exports.verifierAdmin = verifierAdmin;
+// Retirée de l'admin, une personne garde son badge une heure : sa fiche est relue à chaque appel (passe sécurité 31/12 : elle
+// pouvait encore lire les clients, leur écrire, et inscrire son téléphone aux alertes pour de bon). avecHistorique le fait déjà.
+const verifierFiche = (request, fonction) => droitsAdmin.exigerFiche(request, fonction, db(), HttpsError);
 
 // La page admin réveille à l'ouverture les fonctions qu'elle appelle pour enregistrer ({ action: 'reveil' }) :
 // chacune démarre une fois en avance au lieu de faire attendre la première modification. Rien n'est lu ni écrit.
@@ -976,6 +979,7 @@ function effacerPieces(pieces) {
 
 exports.gestionDonnees = onCall(async (request) => {
   verifierAdmin(request, 'gestionDonnees');
+  await verifierFiche(request, 'gestionDonnees');
   // Tout est lu en même temps : « à vendre » et les batteries (qui attendent seulement le stock) ne font plus
   // deux allers-retours de plus vers la base après les autres lectures.
   const lectureStock = db().collection('stock').get();
@@ -2838,6 +2842,7 @@ function sansEssaisEffaces({ factures, mouvements, abonnements, test, commandes 
 
 exports.gestionStripe = onCall({ secrets: [STRIPE_SECRET], timeoutSeconds: 120 }, async (request) => {
   verifierAdmin(request, 'gestionStripe');
+  await verifierFiche(request, 'gestionStripe');
   const { debut, fin } = request.data || {};
   if (!Number.isFinite(debut) || !Number.isFinite(fin) || fin <= debut) {
     throw new HttpsError('invalid-argument', 'Période invalide.');
@@ -2962,6 +2967,7 @@ async function rembourserPanne(snap, { debut, montant, qui }) {
 // Notifications de l'admin sur ce téléphone (push-admin.js, 25/12) : { action: 'ajouter' | 'retirer', jeton }.
 exports.gestionNotifAdmin = onCall({ maxInstances: 2 }, async (request) => {
   verifierAdmin(request, 'gestionNotifAdmin');
+  await verifierFiche(request, 'gestionNotifAdmin');
   if (reveil(request)) return { ok: true };
   const d = request.data || {};
   if (!['ajouter', 'retirer'].includes(d.action)) throw new HttpsError('invalid-argument', 'Action inconnue.');
@@ -2991,6 +2997,7 @@ async function banqueResume(lecture, depenses) {
 // Qui a écarté un débit reste noté sur l'opération (ignoreePar) : pas de fiche d'historique pour un relevé.
 exports.gestionBanque = onCall({ maxInstances: 2 }, async (request) => {
   verifierAdmin(request, 'gestionBanque');
+  await verifierFiche(request, 'gestionBanque');
   if (reveil(request)) return { ok: true };
   const d = request.data || {};
   const banque = require('./banque');
@@ -3055,6 +3062,7 @@ async function boiteContact(faire) {
 }
 exports.gestionEchangesMail = onCall({ secrets: [FACTURES_MOT_DE_PASSE, MAIL_MOT_DE_PASSE], maxInstances: 2, timeoutSeconds: 60 }, async (request) => {
   verifierAdmin(request, 'gestionEchangesMail');
+  await verifierFiche(request, 'gestionEchangesMail');
   if (reveil(request)) return { ok: true };
   const d = request.data || {};
   if (typeof d.commande !== 'string' || !d.commande) throw new HttpsError('invalid-argument', 'Commande manquante.');
@@ -3276,6 +3284,7 @@ async function enregistrerPiece(collection, id, nomBrut, type, contenu, genre) {
 
 exports.gestionPiece = onCall({ memory: '512MiB' }, async (request) => {
   verifierAdmin(request, 'gestionPiece');
+  await verifierFiche(request, 'gestionPiece');
   if (reveil(request)) return { ok: true };
   const d = request.data || {};
   const bucket = stockage();
@@ -3714,6 +3723,7 @@ exports.gestionLireFacture = onCall(
   { secrets: [ANTHROPIC_API_KEY, MAIL_MOT_DE_PASSE], timeoutSeconds: 180, memory: '512MiB' },
   async (request) => {
     verifierAdmin(request, 'gestionLireFacture');
+    await verifierFiche(request, 'gestionLireFacture');
     if (reveil(request)) return { ok: true };
     const d = request.data || {};
     const qui = request.auth.token.email || request.auth.uid;
@@ -4154,6 +4164,7 @@ exports.gestionAutomatique = () => automatiser('automatique');
 
 exports.gestionAutomatiser = onCall({ secrets: [STRIPE_SECRET, SENDCLOUD_API, MAIL_MOT_DE_PASSE], timeoutSeconds: 300 }, async (request) => {
   verifierAdmin(request, 'gestionAutomatiser');
+  await verifierFiche(request, 'gestionAutomatiser');
   return automatiser(request.auth.token.email || request.auth.uid);
 });
 
@@ -4208,6 +4219,7 @@ exports.gestionService = onCall(avecHistorique('gestionService', async (request)
 // { action: 'vu' } arrête le compte à rebours de la coupure totale. Noté dans le journal des fonctions.
 exports.gestionBudget = onCall({ maxInstances: 2 }, async (request) => {
   verifierAdmin(request, 'gestionBudget');
+  await verifierFiche(request, 'gestionBudget');
   if (reveil(request)) return { ok: true };
   const action = String((request.data || {}).action || '');
   if (!['relancer', 'vu'].includes(action)) throw new HttpsError('invalid-argument', 'Action inconnue.');
@@ -4512,6 +4524,7 @@ exports.gestionAnnulerEtiquette = onCall({ secrets: [SENDCLOUD_API] }, avecHisto
 // Ligne « e-mail perdu » réglée par Tanguy (client appelé, adresse corrigée à la main…) : elle quitte « À faire ».
 exports.gestionCourrielTraite = onCall(async (request) => {
   verifierAdmin(request, 'gestionCourrielTraite');
+  await verifierFiche(request, 'gestionCourrielTraite');
   if (reveil(request)) return { ok: true };
   const { id } = request.data || {};
   if (typeof id !== 'string' || !/^[A-Za-z0-9_-]{1,64}$/.test(id)) throw new HttpsError('invalid-argument', 'E-mail perdu manquant.');
@@ -5359,6 +5372,7 @@ exports.gestionRecap = () => recapitulatif();
 
 exports.gestionRecapMaintenant = onCall({ secrets: [STRIPE_SECRET, MAIL_MOT_DE_PASSE], timeoutSeconds: 300 }, async (request) => {
   verifierAdmin(request, 'gestionRecapMaintenant');
+  await verifierFiche(request, 'gestionRecapMaintenant');
   try {
     return await recapitulatif();
   } catch (e) {
@@ -5591,6 +5605,7 @@ exports.gestionCloture = () => cloturer(Date.now());
 
 exports.gestionCloturer = onCall(OPTIONS_CLOTURE, async (request) => {
   verifierAdmin(request, 'gestionCloturer');
+  await verifierFiche(request, 'gestionCloturer');
   return cloturer(Date.now(), (request.data || {}).mois || null);
 });
 
@@ -6101,6 +6116,7 @@ exports.rangerArticles = rangerArticles;
 
 exports.gestionCourrierMaintenant = onCall(OPTIONS_COURRIER, async (request) => {
   verifierAdmin(request, 'gestionCourrierMaintenant');
+  await verifierFiche(request, 'gestionCourrierMaintenant');
   return releverFactures();
 });
 
@@ -6195,6 +6211,7 @@ const emailInformation = mail.information;
 
 exports.gestionClients = onCall(async (request) => {
   verifierAdmin(request, 'gestionClients');
+  await verifierFiche(request, 'gestionClients');
   const [contacts, campagnes] = await Promise.all([
     lireContacts(),
     db().collection('campagnes').orderBy('le', 'desc').limit(20).get(),
@@ -6205,12 +6222,13 @@ exports.gestionClients = onCall(async (request) => {
 // { email, consentement } : l'admin note un accord donné de vive voix ou par écrit (ou le retire).
 exports.gestionConsentement = onCall(async (request) => {
   verifierAdmin(request, 'gestionConsentement');
+  await verifierFiche(request, 'gestionConsentement');
   const d = request.data || {};
   const email = emailPropre(d.email);
   if (!email || typeof d.consentement !== 'boolean') throw new HttpsError('invalid-argument', 'E-mail ou choix manquant.');
   await db().doc(`contacts/${cleContact(email)}`).set({
     email, consentement: d.consentement, source: 'admin', majLe: Date.now(), par: request.auth.token.email || request.auth.uid,
-    ...(d.consentement ? { desinscritLe: FieldValue.delete() } : {}),
+    ...(d.consentement ? { desinscritLe: FieldValue.delete(), desinscritAvant: FieldValue.delete() } : {}),
   }, { merge: true });
   return { ok: true };
 });
@@ -6218,6 +6236,7 @@ exports.gestionConsentement = onCall(async (request) => {
 // { objet, message, emails, test } : test → à l'admin seulement ; sinon aux e-mails choisis qui ont accepté.
 exports.gestionCampagne = onCall({ secrets: [MAIL_MOT_DE_PASSE], timeoutSeconds: 540 }, async (request) => {
   verifierAdmin(request, 'gestionCampagne');
+  await verifierFiche(request, 'gestionCampagne');
   const d = request.data || {};
   const objet = typeof d.objet === 'string' ? d.objet.trim().slice(0, 150) : '';
   const message = typeof d.message === 'string' ? d.message.trim().slice(0, 10000) : '';
@@ -6866,6 +6885,7 @@ exports.regles = { masqueesActives, suivreMasquees,
 // { action: 'lire', type, id } rend les derniers changements d'une fiche.
 exports.gestionHistorique = onCall(async (request) => {
   verifierAdmin(request, 'gestionHistorique');
+  await verifierFiche(request, 'gestionHistorique');
   if (reveil(request)) return { ok: true };
   if (request.data && request.data.action === 'lire') return lireHistorique(request);
   return noterGesteFamille(request);

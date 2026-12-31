@@ -455,6 +455,7 @@ async function temoigner(data, db, store) {
 
 exports.gestionDeclarations = onCall({ maxInstances: 2 }, async (request) => {
   require('./droits-admin').exigerDroit(request, 'gestionDeclarations', HttpsError);
+  await require('./droits-admin').exigerFiche(request, 'gestionDeclarations', base(), HttpsError);
   return gerer(request.data, base(), stockage);
 });
 
