@@ -1661,3 +1661,17 @@ test('message : « Écouter » écrit, boutons au milieu ; photo : haut-parleur 
     } finally { await b.fermer(); }
   }
 });
+
+// 31/12 : quand les proches étaient relus pendant un message vocal, son prénom s'ajoutait en double (en noir sur noir le soir).
+test('message vocal : les proches relus pendant son affichage n’ajoutent pas un deuxième prénom', async () => {
+  const b = await ouvrir('2026-12-31T20:30:00');
+  try {
+    await b.android('onStatus', { state: 'ok' });
+    await b.android('onPosts', lot([envoi({ authorName: 'Julie', type: 'voice', image: null, createdAt: Date.parse('2026-12-31T20:20:00+01:00'), audio: 'https://appassets.androidplatform.net/photos/v.mp3', duration: 12 })]));
+    await b.avancer(1000);
+    assert.match(await b.texte('#overlay-text'), /message vocal de Julie/);
+    await b.android('onFamily', { faces: {}, birthdays: [], people: [{ uid: 'julie', name: 'Julie', tel: '0612345678' }] });
+    await b.avancer(500);
+    assert.strictEqual(await b.texte('#overlay-head'), '');
+  } finally { await b.fermer(); }
+});

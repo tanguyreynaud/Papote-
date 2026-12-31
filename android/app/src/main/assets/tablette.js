@@ -5743,8 +5743,9 @@
     prochesLus = true;
     bonjourMontre(false);
     showSosButton(); // SOS caché tant que la famille n'a aucun proche, montré dès le premier
-    // Les photos de profil arrivent parfois après l'envoi affiché : on le met à jour.
-    if (overlayPost) fillHead(overlayPost);
+    // Les photos de profil arrivent parfois après l'envoi affiché : on le met à jour. Pas pour un vocal ni une vidéo,
+    // sans en-tête (31/12 : le prénom s'ajoutait au-dessus de « Un message vocal de … », en noir sur noir le soir).
+    if (overlayPost && (overlayPost.image || (overlayPost.type !== 'voice' && overlayPost.type !== 'video'))) fillHead(overlayPost);
     if (photos.length) renderFrame();
     birthdays = payload.birthdays || [];
     checkBirthdays();

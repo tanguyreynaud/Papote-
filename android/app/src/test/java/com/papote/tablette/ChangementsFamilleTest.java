@@ -41,4 +41,13 @@ public class ChangementsFamilleTest {
         Sync.garderVu(lu, connu);
         assertEquals(2_000, lu.seenAt);
     }
+
+    @Test
+    public void fichierAbandonneUneNouvelleChanceToutesLesSixHeures() {
+        long h = 60 * MIN, t = 1_800_000_000_000L;
+        assertFalse("rien de raté", Sync.pardonner(false, 0, t));
+        assertFalse(Sync.pardonner(true, t - 5 * h, t));
+        assertTrue("sans attendre la relecture complète du lendemain", Sync.pardonner(true, t - 6 * h, t));
+        assertTrue("horloge remise en arrière", Sync.pardonner(true, t + h, t));
+    }
 }

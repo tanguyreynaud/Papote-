@@ -348,7 +348,6 @@ public class MainActivity extends Activity implements Sync.Listener {
         }
     };
 
-    /** Pour Charge : ni fenêtre de relance ni redémarrage pendant un appel (vidéo ou téléphone) ou un SOS. */
     /** Appel vidéo ou téléphone en cours ou qui sonne (sans le SOS) : une vidéo reçue attend la fin (Sync, ap06). */
     static boolean enAppel() {
         MainActivity a = courante;
@@ -356,6 +355,7 @@ public class MainActivity extends Activity implements Sync.Listener {
         return (audio != null && audio.busy()) || AppelGsm.enCours();
     }
 
+    /** Pour Charge : ni fenêtre de relance ni redémarrage pendant un appel (vidéo ou téléphone) ou un SOS. */
     static boolean occupee() {
         MainActivity a = courante;
         return a != null && a.occupeePourMaj();

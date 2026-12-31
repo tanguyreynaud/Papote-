@@ -70,8 +70,8 @@ final class Sync {
     // Relecture complète de sécurité des 60 derniers envois, même si rien n'a changé dans la famille : une fois par jour
     // (Tanguy 23/12, forfait SIM ; 6 h avant, ≈ 6 Mo par mois de plus). Un envoi, un rappel, un proche ou une suppression
     // changent « rev » : relus au premier tour qui suit (réveil par le serveur, ou tour de 45 min si le réveil s'est
-    // perdu), comme avant. Ne dépendent plus que d'elle : les changements sans « rev » (« vu », cœurs) et le nouvel
-    // essai d'un fichier abandonné après 3 ratés, s'il n'arrive aucun envoi entre-temps.
+    // perdu), comme avant. Ne dépendent plus que d'elle : les changements sans « rev » (« vu », cœurs). Un fichier abandonné
+    // après 3 ratés a une nouvelle chance toutes les 6 h (PARDON_MEDIA_MS).
     static final long FULL_REFRESH_MS = 24 * 3600_000L;
     // Quand la page reçoit les changements en direct, ce tour ne sert qu'au signal « en ligne » (heartbeat) :
     // 20 min, pour que le serveur voie la tablette au moins toutes les 45 min (alerte « ne répond plus »)
@@ -168,10 +168,19 @@ final class Sync {
     // Accès uniquement depuis le fil de synchronisation.
     private final Map<String, Post> posts = new LinkedHashMap<>();
     /** Téléchargements ratés par envoi (vocal, vidéo) : au-delà de MAX_ESSAIS_MEDIA, on n'insiste plus
-     *  avant la relecture complète (24 h, ou au prochain envoi) ou un redémarrage. Sinon un vocal dont le fichier n'existe plus
+     *  avant 6 h (PARDON_MEDIA_MS), le prochain envoi ou un redémarrage. Sinon un vocal dont le fichier n'existe plus
      *  coûterait deux requêtes à chaque tour, et une vidéo qui rate toujours serait reprise sur la SIM. */
     private final Map<String, Integer> essaisMedia = new HashMap<>();
     private static final int MAX_ESSAIS_MEDIA = 3;
+    /** Fichiers abandonnés : nouvelle chance au plus tard toutes les 6 h, comme avant le passage de la relecture complète
+     *  à 24 h (23/12). Rien n'est relu dans la base : une photo envoyée pendant 15 min de mauvais réseau ne doit pas
+     *  attendre le lendemain. */
+    static final long PARDON_MEDIA_MS = 6 * 3600_000L;
+    private long dernierPardon;
+
+    static boolean pardonner(boolean rates, long dernier, long now) {
+        return rates && (now < dernier || now - dernier >= PARDON_MEDIA_MS);
+    }
     private String familyName;
     /** « Bonjour Emma » dit par la voix Google (functions/voix.js, voixBonjour, 11/12) : adresse et texte écrits par le
      *  serveur sur la famille, fichier gardé sur la tablette. Sans fichier, la page le fait dire par la voix d'Android. */
@@ -953,6 +962,10 @@ final class Sync {
             if (rev == lastRev && now - lastFullRefresh < FULL_REFRESH_MS) {
                 status("ok", null);
                 flushPending();
+                if (pardonner(!essaisMedia.isEmpty(), dernierPardon, now)) {
+                    essaisMedia.clear();
+                    dernierPardon = now;
+                }
                 telechargerVoixEssai(); // écrite par le serveur sans toucher « rev » : prise dès qu'elle est là
                 // Une vidéo (ou un vocal) dont le téléchargement a raté au tour précédent (réseau, 4G) :
                 // nouvel essai à chaque tour, sans attendre un nouvel envoi ni la relecture complète (24 h).
@@ -1058,6 +1071,7 @@ final class Sync {
         if (full) {
             lastFullRefresh = now;
             essaisMedia.clear(); // nouvelle chance pour les fichiers abandonnés
+            dernierPardon = now;
             List<String> gone = new ArrayList<>();
             for (String id : posts.keySet()) if (!seenIds.contains(id)) gone.add(id);
             for (String id : gone) {
@@ -1709,7 +1723,7 @@ final class Sync {
         essaisMedia.put(p.id, apres);
         if (apres >= MAX_ESSAIS_MEDIA) {
             Journal.log(context, "Envoi " + p.id + " (" + p.type + ") : " + apres
-                    + " téléchargements ratés, on n'insiste plus avant la relecture complète");
+                    + " téléchargements ratés, nouvel essai au prochain envoi, ou dans 6 h au plus");
         }
     }
 
