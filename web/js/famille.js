@@ -8653,7 +8653,7 @@ const enDeuil = () => session?.family?.fin?.etat === 'deces';
 // Abonnement arrêté : la famille l'a voulu, jamais « doit être réglé » (lu par une famille en deuil).
 const TEXTE_ARRETE = "L'abonnement Papote est arrêté : la tablette ne reçoit plus de photos ni d'appels. Les photos, les vidéos et les messages restent ici quelque temps : vous pouvez tout télécharger depuis la page Photos.";
 // Le même en court, sur l'accueil : les cases grisées disent déjà ce qui ne marche plus (31/12).
-const BANDEAU_ARRETE = "L'abonnement Papote est arrêté. Photos, vidéos et messages restent ici quelque temps : téléchargez-les depuis la page Photos.";
+const BANDEAU_ARRETE = "L'abonnement Papote est arrêté. Photos, vidéos et messages restent ici quelque temps\u00a0: téléchargez-les depuis la page Photos.";
 
 // Commande annulée avant que la tablette arrive (families/{fid}.colis « annulee », functions/colis-famille.js) :
 // aucune tablette n'a jamais rien reçu, on ne parle ni d'elle ni de photos à télécharger.
@@ -12379,6 +12379,7 @@ function abonnerMembres() {
   stopMembers?.();
   clearTimeout(relanceMembres);
   membresDuCache = true;
+  attendreMiseAJour();
   const fid = session.fid;
   let pret;
   membresServeur = new Promise((ok) => { pret = ok; });
@@ -12596,17 +12597,18 @@ function renderTabletChip() {
   const chip = $('tablet-chip');
   const t = targetTablet();
   if (!t?.lastOnline) { chip.hidden = true; return; }
-  // Tant que le serveur n'a pas confirmé (retour sur l'app), pas de rouge.
-  const enLigne = tabletteEnLigne() || membresDuCache;
+  // Tant que le serveur n'a pas confirmé (retour sur l'app), ni rouge ni vert : gris, on ne sait pas encore.
+  const enLigne = tabletteEnLigne();
+  const pasSure = !enLigne && membresDuCache;
   const b = t.battery || {};
   const parSim = !t.wifi?.ssid && !!t.sim;
   const niveau = Number.isFinite(b.level) ? Math.max(0, Math.min(100, b.level)) : null;
   const bas = niveau !== null && niveau < 15 && !b.charging;
-  chip.className = `tablet-chip${enLigne ? '' : ' off'}`;
-  chip.innerHTML = `<span class="chip-part${enLigne ? ' ok' : ' bad'}"><svg><use href="#${parSim ? 'i-signal' : 'i-wifi'}"/></svg></span>`
+  chip.className = `tablet-chip${enLigne ? '' : pasSure ? ' pas-sure' : ' off'}`;
+  chip.innerHTML = `<span class="chip-part${enLigne ? ' ok' : pasSure ? '' : ' bad'}"><svg><use href="#${parSim ? 'i-signal' : 'i-wifi'}"/></svg></span>`
     + (b.charging ? '<span class="chip-part ok"><svg><use href="#i-plug"/></svg></span>' : '')
     + (niveau !== null ? `<span class="chip-part${bas ? ' bad' : ''}"><span class="batt"><span style="width:${niveau}%"></span></span>${niveau} %</span>` : '');
-  chip.setAttribute('aria-label', `État de la tablette : ${enLigne ? 'en ligne' : 'hors ligne'}${b.charging ? ', en charge' : ''}${niveau !== null ? `, batterie ${niveau} %` : ''}`);
+  chip.setAttribute('aria-label', `État de la tablette : ${enLigne ? 'en ligne' : pasSure ? 'mise à jour…' : 'hors ligne'}${b.charging ? ', en charge' : ''}${niveau !== null ? `, batterie ${niveau} %` : ''}`);
   chip.hidden = false;
 }
 
@@ -13247,6 +13249,18 @@ function texteFin(eteinte) {
   return null;
 }
 
+// La réponse du serveur tarde vraiment : plus de 3 s qu'on l'attend, et le téléphone a du réseau.
+const MISE_A_JOUR_MS = 3000;
+let attenteDepuis = 0; // posé par abonnerMembres et au retour du réseau
+let attenteTimer = null;
+function attendreMiseAJour() {
+  attenteDepuis = Date.now();
+  clearTimeout(attenteTimer);
+  attenteTimer = setTimeout(() => { if (session && membresDuCache) renderActivity(); }, MISE_A_JOUR_MS + 50);
+}
+const miseAJourLongue = () => $('hors-ligne-bandeau').hidden && Date.now() - attenteDepuis >= MISE_A_JOUR_MS;
+new MutationObserver(() => { attendreMiseAJour(); if (session) renderActivity(); }).observe($('hors-ligne-bandeau'), { attributes: true, attributeFilter: ['hidden'] });
+
 function renderActivity() {
   renderTabletChip();
   renderCallTile(); // « Tablette hors ligne » suit la pastille, minute par minute
@@ -13282,6 +13296,11 @@ function renderActivity() {
     el.classList.add('calme');
     el.textContent = fin;
     el.hidden = !fin;
+  } else if (now - online > enLigneMs() && membresDuCache && !miseAJourLongue()) {
+    // Retour sur l'appli : la réponse arrive presque toujours en moins de 3 s. La phrase passait en un éclair et faisait
+    // sauter toutes les tuiles. Sans réseau, « Pas de connexion » est déjà écrit en haut (31/12). La pastille, elle, est grise.
+    el.hidden = true;
+    return;
   } else if (now - online > enLigneMs() && membresDuCache) {
     // Données pas encore confirmées par le serveur (retour sur l'app) : on ne crie pas au loup.
     // Point bleu (Tanguy, 10/12) : le vert veut dire « tout va bien », et on ne le sait pas encore.

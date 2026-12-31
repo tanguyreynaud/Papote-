@@ -4149,3 +4149,17 @@ body.abo-pause #view-home > #abo-banner:not([hidden]) { flex: 1 0 auto; }
 @media (max-width: 345px) { #badges-liste > .join-card.af { padding-right: 98px; } #badges-liste > .join-card.af .small { padding-right: 8px; } }
 /* Pas de connexion : le bandeau prend sa place en haut, l'accueil se mettait à défiler dans le vide. */
 body:has(#hors-ligne-bandeau:not([hidden])) #view-home:not([hidden]):has(> .tiles.souple:not(.serre)) { min-height: calc(100dvh - 64px); }
+
+/* ---------- Accueil, 2e passe du 31/12 ---------- */
+/* Tablette hors ligne, ou état pas encore reçu : prise et batterie datent d'avant, elles ne restent plus en vert ni en noir. */
+.tablet-chip:is(.off, .pas-sure) .chip-part { color: var(--muted); }
+.tablet-chip.off .chip-part:first-child { color: var(--danger); }
+/* Android étroit (360) : « Appel vidéo » tient sur une ligne à côté de son icône, comme les autres. */
+@media (min-width: 341px) and (max-width: 374px) {
+  #view-home > .tiles.tiles.souple:not(.serre, .cases-hautes) > .tile { gap: 7px; padding-inline: 8px; letter-spacing: -.02em; }
+  #view-home > .tiles.tiles.souple:not(.serre, .cases-hautes) > .tile > .tile-icon { width: 38px; height: 38px; }
+}
+/* Abonnement arrêté : les deux tuiles d'appel étaient estompées en entier, texte compris (la règle qui devait l'éviter perdait
+   contre la liste, plus précise). Seule l'icône s'estompe, comme voulu ; le texte se lit en clair et en sombre. */
+body.abo-arrete #view-home .tiles :is(#tile-phone, #tile-call) { opacity: 1; }
+body.abo-arrete #view-home .tiles :is(#tile-phone, #tile-call) :is(span, small) { color: var(--grise); }
