@@ -14,6 +14,7 @@
 
 const { HttpsError } = require('firebase-functions/v2/https');
 const { FieldValue, Timestamp } = require('firebase-admin/firestore');
+const { deOuD } = require('./mail');
 
 const { nomDonne } = require('./nom-famille');
 
@@ -134,7 +135,7 @@ function brancher(deps) {
     if (r.reprise && r.fid && notifier) {
       await notifier(r.fid, [r.reprise], {
         type: 'alerte', titre: `${prenom} a repris l'installation`, fid: r.fid,
-        texte: `L'installation de la tablette${r.nomFamille ? ` de ${r.nomFamille}` : ''} continue sur son téléphone. Vous restez responsable de la famille.`,
+        texte: `L'installation de la tablette${r.nomFamille ? ` ${deOuD(r.nomFamille)}${r.nomFamille}` : ''} continue sur son téléphone. Vous restez responsable de la famille.`,
       }).catch((e) => logger.error(`Installation ${code} : premier proche non prévenu`, e.message));
     }
     return { etat: r.etat, ...(r.fid !== undefined ? { fid: r.fid } : {}), ...(r.par !== undefined ? { par: r.par } : {}) };

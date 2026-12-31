@@ -41,6 +41,7 @@
 
 const { FieldValue, FieldPath, Timestamp } = require('firebase-admin/firestore');
 const mail = require('./mail');
+const { deOuD } = mail;
 
 // La seule constante : sans réseau depuis 2 h → Tanguy est prévenu.
 const DELAI_MS = 2 * 3600_000;
@@ -126,8 +127,8 @@ const cle = (fid, uid) => `${fid}_${uid}`;
 function lignesAFaire(doc) {
   const pannes = Object.values((doc && doc.pannes) || {}).filter((p) => p && ms(p.depuis));
   return pannes.sort((a, b) => ms(a.depuis) - ms(b.depuis)).map((p) => {
-    if (p.motif === 'bloquee') return `Carte SIM bloquée depuis le ${heure(ms(p.depuis))} : tablette ${p.ref ? `${p.ref} ` : ''}de ${p.nom || 'Mamie'}. ${CONSIGNE[p.code] || CONSIGNE.verrouillee}`;
-    const qui = `tablette ${p.ref ? `${p.ref} ` : ''}de ${p.nom || 'Mamie'}${p.operateur ? ` (${p.operateur})` : ''}`;
+    if (p.motif === 'bloquee') return `Carte SIM bloquée depuis le ${heure(ms(p.depuis))} : tablette ${p.ref ? `${p.ref} ` : ''}${deOuD(p.nom || 'Mamie')}${p.nom || 'Mamie'}. ${CONSIGNE[p.code] || CONSIGNE.verrouillee}`;
+    const qui = `tablette ${p.ref ? `${p.ref} ` : ''}${deOuD(p.nom || 'Mamie')}${p.nom || 'Mamie'}${p.operateur ? ` (${p.operateur})` : ''}`;
     return p.motif === 'antennes'
       ? `Carte SIM sans antenne de son réseau depuis le ${heure(ms(p.depuis))} : ${qui}. Aucune antenne ${p.hote || ''} chez le client, redémarrer n'y fera rien : changer de carte SIM (autre réseau)`
       : `Carte SIM hors service depuis le ${heure(ms(p.depuis))} : ${qui}. Elle a déjà redémarré seule : appeler le client (retirer et remettre la carte), sinon changer de carte`;
