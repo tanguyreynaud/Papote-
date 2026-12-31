@@ -969,17 +969,15 @@ function changements(data, depart = {}) {
   return Object.fromEntries(Object.entries(champs)
     .filter(([c]) => { const lot = [QUAND, NAISSANCE].find((l) => l.includes(c)); return lot ? lot.some(change) : change(c); }));
 }
-// Déjà confirmé (ou vu à l'heure) aujourd'hui, puis remis à plus tard dans la journée : la tablette le tient pour fait
-// et ne sonnera pas. Rend le mot à dire, sinon null.
+// Médicament (ou autre) déjà confirmé aujourd'hui, puis remis à plus tard dans la journée : la tablette ne le redemande
+// pas (jamais deux prises, tablette.js, confirmReminder). Rend le mot à dire, sinon null. Un rendez-vous, ou un rappel
+// pas confirmé, sonne à sa nouvelle heure (tablette 2.99.155).
 function neSonneraPlusAujourdhui(avant, data) {
   const auj = paris(0);
   const apres = { ...avant, ...data };
   if (apres.time <= auj.heure || !(apres.repeat === 'once' ? apres.date === auj.cle : tombeLe(apres, auj.cle, auj.semaine))) return null;
-  if (avant.time === apres.time || enPause(apres)) return null;
-  const confirme = (avant.lastAck || '').startsWith(auj.cle);
-  const vu = (avant.lastSeen || '').startsWith(auj.cle) && avant.lastSeen.slice(11) >= avant.time;
-  if (!confirme && !vu) return null;
-  return `${session.family.name} a déjà ${confirme ? 'confirmé' : 'vu'} ce rappel aujourd'hui. Il ne sonnera donc pas aujourd'hui à ${heureFr(apres.time)}. Au besoin, ajoutez un nouveau rappel.`;
+  if (avant.time === apres.time || avant.kind === 'rdv' || enPause(apres) || !(avant.lastAck || '').startsWith(auj.cle)) return null;
+  return `${session.family.name} a déjà confirmé ce rappel aujourd'hui. Il ne sonnera donc pas aujourd'hui à ${heureFr(apres.time)}. Au besoin, ajoutez un nouveau rappel.`;
 }
 
 // Doublons d'anniversaire : même prénom (sans accents ni majuscules) ou même jour et même mois, y compris
