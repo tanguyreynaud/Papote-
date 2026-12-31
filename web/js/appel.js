@@ -529,6 +529,8 @@ async function verifierVideoEnvoyee(pc, sent, cid) {
     }
     return r;
   };
+  // La tablette de démonstration ne demande pas l'image du proche (tablette-demo.js) : rien ne part, c'est voulu.
+  if (pc.getTransceivers().some((x) => x.receiver.track.kind === 'video' && x.currentDirection === 'recvonly')) return;
   try {
     const r = await lire();
     let remplace = false;
