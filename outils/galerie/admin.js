@@ -335,6 +335,14 @@ function arretPrevu() {
   return { ...g, commandes: g.commandes.map((c) => (c.id === 'CMD-GH78' ? { ...c, resiliationLe: il(-27) } : c)) };
 }
 
+// Argent (31/12) : paiement repris par la banque, et paiement à vérifier avant l'envoi.
+function argentAFaire() {
+  const g = gestionDonnees({});
+  return { ...g, commandes: g.commandes.map((c) => (c.id === 'CMD-GH78'
+    ? { ...c, contestations: [{ id: 'dp_1', montant: 2990, motif: 'fraudulent', le: il(-40), issue: 'perdue' }], contestationAFaire: `Paiement repris par la banque : ${c.nom} doit encore 29,90 €, l'appeler` }
+    : c.id === 'CMD-AB12' ? { ...c, alerteFraude: { raisons: ['Stripe juge ce paiement risqué', 'adresse de livraison loin de la carte'], le: il(-1) } } : c)) };
+}
+
 // Tablette à récupérer : Papote a noté qu'il la récupère en main propre (admin seulement, 31/10).
 function retourEnMain() {
   const g = gestionDonnees({});
@@ -617,6 +625,8 @@ const SCENES = [
   { groupe: 'Commandes', titre: 'Commande en route, colis revenu jamais retiré : « Colis revenu (jamais retiré) »', page: '#commande/CMD-RX31', tailles: ['pc'], donnees: () => donnees(), faire: toucher('[aria-label^="Actions pour la commande"]') },
   { groupe: 'Commandes', titre: 'Commande en service', page: '#commande/CMD-GH78', tailles: ['pc', 'tel'], plein: true, donnees: () => donnees() },
   { groupe: 'Commandes', titre: 'Commande en service, paiement en retard', page: '#commande/CMD-IM90', tailles: ['pc'], plein: true, donnees: () => donnees() },
+  { groupe: 'Commandes', titre: 'Commande : paiement contesté à la banque', page: '#commande/CMD-GH78', tailles: ['pc', 'tel'], plein: true, donnees: () => donnees({ donnees: argentAFaire() }) },
+  { groupe: 'Commandes', titre: 'Commande : paiement à vérifier avant l’envoi', page: '#commande/CMD-AB12', tailles: ['pc', 'tel'], plein: true, donnees: () => donnees({ donnees: argentAFaire() }) },
   { groupe: 'Commandes', titre: 'Commande résiliée, tablette à récupérer', page: '#commande/CMD-RS45', tailles: ['pc'], plein: true, donnees: () => donnees() },
   { groupe: 'Commandes', titre: 'Commande offerte', page: '#commande/CMD-OF01', tailles: ['pc'], plein: true, donnees: () => donnees() },
   { groupe: 'Commandes', titre: 'Commande annulée et remboursée', page: '#commande/CMD-AN77', tailles: ['pc'], plein: true, donnees: () => donnees() },
