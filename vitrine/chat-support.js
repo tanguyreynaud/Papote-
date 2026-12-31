@@ -1402,7 +1402,7 @@
             // Danger possible : ce qui se passe, puis le 15, sans inviter à attendre (Tanguy 29/12).
             var constat = d.coupure ? 'Je n\'arrive pas à vous répondre, la connexion semble coupée.' : 'Je suis indisponible pour le moment.';
             entree = { role: 'assistant', erreur: true, t: Date.now(), content: constat + (parleDeDanger() ? parleDeDanger()
-              : d.coupure ? ' Réessayez dans un instant.' : ' Réessayez dans quelques minutes, ou écrivez-nous : nous répondons vite.') };
+              : d.coupure ? ' Réessayez dans un instant.' : ' Réessayez dans quelques minutes, ou écrivez-nous : nous répondons sous 48 h.') };
             if (!d.coupure) entree.indispo = true;
           }
           historique.push(entree);
