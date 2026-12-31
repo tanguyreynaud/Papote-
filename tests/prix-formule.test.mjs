@@ -40,6 +40,7 @@ test('sur la box : aucun SMS ni appel téléphonique promis pour le SOS, et le c
   assert.match(box.aide, /ni SMS ni appel téléphonique/);
   assert.match(box.aide, /box est en panne.*ne peut pas partir/);
   assert.match(gesteArrivee(true), /code Wi-Fi de la box/);
+  for (const box of [true, false]) assert.match(gesteArrivee(box), /3\ssecondes sur le bouton d'allumage/); // elle voyage éteinte (31/12)
   assert.doesNotMatch(gesteArrivee(false), /Wi-Fi/);
   for (const t of [box.option, box.aide, textesSos(false).option, textesSos(false).aide]) assert.match(t, /15 ou (le )?112/);
 });

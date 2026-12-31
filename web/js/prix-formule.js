@@ -19,9 +19,8 @@ export function questionReprise(formule, rembourse = '') {
 // à entrer au premier allumage. Les phrases qui le disent autrement étaient fausses pour ces familles (24/12).
 export const surBox = (abo) => abo?.formule === 'wifi';
 
-/** Fin des phrases « La tablette est en route / arrivée » de l'accueil. */
-export const gesteArrivee = (box) => (box ? 'branchez-la et entrez le code Wi-Fi de la box : elle retrouve la famille toute seule.'
-  : 'branchez-la : elle retrouve la famille toute seule.');
+/** Fin des phrases « La tablette est en route / arrivée » de l'accueil. Elle voyage éteinte : la brancher ne l'allume pas. */
+export const gesteArrivee = (box) => `branchez-la, puis appuyez 3\u00a0secondes sur le bouton d'allumage${box ? ' et entrez le code Wi-Fi de la box' : ''} : elle retrouve la famille toute seule.`;
 
 /** Ce que fait le bouton SOS : dans « Les options », dans « Ordre d'appel et SOS » et dans l'Aide. */
 export function textesSos(box) {
