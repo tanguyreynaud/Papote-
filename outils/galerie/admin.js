@@ -99,7 +99,7 @@ function gestionDonnees(o = {}) {
     { id: 'S5', operateur: 'Lyca', numero: '07 51 00 11 22', iccid: '8933150000000005', statut: 'suspendue', prix: 499, go: 1, tablette: 'T-007', depense: 'D-S4' },
     { id: 'S6', operateur: 'Cdiscount Mobile', iccid: '8933010000000006', statut: 'stock', prix: 199, go: 1, activerAvant: il(-20) },
     { id: 'S7', operateur: 'Lyca', numero: '07 00 00 00 07', iccid: '8933150000000007', statut: 'resiliee', prix: 499, go: 1, depense: 'D-S1' },
-    { id: 'S8', operateur: 'Lyca', numero: '07 12 12 12 12', iccid: '8933150000000008', statut: 'active', prix: 499, go: 1, activation: il(3), prochaineRecharge: il(-27) },
+    { id: 'S8', operateur: 'Lyca', numero: '07 12 12 12 12', iccid: '8933150000000008', statut: 'active', prix: 499, go: 1, activation: il(3), prochaineRecharge: il(-27), aSortirDe: { ref: 'T-009', le: il(3) } },
   ];
   const depenses = [
     { id: 'D-A0', date: il(80), categorie: 'tablettes', fournisseur: 'Cdiscount', libelle: '8 Blackview Tab 60 Pro', montant: 103992, quantite: 8, pieces: [{ nom: 'facture.pdf', chemin: 'x', type: 'application/pdf', le: il(80) }] },
@@ -335,6 +335,23 @@ function donneesSim(sim) {
   const g = gestionDonnees({});
   return donnees({ donnees: { ...g, commandes: g.commandes.map((c) => (c.id === 'CMD-AB12'
     ? { ...c, proche: { ...c.proche, reseaux: { bouygues: 'CL', free: sim ? 'BC' : null }, sim } } : c)) } });
+}
+
+// Carte déjà payée, sortie d'une tablette mise de côté : proposée avant une neuve du même réseau (Tanguy 31/12).
+function donneesSimAReutiliser() {
+  const g = gestionDonnees({});
+  return donnees({ donnees: { ...g,
+    commandes: g.commandes.map((c) => (c.id === 'CMD-AB12' ? { ...c, proche: { ...c.proche, reseaux: { bouygues: 'BC' }, sim: { reseau: 'bouygues', carte: 'Bouygues' } } } : c)),
+    sims: [...g.sims,
+    { id: 'S10', operateur: 'Bouygues Telecom', iccid: '8933200000000010', statut: 'stock', prix: 999, go: 5 },
+    { id: 'S11', operateur: 'Bouygues Telecom', numero: '07 66 55 44 33', iccid: '8933200000000011', statut: 'active', prix: 999, go: 5, activation: il(40), aSortirDe: { ref: 'T-009', le: il(2) } }] } });
+}
+
+// Tablette cassée remplacée, qui revient sans commande : « Elle est revenue » libère sa carte SIM (31/12).
+function donneesRemplaceeEnRetour() {
+  const g = gestionDonnees({});
+  return donnees({ donnees: { ...g, stock: [...g.stock,
+    { id: 'T-014', ref: 'T-014', numero: 'BV60P-0014', modele: 'Blackview Tab 60 Pro', etat: 'en-retour', remplaceePour: 'CMD-GH78', prixAchat: 12999, acheteeLe: il(120), creeLe: il(120) }] } });
 }
 
 // Commande à envoyer dont la préparation est déjà entamée (étape où reprendre, étapes faites).
@@ -615,6 +632,7 @@ const SCENES = [
 
   { groupe: 'Commandes', titre: 'Commandes : à envoyer', page: '#envois', tailles: ['pc', 'tel'], plein: true, donnees: () => donnees() },
   { groupe: 'Commandes', titre: 'Préparer l’envoi : 1 sur 5, la tablette', page: '#envois', tailles: ['pc', 'tel'], plein: true, donnees: () => donnees(), faire: toucher('text=Préparer l\'envoi') },
+  { groupe: 'Commandes', titre: 'Préparer l’envoi : carte SIM déjà payée proposée d’abord', page: '#envois', tailles: ['pc', 'tel'], plein: true, donnees: () => donneesSimAReutiliser(), faire: toucher('text=Préparer l\'envoi') },
   { groupe: 'Commandes', titre: 'Préparer l’envoi : 2 sur 5, la carte SIM', page: '#envois', tailles: ['pc', 'tel'], plein: true, donnees: () => avecPreparation(1, ['mode', 'tablette']), faire: toucher('text=Reprendre la préparation') },
   { groupe: 'Commandes', titre: 'Préparer l’envoi : 3 sur 5, relier et éteindre', page: '#envois', tailles: ['pc', 'tel'], plein: true, donnees: () => avecPreparation(2, ['mode', 'tablette', 'sim', 'sim-installer', 'operateur']), faire: toucher('text=Reprendre la préparation') },
   { groupe: 'Commandes', titre: 'Préparer l’envoi : 4 sur 5, le colis', page: '#envois', tailles: ['pc', 'tel'], plein: true, donnees: () => avecPreparation(3, ['mode', 'tablette', 'sim', 'sim-installer', 'operateur', 'famille', 'eteindre']), faire: toucher('text=Reprendre la préparation') },
@@ -773,6 +791,7 @@ const SCENES = [
   { groupe: 'Stock', titre: 'Carte SIM : promo qui finit dans 12 jours, renouvellement automatique', page: '#sim/S3', tailles: ['pc'], plein: true, donnees: () => donnees() },
   { groupe: 'Stock', titre: 'Carte SIM suspendue', page: '#sim/S5', tailles: ['pc'], plein: true, donnees: () => donnees() },
   { groupe: 'Stock', titre: 'Carte SIM en stock, à activer', page: '#sim/S6', tailles: ['pc'], plein: true, donnees: () => donnees() },
+  { groupe: 'Stock', titre: 'Tablette remplacée, en retour sans commande', page: '#tablette/T-014', tailles: ['pc', 'tel'], plein: true, donnees: () => donneesRemplaceeEnRetour() },
   { groupe: 'Stock', titre: 'Carte SIM active reliée à aucune tablette, sans achat', page: '#sim/S8', tailles: ['pc'], plein: true, donnees: () => donnees() },
   { groupe: 'Stock', titre: 'Nouvelle carte SIM', page: '#sim/nouvelle', tailles: ['pc'], plein: true, donnees: () => donnees() },
   { groupe: 'Stock', titre: 'Article : entrées et sorties', page: '#accessoire/X1', tailles: ['pc', 'tel'], donnees: () => donnees() },
