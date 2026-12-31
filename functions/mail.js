@@ -1044,8 +1044,8 @@ function retourTablette({ nom, formule, avant, retractation, montant, deces }) {
       : 'Votre abonnement est terminé, merci de votre confiance. <b>Il reste à nous renvoyer la tablette prêtée</b>, en trois gestes :',
     { etapes: etapesRetourQr(formule) },
     { encadre: `Date limite : <b>${dateEnClair(avant)}</b>.${retractation != null && retractation > 0
-      ? ` Dès que la tablette nous parvient, nous vous remboursons <b>${euros(retractation)}</b> sur votre compte.`
-      : montant ? ` Sans retour à cette date, ${euros(montant)} seront prélevés sur votre compte.` : ''}` },
+      ? ` Dès que la tablette nous parvient, nous vous remboursons <b>${euros(retractation)}</b> sur votre compte.${montant ? ` Sans retour à cette date, <b>${euros(montant)}</b> seront prélevés.` : ''}`
+      : montant ? ` Sans retour à cette date, <b>${euros(montant)}</b> seront prélevés sur votre compte.` : ''}` },
     (retractation != null && retractation > 0) || !montant ? null : manquantsDits(formule),
   ], APPLI_RETOUR);
 }
@@ -1257,7 +1257,7 @@ function rappelRestitution({ nom, formule, avant, lien, qr, montant, deces }) {
   }
   return message('Pensez à nous rendre la tablette Papote', [
     bonjour(nom),
-    { encadre: `<b>Nous n'avons pas encore reçu la tablette.</b> Déposez-la dans un point relais Mondial Relay avant le <b>${dateEnClair(avant)}</b>${montant ? ` : sans retour à cette date, ${euros(montant)} seront prélevés sur votre compte` : ''}.` },
+    { encadre: `<b>Nous n'avons pas encore reçu la tablette.</b> Déposez-la dans un point relais Mondial Relay avant le <b>${dateEnClair(avant)}</b>${montant ? ` : sans retour à cette date, <b>${euros(montant)}</b> seront prélevés sur votre compte` : ''}.` },
     lien ? `Votre ${qr ? 'QR code' : 'bon'} de retour est disponible avec le bouton ci-dessous. Le retour est offert.` : 'Pour obtenir le QR code de retour (le retour est offert) :',
     lien ? null : { etapes: etapesRetourQr(formule) },
     { petit: 'Si vous avez déjà déposé le colis, ne tenez pas compte de ce message.' },
