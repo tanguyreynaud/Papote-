@@ -3505,7 +3505,7 @@ function zipOublier() {
 // Les phrases suivent le moment de la journée (messages-rapides.js). Posées à l'ouverture de la page et au retour sur
 // l'appli, jamais pendant qu'on regarde : un bouton ne change pas de texte sous le doigt.
 function poserMessagesRapides() {
-  const phrases = messagesRapides(session?.family?.veille);
+  const phrases = messagesRapides(session?.family);
   document.querySelectorAll('.quick-msg').forEach((b, i) => { b.textContent = phrases[i]; });
 }
 document.addEventListener('visibilitychange', () => {
