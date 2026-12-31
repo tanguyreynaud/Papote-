@@ -523,6 +523,8 @@ test('Rappel d\'une seule fois, aujourd\'hui : l\'heure proposée est à venir, 
   // Aujourd'hui choisi quand même à cette heure-là : la première minute à venir.
   await julie.page.fill('#rem-date', jour(0));
   assert.strictEqual(await heure(), '23:25');
+  // Essai joué l'après-midi ou le soir : 14 h 22 est avant l'heure du serveur, Firestore le note. Rien d'autre n'est toléré.
+  banc.tolerer(julie, /Detected an update time that is in the future/);
 });
 
 // 2e passe par écran, 31/12 : ce qui trompait sans rien dire.
