@@ -3144,6 +3144,13 @@ exports.gestionCommande = onCall({ secrets: [STRIPE_SECRET, MAIL_MOT_DE_PASSE] }
     await snap.ref.update({ 'restitution.mainPropreLe': main ? FieldValue.serverTimestamp() : FieldValue.delete() });
     return { ok: true, main };
   }
+  // { action: 'corrigerEmail', email } : faute de frappe dans l'adresse donnée à la commande (adresse-client.js).
+  if (request.data.action === 'corrigerEmail') {
+    return require('./adresse-client').corriger({
+      db: db(), auth: admin.auth(), stripe: snap.get('stripeCustomerId') ? stripe() : null, commandeId: commande,
+      saisie: request.data.email, qui: request.auth.token.email || request.auth.uid, logger,
+    });
+  }
   // { action: 'paiementVerifie' } : « C'est vérifié » sur un paiement douteux (fausses-commandes.js).
   if (request.data.action === 'paiementVerifie') {
     if (!snap.get('alerteFraude')) throw new HttpsError('failed-precondition', 'Rien à vérifier sur cette commande.');

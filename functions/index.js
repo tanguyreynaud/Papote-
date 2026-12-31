@@ -3051,6 +3051,17 @@ async function prevenirPapote(titre, snap, detail) {
   }
 }
 
+// Ce que dit l'e-mail « commande confirmée » (au paiement, ou renvoyé à l'adresse corrigée).
+async function infosConfirmation(premier, code) {
+  const infos = { nom: premier.nom, code, relais: premier.livraison, proche: premier.proche || null, formule: premier.formule, delai: premier.delai,
+    dejaInstallee: !!(premier.preparation && premier.preparation.recuPar === 'déjà installée'), reprise: premier.reprise === true,
+    codePromo: premier.codePromo || null, payeAujourdhui: premier.payeAujourdhui };
+  // Famille préparée : le lien de l'e-mail ouvre l'appli avec le code famille (l'invitation à son e-mail suffit d'habitude).
+  const lien = await lienDirectPayeur(premier);
+  if (lien) infos.famille = lien;
+  return infos;
+}
+
 // E-mails « commande confirmée » au client et « nouvelle commande » à Papote, une seule fois
 // (Stripe peut renvoyer le même événement). Un échec d'envoi ne fait pas échouer le paiement.
 const EMAIL_PAPOTE = 'contact@mapapote.fr';
@@ -3063,12 +3074,7 @@ async function confirmerCommande(ref, email, code) {
   });
   if (!premier) return;
   await compterEtape('paye').catch((e) => logger.warn('Statistiques', e.message));
-  const infos = { nom: premier.nom, code, relais: premier.livraison, proche: premier.proche || null, formule: premier.formule, delai: premier.delai,
-    dejaInstallee: !!(premier.preparation && premier.preparation.recuPar === 'déjà installée'), reprise: premier.reprise === true,
-    codePromo: premier.codePromo || null, payeAujourdhui: premier.payeAujourdhui };
-  // Famille préparée : le lien de l'e-mail ouvre l'appli avec le code famille (l'invitation à son e-mail suffit d'habitude).
-  const lien = await lienDirectPayeur(premier);
-  if (lien) infos.famille = lien;
+  const infos = await infosConfirmation(premier, code);
   const envois = [envoyerMail(EMAIL_PAPOTE, mail.nouvelleCommande({ ...infos, email, telephone: premier.telephone, commande: ref.id }))];
   if (email) envois.push(envoyerMail(email, mail.commandeConfirmee(infos)));
   const resultats = await Promise.allSettled(envois);
@@ -4271,6 +4277,15 @@ async function adresseCorrigee(event, avant, apres) {
     if (apres.mailErreur) await event.data.after.ref.update({ mailErreur: FieldValue.delete(), mailErreurLe: FieldValue.delete() });
   } catch (e) {
     logger.warn(`Commande ${event.params.id} : e-mails perdus de l'ancienne adresse non réglés`, e.message);
+  }
+  // Corrigée dans l'admin (adresse-client.js) : la confirmation, jamais reçue, repart à la bonne adresse, avec son bouton.
+  const le = (c) => (c.emailCorrige && c.emailCorrige.le) || null;
+  if (!le(apres) || le(avant) === le(apres)) return;
+  try {
+    await envoyerMail(apres.email, mail.commandeConfirmee(await infosConfirmation(apres, apres.code ? regles.afficherCode(apres.code) : null)));
+  } catch (e) {
+    logger.error(`Commande ${event.params.id} : confirmation non partie à l'adresse corrigée`, e.message);
+    await event.data.after.ref.update({ mailErreur: e.message });
   }
 }
 
