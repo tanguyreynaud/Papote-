@@ -142,3 +142,129 @@ test('En grand : supprimer ferme la vidéo ; retirée par un autre pendant la qu
   await g.toast(julie, 'Cette vidéo a été retirée');
   await surLaListe(1);
 });
+
+// 3e passe du 31/12 : rien ne se montre par-dessus un plein écran. Mamie appelait, ou appuyait sur SOS, et l'écran restait
+// sur la vidéo. Et l'appli Android quittée pendant qu'un envoi continue gardait le son.
+const enregistrees = async (t, fid, n, secondes = 8) => {
+  const fichier = await g.video({ secondes, largeur: 360, hauteur: 640 });
+  const uid = (await g.liste(`families/${fid}/members`)).find((m) => m.role !== 'tablette').id;
+  await t.context.route(/essai\d\.webm/, (r) => r.fulfill({ contentType: 'video/webm', body: fichier.buffer }));
+  const refs = [];
+  for (let i = 0; i < n; i++) {
+    refs.push(await banc.s.db.collection(`families/${fid}/posts`).add({ type: 'video', text: 'Le vélo', authorUid: uid, authorName: 'Julie', thumb: '', mime: 'video/webm', duration: secondes, storagePath: `x/${i}`,
+      videoUrl: `https://firebasestorage.googleapis.com/v0/b/x/o/essai${i}.webm?alt=media`, createdAt: banc.s.Timestamp.fromMillis(Date.now() - (i + 1) * 3600_000) }));
+  }
+  return { refs, fichier };
+};
+test('Plein écran : un appel ou un SOS le quitte et fait taire la vidéo ; retirée par un autre proche : pas d\'écran noir', SANS_IPHONE, async () => {
+  const julie = await banc.telephone('Julie', { largeur: 390, hauteur: 740, android: true });
+  const { fid, tab } = await g.familleInstallee(julie, { email: 'julie.videos3@exemple.fr', prenom: 'Julie' });
+  const { refs } = await enregistrees(julie, fid, 1);
+  const p = julie.page;
+  await g.ouvrirTuile(julie, 'videos');
+  await p.locator('#videos .shot-frame').first().click();
+  const plein = async () => {
+    await p.evaluate(() => { const v = document.getElementById('viewer-video'); v.currentTime = 0; v.play().catch(() => {}); }); // finie entre-temps : depuis le début
+    await p.click('#viewer-plein');
+    await p.waitForFunction(() => document.fullscreenElement && !document.getElementById('viewer-video').paused);
+    await p.waitForTimeout(300);
+  };
+  const quitte = async (dessus) => {
+    await p.waitForFunction(() => !document.fullscreenElement, null, { timeout: 5000 });
+    await p.waitForTimeout(400);
+    assert.ok(await p.evaluate(() => document.getElementById('viewer-video').paused), 'la vidéo se tait');
+    if (dessus) assert.ok(await p.evaluate((s) => !!document.elementFromPoint(innerWidth / 2, innerHeight / 2)?.closest(s), dessus), `${dessus} se voit`);
+  };
+  const tablette = require('../tablette');
+  const mamie = await tablette.ouvrir(fid, tab);
+  await plein();
+  const cid = await tablette.appeler(mamie);
+  await p.waitForFunction(() => !document.getElementById('incoming').hidden, null, { timeout: 20_000 });
+  await quitte('#incoming');
+  await tablette.raccrocher(mamie, cid);
+  await p.locator('#incoming').waitFor({ state: 'hidden', timeout: 20_000 });
+
+  await plein();
+  const uidTab = (await g.liste(`families/${fid}/members`)).find((m) => m.role === 'tablette').id;
+  await banc.s.db.doc(`families/${fid}/members/${uidTab}`).update({ sos: { debut: Date.now(), fin: '', uid: '', nom: '' } });
+  await p.locator('.dialog-sos').waitFor({ state: 'visible' });
+  await quitte('.dialog-back');
+  await g.repondre(julie, 'Plus tard');
+
+  await plein();
+  await refs[0].delete();
+  await p.waitForFunction(() => document.getElementById('viewer').hidden);
+  await quitte();
+});
+
+test('Vidéo préparée : arrêtée par le téléphone elle repart ; sans image elle n\'est pas acceptée ; l\'aperçu se tait', SANS_IPHONE, async () => {
+  const julie = await banc.telephone('Julie', { largeur: 390, hauteur: 740, android: true });
+  await g.familleInstallee(julie, { email: 'julie.videos4@exemple.fr', prenom: 'Julie' });
+  const p = julie.page;
+  await g.ouvrirTuile(julie, 'videos');
+  await p.click('#view-videos .fab');
+  // Le navigateur n'en lit que le son : une image vide serait partie chez Mamie.
+  const son = await p.evaluate(async () => {
+    const ctx = new AudioContext();
+    const o = ctx.createOscillator();
+    const d = ctx.createMediaStreamDestination();
+    o.connect(d); o.start();
+    const r = new MediaRecorder(d.stream, { mimeType: 'audio/webm' });
+    const morceaux = [];
+    r.ondataavailable = (e) => morceaux.push(e.data);
+    const fin = new Promise((ok) => { r.onstop = ok; });
+    r.start();
+    await new Promise((ok) => { setTimeout(ok, 1000); });
+    r.stop();
+    await fin;
+    ctx.close();
+    return Array.from(new Uint8Array(await new Blob(morceaux).arrayBuffer()));
+  });
+  await p.setInputFiles('#in-video-gallery', { name: 'son.webm', mimeType: 'video/webm', buffer: Buffer.from(son) });
+  await p.locator('#post-status', { hasText: 'ne s\'ouvre pas' }).waitFor({ timeout: 10_000 });
+  banc.tolerer(julie, /image de la vidéo illisible/);
+
+  await p.evaluate(() => {
+    const play = HTMLMediaElement.prototype.play;
+    HTMLMediaElement.prototype.play = function () { window.enPreparation = this; return play.call(this); };
+  });
+  await p.setInputFiles('#in-video-gallery', await g.video({ secondes: 4 }));
+  await p.waitForFunction(() => window.enPreparation?.currentTime > 1);
+  await p.evaluate(() => window.enPreparation.pause()); // appel du téléphone en bandeau, casque débranché
+  await g.visible(julie, '#btn-send').waitFor({ timeout: 15_000 });
+
+  const parle = () => p.evaluate(() => !document.getElementById('video-preview').paused);
+  await p.click('#video-play');
+  await p.waitForFunction(() => document.getElementById('video-preview').currentTime > 0.1);
+  await p.click('#post-close');
+  await p.waitForTimeout(400);
+  assert.strictEqual(await parle(), false, 'pas de son derrière la question');
+  await g.repondre(julie, 'Continuer');
+});
+
+// Safari donnait à l'image de la vidéo toute la hauteur de l'écran : elle recouvrait les textes tant que la vidéo chargeait.
+test('En grand, vidéo qui charge : son image ne recouvre ni la légende ni les boutons', async () => {
+  const julie = await banc.telephone('Julie');
+  const { fid } = await g.familleInstallee(julie, { email: 'julie.videos5@exemple.fr', prenom: 'Julie' });
+  const p = julie.page;
+  const uid = (await g.liste(`families/${fid}/members`)).find((m) => m.role !== 'tablette').id;
+  const thumb = await p.evaluate(() => { const c = document.createElement('canvas'); c.width = 540; c.height = 960; c.getContext('2d').fillRect(0, 0, 540, 960); return c.toDataURL('image/jpeg'); });
+  let laisser;
+  const attendre = new Promise((r) => { laisser = r; });
+  await julie.context.route(/essai0\.webm/, async (r) => { await attendre; await r.abort().catch(() => {}); });
+  await banc.s.db.collection(`families/${fid}/posts`).add({ type: 'video', text: 'Le vélo', authorUid: uid, authorName: 'Julie', thumb, mime: 'video/webm', duration: 5, storagePath: 'x/0',
+    videoUrl: 'https://firebasestorage.googleapis.com/v0/b/x/o/essai0.webm?alt=media', createdAt: banc.s.Timestamp.now() });
+  await g.ouvrirTuile(julie, 'videos');
+  await p.locator('#videos .shot-frame').first().click();
+  await p.locator('#viewer-img').waitFor({ state: 'visible' });
+  await p.waitForTimeout(500);
+  const bas = await p.evaluate(() => document.getElementById('viewer-img').getBoundingClientRect().bottom);
+  const haut = await p.evaluate(() => document.querySelector('.viewer-barre').getBoundingClientRect().top);
+  assert.ok(bas <= haut + 1, `image jusqu'à ${bas}, barre à ${haut}`);
+  // 12 s sans rien : on le dit, avec « Réessayer ».
+  await p.locator('#viewer-caption .viewer-rate', { hasText: 'n\'arrive pas' }).waitFor({ timeout: 16_000 });
+  assert.ok(await p.locator('#viewer-caption button').isVisible());
+  await p.click('#viewer-close');
+  laisser();
+  banc.tolerer(julie, /essai0|ERR_|Failed to load|Load failed|access control/);
+});

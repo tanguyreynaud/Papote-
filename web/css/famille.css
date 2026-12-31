@@ -4337,6 +4337,9 @@ body:has(.dialog-back:not(.closing):not(.sous-appel)) .call-forfait { visibility
   border: 4px solid rgba(255, 255, 255, .45); border-top-color: #fff; border-radius: 50%; filter: drop-shadow(0 1px 4px rgba(0, 0, 0, .55));
   pointer-events: none; animation: spin .8s linear infinite, fade-in .3s .5s ease-out backwards;
 }
+/* Safari : « height: 100% » y vaut tout l'écran et non la place de l'image ; pendant que la vidéo se charge, son image
+   recouvrait les textes et « Télécharger » (31/12). Étirée dans sa case, elle garde la même place partout. */
+.viewer > :is(#viewer-img, [data-v="viewer-img"]) { height: auto; align-self: stretch; }
 /* Date et heure toujours entières (31/12 : « hier à 18… » sur 360 px) : l'état de la vidéo passe dessous s'il manque de la
    place, à gauche de la corbeille. Sous 350 px, les règles des petits téléphones. */
 @supports selector(:has(*)) { @media (min-width: 350px) {
