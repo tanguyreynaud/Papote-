@@ -3,7 +3,7 @@ import './page-a-jour.js'; // en premier : rien ne démarre sur une ancienne pag
 import { libelleFormule, questionReprise, surBox, gesteArrivee, textesSos } from './prix-formule.js';
 import './retour.js';
 import './vieux-navigateur.js';
-import { limiterGalerie, envoiCommence, envoiAvance, envoiFini, reglagesPuis, preparerVideoNative, dansAppliAndroid } from './appli-android.js';
+import { limiterGalerie, envoiCommence, envoiAvance, envoiFini, reglagesPuis, preparerVideoNative, dansAppliAndroid, sansTelechargement, enregistrerDansTelephone } from './appli-android.js';
 import { configurerAFaire, ouvrirConfigurer } from './configurer.js';
 import { moderationIci, chargerMasques, estMasque, sansMasques, masquer, surMasques, signaler } from './moderation.js';
 import { suivreSelecteur, libererCameras, noter } from './boite-noire.js';
@@ -2365,6 +2365,17 @@ $('viewer-save').addEventListener('click', async () => {
   $('viewer-save').disabled = true;
   try {
     const src = (video ? post.videoUrl : post.imageUrl) || await loadMedia(session.fid, post, video ? 'video' : 'image');
+    // Appli Android qui ne sait pas encore ranger un fichier : le navigateur du téléphone l'ouvre, et lui sait.
+    if (sansTelechargement()) {
+      if (!/^https:\/\//i.test(String(src))) { notice(`Pour l'enregistrer, ouvrez ${location.host} dans votre navigateur.`); return; }
+      toast(video ? 'La vidéo s\'ouvre dans votre navigateur. Touchez les trois points, puis « Télécharger ».' : 'La photo s\'ouvre dans votre navigateur. Appuyez longuement dessus pour l\'enregistrer.', 7000);
+      const a = document.createElement('a');
+      a.href = src;
+      document.body.append(a);
+      a.click();
+      a.remove();
+      return;
+    }
     let blob;
     try {
       blob = await (await fetch(src)).blob();
@@ -2381,7 +2392,8 @@ $('viewer-save').addEventListener('click', async () => {
     const file = new File([blob], `papote-${post.id}.${ext}`, { type: blob.type || (video ? 'video/mp4' : 'image/jpeg') });
     // Appli iPhone : le fichier passe par le téléchargement, que l'appli remet à la feuille de partage d'iOS
     // (« Enregistrer l'image », « Enregistrer dans Fichiers ») ; le partage web n'y est pas garanti.
-    if (isIos() && !inIosApp() && navigator.canShare?.({ files: [file] })) {
+    if (await enregistrerDansTelephone(file, file.name)) toast('Enregistré dans le téléphone');
+    else if (isIos() && !inIosApp() && navigator.canShare?.({ files: [file] })) {
       try {
         await navigator.share({ files: [file] });
       } catch (err) {
@@ -3222,6 +3234,7 @@ async function zipCharger() {
 
 function ouvrirZip() {
   if (!$('sheet-zip').hidden) return;
+  if (sansTelechargement()) { notice(`Pour tout télécharger, ouvrez ${location.host} dans votre navigateur.`); return; }
   zip$.ouvertLe = Date.now();
   $('sheet-zip').hidden = false;
   empiler({ page: 'photos', sheet: true });
@@ -3351,6 +3364,11 @@ function zipDirePret(m) {
   toast(!$('view-photos').hidden ? `${m.titre} est prêt : touchez « Prêt à enregistrer ».` : `${m.titre} est prêt : enregistrez-le depuis Photos, « Tout télécharger ».`, 5000);
 }
 function zipTelecharger(blob, nom) {
+  if (dansAppliAndroid()) {
+    enregistrerDansTelephone(blob, nom).then(() => toast('Enregistré dans le téléphone'),
+      (err) => { console.error(err); notice('Le fichier n\'a pas pu être enregistré. Vérifiez la place qui reste sur le téléphone.'); });
+    return;
+  }
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
   a.download = nom;
@@ -4246,25 +4264,28 @@ async function addVideoFile(file) {
   };
   try {
     // Appli Android : le téléphone prépare la vidéo lui-même, même Papote quittée (23/12). Sinon, la page (video.js).
+    // Fenêtre refermée : elle continue aussi (30/12 : elle était annulée, alors que l'appli disait « Gardé pour plus tard »).
     const natif = preparerVideoNative(file, MAX_VIDEO_SECONDS, session?.family?.name, (part) => {
-      if (!ici()) return false;
-      preparationVideo(part);
+      if (!vivant()) return false; // retirée ou envoi parti : le téléphone s'arrête
+      if (b.prep) b.prep.part = part;
+      if (ici()) preparationVideo(part);
       return true;
     });
     if (natif) {
       const apercu = await apercuVideo(file, MAX_VIDEO_SECONDS).catch(() => null);
-      if (apercu) montrer(apercu.thumb); else montrer(null);
+      montrer(apercu ? apercu.thumb : null);
       // Échec du téléphone (format qu'il ne sait pas lire) : la page la prépare elle-même, comme avant.
-      const blob = await natif.catch((e) => (/feuille/.test(e?.message || '') ? Promise.reject(e) : null));
-      if (!ici()) return;
+      const blob = await natif.catch(() => null);
+      if (!vivant()) return;
       if (blob) {
-        pendingVideo = { blob, mime: 'video/mp4', thumb: apercu?.thumb || '', duration: apercu?.duration || 0 };
-        oublierApercuVideo();
-        $('video-preview').src = URL.createObjectURL(blob);
-        setStatus('');
-        feuille.classList.remove('video-attend');
-        preparationVideo(null);
-        syncAddSheet();
+        b.video = { blob, mime: 'video/mp4', thumb: apercu?.thumb || '', duration: apercu?.duration || 0 };
+        b.le = Date.now();
+        if (ici()) {
+          pendingVideo = b.video;
+          oublierApercuVideo();
+          $('video-preview').src = URL.createObjectURL(blob);
+          setStatus('');
+        }
         return;
       }
     }
@@ -4295,15 +4316,15 @@ async function addVideoFile(file) {
     b.enCours = false;
     b.prep = null;
     b.toucher = null;
-  }
-  if (ici()) {
-    feuille.classList.remove('video-attend');
-    preparationVideo(null);
-    syncAddSheet();
-  } else if (vivant()) {
-    if (aDuContenu(b)) ecrireCommence(b, true);
-    else oublierCommence(b);
-    if (b.video && session) toast('Votre vidéo est prête. Touchez « Envoyer une vidéo » pour l\'envoyer.', 5000);
+    if (ici()) {
+      feuille.classList.remove('video-attend');
+      preparationVideo(null);
+      syncAddSheet();
+    } else if (vivant()) {
+      if (aDuContenu(b)) ecrireCommence(b, true);
+      else oublierCommence(b);
+      if (b.video && session) toast('Votre vidéo est prête. Touchez « Envoyer une vidéo » pour l\'envoyer.', 5000);
+    }
   }
 }
 
@@ -6682,6 +6703,9 @@ async function verifierAppelAttendu(cid) {
   setTimeout(() => { if (!currentCall && !callStarting) leaveCallScreen(); }, 2000);
 }
 function answerOnArrival(cid) {
+  // Déjà en communication (notification touchée après avoir décroché dans l'appli) : l'appel continue, sans que son
+  // écran repasse sur « Connexion… » avec l'image cachée et « Raccrocher » bloqué (30/12).
+  if (currentCall || callStarting) return;
   answerPending = cid;
   marquerPriseIci(cid); // la marque « je réponds » posée par l'autre écran ne doit pas cacher l'appel ici
   fenetresSousAppel();
@@ -7330,9 +7354,15 @@ navigator.serviceWorker?.addEventListener('message', (e) => {
 // un appel ou un envoi en cours. Service worker (message « appel-ouvert ») et applis Papote (window.papoteOuvrir).
 function ouvrirSansRecharger(url) {
   if (url && new URL(url, location.origin).searchParams.get('sonnerie') === 'ok') { sonnerieConfirmee(); return; }
-  // Notification d'une autre famille, l'appli déjà ouverte : on bascule dessus.
+  // Appel à prendre ou à rendre, l'appli ouverte mais pas encore dans la famille (page d'invitation, « Vos
+  // informations », chargement) : la page repart avec cet appel, comme à l'ouverture (30/12 : rien ne se passait).
+  if (url && !session && /[?&](appel|rappeler)=/.test(url) && isRealAccount(auth.currentUser)) { location.assign(url); return; }
+  // Notification d'une autre famille, l'appli déjà ouverte : on bascule dessus. Même si elle n'est pas dans la liste
+  // lue à l'ouverture (acceptée depuis, 30/12) : l'entrée relit ses familles, et reste dans une des siennes sinon.
   const famille = url && new URL(url, location.origin).searchParams.get('famille');
-  if (famille && session && famille !== session.fid && myFamilies.some((f) => f.fid === famille)) {
+  if (famille && session && famille !== session.fid) {
+    // En communication : changer de famille maintenant mélangeait l'écran d'appel et la famille suivante (30/12).
+    if (currentCall || callStarting) { toast('Un appel est en cours. Raccrochez, puis réessayez.'); return; }
     reglagesPending = url.includes('reglages');
     abonnementPending = url.includes('abonnement=1');
     envoyerPending = url.includes('envoyer=photo');
@@ -7360,7 +7390,8 @@ function ouvrirSansRecharger(url) {
 // Applis Android et iPhone (relecture 24/12, A8) : une notification touchée pendant que la page est affichée passe
 // par ici au lieu de recharger toute la page (qui coupait l'appel vidéo en cours). Vrai = fait ici ; faux = l'appli
 // recharge comme avant (connexion par lien, adresse inconnue, pas encore connecté).
-const PARAMS_SANS_RECHARGER = new Set(['famille', 'voir', 'envoyer', 'rappeler', 'sos', 'appel', 'sonnerie', 'abonnement']);
+// post (« Mamie a vu votre photo », réactions) et quand (SOS) manquaient : ces notifications rechargeaient tout (30/12).
+const PARAMS_SANS_RECHARGER = new Set(['famille', 'voir', 'post', 'envoyer', 'rappeler', 'sos', 'quand', 'appel', 'sonnerie', 'abonnement']);
 window.papoteOuvrir = (lien) => {
   try {
     const u = new URL(String(lien || ''), location.origin);
@@ -12331,6 +12362,12 @@ export function vcardTablette(nom, tel) {
 // la notification de téléchargement ou l'app Fichiers, présentes sur tous les Android. Ordinateur : le fichier seul.
 // ligne : où écrire la marche à suivre d'Android (la ligne de Mamie dans « La famille ») ; sinon la carte de l'accueil.
 function enregistrerContact(nom, tel, bouton, ligne = null) {
+  // Appli Android Papote : la fiche « Créer un contact » du téléphone, comme dans « Configurer votre téléphone ». Le
+  // fichier n'y arrive jamais (30/12 : le toucher ne faisait rien, et la marche à suivre parlait d'un fichier absent).
+  if (dansAppliAndroid() && typeof window.PapoteAndroid.contact === 'function') {
+    window.PapoteAndroid.contact(`${String(nom || 'Tablette').trim().slice(0, 50)} (Papote)`, `+33${String(tel).replace(/\D/g, '').slice(1)}`);
+    return;
+  }
   bouton.disabled = true;
   const mot = bouton.querySelector('span') || bouton; // bouton avec un dessin : seul son mot change
   const texte = mot.textContent;
@@ -14475,6 +14512,7 @@ async function entrerDansLAppli() {
   // base au lieu de six avant d'afficher la famille.
   let lectureSession = null;
   let illisible = null;
+  let urgent = false;
   try {
     const saved = savedFamilyId();
     const [completee, lues, invitationsLues] = await Promise.all([
@@ -14490,8 +14528,14 @@ async function entrerDansLAppli() {
     // un numéro déjà pris : la fiche existe, l'invitation est effacée ; serveur, lienFamille).
     fidFicheMoi = memberships.find((m) => m.member && m.member.role !== 'tablette')?.fid || '';
     inviteParEmail = invitationsLues.length > 0 || !!fidFicheMoi;
-    // Écran d'appel de l'app Android (WebView neuve, sans la fiche « Moi » du téléphone) : seulement l'appel.
-    if (!window.PapoteNatif && !connaitMoi(memberships)) { const commande = invitationsLues.find((inv) => inv.preparee); showMoi(commande?.prenom, commande?.telephone); return; }
+    const active = memberships.filter((m) => m.status !== 'pending');
+    // Un appel à prendre ou à rendre (notification touchée, écran d'appel de l'appli Android) passe avant tout : la
+    // page d'invitation d'une autre famille, un lien gardé ou un numéro à revoir le laissaient sonner derrière
+    // (30/12). Ils reviennent à l'ouverture d'après.
+    urgent = active.length > 0
+      && !!(window.PapoteNatif || answerPending || rappelerPending || appelerPending || currentCall || callStarting);
+    // « Vos informations » : jamais dans l'écran d'appel de l'app Android, ni devant un appel.
+    if (!window.PapoteNatif && !connaitMoi(memberships) && !urgent) { const commande = invitationsLues.find((inv) => inv.preparee); showMoi(commande?.prenom, commande?.telephone); return; }
     const invitations = invitationsLues.filter((inv) => !memberships.some((m) => m.fid === inv.fid));
     // Arrivé par le bouton « Rejoindre la famille » de l'e-mail d'invitation, qui vient de le connecter (03/12) : il
     // a déjà dit oui, pas de 2e « Rejoindre la famille » pour cette famille-là. Échec : l'invitation est montrée.
@@ -14509,8 +14553,7 @@ async function entrerDansLAppli() {
         } catch (err) { console.error('Invitation directe', err); }
       }
     }
-    if (invitations.length && !skipInvites) { showInvitations(invitations); return; }
-    const active = memberships.filter((m) => m.status !== 'pending');
+    if (invitations.length && !skipInvites && !urgent) { showInvitations(invitations); return; }
     if (!active.length) {
       const pending = memberships.find((m) => m.status === 'pending');
       if (pending) showPending(pending.fid);
@@ -14521,7 +14564,7 @@ async function entrerDansLAppli() {
     // oublié sans un mot. Déjà dans cette famille : l'appli s'y ouvre. Demande déjà faite ou invitation par e-mail
     // laissée pour plus tard : rien de plus. Sinon : « Rejoindre la famille de X » (Rejoindre / Plus tard).
     let choisie = saved;
-    const lien = inviteCode();
+    const lien = urgent ? null : inviteCode();
     if (lien) {
       const fidLien = await familleDuCode(lien);
       if (fidLien && active.some((m) => m.fid === fidLien)) choisie = fidLien;
@@ -14547,8 +14590,10 @@ async function entrerDansLAppli() {
   if (!session && illisible) throw illisible;
   if (!session) { showJoin(false); return; }
   // Mon numéro, s'il manque à ma fiche : écrit seulement s'il n'est celui d'aucun autre proche de la famille.
-  if (await telALEntree()) return;
-  forgetInviteCode();
+  if (!urgent) {
+    if (await telALEntree()) return;
+    forgetInviteCode();
+  }
   applyFamily();
   watchFamily();
   abonnerMembres();

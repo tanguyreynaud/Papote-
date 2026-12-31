@@ -499,7 +499,40 @@ function syncRepeatFields() {
   $('rem-date-wrap').hidden = repeat !== 'once';
   $('rem-days').hidden = repeat !== 'weekly';
   $('rem-fin-wrap').hidden = repeat === 'once';
+  adapterHeure();
 }
+// « Une seule fois », aujourd'hui : l'heure s'adapte (Tanguy, 31/12). Déjà passée, elle devient la prochaine heure ronde,
+// et la liste ne propose plus que les heures à venir. Un autre jour choisi ensuite : l'heure d'avant revient, si on n'y
+// a pas touché. Après 23 h, plus d'heure ronde : l'ajout s'ouvre sur demain (demainSiTard).
+let heureAdaptee = null; // { posee, avant }
+// Rappel déjà enregistré dont on ne change ni le jour ni l'heure : on ne touche à rien.
+function momentInchange() {
+  const garde = editing && reminders.find((x) => x.id === editing.id);
+  return !!garde && garde.repeat === 'once' && garde.date === $('rem-date').value && garde.time === $('rem-time').value;
+}
+function adapterHeure() {
+  const champ = $('rem-time');
+  const auj = paris(0);
+  if ($('rem-repeat').value !== 'once' || $('rem-date').value !== auj.cle) {
+    champ.min = '';
+    if (heureAdaptee && champ.value === heureAdaptee.posee) champ.value = heureAdaptee.avant;
+    heureAdaptee = null;
+    return;
+  }
+  const hhmm = (m) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+  const premiere = Math.min((Math.floor(minutes(auj.heure) / 5) + 1) * 5, 23 * 60 + 55);
+  champ.min = hhmm(premiere);
+  if (!champ.value || champ.value > auj.heure || momentInchange()) return;
+  const ronde = Math.ceil(premiere / 60) * 60;
+  const posee = ronde < 24 * 60 ? hhmm(ronde) : champ.min;
+  heureAdaptee = { posee, avant: heureAdaptee?.avant || champ.value };
+  champ.value = posee;
+}
+function demainSiTard() {
+  const auj = paris(0);
+  if (auj.heure >= '23:00' && $('rem-date').value === auj.cle) $('rem-date').value = paris(1).cle;
+}
+$('rem-date').addEventListener('change', adapterHeure);
 
 const champsDe = (s) => $(s === 'reminder' ? 'rem-fields' : 'bday-fields');
 function setSeg(next) {
@@ -561,6 +594,12 @@ function ouvrirAjout(quoi) {
   $('rem-avance').value = '15';
   $('rem-fin').value = '';
   $('rem-fin').min = todayKey();
+  // Appli restée ouverte depuis hier : « Aujourd'hui » est le jour d'aujourd'hui (30/12).
+  $('rem-date').min = todayKey();
+  if ($('rem-date').value < todayKey()) $('rem-date').value = todayKey();
+  demainSiTard();
+  heureAdaptee = null;
+  syncRepeatFields();
   // Brouillon repris seulement dans sa sorte. Il n'y en a qu'un : écrire dans l'autre sorte le remplace (accepté).
   const brouillon = lireBrouillon();
   if (brouillon && (brouillon.seg === 'birthday' ? 'birthday' : 'reminder') === quoi) reprendreBrouillon();
@@ -619,6 +658,7 @@ function reprendreBrouillon() {
   $('rem-days').querySelectorAll('input').forEach((i) => { i.checked = (b.days || []).includes(i.value); });
   choisir('rem-avance', b.avance);
   if (/^\d{4}-\d{2}-\d{2}$/.test(b.fin || '') && b.fin >= todayKey()) $('rem-fin').value = b.fin;
+  heureAdaptee = null;
   syncRepeatFields();
   $('bday-name').value = String(b.nom || '').slice(0, 40);
   choisir('bday-day', b.jour);
@@ -686,6 +726,7 @@ function openEdit(coll, data) {
     $('rem-time').value = data.time || '09:00';
     $('rem-avance').value = String(Number.isInteger(data.avanceMin) ? data.avanceMin : 15);
     $('rem-fin').value = data.finLe || '';
+    heureAdaptee = null;
     syncRepeatFields();
     setSeg('reminder');
   } else {
@@ -726,7 +767,8 @@ function fail(message, champ) {
   erreur.hidden = false;
   // Jour et année d'un anniversaire : sous la ligne Jour / Mois / Année (placé dans la ligne, il la décalait).
   // Les jours de la semaine, la photo : sous eux (avant, sous « Ajouter le rappel », loin de ce qu'il fallait changer).
-  const ancre = champ?.closest('.bday-date, .bday-photo') || champ?.closest('label')
+  // L'heure et « Prévenir » sont côte à côte : sous les deux, sinon « Prévenir » était poussé à la ligne suivante (30/12).
+  const ancre = (champ === $('rem-time') ? $('rem-avance').closest('label') : null) || champ?.closest('.bday-date, .bday-photo') || champ?.closest('label')
     || (champ && !champ.matches('input, select, textarea') ? champ : null) || $('btn-reminder');
   ancre.after(erreur);
   (champ?.closest('label') || erreur).scrollIntoView({ block: 'center' });
@@ -769,6 +811,17 @@ function reminderData() {
   if (repeat === 'weekly' && !days.length) return fail('Choisissez au moins un jour.', $('rem-days'));
   if (repeat === 'once' && !$('rem-date').value) return fail('Choisissez une date.', $('rem-date'));
   if (!$('rem-time').value) return fail('Choisissez une heure.', $('rem-time'));
+  // Une seule fois, un moment déjà passé : la tablette ne sonnera jamais, et « Rappel ajouté » faisait croire le contraire
+  // (30/12). L'heure s'adapte déjà à aujourd'hui (adapterHeure) : reste la fenêtre laissée ouverte trop longtemps.
+  // Rappel déjà enregistré dont on ne change ni le jour ni l'heure : rien à redire.
+  if (repeat === 'once') {
+    const auj = paris(0);
+    const date = $('rem-date').value;
+    if (!momentInchange()) {
+      if (date < auj.cle) return fail('Ce jour est déjà passé. Choisissez une autre date.', $('rem-date'));
+      if (date === auj.cle && $('rem-time').value < auj.heure) return fail("Cette heure est déjà passée aujourd'hui. Changez l'heure ou la date.", $('rem-time'));
+    }
+  }
   const finLe = repeat === 'once' ? null : $('rem-fin').value || null;
   if (finLe && finLe < todayKey()) return fail('La date de fin est déjà passée.', $('rem-fin'));
   return {

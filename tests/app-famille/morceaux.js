@@ -91,7 +91,7 @@ const MORCEAUX = [
   // coupés à 25 min tout verts (run 50303148089), le 1 à 24 min. Les derniers de ces trois morceaux passent ici.
   [
     'tel-unique.test.js', 'webkit-liste.test.js',
-    'horloge.test.js', 'notification-appel.test.js', 'session-effacee.test.js', 'admin-payeur.test.js',
+    'horloge.test.js', 'notification-appel.test.js', 'appel-deux-familles.test.js', 'fichiers-appli-android.test.js', 'video-appli-android.test.js', 'session-effacee.test.js', 'admin-payeur.test.js',
     'notifications-2e-passe.test.js', 'fin-accueil.test.js',
     'raccrocher-tablette.test.js', 'retourner-camera.test.js', 'verifier-camera.test.js', 'voir-ecran.test.js',
     'enregistrer-changements.test.js', 'reglages-fenetres.test.js',

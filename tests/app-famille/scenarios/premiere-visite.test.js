@@ -91,7 +91,7 @@ test('première ouverture après une publication, réseau lent : ancienne page e
 
 // Relecture du 30/12 : la page d'avant les premiers pas n'a pas les éléments que les scripts neufs lisent au démarrage.
 // Écran vide. Maintenant, l'appli attend la nouvelle page, puis se recharge une fois.
-test('première ouverture après une grosse publication, réseau lent : la page d\'avant laisse la place à la nouvelle', { skip: banc.nonCouvert('webkit', 'service worker : voir le premier essai') }, async () => {
+test('première ouverture après une grosse publication, réseau lent : la page d\'avant laisse la place à la nouvelle', { skip: banc.nonCouvert('webkit', 'service worker : le WebKit de Playwright ne laisse pas le banc servir Firebase aux requêtes du service worker (elles partiraient sur internet) ; la copie hors ligne est donc jouée dans Chromium seulement, et contrôlée sans navigateur par tests/copie-hors-ligne.test.js') }, async () => {
   const lea = await banc.telephone('Léa', { serviceWorker: true });
   await g.ouvrir(lea);
   await g.attendreVue(lea, 'view-login');
