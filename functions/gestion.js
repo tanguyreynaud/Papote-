@@ -332,6 +332,9 @@ function simAResilier(tablette, commande, ligne, maintenant = Date.now()) {
     || !!(commande && ((commande.restitution && ['rendue', 'facturee'].includes(commande.restitution.statut))
       || ['resilie', 'canceled'].includes(commande.abonnement)));
   if (!sansClient) return false;
+  // Abonnement fini, tablette encore chez le client et attendue en retour : sa carte revient avec elle et resservira
+  // (semaine rejouée, 31/12 : « à résilier » s'affichait le jour même de l'arrêt).
+  if (!ETATS_SANS_CLIENT.includes(tablette.etat) && commande && commande.restitution && commande.restitution.statut === 'attendue') return false;
   // Depuis le dernier changement d'état de la tablette (son historique).
   const depuis = Math.max(0, ...(tablette.historique || []).map((x) => ms(x.le) || 0));
   return !depuis || maintenant - depuis > DELAI_SIM_SANS_CLIENT;
@@ -474,17 +477,16 @@ function accessoiresAPrevoir(accessoires, aEnvoyer) {
 }
 
 // Ce qui ne colle pas entre clients, tablettes et cartes SIM (même règle sur la page).
-function incoherences({ commandes, stock, sims }) {
+// Carte SIM active dans aucune tablette : dite par aFaire (à réutiliser d'abord, ou payée sans servir depuis 30 jours).
+function incoherences({ commandes, stock }) {
   const parCommande = new Map(stock.filter((t) => t.commande).map((t) => [t.commande, t]));
   const sansSim = commandes.filter((c) => {
     const t = parCommande.get(c.id);
     return c.formule === 'sim' && t && ETATS_PARTIS.includes(t.etat) && !t.sim;
   }).length;
-  const sansTablette = sims.filter((l) => l.statut === 'active' && !l.tablette).length;
   const pluriel = (n, un, plusieurs) => `${n} ${n > 1 ? plusieurs : un}`;
   return [
     sansSim ? `${pluriel(sansSim, 'client Tout compris', 'clients Tout compris')} sans carte SIM notée sur sa tablette` : null,
-    sansTablette ? `${pluriel(sansTablette, 'ligne SIM active reliée', 'lignes SIM actives reliées')} à aucune tablette` : null,
   ].filter(Boolean);
 }
 
@@ -1681,7 +1683,7 @@ const depsChezPapote = () => ({ db: db(), logger, retirer: retirerDeLaFamille })
 exports.suivreChezPapote = (fid) => (fid ? chezPapote.regarder(depsChezPapote(), fid) : chezPapote.tour(depsChezPapote()));
 
 // Remplacement d'un élément du kit chez un client : la tablette, la carte SIM ou un accessoire.
-// La tablette remplacée passe « en retour » (à récupérer) et laisse sa carte SIM à la nouvelle ;
+// La tablette remplacée passe « en retour » (à récupérer) avec sa carte SIM, la nouvelle a la sienne ;
 // la carte SIM remplacée passe « suspendue » (à résilier) ; l'accessoire sort du stock.
 async function remplacer(d, qui) {
   const commande = texte(d.commande, 100);
@@ -1723,11 +1725,14 @@ async function remplacer(d, qui) {
     const montant = regles.montantRemplacement(raison, cmd);
     if (montant == null) throw new HttpsError('invalid-argument', 'Choisissez la raison du remplacement : panne, casse, perte ou vol.');
     const perdue = regles.sansRetour(raison);
-    // La remplaçante part avec sa propre carte SIM, sinon avec celle de l'ancienne : avec un numéro, toujours.
-    // Perte ou vol : la carte SIM est partie avec l'ancienne tablette, la remplaçante doit avoir la sienne.
-    const avecSim = neuve.get('simId') || perdue ? neuve.data() : { ...neuve.data(), simId: kit.get('simId') || null };
-    const refusSim = await refusSimAvantDepart(commande, avecSim);
-    if (refusSim) throw erreurSim(perdue && !neuve.get('simId') ? `${refusSim} (la carte SIM de la tablette perdue ne peut pas resservir).` : refusSim, avecSim, neuve.id);
+    // La remplaçante part avec SA carte SIM, toujours (Tanguy, 31/12) : perdue, celle de l'ancienne l'est aussi ; cassée,
+    // elle est encore dedans chez le client, et la nouvelle arriverait sans internet. Seule la panne la reprend, une fois
+    // l'ancienne reçue chez Papote (remplacerPanne).
+    const refusSim = await refusSimAvantDepart(commande, neuve.data());
+    if (refusSim) {
+      throw erreurSim(neuve.get('simId') ? refusSim : `${refusSim} (${perdue ? 'la carte SIM de la tablette perdue ne peut pas resservir'
+        : 'celle de la tablette cassée est encore dedans, chez le client'}).`, neuve.data(), neuve.id);
+    }
     if (montant > 0) await preleverRemplacement({ commande, kit: kit.id, raison, montant, cmd, qui });
     await kit.ref.update(perdue ? {
       etat: 'perdue', commande: null, majLe: FieldValue.serverTimestamp(),
@@ -1741,8 +1746,8 @@ async function remplacer(d, qui) {
       historique: FieldValue.arrayUnion(trace('envoyee', { remplacement: true, raison })),
     });
     await articlesRemplacement(d, qui, kit, neuve, commande);
+    // Cassée : sa carte SIM reste notée dessus, elle revient avec elle.
     if (perdue && kit.get('simId')) await enregistrerSim(kit.get('simId'), { statut: 'suspendue', tablette: null }, qui);
-    else if (kit.get('simId') && !neuve.get('simId')) await enregistrerSim(kit.get('simId'), { tablette: neuve.id }, qui);
     // La nouvelle tablette est notée sur la commande : son étiquette d'envoi est à part (etiquetteRemplacement).
     await db().doc(`commandes/${commande}`).set({ remplacement: { kit: kit.id, nouvelle: neuve.id, raison, envoiLe: Date.now(),
       // Gratuit (commande offerte) : pas de prélèvement noté juste avant. Les dates d'un remplacement d'avant ne comptent plus.
@@ -1992,6 +1997,8 @@ exports.gestionStock = onCall({ secrets: [STRIPE_SECRET, MAIL_MOT_DE_PASSE, SEND
       }
     }
     await ref.update(maj);
+    await libererSim(snap, maj.etat, qui);
+    await reprendreSim(snap, maj.etat, qui);
     // « Plus que 2 tablettes » du site : combien il y en a à vendre après ce réassort (stock.js).
     if (maj.enVente === true) await require('./stock').noterMiseEnVente(db(), snap.data()).catch((e) => logger.warn('Repère du stock', e.message));
     // Changée de commande ou sortie du parcours pendant qu'elle était chez Papote : elle quitte aussi sa famille.
@@ -2305,6 +2312,7 @@ async function enregistrerSim(id, c, qui) {
   await ref.set({
     ...champs,
     tablette,
+    ...(tablette && avant.aSortirDe ? { aSortirDe: FieldValue.delete() } : {}),
     majLe: FieldValue.serverTimestamp(),
     ...(!id ? { creeLe: FieldValue.serverTimestamp(), par: qui } : {}),
   }, { merge: true });
@@ -2312,6 +2320,34 @@ async function enregistrerSim(id, c, qui) {
   await ecrireForfaitFamille(ref.id).catch((e) => logger.warn('Forfait de la famille', e.message));
   return ref.id;
 }
+
+// Tablette chez Papote notée « À réparer » ou « Hors service » : sa carte SIM resservira tout de suite (Tanguy, 31/12 :
+// « il faut essayer de jamais gaspiller les SIM »). Libre, avec son forfait et son numéro, elle est de nouveau proposée
+// pour la prochaine tablette ; « aSortirDe » dit où elle est encore. Pas chez Papote (chez le client, perdue) : rien.
+const ETATS_CHEZ_PAPOTE = ['en-stock', 'preparee', 'revenue', 'a-reparer'];
+async function libererSim(fiche, etat, qui) {
+  const simId = fiche.get('simId');
+  if (!simId || !['a-reparer', 'hors-service'].includes(etat) || !ETATS_CHEZ_PAPOTE.includes(fiche.get('etat'))) return;
+  const sim = await db().doc(`sims/${simId}`).get();
+  if (!sim.exists || sim.get('tablette') !== fiche.id) return;
+  await enregistrerSim(simId, { tablette: null }, qui);
+  await sim.ref.update({ aSortirDe: { fiche: fiche.id, ref: fiche.get('ref') || fiche.get('numero') || null, le: Date.now() } });
+}
+// Réparée et remise en stock : sa carte SIM, encore dedans et pas reprise ailleurs, est de nouveau la sienne. Sinon la
+// tablette semblait vide, et « Préparer l'envoi » lui donnait une carte neuve par-dessus (semaine rejouée, 31/12).
+async function reprendreSim(fiche, etat, qui) {
+  if (etat !== 'en-stock' || fiche.get('etat') !== 'a-reparer' || fiche.get('simId')) return;
+  const sim = (await db().collection('sims').where('aSortirDe.fiche', '==', fiche.id).get()).docs
+    .find((l) => !l.get('tablette') && ['stock', 'active'].includes(l.get('statut')));
+  if (sim) await enregistrerSim(sim.id, { tablette: fiche.id }, qui);
+}
+
+// Carte encore payée et dans aucune tablette : la première à mettre dans la prochaine.
+const simAReutiliser = (l) => l.statut === 'active' && !l.tablette;
+const nomSimAReutiliser = (l) => {
+  const details = [l.operateur, l.aSortirDe && l.aSortirDe.ref ? `à sortir de ${l.aSortirDe.ref}` : null].filter(Boolean).join(', ');
+  return `${l.numero || `ICCID ${String(l.iccid || '').slice(-4)}`}${details ? ` (${details})` : ''}`;
+};
 
 // Facture ou recharge payée le jour « date » sur la ligne simId. Forfait mensuel : rien ne bouge (il repart tout seul
 // le même jour), la date est seulement retenue. Ancien pass : sa fin est repoussée. Renvoie le prochain renouvellement (ms).
@@ -5296,12 +5332,19 @@ function aFaire({ commandes, stock, depenses, automatique, maintenant, sims = []
   const cartes = sims.filter((l) => ['stock', 'active'].includes(l.statut) && !l.tablette).length
     + stock.filter((t) => t.simId && ['en-stock', 'preparee'].includes(t.etat) && (t.commande ? idsAEnvoyer.has(t.commande) : !t.fid)).length;
   if (reglages) ajouter(Math.max(0, avecCarte - cartes), 'carte(s) SIM manquante(s) en stock pour les envoyer');
+  // Cartes déjà payées et libres : à prendre avant une neuve (Tanguy, 31/12). Dites quand un envoi en a besoin, ou quand
+  // elles attendent depuis 30 jours (sortie d'une tablette mise de côté, sinon depuis le dernier changement de la carte).
+  const aReutiliser = sims.filter(simAReutiliser);
+  const parNom = (l) => l.map(nomSimAReutiliser).slice(0, 3).join(', ') + (l.length > 3 ? ` et ${l.length - 3} de plus` : '');
+  const dorment = aReutiliser.filter((l) => maintenant - (ms(l.aSortirDe && l.aSortirDe.le) || ms(l.majLe) || ms(l.creeLe) || 0) > DELAI_SIM_SANS_CLIENT);
+  if (avecCarte && aReutiliser.length) liste.push(`Carte SIM déjà payée à réutiliser d'abord : ${parNom(aReutiliser)}`);
+  else if (dorment.length) liste.push(`Carte SIM payée sans servir depuis 30 jours : ${parNom(dorment)}, à réutiliser ou résilier`);
   // Stock bas (Tanguy, 21/12) : tablettes libres une fois les commandes à envoyer servies, sous le seuil réglé.
   // Sans réglages donnés (anciens appels, essais), pas de seuil : pas de ligne.
   if (reglages) {
     const libres = dispo - aEnvoyer;
     if (reglages.seuilTablettes > 0 && libres >= 0 && libres <= reglages.seuilTablettes) liste.push(stockBasTexte('tablette', libres));
-    const simsLibres = sims.filter((l) => l.statut === 'stock' && !l.tablette).length;
+    const simsLibres = sims.filter((l) => ['stock', 'active'].includes(l.statut) && !l.tablette).length;
     if (reglages.seuilSim > 0 && simsLibres <= reglages.seuilSim && avecCarte <= cartes) liste.push(stockBasTexte('sim', simsLibres));
   }
   // Jamais retiré du relais, d'après le suivi : le colis est perdu ou revient. Sinon il est arrivé, la tablette pas installée.
@@ -5338,7 +5381,7 @@ function aFaire({ commandes, stock, depenses, automatique, maintenant, sims = []
   const parId = new Map(commandes.map((c) => [c.id, c]));
   const lignes = new Map(sims.map((l) => [l.id, l]));
   ajouter(stock.filter((t) => simAResilier(t, parId.get(t.commande), lignes.get(t.simId), maintenant)).length,
-    'forfait(s) SIM payé(s) depuis 30 jours pour une tablette sans client : à résilier ou suspendre');
+    'forfait(s) SIM payé(s) depuis 30 jours pour une tablette sans client : à réutiliser, sinon à résilier');
   ajouter(depenses.filter((d) => ms(d.date) > maintenant - JOURS(90) && !(d.pieces || []).length && !d.justificatif).length,
     'dépense(s) des 3 derniers mois sans justificatif');
   const ligneTri = require('./factures-a-trier').ligneAFaire(documentsATrier);
@@ -5360,7 +5403,7 @@ function aFaire({ commandes, stock, depenses, automatique, maintenant, sims = []
   ajouter(stock.filter((t) => sansFacture(t, maintenant)).length,
     'tablette(s) reçue(s) sans facture depuis 7 jours : transférez la facture du vendeur à factures@mapapote.fr');
   ajouter(sims.filter((l) => alertesSim(l, maintenant).length).length, 'carte(s) SIM à regarder (suspendue, promo, activation, carte bancaire)');
-  liste.push(...incoherences({ commandes: actives, stock, sims }));
+  liste.push(...incoherences({ commandes: actives, stock }));
   for (const a of accessoiresAPrevoir(accessoires, actives.filter((c) => c.expedition === 'a-preparer' && !retour(c)))) {
     liste.push(a.manque ? `${a.nom} : il en manque ${a.manque} pour les envois` : `${a.nom} : plus que ${a.quantite || 0} en stock`);
   }
