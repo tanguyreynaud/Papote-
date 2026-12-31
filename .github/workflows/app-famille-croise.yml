@@ -36,7 +36,11 @@ jobs:
   preparation:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
     outputs:
+      deja: ${{ steps.deja.outputs.deja }}
       sha: ${{ steps.app.outputs.sha }}
       playwright: ${{ steps.app.outputs.playwright }}
       morceaux: ${{ steps.app.outputs.morceaux }}
@@ -76,11 +80,34 @@ jobs:
             echo "::warning::Pas de tests/app-famille/morceaux.js sur cette branche : tous les scénarios dans une seule tâche."
             echo 'morceaux=[0]' >> "$GITHUB_OUTPUT"
           fi
+      # 31/12 : au push, pas rejoué si ces mêmes scénarios Chromium ont déjà tous passé, en vert, avec la même app, les
+      # mêmes fonctions et le même site, ici sur ce commit. À la main (Run workflow) : tout tourne, toujours.
+      - uses: actions/checkout@v4
+        with:
+          path: .main
+      - id: empreinte
+        name: App, fonctions et site essayés
+        run: |
+          printf 'app %s\nfunctions %s\nvitrine %s\n' "${{ steps.app.outputs.sha }}" "$(git -C .main rev-parse HEAD:functions)" "$(git -C .main rev-parse HEAD:vitrine)" | tee "$RUNNER_TEMP/croise.txt"
+          echo "croise=$(sha256sum "$RUNNER_TEMP/croise.txt" | cut -c1-20)" >> "$GITHUB_OUTPUT"
+      - id: deja
+        name: Déjà vérifié en entier ?
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          d=non
+          if [ "$GITHUB_EVENT_NAME" = push ]; then
+            d=$(TACHE=preparation .main/.github/ci/deja-verifie.sh app-famille-croise.yml "${{ steps.empreinte.outputs.croise }}")
+          fi
+          echo "deja=$d" >> "$GITHUB_OUTPUT"
+      - name: Empreinte ${{ steps.empreinte.outputs.croise }}
+        run: cat "$RUNNER_TEMP/croise.txt"
 
   # Tous les scénarios de l'app famille (Chromium), coupés en morceaux parallèles, chacun avec ses propres émulateurs :
   # chaque scénario tourne exactement une fois. D'un bloc, ~30 min (run 44504191860) ; en 3 morceaux, ~10 min.
   app-famille:
     needs: preparation
+    if: needs.preparation.outputs.deja != 'oui'
     name: app-famille (chromium, morceau ${{ matrix.morceau }}/${{ strategy.job-total }})
     strategy:
       fail-fast: false
