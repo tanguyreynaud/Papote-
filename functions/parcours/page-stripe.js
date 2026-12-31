@@ -30,8 +30,10 @@ async function tarifsDuBacASable(api) {
 
 // Le client remplit la vraie page Stripe : e-mail déjà donné, carte 4242, nom, téléphone, pays, code postal.
 // iban : prélèvement SEPA à la place de la carte ; retour : l'adresse où Stripe renvoie (pages ouvertes depuis l'appli).
+// retourDAbord : la flèche « Retour » de Stripe d'abord (page de commande), puis la même page rouverte.
+// refusDAbord : une carte que la banque refuse d'abord ; Stripe le dit et garde la page, puis la bonne carte.
 // Rend le texte de la page avant le paiement (pour vérifier ce qui est annoncé).
-async function payerSurLaVraiePage(url, { email, nom = 'Tanguy Essai', prefixe = '', codePromo = null, iban = null, retour = /mapapote\.fr\/merci\.html/ } = {}) {
+async function payerSurLaVraiePage(url, { email, nom = 'Tanguy Essai', prefixe = '', codePromo = null, iban = null, retourDAbord = false, refusDAbord = false, retour = /mapapote\.fr\/merci\.html/ } = {}) {
   const { chromium } = require('playwright');
   const navigateur = await chromium.launch(process.env.CHROMIUM ? { executablePath: process.env.CHROMIUM } : {});
   const page = await navigateur.newPage({ locale: 'fr-FR', viewport: { width: 1200, height: 1100 } });
@@ -96,6 +98,15 @@ async function payerSurLaVraiePage(url, { email, nom = 'Tanguy Essai', prefixe =
     await trouver([...NUMERO, ...VOLET], { attendreMs: 45_000 });
     await page.waitForTimeout(1500);
     const texte = await tracer('page-paiement');
+    if (retourDAbord) {
+      const fleche = await trouver(['[data-testid="business-link"]', 'a[href*="commande.html"]', 'a[aria-label*="etour" i]', 'a[aria-label*="revious" i]', 'a[aria-label*="Back" i]'], { attendreMs: 10_000 });
+      if (!fleche) throw new Error('Flèche de retour introuvable sur la vraie page Stripe (trace dans le journal)');
+      await fleche.click();
+      await page.waitForURL(/mapapote\.fr\/commande\.html\?formule=/, { timeout: 30_000 });
+      await page.goto(url, { waitUntil: 'load', timeout: 60_000 });
+      await trouver([...NUMERO, ...VOLET], { attendreMs: 45_000 });
+      await page.waitForTimeout(1500);
+    }
     const IBAN = ['input[autocomplete="iban"]', 'input[name="iban"]', '#iban', 'input[id*="iban" i]', 'input[placeholder*="FR" i]'];
     if (iban) {
       const volet = await trouver(['button[value="sepa_debit"]', '[data-testid="sepa_debit-accordion-item-button"]', '#payment-method-accordion-item-title-sepa_debit',
@@ -131,7 +142,7 @@ async function payerSurLaVraiePage(url, { email, nom = 'Tanguy Essai', prefixe =
     }
     if (iban) await remplir(IBAN, iban, { obligatoire: true });
     else {
-      await remplir(NUMERO, '4242424242424242', { obligatoire: true });
+      await remplir(NUMERO, refusDAbord ? '4000000000000002' : '4242424242424242', { obligatoire: true });
       await remplir(['input[autocomplete="cc-exp"]', 'input[name="expiry"]', '#cardExpiry'], '1234', { obligatoire: true });
       await remplir(['input[autocomplete="cc-csc"]', 'input[name="cvc"]', '#cardCvc'], '123', { obligatoire: true });
     }
@@ -150,6 +161,20 @@ async function payerSurLaVraiePage(url, { email, nom = 'Tanguy Essai', prefixe =
       'button:has-text("S\'abonner")', 'button:has-text("Payer")'], { attendreMs: 10_000 });
     if (!payer) throw new Error('Bouton de paiement introuvable sur la vraie page Stripe (trace dans le journal)');
     await payer.click();
+    if (refusDAbord) {
+      const dit = /refus|declin/i;
+      const fin = Date.now() + 40_000;
+      let vu = '';
+      while (Date.now() < fin && !dit.test(vu)) {
+        await page.waitForTimeout(1000);
+        vu = (await Promise.all(cadres().map((f) => f.locator('body').innerText().catch(() => '')))).join('\n');
+      }
+      await tracer('carte-refusee');
+      if (!dit.test(vu)) throw new Error('Carte refusée : la vraie page Stripe ne le dit pas (trace dans le journal)');
+      await remplir(NUMERO, '4242424242424242', { obligatoire: true });
+      await page.waitForTimeout(1000);
+      await payer.click();
+    }
     await page.waitForURL(retour, { timeout: 90_000 }).catch(async (e) => {
       await tracer('apres-payer');
       throw new Error(`Le paiement n'a pas abouti sur la vraie page Stripe (trace dans le journal) : ${e.message}`);

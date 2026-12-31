@@ -446,6 +446,7 @@ function creerFauxStripe(horloge) {
       status: 'complete', payment_status: sepaEnAttente ? 'unpaid' : 'paid', subscription: a.id, customer: client.id,
       customer_details: { email: email || p.customer_email, name: nom, phone: telephone, address: adresse },
       amount_total: f.amount_due, invoice: f.id,
+      total_details: { amount_discount: unique.reduce((t, l) => t + l.unit_amount, 0) - f.amount_due },
     });
     evenement('customer.subscription.created', a);
     evenement('checkout.session.completed', s);

@@ -119,8 +119,10 @@ async function reserver(db, { ip, email } = {}) {
   });
   if (!d) return null;
   // doc : le document reservations/{doc} de cet essai, même sans tablette mise de côté (noterSession).
-  if (sansReservation) return { id: null, expireA: null, delai: d, doc: ref.id };
-  return { id: ref.id, expireA: Math.floor((maintenant + DUREE_PAIEMENT_MS) / 1000), delai: d, doc: ref.id };
+  // La page Stripe se ferme toujours au bout de 30 minutes, même sans tablette mise de côté (31/12). Avant, elle restait
+  // ouverte 24 heures : payable quand il n'y avait plus de tablette, ou une deuxième fois par le même client.
+  const expireA = Math.floor((maintenant + DUREE_PAIEMENT_MS) / 1000);
+  return { id: sansReservation ? null : ref.id, expireA, delai: d, doc: ref.id };
 }
 
 // Un client vient de lire « complet » : est-ce seulement à cause de pages de paiement ouvertes et pas payées ? Rend le

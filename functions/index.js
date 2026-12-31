@@ -2285,6 +2285,17 @@ async function codeDe(abonnementId) {
   });
 }
 
+// Ce que la page « Merci » dit du code promo : { regle, ensuite, offert }, ou rien sans code.
+async function promoPourMerci(session, commande) {
+  if (!(session.total_details && session.total_details.amount_discount)) return {};
+  // Le message de Stripe n'est parfois pas encore arrivé quand la page s'ouvre : le code est alors lu chez Stripe.
+  const promo = (commande && commande.codePromo) || await codePromoDe(session)
+    .catch((e) => { logger.warn('Page Merci : code promo illisible', e.message); return null; });
+  // Code illisible : aucun prix affirmé, l'e-mail de confirmation le dira.
+  return { promo: promo ? mail.textesCodePromo(promo, session.amount_total, (session.metadata || {}).formule, session.created * 1000)
+    : { regle: null, ensuite: 'le détail est dans votre e-mail de confirmation', offert: false } };
+}
+
 exports.codeCommande = onRequest({ secrets: [STRIPE_SECRET], cors: true }, async (req, res) => {
   const session = String(req.query.session || '');
   if (!/^cs_[A-Za-z0-9_]+$/.test(session)) {
@@ -2306,7 +2317,11 @@ exports.codeCommande = onRequest({ secrets: [STRIPE_SECRET], cors: true }, async
       res.status(404).json({ erreur: 'Paiement inconnu' });
       return;
     }
-    let famille = await lienFamille(commande).catch(() => null);
+    // Prélèvement SEPA : la banque répond quelques jours après. D'ici là rien n'est payé et la famille n'existe pas encore :
+    // la page « Merci » le dit, au lieu d'envoyer dans l'appli (31/12). Commande annulée depuis : elle le dit aussi.
+    const etat = commande && commande.expedition === 'annulee' ? (commande.annulation === 'sepa-refuse' ? 'refusee' : 'annulee')
+      : s.payment_status === 'unpaid' ? 'attente' : 'payee';
+    let famille = etat === 'payee' ? await lienFamille(commande).catch(() => null) : null;
     // Celui qui vient de payer entre sans se connecter (connexion.js, billet de la page « Merci »).
     if (famille) {
       const billet = await require('./connexion').donnerBillet({ db, auth: admin.auth(), logger },
@@ -2320,6 +2335,10 @@ exports.codeCommande = onRequest({ secrets: [STRIPE_SECRET], cors: true }, async
       email: details.email || s.customer_email || null,
       formule: meta.formule || null,
       payeCentimes: s.amount_total,
+      etat,
+      // Code promo : les mêmes mots que l'e-mail de confirmation. Avant (31/12), la page annonçait « 29,90 € par mois » à
+      // quelqu'un dont le code rend tout gratuit.
+      ...(await promoPourMerci(s, commande)),
       relais: livraison.relaisDepuisMeta(meta),
       // null tant que le paiement n'a pas encore créé la famille : la page redemande quelques secondes plus tard.
       famille,
@@ -2531,6 +2550,7 @@ async function paiementTermine(session) {
   });
   if (!paye) {
     await prevenirPrelevementsEnAttente().catch((e) => logger.warn('Prélèvements en attente non comptés', e.message));
+    await direCommandeRecue(ref, email, code);
     return;
   }
   await verifierRisque(ref, session).catch(async (e) => {
@@ -2555,6 +2575,21 @@ async function paiementTermine(session) {
   }
   if (fid && meta.dejaInstallee === '1') await relierTabletteInstallee(fid, session.subscription, { reprise: meta.reprise === '1' });
   await confirmerCommande(ref, email, code);
+}
+
+// Commande payée par prélèvement SEPA, la banque n'a pas encore répondu : un e-mail tout de suite, une seule fois (31/12).
+// Avant, le client ne recevait rien pendant plusieurs jours. La confirmation (confirmerCommande) part à l'accord de la
+// banque. Rien pour un abonnement pris dans l'appli, tablette déjà installée : rien n'est à envoyer.
+async function direCommandeRecue(ref, email, code) {
+  const c = await db.runTransaction(async (t) => {
+    const x = (await t.get(ref)).data();
+    if (x.mailRecue || x.mailConfirmation || x.expedition !== 'paiement-en-attente') return null;
+    t.update(ref, { mailRecue: FieldValue.serverTimestamp() });
+    return x;
+  });
+  if (!c || !email) return;
+  await envoyerMail(email, mail.commandeRecue({ nom: c.nom, code, relais: c.livraison, formule: c.formule, codePromo: c.codePromo || null, payeAujourdhui: c.payeAujourdhui }))
+    .catch((e) => logger.error(`E-mail « commande reçue » non envoyé (${ref.id})`, e.message));
 }
 
 // Code promo d'une page de paiement : la remise de la session (ancienne forme : coupon et promotion_code en

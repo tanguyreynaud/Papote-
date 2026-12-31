@@ -425,6 +425,53 @@ test('Page Merci : « votre commande est enregistrée » seulement si le paiemen
   await ctx.close();
 });
 
+// Prélèvement bancaire, refus, code promo (passe paiement, 31/12) : la page ne dit que ce qui est vrai.
+const RECUE = { code: 'ABCD-EFGH', date: 1761474600, nom: 'Marie Dupont', email: 'marie@exemple.fr', formule: 'sim', payeCentimes: 6000 };
+async function merciAvec(reponse, attendre = 0) {
+  const o = await ouvrir('merci.html', { commander: 'attend' });
+  await o.page.route('**/codeCommande**', async (r) => { if (attendre) await new Promise((ok) => setTimeout(ok, attendre)); await r.fulfill({ contentType: 'application/json', headers: CORS, body: JSON.stringify({ ...RECUE, ...reponse }) }); });
+  await o.page.goto(`${srv.url}/merci.html?session=cs_test_audit`);
+  return o;
+}
+
+test('Page Merci, prélèvement pas encore confirmé par la banque : ni appli à ouvrir, ni « payé »', async () => {
+  const { ctx, page, erreurs } = await merciAvec({ etat: 'attente', famille: null }, 1500);
+  // Bouton touché avant la réponse : l'onglet ouvert se referme, le client revient sur la page qui explique.
+  const [onglet] = await Promise.all([ctx.waitForEvent('page'), page.locator('#ouvrir-appli').tap()]);
+  await page.locator('#recap').waitFor();
+  await page.waitForTimeout(300);
+  assert.ok(onglet.isClosed(), 'onglet « Un instant » refermé');
+  const vu = await page.locator('main').innerText();
+  assert.match(vu, /Votre banque doit encore confirmer le prélèvement/);
+  assert.match(vu, /Attendez l'e-mail de confirmation/);
+  assert.match(vu, /Prélèvement en cours\s+60 €/);
+  assert.doesNotMatch(vu, /Payé aujourd'hui|Votre code famille|est enregistrée/);
+  assert.strictEqual(await page.locator('#ouvrir-appli').count(), 0);
+  await capture(page, 'merci-attente');
+  assert.deepStrictEqual(erreurs, []);
+  await ctx.close();
+});
+
+test('Page Merci rouverte après un prélèvement refusé : la commande est dite annulée, avec « Commander à nouveau »', async () => {
+  const { ctx, page, erreurs } = await merciAvec({ etat: 'refusee', famille: null });
+  await page.locator('#recommander').waitFor();
+  const vu = await page.locator('main').innerText();
+  assert.match(vu, /rien ne vous a été prélevé/);
+  assert.doesNotMatch(vu, /Merci|Ouvrir l'appli|Retirez le colis|Récapitulatif/);
+  await capture(page, 'merci-refusee');
+  assert.deepStrictEqual(erreurs, []);
+  await ctx.close();
+});
+
+test('Page Merci avec un code promo qui rend tout gratuit : aucun prix annoncé', async () => {
+  const { ctx, page } = await merciAvec({ etat: 'payee', payeCentimes: 0, famille: 'https://app.mapapote.fr?code=WXYZ-2345', promo: { regle: 'rien (code promo)', ensuite: 'rien non plus : votre code promo couvre aussi l\'abonnement, sans limite de durée. Sans engagement.', offert: true } });
+  await page.locator('#recap').waitFor();
+  assert.match(await page.locator('#recap').innerText(), /rien \(code promo\)/);
+  assert.doesNotMatch(await page.locator('#recap').innerText(), /29,90|Première mensualité|mise en service/);
+  await capture(page, 'merci-gratuit');
+  await ctx.close();
+});
+
 test('S2. Renvoyé par le serveur avec ?trop=1 : le client lit pourquoi le paiement ne s\'ouvre pas', async () => {
   const { ctx, page, erreurs } = await ouvrir('commande.html', {
     commander: (r) => renvoi(r, `${srv.url}/commande.html?trop=1`),

@@ -26,7 +26,7 @@ env:
 jobs:
   vraie-commande:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 35
     defaults:
       run:
         working-directory: functions
@@ -74,7 +74,7 @@ jobs:
           TRACES_VRAI_STRIPE: ${{ runner.temp }}/vrai-stripe
         run: |
           npx --yes firebase-tools@14 emulators:exec --only firestore,auth --project demo-papote --config parcours/firebase.json \
-            "node --test --test-timeout=600000 --test-reporter=spec parcours/vrai-stripe.reel.js"
+            "node --test --test-timeout=600000 --test-reporter=spec --test-concurrency=1 parcours/vrai-stripe.reel.js parcours/paiement-31-12.reel.js"
       # Captures et texte de la vraie page de paiement (jamais la clé), pour voir ce que le client a vu.
       - uses: actions/upload-artifact@v4
         if: always()

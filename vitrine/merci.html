@@ -48,7 +48,7 @@ ol .n { width: 2rem; height: 2rem; border-radius: 50%; background: var(--accent)
 ol .btn { margin-top: .6rem; }
 @media (max-width: 359px) { ol .btn { padding-left: 1rem; padding-right: 1rem; white-space: nowrap; } }
 .code { display: grid; gap: .25rem; padding: 1rem 1.25rem; border: 2px dashed var(--line); border-radius: 14px; }
-.code[hidden] { display: none; }
+.code[hidden], ol[hidden], .dessin[hidden], a.btn[hidden] { display: none; }
 /* Tant que le code n'est pas arrivé, la carte garde sa place (rien ne saute) et respire. */
 .code.attend strong { display: block; height: 2.16rem; width: 9ch; border-radius: 8px; background: var(--line); animation: respire 1.2s ease-in-out infinite; }
 .code.attend strong::before { content: "\00a0"; }
@@ -98,7 +98,7 @@ main a:not([class]), footer a:not([class]), .rassure a { font-weight: 700; }
 @media (prefers-reduced-motion: no-preference) {
   :is(button, .btn, [role="button"]):not(:disabled):active { scale: .97; }
   :is(summary, .point, .opt, .option):active { scale: .985; }
-  .recap, .code { animation: apparait .25s ease-out; }
+  .recap, .code, ol.arrive, #recommander { animation: apparait .25s ease-out; }
 }
 </style>
 </head>
@@ -112,13 +112,14 @@ main a:not([class]), footer a:not([class]), .rassure a { font-weight: 700; }
   <div class="dessin ecran" data-dessin="recue"></div>
   <h1 id="titre">Merci, votre commande est enregistrée.</h1>
   <p class="ecran" id="maintenant">Un e-mail de confirmation vous arrive : tout de suite par carte, sous quelques jours par prélèvement bancaire.</p>
-  <ol>
+  <ol id="etapes">
     <!-- Nouvel onglet (Tanguy, 06/12) : la page Merci, avec le code famille et le récapitulatif, reste derrière. -->
-    <li><span class="n" aria-hidden="true">1</span><div><strong>Ouvrez l'appli Papote</strong> pour entrer dans votre famille.<br>
+    <li><span class="n" aria-hidden="true">1</span><div id="etape-appli"><strong>Ouvrez l'appli Papote</strong> pour entrer dans votre famille.<br>
       <a class="btn" id="ouvrir-appli" href="https://app.mapapote.fr" target="_blank" rel="noopener">Ouvrir l'appli Papote</a></div></li>
     <li><span class="n" aria-hidden="true">2</span><div><strong>Retirez le colis</strong> quand Mondial Relay vous prévient par <span style="white-space: nowrap">e-mail</span>.</div></li>
     <li><span class="n" aria-hidden="true">3</span><div id="etape-brancher"><strong>Branchez la tablette</strong> et allumez-la&nbsp;: elle retrouve votre famille toute seule.</div></li>
   </ol>
+  <a class="btn" id="recommander" href="commande.html" hidden>Commander à nouveau</a>
   <div class="code attend" id="code" hidden>
     <!-- Le code famille, pas le numéro de commande (Tanguy, 01/12) : c'est le seul code que l'appli peut demander.
          Le numéro de commande reste dans le récapitulatif. Même forme (XXXX-XXXX) : la carte dit lequel sert, et
@@ -139,6 +140,7 @@ main a:not([class]), footer a:not([class]), .rassure a { font-weight: 700; }
   // Récapitulatif imprimable (« Enregistrer en PDF » dans la fenêtre d'impression).
   function recap(d) {
     var r = d.relais;
+    var promo = d.promo || {}; // code promo : les mots de l'e-mail de confirmation (functions/index.js, promoPourMerci)
     // Offre sur la box : la tablette demande le code du Wi-Fi au premier allumage (passe « vrai client », 24/12).
     if (d.formule === 'wifi') {
       document.getElementById('etape-brancher').innerHTML = '<strong>Branchez la tablette</strong>, allumez-la et entrez le code Wi-Fi de la box&nbsp;: elle retrouve votre famille toute seule.';
@@ -148,10 +150,10 @@ main a:not([class]), footer a:not([class]), .rassure a { font-weight: 700; }
       ['Date', d.date ? new Date(d.date * 1000).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' }) : ''],
       ['Client', d.nom],
       ['E-mail', d.email],
-      ['Payé aujourd\'hui', typeof d.payeCentimes === 'number' ? (d.payeCentimes / 100).toLocaleString('fr-FR') + ' € (mise en service)' : ''],
+      [d.etat === 'attente' ? 'Prélèvement en cours' : 'Payé aujourd\'hui', promo.regle || (typeof d.payeCentimes === 'number' ? (d.payeCentimes / 100).toLocaleString('fr-FR') + ' € (mise en service)' : '')],
       // « wifi » : l'offre sur la box du proche (Tanguy, 24/12), vendue seulement avec NOVA.
-      ['Abonnement', (d.formule === 'wifi' ? '19,90' : '29,90') + ' € par mois, tout compris'],
-      ['Première mensualité', '30 jours après le premier allumage de la tablette'],
+      ['Abonnement', promo.ensuite || (d.formule === 'wifi' ? '19,90' : '29,90') + ' € par mois, tout compris'],
+      ['Première mensualité', promo.offert ? '' : '30 jours après le premier allumage de la tablette'],
       // « Livraison offerte » ne sert plus à rien une fois la commande passée (Tanguy, 01/12) : seulement le point relais.
       ['Point relais', r ? [r.nom, r.adresse, [r.cp, r.ville].filter(Boolean).join(' ')].filter(Boolean).join(', ') : ''],
       // Pas de doublon : « Retrait par » seulement si ce n'est pas le client lui-même.
@@ -180,11 +182,31 @@ main a:not([class]), footer a:not([class]), .rassure a { font-weight: 700; }
       : 'Votre e-mail de confirmation contient tout ce qu\'il faut. Par prélèvement, il arrive sous quelques jours.';
   }
 
+  // Prélèvement bancaire : la banque répond quelques jours après, l'espace famille n'est pas encore créé (31/12). Avant, la
+  // page envoyait dans l'appli, qui ne connaissait pas encore la commande, et « Payé aujourd'hui » était faux.
+  function enAttenteDeLaBanque() {
+    document.getElementById('titre').textContent = 'Merci, votre commande est bien reçue.';
+    document.getElementById('maintenant').textContent = 'Votre banque doit encore confirmer le prélèvement : cela prend quelques jours. Vous n\'avez rien à faire.';
+    var liste = document.getElementById('etapes');
+    liste.classList.add('arrive');
+    document.getElementById('etape-appli').innerHTML = '<strong>Attendez l\'e-mail de confirmation</strong>&nbsp;: son bouton ouvre l\'appli Papote.';
+  }
+  // Commande annulée depuis (prélèvement refusé, changement d'avis) : la page gardée ouverte, ou rouverte, ne dit plus merci.
+  function annulee(refusee) {
+    document.getElementById('titre').textContent = refusee ? 'Le prélèvement n\'a pas abouti.' : 'Cette commande est annulée.';
+    document.getElementById('maintenant').textContent = refusee
+      ? 'Votre banque ne l\'a pas accepté : la commande est annulée et rien ne vous a été prélevé. Vous pouvez recommander, par carte ou avec un autre compte.'
+      : 'Vous pouvez commander à nouveau quand vous voulez.';
+    document.querySelector('.dessin').hidden = true;
+    document.getElementById('etapes').hidden = true;
+    document.getElementById('recommander').hidden = false;
+  }
+
   // Récapitulatif et code famille, demandés au serveur avec l'identifiant du paiement Stripe.
   (function () {
     var session = new URLSearchParams(location.search).get('session');
     if (!session) { sansPreuve(false); return; }
-    // Commande payée : la page de commande ne doit plus la garder en mémoire. Sinon, au retour sur cette page, elle
+    // Commande payée (ou prélèvement lancé) : la page de commande ne doit plus la garder en mémoire. Sinon, au retour sur cette page, elle
     // affichait « il ne reste que le paiement » avec « Payer 60 € » allumé : un deuxième paiement (audit du 11/11).
     try { sessionStorage.removeItem('papote-commande'); sessionStorage.removeItem('papote-paiement'); } catch (_) {}
     try { localStorage.removeItem('papote-commande'); } catch (_) {}
@@ -251,6 +273,14 @@ main a:not([class]), footer a:not([class]), .rassure a { font-weight: 700; }
         .then(function (d) {
           if (!d) sansPreuve(true);
           if (!d || !d.code) { carte.hidden = true; partir(null); return; }
+          if (d.etat === 'attente' || d.etat === 'refusee' || d.etat === 'annulee') {
+            // Pas de famille à attendre : ni code, ni bouton ; un onglet déjà ouvert par le client se referme sur cette page.
+            enAttente = false;
+            if (ongletOuvert && !ongletOuvert.closed) { try { ongletOuvert.close(); } catch (_) {} }
+            carte.hidden = true;
+            if (d.etat === 'attente') { enAttenteDeLaBanque(); recap(d); } else annulee(d.etat === 'refusee');
+            return;
+          }
           lienFamille(d, 0);
           recap(d);
         })
