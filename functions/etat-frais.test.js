@@ -127,3 +127,8 @@ test('tablette muette sur la box : on parle de la box, jamais d\'une carte SIM �
   assert.doesNotMatch(ef.blocEtat({ repondu: false }, true), /carte SIM reste/);
   assert.match(ef.blocEtat({ repondu: false }), /carte SIM reste à faire vérifier/);
 });
+
+test('danger : crise cardiaque, hémorragie, agression, proche qui ne bouge ou ne se réveille plus (31/12)', () => {
+  for (const q of ['Papa fait une crise cardiaque', 'arrêt cardiaque', 'hémorragie', 'elle se fait agresser', 'Mamie ne bouge plus', 'mon père ne se réveille pas']) assert.ok(ef.danger(q), q);
+  for (const q of ['l’image ne bouge plus', 'la tablette ne se réveille pas', 'la tablette de Mamie ne bouge plus', 'c’est un peu agressif comme son']) assert.ok(!ef.danger(q), q);
+});
