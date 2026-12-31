@@ -5938,6 +5938,24 @@
   }
   setInterval(filetAccueil, 15000);
 
+  // ---------- La tablette quitte sa famille ----------
+  // Ce que la page gardait d'elle (SOS, envois refermés, rappels faits, carnets de jeux…) est effacé, et la page repart à
+  // neuf : la famille suivante ne trouve rien de l'ancienne. Restent les réglages de la tablette elle-même (GARDES). Un
+  // SOS ou un appel en cours passe avant : l'oubli attend qu'il soit fini.
+  var GARDES = ['papote.angleVisage', 'papote.heureVue', 'papote.filetRecharge'];
+  var oubliPrevu = null;
+  function oublierLaFamille() {
+    clearTimeout(oubliPrevu);
+    if (sosActif() || sosDecompteEnCours() || ecranAppelOuvert()) { oubliPrevu = setTimeout(oublierLaFamille, 30000); return; }
+    try {
+      for (var i = localStorage.length - 1; i >= 0; i--) {
+        var k = localStorage.key(i);
+        if (k && /^(papote\.|bday-)/.test(k) && GARDES.indexOf(k) < 0) localStorage.removeItem(k);
+      }
+    } catch (e) { }
+    location.reload();
+  }
+
   window.Papote = {
     onStatus: onStatus,
     onPosts: onPosts,
@@ -5949,13 +5967,24 @@
     onSpeech: onSpeech,
     // Essai du son demandé par un proche : il commence, il finit (EssaiSon.java), appels.js répond à son téléphone.
     onEssaiSon: function (e) { if (window.papoteEssaiSon) window.papoteEssaiSon(e || {}); },
-    onLeave: function () { if (window.papoteAppelsLeave) window.papoteAppelsLeave(); },
+    onLeave: function (p) {
+      // Remise sur « Bienvenue » : Android efface toute la page et la recharge lui-même, une seconde plus tard.
+      if (p && p.bienvenue) { if (window.papoteAppelsLeave) window.papoteAppelsLeave(); return; }
+      // Sans internet, le départ du compte des appels n'aboutit pas : 8 s au plus, puis la page oublie quand même.
+      var fait = false;
+      function suite() { if (!fait) { fait = true; oublierLaFamille(); } }
+      setTimeout(suite, 8000);
+      if (window.papoteAppelsLeave) window.papoteAppelsLeave().then(suite, suite);
+    },
     // Famille supprimée ou installation annulée : le compte des appels oublie l'ancienne famille et
     // attendra le prochain jumelage (sa fiche a déjà disparu avec la famille).
     chezPapote: function () { return !!chezPapote; },
     // Bouton « Éteindre pour le colis » de l'écran « Prête pour… » (bienvenue.js) : le même cadre que l'appui de 5 s.
     eteindreColis: function () { ouvrirIdentite(); extinctionColis($('identite')); },
-    onFamilyLost: function () { if (window.papoteAppelsForget) window.papoteAppelsForget(); },
+    onFamilyLost: function () {
+      if (window.papoteAppelsForget) window.papoteAppelsForget();
+      oublierLaFamille();
+    },
     // Réveil par le serveur (Push.java) : un proche appelle, un ordre, la famille a changé.
     onPush: function (p) { if (window.papoteReveil) window.papoteReveil(p && p.type, p && p.id); },
     // Jeton App Check : Android a fini de chercher un jeton neuf (réussi ou non), appels.js le relit.

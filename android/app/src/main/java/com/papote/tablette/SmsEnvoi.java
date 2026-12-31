@@ -33,7 +33,7 @@ public final class SmsEnvoi extends BroadcastReceiver {
     static final String ACTION = "com.papote.tablette.SMS_ENVOYE";
     static final long REESSAI_MS = 10_000;
     static final long REESSAIS_PENDANT_MS = 30 * 60_000L;
-    private static final String A_REFAIRE = "smsARefaire";
+    static final String A_REFAIRE = "smsARefaire";
 
     /** Un SMS vers un numéro, découpé en morceaux par Android. */
     static final class Lot {
@@ -106,7 +106,7 @@ public final class SmsEnvoi extends BroadcastReceiver {
             sms.sendMultipartTextMessage(lot.numero, null, morceaux, accuses, null);
             return true;
         } catch (Exception e) {
-            Log.w("Papote", "SMS vers " + lot.numero, e);
+            Log.w("Papote", "SMS vers " + Telephone.masquer(lot.numero), e);
             lots.remove(lot.id);
             fini(app, lot, false, "refusé par le téléphone");
             return false;
@@ -130,7 +130,7 @@ public final class SmsEnvoi extends BroadcastReceiver {
     private static void fini(Context app, Lot lot, boolean parti, String raison) {
         String quoi = lot.sos ? "SMS de SOS" : "SMS";
         if (parti) {
-            Journal.log(app, quoi + " parti vers " + lot.numero + (lot.essai > 1 ? " (essai " + lot.essai + ")" : ""));
+            Journal.log(app, quoi + " parti vers " + Telephone.masquer(lot.numero) + (lot.essai > 1 ? " (essai " + lot.essai + ")" : ""));
             // Un seul SMS parti suffit pour « Votre SOS est parti » (Tanguy, 18/12) ; les autres sont retentés.
             if (lot.sos) {
                 etatSos = "parti";
@@ -139,7 +139,7 @@ public final class SmsEnvoi extends BroadcastReceiver {
             }
             return;
         }
-        Journal.log(app, quoi + " pas parti vers " + lot.numero + " (" + raison + ", essai " + lot.essai + ")");
+        Journal.log(app, quoi + " pas parti vers " + Telephone.masquer(lot.numero) + " (" + raison + ", essai " + lot.essai + ")");
         if (lot.sos && --sosEnCours <= 0 && !"parti".equals(etatSos)) etatSos = "echec";
         if (lot.essai == 1) {
             if (lot.sos) sosEnCours++;
@@ -147,7 +147,7 @@ public final class SmsEnvoi extends BroadcastReceiver {
         } else if (encoreAReessayer(lot.depuis, System.currentTimeMillis())) {
             garder(app, lot);
         } else {
-            Journal.log(app, quoi + " abandonné vers " + lot.numero + " : pas parti en 30 minutes");
+            Journal.log(app, quoi + " abandonné vers " + Telephone.masquer(lot.numero) + " : pas parti en 30 minutes");
         }
     }
 
