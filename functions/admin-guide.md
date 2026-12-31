@@ -24,7 +24,7 @@ Chaque lien entre parenthèses est un écran de l'admin (#…) ou un site extér
 ## Panne Firebase ou Google (le service ne répond plus)
 
 1. Vérifiez que la panne vient de Google. La page d'état de Firebase dit si un service est en panne et depuis quand. Si l'admin elle-même ne s'ouvre plus, c'est sans doute ça. Lien : [État de Firebase](https://status.firebase.google.com)
-2. Ne touchez à rien. Pas de remise à zéro des tablettes pendant la panne. Si elle dure, prévenez les familles par téléphone ou depuis votre propre messagerie (l'e-mail d'information de l'admin passe lui aussi par Google).
+2. Ne touchez à rien. Pas de remise à zéro des tablettes pendant la panne. Si elle dure et que l'admin s'ouvre encore, prévenez toutes les familles d'un coup : Clients, « Prévenir » (un message dans l'appli et un e-mail). Si l'admin ne s'ouvre plus, cet envoi ne marche pas non plus : prévenez par téléphone ou depuis votre propre messagerie. Lien : [Prévenir les familles](#clients/prevenir)
 3. Une fois revenu. Regardez l'accueil, puis la page de chaque tablette : « En ligne » doit redevenir récent. Une tablette toujours muette : « Redémarrer ». Liens : [Ouvrir l'accueil](#accueil), [Ouvrir les tablettes](#stock/tablettes)
 
 ## Carte SIM sans données ou forfait épuisé

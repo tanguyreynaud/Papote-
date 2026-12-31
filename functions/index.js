@@ -3422,6 +3422,58 @@ exports.lancementListeAttente = onCall({ secrets: [MAIL_MOT_DE_PASSE], timeoutSe
   return { ...r, restants: e.lignes.filter((l) => l.etat === 'attend').length - r.envoyes - r.erreurs };
 });
 
+// Prévenir toutes les familles d'un coup, par exemple en cas de panne (annonces.js, Tanguy 30/12).
+const annonces = require('./annonces').brancher({
+  db, logger,
+  envoyer: (a, infos) => mail.envoyer({
+    smtp: MAIL_SMTP.value(), expediteur: MAIL_EXPEDITEUR.value(), motDePasse: MAIL_MOT_DE_PASSE.value(), a, enNombre: true, contenu: mail.messageFamilles(infos),
+  }),
+  permis: async (n) => (await quotaCourriels.permisEnNombreMaintenant(db, n)).permis,
+  compter: (n) => quotaCourriels.compter(db, n, logger),
+  enPause: (maintenant) => require('./alertes').famillesEnPause(db, maintenant),
+});
+
+// Responsables de l'admin seulement. { action } :
+//   lire                                   le message en cours, les derniers, combien de familles et de personnes
+//   essai { titre, texte, sorte }          l'e-mail, seulement à celui qui appelle
+//   envoyer { id, titre, texte, sorte, pour, courriel }  le bandeau tout de suite ; pour : 'tous' ou 'responsables'
+//   courriels { id }                       puis ses e-mails (la page n'attend pas la réponse ; le reste part dans l'heure)
+//   retirer { id }                         plus de bandeau, et les e-mails pas partis ne partent plus
+exports.gestionAnnonce = onCall({ secrets: [MAIL_MOT_DE_PASSE], timeoutSeconds: 540 }, async (request) => {
+  verifierAdmin(request, 'gestionAnnonce');
+  const d = request.data || {};
+  const { action = 'lire' } = d;
+  if (!['lire', 'essai', 'envoyer', 'courriels', 'retirer'].includes(action)) throw new HttpsError('invalid-argument', 'Action inconnue.');
+  if (['envoyer', 'courriels', 'retirer'].includes(action) && !(typeof d.id === 'string' && /^[a-z0-9][a-z0-9-]{7,39}$/.test(d.id))) {
+    throw new HttpsError('invalid-argument', 'Message introuvable. Rechargez la page.');
+  }
+  let ecrit = null;
+  if (action === 'essai' || action === 'envoyer') {
+    try { ecrit = require('./annonces').lireMessage(d); } catch (e) { throw new HttpsError('invalid-argument', e.message); }
+  }
+  if (action === 'essai') {
+    const email = request.auth.token.email;
+    if (!email) throw new HttpsError('failed-precondition', 'Compte sans e-mail.');
+    try {
+      // Pas de nouvel essai tout seul plus tard : l'échec est montré, et l'essai se redemande d'un toucher.
+      await mail.envoyer({ smtp: MAIL_SMTP.value(), expediteur: MAIL_EXPEDITEUR.value(), motDePasse: MAIL_MOT_DE_PASSE.value(), a: email, sansReprise: true,
+        contenu: mail.messageFamilles({ titre: ecrit.titre, texte: [ecrit.texte, ...(ecrit.sorte ? [`Avec carte SIM : ${require('./annonces').ligneSecours(ecrit.sorte, false)}`, `Sur la box : ${require('./annonces').ligneSecours(ecrit.sorte, true)}`] : [])].join('\n\n'), prenom: String(request.auth.token.name || '').trim().split(/\s+/)[0] }) });
+    } catch (e) {
+      logger.warn('Message aux familles : essai pas parti', e.message);
+      throw new HttpsError('failed-precondition', 'L\'essai n\'est pas parti : l\'envoi des e-mails ne marche pas en ce moment.');
+    }
+    return { a: email };
+  }
+  if (action === 'envoyer' && !(await annonces.publier(d.id, ecrit, { courriel: d.courriel === true, par: request.auth.token.email || request.auth.uid }))) {
+    throw new HttpsError('failed-precondition', 'Ce message a déjà été envoyé, puis retiré. Rechargez la page pour l\'envoyer de nouveau.');
+  }
+  if (action === 'courriels') await annonces.courriels(d.id);
+  if (action === 'retirer') await annonces.retirer(d.id);
+  if (action === 'lire') return annonces.etat();
+  // Fait : une relecture qui échoue ne doit pas le faire passer pour raté (la page relit seule).
+  return annonces.etat().catch((e) => { logger.warn('Message aux familles : état illisible', e.message); return null; });
+});
+
 async function abonnementModifie(abo) {
   const commande = await db.doc(`commandes/${abo.id}`).get();
   // La famille notée sur la commande d'abord : le message peut être ancien (metadata.fid d'avant un changement de
@@ -5227,9 +5279,14 @@ exports.tachesHoraires = require('./taches').planifier({
   // Forfait internet de la tablette : la famille à 95 %, Papote seulement si internet est sans doute coupé (forfait-alerte.js).
   alerteForfait: () => siAllumee('forfait', async () => ({ n: await require('./forfait-alerte').alerteForfait(envoyerMail, { emailPapote: EMAIL_PAPOTE, auth: admin.auth(), estActif: require('./abonnement').estActif }) })),
   // E-mails importants non partis : un seul nouvel essai, puis « À faire » (courriels-perdus.js).
-  courrielsAReessayer: () => courrielsPerdus.reessayer(db, (a, contenu) => mail.expedier({
-    smtp: MAIL_SMTP.value(), expediteur: MAIL_EXPEDITEUR.value(), motDePasse: MAIL_MOT_DE_PASSE.value(), a, contenu,
-  }), logger),
+  // + les e-mails d'un message à toutes les familles pas encore partis (annonces.js, 30/12).
+  courrielsAReessayer: async () => {
+    const [familles, perdus] = await Promise.allSettled([annonces.passage(), courrielsPerdus.reessayer(db, (a, contenu) => mail.expedier({
+      smtp: MAIL_SMTP.value(), expediteur: MAIL_EXPEDITEUR.value(), motDePasse: MAIL_MOT_DE_PASSE.value(), a, contenu,
+    }), logger)]);
+    if (familles.status === 'rejected') logger.error('Message aux familles : e-mails pas repris', familles.reason);
+    if (perdus.status === 'rejected') throw perdus.reason;
+  },
   // Sauvegarde du dimanche (PC de Tanguy) sans réussite depuis plus de 8 jours : un e-mail, une fois (sauvegarde-alerte.js).
   alerteSauvegarde: () => require('./sauvegarde-alerte').alerteSauvegarde({ db, prevenir: (titre, detail) => prevenirPapote(titre, null, detail) }),
   // Purge mensuelle des données de plus de 12 mois (chat, paniers, familles résiliées) : purge.js.

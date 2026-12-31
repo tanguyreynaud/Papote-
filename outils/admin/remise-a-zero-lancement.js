@@ -36,7 +36,7 @@ const AGE_MAX_SAUVEGARDE_MS = 6 * 3600 * 1000;
 // Collections effacées en entier (avec leurs sous-collections).
 const EFFACEES = [
   'commandes', 'families', 'invites', 'pairings', 'reservations', 'paniers', 'installations', 'codesRemplacement',
-  'alertes', 'incidentsAppels', 'declarations', 'suppressions', 'stockage', 'limites', 'contacts', 'campagnes',
+  'alertes', 'incidentsAppels', 'declarations', 'suppressions', 'stockage', 'limites', 'contacts', 'campagnes', 'annonces',
   'supportDemandes', 'supportSansReponse', 'supportQuota', 'iaAdminQuota', 'statistiques',
 ];
 // Collections jamais touchées.
