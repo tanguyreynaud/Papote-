@@ -1180,7 +1180,7 @@ function afficherAccueil() {
     // Cartes SIM qui manquent pour les envois avec carte SIM (semaine de 20 clients, 31/12 : 20 commandes, 0 carte).
     ...(() => {
       const besoin = cmd.filter((c) => etatCommande(c) === 'a-envoyer' && c.formule !== 'wifi' && !(donnees.stock.find((t) => t.commande === c.id) || {}).sim).length;
-      const libres = (donnees.sims || []).filter((l) => l.statut === 'stock' && !l.tablette).length;
+      const libres = (donnees.sims || []).filter((l) => ['stock', 'active'].includes(l.statut) && !l.tablette).length;
       const n = Math.max(0, besoin - libres);
       return n ? [[n, `Il manque ${n} ${n > 1 ? 'cartes SIM' : 'carte SIM'} en stock pour les envoyer`, '#stock/sim', 'ko']] : [];
     })(),
@@ -1249,7 +1249,7 @@ function afficherAccueil() {
         : `Tablette pas rendue ni payée : réclamer l'argent à ${c.nom || c.email || 'client'}`, versReclamation(c), 'ko']),
     // Paiement contesté : montré jusqu'à ce qu'il soit gagné ou noté réglé, sans limite de temps (functions/contestations.js).
     ...donnees.commandes.filter((c) => c.contestationAFaire).map((c) => [1, c.contestationAFaire, versCommande(c), 'ko', null, 'argent']),
-    [simsAResilier, `${simsAResilier} ${simsAResilier > 1 ? 'forfaits SIM payés' : 'forfait SIM payé'} depuis 30 jours pour une tablette sans client : à résilier ou suspendre`, '#stock/sim', 'ko'],
+    [simsAResilier, `${simsAResilier} ${simsAResilier > 1 ? 'forfaits SIM payés' : 'forfait SIM payé'} depuis 30 jours pour une tablette sans client : à réutiliser, sinon à résilier`, '#stock/sim', 'ko'],
     ...donnees.stock.filter((t) => t.etat === 'en-retour' && t.remplaceePour)
       .map((t) => [1, `${nomT(t)} remplacée, à récupérer chez le client`, versTablette(t), '']),
     [clientsSansSim, `${clientsSansSim} client${clientsSansSim > 1 ? 's' : ''} sans carte SIM notée sur sa tablette`, '#stock/sim', 'ko'],
@@ -2482,15 +2482,23 @@ function formulaireRemplacement(c, t) {
   const avec = h('div', { class: 'remplacement-articles', hidden: true }, h('strong', {}, 'Dans le colis, en plus de la tablette'), listeQuantites(donnees.accessoires.filter((x) => rayonDe(x) !== 'bureau'), articles));
   const bouton = h('button', { type: 'submit', class: 'secondary small-btn', hidden: true }, 'Remplacer');
   const msg = h('p', { class: 'small muted', hidden: true });
+  const simDe = (x) => {
+    const l = x.simId && (donnees.sims || []).find((y) => y.id === x.simId);
+    return l ? `SIM ${l.numero || `ICCID\u00a0${fin4(l.iccid)}`}` : x.sim ? `SIM ${x.sim}` : x.simId ? 'avec carte SIM' : 'sans carte SIM';
+  };
   const libres = {
     tablette: () => donnees.stock.filter(tabletteLibre)
-      .map((x) => [x.id, [x.ref, x.numero || (x.ref ? null : 'sans n° de série'), x.modele].filter(Boolean).join(' · ')]),
+      // La nouvelle part avec sa propre carte : on la montre, ou « sans carte SIM » (Tanguy 31/12 : jamais gaspiller une carte).
+      .map((x) => [x.id, [x.ref, x.numero || (x.ref ? null : 'sans n° de série'), x.modele,
+        simDe(x)].filter(Boolean).join(' · ')]),
+    // Déjà payées d'abord, puis les neuves.
     sim: () => donnees.sims.filter((l) => !l.tablette && ['stock', 'active'].includes(l.statut) && (l.numero || l.iccid))
-      .map((l) => [l.id, [l.numero || `ICCID\u00a0${fin4(l.iccid)}`, l.operateur].filter(Boolean).join(' · ')]),
+      .sort((a, b) => (a.statut === 'active' ? 0 : 1) - (b.statut === 'active' ? 0 : 1))
+      .map((l) => [l.id, [l.numero || `ICCID\u00a0${fin4(l.iccid)}`, l.operateur, l.aSortirDe && l.aSortirDe.ref ? `à sortir de ${l.aSortirDe.ref}` : null].filter(Boolean).join(' · ')]),
     accessoire: () => donnees.accessoires.map((a) => [a.id, `${a.nom} (${a.quantite || 0} en stock)`]),
   };
   const AIDE = {
-    tablette: 'Panne : d\'abord le retour de la tablette en panne (étiquette envoyée au client) ; la nouvelle ne part qu\'une fois l\'ancienne reçue. Casse : la tablette actuelle passe « en retour » et sa carte SIM passe dans la nouvelle. Perdue ou volée : elle passe « perdue », et la nouvelle part avec sa propre carte SIM. Casse, perte ou vol : prélevé au client avant l\'envoi.',
+    tablette: 'Panne : d\'abord le retour de la tablette en panne (étiquette envoyée au client) ; la nouvelle ne part qu\'une fois l\'ancienne reçue. Casse : la tablette actuelle passe « en retour » et revient avec sa carte SIM. Perdue ou volée : elle passe « perdue ». Casse, perte ou vol : la nouvelle part avec sa propre carte SIM, neuve ou déjà payée, et c\'est prélevé au client avant l\'envoi.',
     sim: 'L\'ancienne carte passe « suspendue » : pense à la résilier chez l\'opérateur.',
     accessoire: 'Le nouveau sort du stock. L\'ancien est compté jeté.',
   };
@@ -3142,7 +3150,8 @@ function stockBas() {
   const r = donnees.reglages || {};
   const aEnvoyer = donnees.commandes.filter((c) => etatCommande(c) === 'a-envoyer').length;
   const tablettes = tablettesPretes().length - aEnvoyer;
-  const sims = (donnees.sims || []).filter((l) => l.statut === 'stock' && !l.tablette).length;
+  // Cartes libres : neuves, et déjà payées dans aucune tablette (elles resservent d'abord, Tanguy 31/12).
+  const sims = (donnees.sims || []).filter((l) => ['stock', 'active'].includes(l.statut) && !l.tablette).length;
   return {
     tablette: r.seuilTablettes > 0 && tablettes >= 0 && tablettes <= r.seuilTablettes ? stockBasTexte('tablette', tablettes) : null,
     sim: r.seuilSim > 0 && sims <= r.seuilSim ? stockBasTexte('sim', sims) : null,

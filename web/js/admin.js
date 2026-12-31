@@ -266,7 +266,8 @@ async function loadOrders() {
 }
 
 const avecTiret = (code) => String(code || '').replace(/^(.{4})(.{4})$/, '$1-$2');
-const simTexte = (l) => (l ? [l.numero || `ICCID …${String(l.iccid || '').slice(-4)}`, l.operateur].filter(Boolean).join(' · ') : '');
+// « à sortir de T-009 » : carte libérée d'une tablette mise de côté, encore dedans (Tanguy 31/12 : jamais gaspiller une carte).
+const simTexte = (l) => (l ? [l.numero || `ICCID …${String(l.iccid || '').slice(-4)}`, l.operateur, l.aSortirDe && l.aSortirDe.ref ? `à sortir de ${l.aSortirDe.ref}` : null].filter(Boolean).join(' · ') : '');
 const creer = (tag, attrs = {}, texte = '') => Object.assign(document.createElement(tag), attrs, texte ? { textContent: texte } : {});
 
 // Carte « c'est fait » (style de « Relier à la famille », Tanguy 23/12) : coche verte, titre, une ligne dessous.
@@ -447,7 +448,9 @@ function etapesEnvoi(c, { stock = [], sims = [], accessoires: tous = [] }) {
         const choix = creer('select', { ariaLabel: 'Tablette' });
         choix.append(option('', dispo.length ? 'Choisir la tablette…' : 'Aucune tablette préparée', !e.tablette),
           ...dispo.map((t) => option(t.id, [t.ref, t.numero, t.modele, t.sim ? `SIM ${t.sim}` : null].filter(Boolean).join(' · '), t.id === e.tablette)));
-        const libres = sims.filter((l) => (!l.tablette || l.id === e.sim) && ['stock', 'active'].includes(l.statut));
+        // Déjà payées d'abord dans la liste, puis les neuves.
+        const libres = sims.filter((l) => (!l.tablette || l.id === e.sim) && ['stock', 'active'].includes(l.statut))
+          .sort((a, b) => (a.statut === 'active' ? 0 : 1) - (b.statut === 'active' ? 0 : 1));
         const choixSim = creer('select', { ariaLabel: 'Carte SIM' });
         choixSim.append(option('', libres.length ? 'Carte SIM…' : 'Aucune carte SIM libre', !e.sim),
           ...libres.map((l) => option(l.id, simTexte(l), l.id === e.sim)));
@@ -456,7 +459,9 @@ function etapesEnvoi(c, { stock = [], sims = [], accessoires: tous = [] }) {
         // on le dit, sans bloquer.
         const conseil = internet ? reseauConseille(c) : null;
         if (!e.sim && libres.length) {
-          const bon = libres.find((l) => l.statut === 'stock' && (!conseil || reseauDeCarte(l.operateur) === conseil));
+          // Une carte déjà payée et libre d'abord, puis une neuve (Tanguy 31/12 : « jamais gaspiller les SIM »).
+          const duBonReseau = (l) => !conseil || reseauDeCarte(l.operateur) === conseil;
+          const bon = libres.find((l) => l.statut === 'active' && !l.tablette && duBonReseau(l)) || libres.find((l) => l.statut === 'stock' && duBonReseau(l));
           if (bon) { e.sim = bon.id; const o = [...choixSim.options].find((x) => x.value === bon.id); if (o) o.selected = true; }
         }
         const conseilP = creer('p', { className: 'small' });
@@ -476,6 +481,10 @@ function etapesEnvoi(c, { stock = [], sims = [], accessoires: tous = [] }) {
           else if (!conseil) conseilP.textContent = 'Réseau à vérifier.';
           else if (ligneSim && ligneSim.operateur && reseau !== conseil) conseilP.append(creer('strong', {}, `Mettez une carte SIM ${conseil}, pas celle-ci.`));
           else conseilP.textContent = `Carte SIM à mettre : ${conseil}.`;
+          // Carte déjà payée, encore dans une tablette mise de côté : dite en entier (le choix est coupé au téléphone).
+          if (internet && ligneSim && !ligneSim.tablette && ligneSim.aSortirDe && ligneSim.aSortirDe.ref) {
+            conseilP.append(' ', creer('strong', {}, `Déjà payée : à sortir de ${ligneSim.aSortirDe.ref}.`));
+          }
           maj();
         };
         choix.addEventListener('change', majChoix);
