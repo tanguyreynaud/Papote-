@@ -167,3 +167,12 @@ export function reseauAVoir(r, vu) {
   if (r.niveau > vu.niveau) return true;
   return r.dbm != null && typeof vu.dbm === 'number' && r.dbm <= vu.dbm - ECART_DBM;
 }
+
+// Carte SIM à mettre pour une commande : 'Bouygues' ou 'Free', choisie à la commande sur le site (functions/couverture.js),
+// ou null : réseau à vérifier (aucun des deux au point donné, ou commande sans adresse). Commandes d'avant le 29/12, où
+// une autre carte était conseillée : Bouygues s'il est bon.
+export function reseauConseille(c) {
+  const p = c.proche || {};
+  if (p.sim && (p.sim.carte === 'Bouygues' || p.sim.carte === 'Free') && !(p.reseaux && 'orange' in p.reseaux)) return p.sim.carte;
+  return p.reseaux && ['BC', 'TBC'].includes(p.reseaux.bouygues) ? 'Bouygues' : null;
+}

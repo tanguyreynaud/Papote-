@@ -32,6 +32,21 @@ async function ouvrirAdmin(nom, { largeur = 1280, hauteur = 900 } = {}) {
   return t;
 }
 
+// Tuile « Services » du téléphone, touchée dès que sa pastille apparaît. Sous WebKit (iPhone 15, CI), ce premier
+// toucher s'est perdu de temps en temps : la page restait sur l'accueil et l'essai attendait 30 s la carte, cachée
+// (App famille 52757518497, 30/12). Comme une vraie main, on touche la tuile entière et on retouche une fois si la
+// page n'a pas changé.
+async function ouvrirServices(t) {
+  const tuile = t.page.locator('.tuiles-espaces a[href="#services"]');
+  const page = t.page.locator('[data-panneau="services"]');
+  await t.page.locator('#te-services').waitFor({ state: 'visible' });
+  for (let essai = 0; essai < 2; essai += 1) {
+    await tuile.click();
+    if (await page.waitFor({ state: 'visible', timeout: 3000 }).then(() => true, () => false)) return;
+  }
+  await page.waitFor({ state: 'visible' });
+}
+
 async function capture(t, nom) {
   if (!CAPTURES) return;
   await t.page.waitForTimeout(400);
@@ -50,9 +65,15 @@ const releve = (plus = {}) => s.db.doc('interne/budget').set({
   dernierAvis: Date.now() - HEURE, palier: null, economie: null, relance: null, urgence: null, droit: { ok: true, le: Date.now() }, ...plus,
 });
 
+// Crédits SMS et Claude (functions/credits.js) notés et loin d'être finis : sans eux, la carte demande de noter le solde.
+const crediter = () => s.db.doc('interne/credits').set({
+  sms: { solde: 400, luLe: Date.now(), jours: {} }, claude: { note: 60, noteLe: Date.now(), totalAuNote: 0, finLe: null },
+}, { merge: true });
+
 test('admin : « État de Papote » dit « Tout va bien », puis met une sauvegarde ratée en premier, en rouge (un impayé, non)', async () => {
   await battre();
   await releve();
+  await crediter();
   const t = await ouvrirAdmin('ordinateur');
   const carte = t.page.locator('#etat-papote');
   await carte.waitFor({ state: 'visible' });
@@ -88,7 +109,7 @@ test('admin : « État de Papote » dit « Tout va bien », puis met une sauvega
   const tuile = tel.page.locator('#te-services');
   await tuile.waitFor({ state: 'visible' });
   assert.strictEqual(await tuile.innerText(), '1');
-  await tuile.click();
+  await ouvrirServices(tel);
   const carteTel = tel.page.locator('#etat-papote-tel');
   await carteTel.waitFor({ state: 'visible' });
   assert.match(await carteTel.innerText(), /Sauvegarde de la base[\s\S]*Échec le/);
@@ -144,7 +165,7 @@ test('admin : « Dépenses Google » au plafond, « Relancer » sort du mode éc
   await releve({ cout: 152, palier: 'economie', economie: { depuis: Date.now() - 2 * HEURE, cout: 152 } });
   const t = await ouvrirAdmin('telephone', { largeur: 390, hauteur: 844 });
   // Au téléphone, l'état se lit dans « Services ».
-  await t.page.locator('#te-services').click();
+  await ouvrirServices(t);
   const ligne = t.page.locator('#etat-papote-tel .etat-ligne', { hasText: 'Dépenses Google' });
   await ligne.waitFor({ state: 'visible' });
   assert.match(await ligne.innerText(), /Mode économie depuis le[\s\S]*152 € ce mois-ci sur 150 €[\s\S]*Les appels, le SOS, les photos/);
@@ -155,7 +176,8 @@ test('admin : « Dépenses Google » au plafond, « Relancer » sort du mode éc
 
   await releve({ cout: 301, palier: 'urgence', economie: { depuis: Date.now() - 9 * HEURE, cout: 152 }, urgence: { depuis: Date.now() - HEURE, vu: null, rappelJour: null, coupeeLe: null } });
   await t.page.reload();
-  await ligne.waitFor({ state: 'visible' });
+  // Au rechargement, les dernières données connues s'affichent d'abord, puis les nouvelles en silence (29/12).
+  await t.page.locator('#etat-papote-tel .etat-ligne', { hasText: 'le double du plafond' }).waitFor({ state: 'visible', timeout: 20_000 });
   assert.match(await ligne.innerText(), /le double du plafond\. Sans réponse de votre part, tout sera coupé le/);
   await capture(t, 'depenses-urgence');
   await ligne.getByRole('button', { name: 'J\'ai vu, ne coupe pas' }).click();

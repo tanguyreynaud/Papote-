@@ -39,8 +39,7 @@ test('Appli iPhone : ni Google ni « Installer Papote » ; notifications par l\'
   const uid = await uidDe(fid, 'julie.ios@exemple.fr');
 
   await dansLAppli(julie);
-  await julie.page.reload();
-  await g.attendreVue(julie, 'view-home', 30_000);
+  await g.rechargerAccueil(julie, 30_000);
   assert.ok(await julie.page.evaluate(() => window.__demandesAppli.includes('pret')), 'la page demande son état à l\'appli');
   assert.strictEqual(await julie.page.locator('#btn-google').isVisible(), false);
 
@@ -102,7 +101,7 @@ test('Supprimer mon compte : refusé à qui paie un abonnement en cours ; sinon 
   coupe = false;
   await g.repondre(julie, 'Réessayer');
   await g.attendreVue(julie, 'view-login', 30_000);
-  await g.toast(julie, 'Votre compte est supprimé');
+  await g.fait(julie, 'Votre compte est supprimé');
   assert.strictEqual((await banc.s.db.doc(`families/${fid}/members/${uid}`).get()).exists, false);
   assert.ok((await banc.s.db.doc(`families/${fid}/posts/garde`).get()).exists, 'envoi gardé dans l\'album');
   await assert.rejects(banc.admin.auth().getUser(uid), (e) => e.code === 'auth/user-not-found');
@@ -116,6 +115,6 @@ test('Supprimer mon compte : possible aussi sans famille (page « Rejoindre une 
   await leo.page.click('#join-supprimer');
   await g.repondre(leo, 'Supprimer');
   await g.attendreVue(leo, 'view-login', 30_000);
-  await g.toast(leo, 'Votre compte est supprimé');
+  await g.fait(leo, 'Votre compte est supprimé');
   await assert.rejects(banc.admin.auth().getUser(avant), (e) => e.code === 'auth/user-not-found');
 });

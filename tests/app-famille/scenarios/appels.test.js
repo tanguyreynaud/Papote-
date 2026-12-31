@@ -269,8 +269,7 @@ test('Appel vidéo vers une tablette récente : « Ça sonne » et la tonalité 
   const { fid, tab } = await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie' });
   const uid = (await g.liste(`families/${fid}/members`)).find((m) => m.email === 'julie@exemple.fr').id;
   await s.db.doc(`families/${fid}/members/${tab.tabletUid}`).update({ appVersion: '2.99.142' });
-  await julie.page.reload(); // la fiche de la tablette relue avec sa version
-  await g.attendreVue(julie, 'view-home', 30_000);
+  await g.rechargerAccueil(julie, 30_000); // la fiche de la tablette relue avec sa version
 
   // La tablette sonne au bout de 3 s.
   await ecouterTonalite(julie);

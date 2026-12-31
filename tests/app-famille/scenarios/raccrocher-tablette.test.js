@@ -28,6 +28,7 @@ test('Réglages de la tablette : enlever puis remettre le bouton « Raccrocher �
   await julie.page.click('#opt-raccrocher-ligne .toggle-text');
   await g.texteFenetre(julie);
   await g.repondre(julie, 'Enlever');
+  await g.faitBref(julie, 'enlevé de la tablette');
   await g.attendreBase(async () => (await g.lire(`families/${fid}`)).sansRaccrocher === true, '« Raccrocher » enlevé');
   assert.strictEqual(await julie.page.isChecked('#opt-raccrocher'), false);
   // Les autres réglages de la tablette ne bougent pas (champ à part des options).

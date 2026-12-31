@@ -53,7 +53,9 @@ export function creerPageInventaire(page, { h, euros, jour, csv, csvMontant, ray
         : [h('p', { class: 'colis-detail' }, 'Aucun pour l\'instant.')]));
   }
 
-  function comptage(d) {
+  function comptage(tout) {
+    // Le matériel de bureau n'est pas du stock (29/12).
+    const d = { ...tout, accessoires: tout.accessoires.filter((a) => rayonDe(a) !== 'bureau') };
     const tablettes = d.stock.filter(aCompter).sort((a, b) => (a.ref || '~').localeCompare(b.ref || '~'));
     const sims = d.sims.filter(simLibre);
     const b = lire() || { cle: `inv-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`, tablettes: [], sims: [], articles: {} };

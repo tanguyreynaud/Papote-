@@ -30,11 +30,7 @@ async function profil(t) {
 }
 
 async function rechargerPuisProfil(t) {
-  await t.page.reload();
-  await t.page.waitForFunction(() => {
-    const vues = [...document.querySelectorAll('main > section, #loading')].filter((e) => !e.hidden).map((e) => e.id);
-    return vues.length === 1 && ['view-home', 'view-profile', 'view-abonnement'].includes(vues[0]);
-  }, null, { timeout: 20_000 });
+  await g.rechargerAccueil(t);
   await profil(t);
 }
 
@@ -53,6 +49,12 @@ async function annulerCommande(t) {
   await t.page.locator('#retour-box', { hasText: 'Tablette à nous rendre' }).waitFor();
 }
 
+// Le QR code s'ouvre dans sa fenêtre (Tanguy, 29/12).
+async function fenetreQr(tel) {
+  await tel.page.locator('.dialog-qr-retour img').waitFor({ state: 'visible' });
+  await g.repondre(tel, 'OK');
+}
+
 test('Commande sans adresse : « Je renvoie la tablette » demande l\'adresse, erreur claire, clavier ouvert, double appui = un seul QR code', async () => {
   const julie = await banc.telephone('Julie');
   const { tab } = await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie' });
@@ -61,13 +63,13 @@ test('Commande sans adresse : « Je renvoie la tablette » demande l\'adresse, e
   await s.db.doc(`commandes/${tab.commande}`).update({ livraison: s.FieldValue.delete() });
   await annulerCommande(julie);
   await g.jamaisMainPropre(julie);
-  await julie.page.locator('#btn-renvoyer', { hasText: 'Je renvoie la tablette' }).waitFor();
+  await julie.page.locator('#btn-renvoyer', { hasText: 'Afficher le QR code' }).waitFor();
   assert.strictEqual(await julie.page.locator('#retour-adresse').isVisible(), false);
 
   // Premier appui : les champs d'adresse s'ouvrent, rien ne part au serveur.
   await julie.page.click('#btn-renvoyer');
   await julie.page.locator('#retour-adresse').waitFor({ state: 'visible' });
-  await julie.page.locator('#btn-renvoyer', { hasText: 'Créer le QR code' }).waitFor();
+  await julie.page.locator('#btn-renvoyer', { hasText: 'Afficher le QR code' }).waitFor();
   // Aucun champ ne prend la main tout seul : le clavier ne s'ouvre que si la personne touche le champ (Tanguy, 07/12).
   assert.notStrictEqual(await julie.page.evaluate(() => document.activeElement.id), 'retour-rue', 'pas de clavier ouvert tout seul');
   assert.strictEqual(g.nbAppels('renvoyerTablette'), 0);
@@ -90,15 +92,14 @@ test('Commande sans adresse : « Je renvoie la tablette » demande l\'adresse, e
   await julie.page.locator('#abo-error').waitFor({ state: 'visible' });
   assert.strictEqual(await julie.page.locator('#abo-error').innerText(), 'Le code postal a 5 chiffres.');
   assert.strictEqual(await julie.page.inputValue('#retour-rue'), '3 place Bellecour');
-  await julie.page.locator('#btn-renvoyer:not([disabled])', { hasText: 'Créer le QR code' }).waitFor();
+  await julie.page.locator('#btn-renvoyer:not([disabled])', { hasText: 'Afficher le QR code' }).waitFor();
 
   // Bon code postal, bouton touché deux fois : « Un instant… », puis un seul QR code.
   await julie.page.fill('#retour-cp', '69002');
   await g.doubleAppui(julie, '#btn-renvoyer');
-  await julie.page.locator('#retour-qr-box').waitFor({ state: 'visible' });
+  await fenetreQr(julie);
   await julie.page.locator('#abo-error').waitFor({ state: 'hidden' });
   assert.strictEqual(await julie.page.locator('#retour-adresse').isVisible(), false, 'champs refermés');
-  assert.strictEqual(await julie.page.locator('#btn-renvoyer').isVisible(), false);
   assert.strictEqual(s.sendcloud.colis.size, 1, 'un seul QR code');
   assert.strictEqual(g.nbAppels('renvoyerTablette'), 2, 'une demande refusée (code postal), une acceptée');
   const colis = [...s.sendcloud.colis.values()][0];
@@ -107,7 +108,8 @@ test('Commande sans adresse : « Je renvoie la tablette » demande l\'adresse, e
 
   // Page rechargée : le même QR code, rien de recréé.
   await rechargerPuisProfil(julie);
-  await julie.page.locator('#retour-qr-box').waitFor({ state: 'visible' });
+  await julie.page.click('#btn-renvoyer:not([disabled])');
+  await fenetreQr(julie);
   assert.strictEqual(s.sendcloud.colis.size, 1);
   await g.jamaisMainPropre(julie);
   banc.tolerer(julie, RESEAU);
@@ -120,8 +122,7 @@ test('Arrêt programmé : renvoyer la tablette tout de suite ; réseau coupé, s
   s.avancer(31);
   s.stripe.finirEssai(tab.commande);
   await s.calme();
-  await julie.page.reload();
-  await g.attendreVue(julie, 'view-home');
+  await g.rechargerAccueil(julie);
   await profil(julie);
   await julie.page.click('#btn-abo-page');
   await g.attendreVue(julie, 'view-abonnement');
@@ -141,7 +142,7 @@ test('Arrêt programmé : renvoyer la tablette tout de suite ; réseau coupé, s
   await julie.context.setOffline(true);
   await julie.page.click('#btn-renvoyer');
   await julie.page.locator('#abo-error', { hasText: 'Réessayez' }).waitFor({ timeout: 20_000 });
-  await julie.page.locator('#btn-renvoyer:not([disabled])', { hasText: 'Je renvoie la tablette' }).waitFor();
+  await julie.page.locator('#btn-renvoyer:not([disabled])', { hasText: 'Afficher le QR code' }).waitFor();
   assert.strictEqual(s.sendcloud.colis.size, 0);
   await julie.context.setOffline(false);
 
@@ -154,12 +155,12 @@ test('Arrêt programmé : renvoyer la tablette tout de suite ; réseau coupé, s
   assert.strictEqual(muet.attente, 1, 'une seule demande en route');
   await muet.couper();
   await rechargerPuisProfil(julie);
-  await julie.page.locator('#btn-renvoyer:not([disabled])', { hasText: 'Je renvoie la tablette' }).waitFor();
+  await julie.page.locator('#btn-renvoyer:not([disabled])', { hasText: 'Afficher le QR code' }).waitFor();
   assert.strictEqual(s.sendcloud.colis.size, 0, 'rien n\'est arrivé au serveur');
 
   // Le réseau est revenu : le QR code, et « Garder » disparaît (la tablette est en retour).
   await julie.page.click('#btn-renvoyer');
-  await julie.page.locator('#retour-qr-box').waitFor({ state: 'visible' });
+  await fenetreQr(julie);
   await s.calme();
   assert.strictEqual(s.sendcloud.colis.size, 1, 'un seul QR code');
   await julie.page.locator('#btn-garder').waitFor({ state: 'hidden' });
@@ -170,7 +171,8 @@ test('Arrêt programmé : renvoyer la tablette tout de suite ; réseau coupé, s
   for (let i = 0; i < 4 && await g.vue(julie) !== 'view-home'; i++) { await julie.page.goBack(); await julie.page.waitForTimeout(400); }
   await g.attendreVue(julie, 'view-home');
   await profil(julie);
-  await julie.page.locator('#retour-qr-box').waitFor({ state: 'visible' });
+  await julie.page.click('#btn-renvoyer:not([disabled])');
+  await fenetreQr(julie);
   await g.jamaisMainPropre(julie);
   assert.ok(fid);
   banc.tolerer(julie, RESEAU);
@@ -183,7 +185,7 @@ test('Tablette reçue par Papote : « Tablette bien reçue, merci » et le rembo
   await annulerCommande(julie);
   await julie.page.locator('#retour-info', { hasText: '60 € remboursés dès réception de la tablette' }).waitFor();
   await julie.page.click('#btn-renvoyer');
-  await julie.page.locator('#retour-qr-box').waitFor({ state: 'visible' });
+  await fenetreQr(julie);
 
   // Papote reçoit le colis complet.
   await s.appeler('tabletteRendue', { commande: tab.commande }, acteurs.TANGUY);
@@ -192,7 +194,7 @@ test('Tablette reçue par Papote : « Tablette bien reçue, merci » et le rembo
   await rechargerPuisProfil(julie);
   await julie.page.locator('#retour-box', { hasText: 'Tablette bien reçue, merci' }).waitFor();
   await julie.page.locator('#retour-info', { hasText: '60 € remboursés.' }).waitFor();
-  for (const id of ['#btn-renvoyer', '#btn-reprendre', '#btn-garder', '#retour-qr-box', '#retour-adresse']) {
+  for (const id of ['#btn-renvoyer', '#btn-reprendre', '#btn-garder', '#btn-retour-bon', '#retour-adresse']) {
     assert.strictEqual(await julie.page.locator(id).isVisible(), false, `${id} caché`);
   }
   await g.jamaisMainPropre(julie);

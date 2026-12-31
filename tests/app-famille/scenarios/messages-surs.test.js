@@ -123,8 +123,7 @@ for (const minutes of [-10, 40]) {
 test('Téléphone en avance de 4 heures : jamais « La tablette ne répond plus » quand elle vient de donner signe', async () => {
   const { julie, fid, tabUid } = await famille((t) => fausseHeure(t, 240));
   await s.db.doc(`families/${fid}/members/${tabUid}`).update({ lastOnline: s.FieldValue.serverTimestamp(), battery: { level: 80, charging: true } });
-  await julie.page.reload();
-  await g.attendreVue(julie, 'view-home', 30_000);
+  await g.rechargerAccueil(julie, 30_000);
   await julie.page.locator('#tablet-chip').waitFor();
   await julie.page.waitForTimeout(4_000);
   const mot = await julie.page.locator('#activity').textContent();

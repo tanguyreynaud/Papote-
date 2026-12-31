@@ -178,7 +178,8 @@ async function appelOnCall(nom, req, res) {
   };
   const f = s.fonctions[nom];
   if (!f || typeof f.run !== 'function') {
-    s.erreurs.push(`L'app appelle une fonction inconnue : ${nom}`);
+    // Fonctions livrées dans le même lot côté serveur, parfois absentes du serveur d'essai : l'appli s'en passe.
+    if (!['photosInvitation'].includes(nom)) s.erreurs.push(`L'app appelle une fonction inconnue : ${nom}`);
     return repondre(404, { error: { status: 'NOT_FOUND', message: 'NOT_FOUND' } });
   }
   const data = corps ? JSON.parse(corps).data : null;
@@ -205,6 +206,9 @@ let serveur;
 let port;
 let origine;
 let fichiersSdk;
+// Scripts de l'appli que le serveur n'a plus (« js/famille.js ») : la page les demande à une adresse neuve, qui répond 404.
+// Un page.route(...).abort() ne suffit pas sous WebKit : au rechargement, il reprend le script déjà lu (31/12).
+const absents = new Set();
 
 function demarrerServeur() {
   serveur = http.createServer((req, res) => {
@@ -233,6 +237,16 @@ function demarrerServeur() {
     const complet = path.join(WEB, path.normalize(fichier));
     if (!complet.startsWith(WEB) || !fs.existsSync(complet) || fs.statSync(complet).isDirectory()) {
       res.writeHead(404); res.end('absent'); return;
+    }
+    if (absents.size && fichier === '/index.html') {
+      let page = fs.readFileSync(complet, 'utf8');
+      for (const a of absents) {
+        assert.ok(page.includes(`src="${a}"`), `${a} : absent de la page`);
+        page = page.replaceAll(`src="${a}"`, `src="absent/${a}"`);
+      }
+      res.writeHead(200, { 'content-type': TYPES['.html'], 'cache-control': 'no-cache' });
+      res.end(page);
+      return;
     }
     res.writeHead(200, { 'content-type': TYPES[path.extname(complet)] || 'application/octet-stream', 'cache-control': 'no-cache' });
     fs.createReadStream(complet).pipe(res);
@@ -363,6 +377,13 @@ const TOLERE_PAGE = WEBKIT ? [
   // Même abandon pour « finDeContrat », encore en route quand la page se ferme (iPhone SE, 04/12) : l'app le rattrape
   // déjà (famille.js, « Fin de contrat illisible »). Seulement cet appel, mot pour mot.
   /^Fetch API cannot load http:\/\/(localhost|127\.0\.0\.1):\d+\/\S*\/finDeContrat due to access control checks\./,
+  // Même abandon pour les trois polices que l'app met de côté 1 s après son démarrage, quand la page se ferme ou est
+  // rechargée pile à ce moment (iPhone 15, 31/12) : rattrapé (rafraichir.js, garderEcran). Une police absente donne un
+  // autre message (404), qui reste une erreur.
+  /^Fetch API cannot load http:\/\/localhost:\d+\/polices\/(bricolage|atkinson-400|atkinson-700)\.woff2 due to access control checks\./,
+  // Même abandon pour la relecture discrète de l'admin (gestionDonnees), coupée quand l'essai ferme la page (admin-etat,
+  // 1 fois sur 15 sous WebKit, 30/12) : gestion-api.js la rattrape (cache.catch).
+  /^Fetch API cannot load http:\/\/(localhost|127\.0\.0\.1):\d+\/\S*\/gestionDonnees due to access control checks\./,
   // Même abandon pour le petit fichier demandé pour savoir si internet est là (index.html, connecte, 26/12), encore en
   // route quand la page se recharge ou que le banc coupe le réseau : l'échec est rattrapé, c'est même sa réponse.
   /^Fetch API cannot load http:\/\/(localhost|127\.0\.0\.1):\d+\/manifest\.webmanifest\?verif=\d+ due to access control checks\./,
@@ -442,11 +463,21 @@ function NOTER_TOASTS() {
   if (window.top !== window || window.__toastsVus) return;
   window.__toastsVus = [];
   const brancher = () => {
+    // « Enregistré » dit dans la fenêtre d'un réglage (30/12) : compté comme un petit message.
+    document.querySelectorAll('.setting-edit').forEach((form) => new MutationObserver(() => {
+      const mot = form.querySelector('.reglage-fait');
+      if (mot?.textContent && mot.textContent !== form.__faitVu) window.__toastsVus.push({ texte: mot.textContent, a: Date.now() });
+      form.__faitVu = mot?.textContent;
+    }).observe(form, { childList: true, subtree: true }));
     const el = document.getElementById('toast');
     if (!el) return;
     const noter = () => { if (!el.hidden && el.textContent) window.__toastsVus.push({ texte: el.textContent, a: Date.now() }); };
     new MutationObserver(noter).observe(el, { attributes: true, attributeFilter: ['hidden'], childList: true, characterData: true, subtree: true });
     noter();
+    // « Photo envoyée » : l'animation d'envoi (js/envols.js, 29/12) le dit à la place du petit mot.
+    new MutationObserver((l) => l.forEach((m) => m.addedNodes.forEach((n) => {
+      if (n.classList?.contains('envol')) window.__toastsVus.push({ texte: n.querySelector('.ev-dit').textContent, a: Date.now() });
+    }))).observe(document.body, { childList: true });
   };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', brancher, { once: true });
   else brancher();
@@ -611,6 +642,7 @@ function brancher() {
     await preparerBase();
     appels.length = 0;
     pannes.clear();
+    absents.clear();
     incidentsPrevus = null;
   });
   test.afterEach(async (ctx) => {
@@ -734,7 +766,7 @@ async function versStorage(context, t) {
 }
 
 module.exports = {
-  s, acteurs, admin, liensDAvant, brancher, telephone, retenue, tolerer, prevoirIncidents, appels, pannes, sorties,
+  s, acteurs, admin, liensDAvant, brancher, telephone, retenue, tolerer, prevoirIncidents, appels, pannes, absents, sorties,
   get origine() { return origine; },
   get port() { return port; },
   // Couches du SDK Firebase branchées sur les émulateurs (la tablette les sert pour ses fichiers embarqués).

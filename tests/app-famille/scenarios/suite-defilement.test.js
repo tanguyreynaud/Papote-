@@ -64,8 +64,7 @@ async function preparer(email) {
     ...Array.from({ length: 12 }, (_, i) => ({ id: `video${i}`, data: { ...base, type: 'video', thumb: dessin(COULEURS[i % 4]), duration: 12, createdAt: le(600 + i * 12) } })),
     ...Array.from({ length: 130 }, (_, i) => ({ id: `mot${i}`, data: { ...base, type: 'message', text: `Message numéro ${i}`, createdAt: le(800 + i * 5) } })),
   ]);
-  await julie.page.reload();
-  await g.attendreVue(julie, 'view-home');
+  await g.rechargerAccueil(julie);
   await lenteur(julie, 0);
   // Avec la photo de bienvenue, s'il y en a une.
   const total = async (type) => (await s.db.collection(`families/${fid}/posts`).where('type', '==', type).get()).size;

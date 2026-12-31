@@ -61,8 +61,7 @@ test('Accueil : proche sans numéro : « Appeler » ouvre la fenêtre du numéro
   // Comme si Julie avait coché « Je n'ai pas de numéro, ou un numéro étranger » (rien n'est réécrit sur sa fiche).
   await julie.page.evaluate(() => localStorage.setItem('papote.telephone', 'aucun'));
   await fiche.ref.update({ telephone: '' });
-  await julie.page.reload();
-  await g.attendreVue(julie, 'view-home');
+  await g.rechargerAccueil(julie);
   const tuile = julie.page.locator('#tile-phone');
   await tuile.waitFor({ state: 'visible' });
   await julie.page.waitForFunction(() => document.querySelector('#tile-phone').dataset.sansNumero === '1');
@@ -102,7 +101,7 @@ test('Accueil : proche sans numéro : « Appeler » ouvre la fenêtre du numéro
   await julie.page.locator('#fen-code + .error:not([hidden])').waitFor();
   await julie.page.fill('#fen-code', code);
   await fenetre.locator('button', { hasText: 'Valider' }).click();
-  await julie.page.locator('.dialog-back').first().waitFor({ state: 'detached' });
+  await g.fait(julie, 'Numéro vérifié');
   await julie.page.waitForFunction(() => document.querySelector('#tile-phone').getAttribute('href') === 'tel:0698765432');
   assert.strictEqual((await fiche.ref.get()).get('telephone'), '06 11 22 33 44');
   assert.ok(await julie.page.locator('#tile-phone .tile-note').isHidden());

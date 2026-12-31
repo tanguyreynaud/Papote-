@@ -60,7 +60,8 @@ function vignette(commande, chemin, i) {
   const bouton = h('button', { type: 'button', class: 'decl-photo', 'aria-label': `Ouvrir la photo ${i + 1}` }, h('span', { class: 'muted small' }, 'Photo…'));
   const montrer = (url) => {
     bouton.replaceChildren(h('img', { src: url, alt: `Photo ${i + 1} des dégâts` }));
-    bouton.onclick = () => window.open(url, '_blank', 'noopener');
+    // Ouverte dans l'admin (visionneuse), plus dans un autre onglet (29/12).
+    bouton.onclick = () => import('./visionneuse.js').then((v) => v.voirDocument({ nom: `Photo ${i + 1}`, url }));
   };
   if (photosLues.has(chemin)) montrer(photosLues.get(chemin));
   else {

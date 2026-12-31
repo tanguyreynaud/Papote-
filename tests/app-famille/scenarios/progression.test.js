@@ -108,12 +108,12 @@ test('Deux photos choisies et légende écrite, appli fermée : la feuille revie
   })), 0, 'plus aucune photo gardée sur le téléphone');
 });
 
-test('Feuille d\'envoi refermée par la croix : elle ne se rouvre pas seule, mais tout est là en rouvrant « Envoyer une photo » ; « Tout retirer » efface', async () => {
+test('Feuille d\'envoi refermée par le Retour du téléphone : elle ne se rouvre pas seule, mais tout est là en rouvrant « Envoyer une photo » ; « Annuler » et la croix demandent « Ne pas envoyer ces photos ? »', async () => {
   const julie = await banc.telephone('Julie');
   const { fid } = await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie' });
   await choisirPhotos(julie, 'Finalement plus tard', 2);
   await laisserEcrire();
-  await julie.page.click('#post-close');
+  await julie.page.goBack();
   await julie.page.locator('#sheet-post').waitFor({ state: 'hidden' });
   await pause(500);
   await fermerPuisRouvrir(julie);
@@ -126,8 +126,8 @@ test('Feuille d\'envoi refermée par la croix : elle ne se rouvre pas seule, mai
   assert.strictEqual(await julie.page.locator('#previews img').count(), 2, 'les deux photos attendent');
   assert.strictEqual(await julie.page.inputValue('#post-text'), 'Finalement plus tard', 'la légende aussi');
   await julie.page.click('#post-retirer');
-  await julie.page.locator('#pickers').waitFor({ state: 'visible' });
-  await julie.page.click('#post-close');
+  await julie.page.getByText('Ne pas envoyer ces photos ?').waitFor();
+  await g.repondre(julie, 'Ne pas envoyer');
   await julie.page.locator('#sheet-post').waitFor({ state: 'hidden' });
   await pause(500);
   await fermerPuisRouvrir(julie);
@@ -210,13 +210,17 @@ test('« Vos informations » à moitié remplies, appli fermée : prénom, numé
   await g.seConnecter(paul, 'paul@exemple.fr');
   await g.attendreVue(paul, 'view-moi');
   await paul.page.fill('#moi-prenom', 'Paul');
-  await paul.page.fill('#moi-tel', '0611223344');
   await paul.page.click('#form-moi .genre-btn[data-genre="homme"]');
+  await g.moiSuite(paul);
+  await paul.page.click('#moi-sans');
+  await paul.page.fill('#moi-tel', '0611223344');
+  await g.moiSuite(paul); // sans famille : pas de code SMS
+  await g.moiPage(paul, 'anniv');
   await paul.page.selectOption('#moi-jour', '7');
   await paul.page.selectOption('#moi-mois', '3');
   await pause(300);
   await fermerPuisRouvrir(paul);
-  await g.attendreVue(paul, 'view-moi');
+  await g.moiPage(paul, 'anniv'); // la page où il en était
   assert.strictEqual(await paul.page.inputValue('#moi-prenom'), 'Paul');
   assert.strictEqual(await paul.page.inputValue('#moi-tel'), '0611223344');
   assert.strictEqual(await paul.page.inputValue('#moi-jour'), '7');

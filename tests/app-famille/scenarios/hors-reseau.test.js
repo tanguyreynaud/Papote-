@@ -61,8 +61,11 @@ test('Proche dans deux familles : un message écrit sans réseau pour Mamie Emma
   const chezJean = (await g.liste(`families/${jean}/posts`)).some((p) => p.text === 'Bonne fête Mamie');
   assert.strictEqual(chezJean, false, 'jamais chez Papi Jean');
   // Retour sur Mamie Emma : le message doit partir.
+  // « Changer de famille » (29/12) : une carte par famille, celle qui est ouverte cochée, l'autre avec l'état de sa tablette.
   await paul.page.click('#family-switch');
-  await g.repondre(paul, 'Famille de Mamie Emma');
+  assert.match(await fenetre(paul).locator('.famille-carte.ouverte[aria-current=true]').innerText(), /Papi Jean/);
+  await fenetre(paul).locator('.famille-carte:not(.ouverte)', { hasText: 'Mamie Emma' }).locator('.famille-etat.su', { hasText: /Tablette (en|hors) ligne/ }).waitFor();
+  await g.repondre(paul, 'Mamie Emma');
   await paul.page.locator('#family-switch', { hasText: 'Pour Mamie Emma' }).waitFor();
   await paul.page.waitForTimeout(6000);
   const arrive = (await g.liste(`families/${emma}/posts`)).some((p) => p.text === 'Bonne fête Mamie');
@@ -145,16 +148,16 @@ test('Réglage enregistré sans réseau (volumes) : « Réessayer » est propos�
   await g.ouvrirTuile(julie, 'settings');
   await julie.page.locator('#volume-card').scrollIntoViewIfNeeded();
   await julie.page.click('#volume-card .setting-head');
-  await julie.page.locator('#volume-card.editing').waitFor();
+  await julie.page.locator('.dialog-reglage').waitFor();
   await julie.page.locator('#volume').evaluate((el) => { el.value = '40'; el.dispatchEvent(new Event('input', { bubbles: true })); });
   await g.reseau(julie, true);
-  await julie.page.click('#volume-card .setting-edit button[type=submit]');
+  await fenetre(julie).locator('button', { hasText: 'Enregistrer' }).click();
   let vu = '';
   try {
-    await fenetre(julie).filter({ hasText: /Réessayer|connexion/i }).waitFor({ timeout: 5_000 });
+    await fenetre(julie).filter({ hasText: /Pas enregistré/ }).waitFor({ timeout: 5_000 });
     vu = await g.texteFenetre(julie);
   } catch (e) { /* rien */ }
-  const bouton = await julie.page.locator('#volume-card .setting-edit button[type=submit]').isDisabled().catch(() => null);
+  const bouton = await fenetre(julie).locator('button', { hasText: 'Enregistrer' }).isDisabled().catch(() => null);
   assert.match(vu, /Réessayer|connexion/i, `5 s sans réseau : aucune fenêtre, bouton « Enregistrer » grisé = ${bouton}`);
 });
 

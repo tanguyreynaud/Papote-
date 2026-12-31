@@ -69,7 +69,7 @@ test('Fenêtres du bas : un glissement vers le bas les ferme en douceur, un peti
   await p.click('#post-close');
   await p.locator('#sheet-post').waitFor({ state: 'hidden' });
 
-  // Une photo choisie : le glissement ferme la fenêtre, comme la croix, et la photo est gardée (Tanguy, 22/12).
+  // Une photo choisie : le glissement ferme la fenêtre, comme le Retour, et la photo est gardée (Tanguy, 22/12).
   await p.click('.fab[data-add="photo"]');
   await p.locator('#sheet-post').waitFor({ state: 'visible' });
   await p.setInputFiles('#in-photo-gallery', await g.photo({ texte: 'Gardée' }));
@@ -91,13 +91,30 @@ test('Fenêtres du bas : un glissement vers le bas les ferme en douceur, un peti
   await p.click('.fab[data-add="photo"]');
   await p.locator('#sheet-post').waitFor({ state: 'visible' });
   assert.strictEqual(await p.locator('#previews img').count(), 1, 'toujours là');
-  // « Tout retirer » : la fenêtre redevient neuve.
-  await p.click('#post-retirer');
-  await g.toast(julie, 'Tout est retiré');
+  // « Annuler » et la croix (Tanguy, 29/12) : la même question ; « Continuer » et le Retour du téléphone n'oublient rien.
+  for (const bouton of ['#post-retirer', '#post-close']) {
+    await p.click(bouton);
+    await p.getByText('Ne pas envoyer cette photo ?').waitFor();
+    await g.repondre(julie, 'Continuer');
+    await p.getByText('Ne pas envoyer cette photo ?').waitFor({ state: 'detached' });
+    assert.ok(await p.locator('#sheet-post').isVisible(), `${bouton}, « Continuer » : la fenêtre reste`);
+  }
+  await p.click('#post-close');
+  await p.getByText('Ne pas envoyer cette photo ?').waitFor();
+  await p.goBack();
+  await p.getByText('Ne pas envoyer cette photo ?').waitFor({ state: 'detached' });
+  assert.ok(await p.locator('#sheet-post').isVisible(), 'Retour du téléphone : la question se ferme, pas la fenêtre');
+  assert.strictEqual(await p.locator('#previews img').count(), 1, 'la photo est toujours là');
+  assert.strictEqual(await p.inputValue('#post-text'), 'Pour plus tard', 'la légende aussi');
+  // « Ne pas envoyer » : la fenêtre se ferme ; rouverte, elle est neuve.
+  await p.click('#post-close');
+  await g.repondre(julie, 'Ne pas envoyer');
+  await p.locator('#sheet-post').waitFor({ state: 'hidden' });
+  await p.click('.fab[data-add="photo"]');
   await p.locator('#pickers').waitFor({ state: 'visible' });
   assert.strictEqual(await p.locator('#previews img').count(), 0, 'plus de photo');
   assert.strictEqual(await p.inputValue('#post-text'), '', 'plus de légende');
-  assert.ok(await p.locator('#post-retirer').isHidden(), '« Tout retirer » caché quand il n\'y a rien');
+  assert.ok(await p.locator('#post-retirer').isHidden(), '« Annuler » caché quand il n\'y a rien');
   await p.click('#post-close');
   await p.locator('#sheet-post').waitFor({ state: 'hidden' });
 

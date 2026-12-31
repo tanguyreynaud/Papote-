@@ -21,11 +21,7 @@ async function profil(t) {
 }
 
 async function rechargerPuisProfil(t) {
-  await t.page.reload();
-  await t.page.waitForFunction(() => {
-    const vues = [...document.querySelectorAll('main > section, #loading')].filter((e) => !e.hidden).map((e) => e.id);
-    return vues.length === 1 && ['view-home', 'view-profile', 'view-abonnement'].includes(vues[0]);
-  }, null, { timeout: 20_000 });
+  await g.rechargerAccueil(t);
   // Devenu responsable : le petit guide des responsables peut s'ouvrir une fois à l'accueil.
   await t.page.waitForTimeout(800);
   await g.fermerAccueil(t);
@@ -47,7 +43,7 @@ test('Un responsable qui ne paie pas voit et utilise « Résilier l\'abonnement 
   await julie.page.click('button[aria-label="Actions pour Paul"]');
   await g.repondre(julie, 'Rendre responsable');
   assert.match(await g.texteFenetre(julie), /Rendre Paul responsable \?.*gérer l'abonnement\./);
-  await g.repondre(julie, 'Rendre responsable');
+  await g.repondre(julie, 'Rendre responsable', { fait: 'est responsable' });
   await g.attendreBase(async () => ((await famille(fid)).admins || []).includes(uidPaul), 'Paul responsable');
 
   // Plus de 30 jours : le premier mois est prélevé, « Résilier » est proposé.
@@ -89,7 +85,8 @@ test('Un responsable qui ne paie pas voit et utilise « Résilier l\'abonnement 
   await g.repondre(paul, 'Une autre raison'); // « Pourquoi arrêtez-vous Papote ? » (18/12)
   await avantDePartir(paul).waitFor();
   await g.doubleAppui(paul, '.dialog-back:not(.closing) .dialog button:has-text("Résilier quand même")');
-  assert.match(await g.texteFenetre(paul), /Résiliation enregistrée\. Papote s'arrêtera le .*Un e-mail de confirmation part à l'adresse de la commande\./);
+  await paul.page.locator('.dialog-fait').waitFor(); // la réponse vient dans la même fenêtre (24/12)
+  assert.match(await g.texteFenetre(paul), /Résiliation enregistrée\s+Papote s'arrêtera le .*\s+Un e-mail de confirmation part à l'adresse de la commande\./);
   await paul.page.waitForTimeout(300);
   assert.strictEqual(await g.fenetresOuvertes(paul), 1, 'une seule confirmation');
   await g.repondre(paul, 'OK');
@@ -119,7 +116,8 @@ test('Un responsable qui ne paie pas voit et utilise « Résilier l\'abonnement 
 
   // Paul garde l'abonnement (double appui : une seule demande).
   await g.doubleAppui(paul, '#btn-garder');
-  assert.match(await g.texteFenetre(paul), /Résiliation annulée : votre abonnement continue/);
+  await paul.page.locator('.dialog-fait').waitFor();
+  assert.match(await g.texteFenetre(paul), /Résiliation annulée\s+Votre abonnement continue/);
   await g.repondre(paul, 'OK');
   await s.calme();
   assert.strictEqual(g.nbAppels('annulerResiliation'), 1, 'reprise demandée une seule fois');

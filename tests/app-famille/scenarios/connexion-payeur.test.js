@@ -40,6 +40,9 @@ test('page « Merci » : le bouton ouvre l\'appli déjà connectée, dans la fam
   // l'appli dit pourquoi. Ceux des sonneries jouent le son sur le téléphone (09/12) : ils restent actifs.
   await g.fermerAccueil(nadia).catch(() => {});
   if (process.env.PAPOTE_CAPTURE) await nadia.page.screenshot({ path: `${process.env.PAPOTE_CAPTURE}/accueil-payeur-2.png` });
+  await g.ouvrirTuile(nadia, 'settings');
+  await nadia.page.click('#volume-card .setting-modify');
+  await nadia.page.locator('.dialog-reglage').waitFor();
   const etat = await nadia.page.evaluate(() => ({
     boutons: [...document.querySelectorAll('.volume-essai')].map((b) => b.disabled),
     lignes: [...document.querySelectorAll('.ecouter-plus-tard')].map((p) => [p.hidden, p.textContent]),
@@ -88,7 +91,7 @@ test('commande annulée avant l\'envoi : plus de « tablette en route », le ban
   await g.remplirMoi(anne, { prenom: 'Anne' });
   await g.attendreVue(anne, 'view-home', 30_000);
   await g.fermerAccueil(anne).catch(() => {});
-  await anne.page.locator('#tablette-en-route', { hasText: 'Nous préparons la tablette de Papi Jean' }).waitFor();
+  await anne.page.locator('#attente-tablette', { hasText: 'Nous préparons la tablette' }).waitFor();
   if (process.env.PAPOTE_CAPTURE) { await anne.page.waitForTimeout(1200); await anne.page.screenshot({ path: `${process.env.PAPOTE_CAPTURE}/annulee-1-avant.png` }); }
   await g.ouvrirProfil(anne);
   await g.attendreVue(anne, 'view-profile');
@@ -106,7 +109,7 @@ test('commande annulée avant l\'envoi : plus de « tablette en route », le ban
   await g.attendreVue(anne, 'view-profile');
   await g.retourAccueil(anne);
   await anne.page.locator('#abo-banner-text', { hasText: 'Votre commande est annulée : aucune tablette ne partira' }).waitFor();
-  assert.strictEqual(await anne.page.locator('#tablette-en-route').isVisible(), false, 'plus de « tablette en route »');
+  assert.strictEqual(await anne.page.locator('#attente-tablette').isVisible(), false, 'plus de « tablette en route »');
   assert.doesNotMatch(await anne.page.locator('#view-home').innerText(), /en route|branchez-la|ne reçoit plus/);
   if (process.env.PAPOTE_CAPTURE) { await anne.page.waitForTimeout(1200); await anne.page.screenshot({ path: `${process.env.PAPOTE_CAPTURE}/annulee-2-apres.png` }); }
 });

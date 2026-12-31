@@ -692,7 +692,7 @@ button.incomplet.primary { background: var(--surface); color: var(--accent); box
 .toast {
   position: fixed;
   left: 50%;
-  bottom: calc(104px + env(safe-area-inset-bottom));
+  bottom: var(--toast-bas, calc(104px + env(safe-area-inset-bottom)));
   transform: translateX(-50%);
   /* Toujours devant : fenêtres (40), feuilles du bas (15), photo en grand (25), écran d'appel (36), voile de l'appui
      long (950). À 18, « Nouveau code envoyé par SMS. » passait derrière la fenêtre du code, sous son voile (Tanguy,
@@ -931,7 +931,7 @@ button.incomplet.primary { background: var(--surface); color: var(--accent); box
 .clavier-dessus :is(.sheet, .dialog-back, .guide-back) { inset: auto 0; top: var(--vue-dessus, 0); height: var(--vue-haut, 100%); }
 .clavier-dessus .sheet-body { max-height: 100%; }
 .clavier-dessus .sheet-valider { position: static; box-shadow: none; }
-/* « Tout retirer » (envoi gardé, 23/12) se range le temps d'écrire la légende : sur iPhone, ses 50 px faisaient défiler
+/* « Annuler » (envoi gardé, 23/12) se range le temps d'écrire la légende : sur iPhone, ses 50 px faisaient défiler
    la feuille et cachaient sa croix et son titre au-dessus de la partie visible. Il revient clavier refermé. */
 .clavier-dessus #post-retirer { display: none; }
 .clavier-dessus .chat-bar { bottom: auto; top: calc(var(--vue-dessus, 0px) + var(--vue-haut, 100%)); transform: translateY(-100%); padding-bottom: 10px; }
@@ -1211,41 +1211,15 @@ button.incomplet.primary { background: var(--surface); color: var(--accent); box
 
 /* ---------- Connexion ---------- */
 
-.login-hero { text-align: center; margin: 6vh 0 24px; }
-.login-logo { width: 88px; height: 88px; }
-.login-hero .brand { margin-top: 10px; }
-.login-hero p { margin: 4px 0 0; }
 .google-btn { background: var(--surface); color: var(--text); border: 1px solid var(--line); min-height: 54px; margin-top: 0; }
 .google-btn svg { width: 22px; height: 22px; }
 .or { display: flex; align-items: center; gap: 12px; color: var(--muted); font-size: 14px; margin: 16px 0 0; }
 .or::before, .or::after { content: ""; flex: 1; height: 1px; background: var(--line); }
-/* Lien de connexion parti (08/12, refaite le 09/12) : le dessin et le titre sur une ligne, l'adresse dans son cadre,
-   une phrase, puis deux petits boutons de même taille côte à côte, avec une touche de bleu. */
-.mail-parti { animation: arrive .28s ease both; }
-/* Centrée (Tanguy, 17/12) : le dessin au-dessus du titre, tout le texte au milieu, comme le logo et la phrase au-dessus. */
-/* Même chose pour les autres cartes « un message, un bouton » de la connexion : « Entrer dans Papote », « Encore une
-   étape » (lien à copier pour l'appli iPhone), « Entrez votre code », et le mot sur Messenger. Les formulaires à remplir
-   (adresse, « Confirmez votre adresse ») restent alignés à gauche, comme leurs champs. */
-.mail-parti, #link-direct, #link-appli, #form-code, #login-autre-appli { text-align: center; }
-#form-code .error { text-align: center; }
+#login-autre-appli { text-align: center; }
 /* Le titre « Recevoir un lien de connexion par e-mail » au milieu, comme « Continuer avec Google » au-dessus (Tanguy,
    17/12). L'adresse se tape toujours depuis la gauche ; le message d'erreur sous la carte suit le titre. */
 #login-email-titre { display: block; text-align: center; }
 #login-error { text-align: center; }
-.mail-parti-tete { display: flex; flex-direction: column; align-items: center; gap: 10px; margin-bottom: 12px; }
-.mail-parti-icone { flex: none; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); }
-.mail-parti-icone svg { width: 22px; height: 22px; }
-.mail-parti h2 { margin: 0; }
-.mail-parti p { margin: 0 0 8px; overflow-wrap: anywhere; }
-.mail-parti-adresse { display: block; margin: 6px 0 10px; padding: 10px 12px; border-radius: 12px; background: color-mix(in srgb, var(--accent) 7%, transparent); font-weight: 700; }
-/* Côte à côte et de même taille quand les deux tiennent sur une ligne, l'un sous l'autre sinon (petits téléphones) :
-   jamais un bouton coupé sur deux lignes (revue mesurée, 09/12). */
-.mail-parti-actions { display: grid; grid-template-columns: repeat(auto-fit, minmax(11em, 1fr)); gap: 10px; margin-top: 14px; }
-/* Deux couleurs (Tanguy, 10/12) : « Renvoyer le lien » en bleu plein, « Changer d'adresse » en contour, même taille.
-   11/12 (Tanguy, « pas la même taille ») : même taille de texte aussi, 16 px (« Changer d'adresse » gardait les 15 px des
-   boutons clairs). */
-.mail-parti-actions .primary { font-size: 16px; white-space: nowrap; min-width: 0; min-height: 46px; margin: 0; padding: 8px 6px; justify-content: center; text-align: center; font-weight: 700; }
-.mail-parti-actions .secondary { font-size: 16px; border-color: rgba(79, 70, 229, .35); white-space: nowrap; min-width: 0; min-height: 46px; margin: 0; padding: 8px 6px; justify-content: center; text-align: center; background: var(--surface); border-color: color-mix(in srgb, var(--accent) 35%, var(--line)); color: var(--accent); font-weight: 700; }
 /* Grisé avec une explication (09/12) : le bouton reste à sa place et se touche toujours, le toucher dit pourquoi. */
 /* Gris lisible (contraste 5:1) plutôt qu'estompé : le texte reste net pour une vue faible (revue d'accessibilité, 09/12). */
 .grise-explique { filter: grayscale(1); }
@@ -1255,9 +1229,6 @@ button.incomplet.primary { background: var(--surface); color: var(--accent); box
 #login-choix:not([hidden]) { animation: fade-in .2s ease both; }
 #email-sent:not([hidden]) ~ #form-paste-link { margin-top: 12px; text-align: left; }
 /* « Demande envoyée » : un mot posé, pas une roue qui tourne sans fin (elle faisait croire à un chargement, 14/12). */
-.pending-fort { font-weight: 700; margin: 10px 0 14px; }
-#view-pending .card .muted { margin: 0 0 10px; }
-#view-pending .card .muted:last-child { margin-bottom: 2px; }
 .pending-sortie { font-size: .9rem; font-weight: 500; }
 
 /* ---------- Plusieurs familles, demandes ---------- */
@@ -1356,8 +1327,6 @@ button.incomplet.primary { background: var(--surface); color: var(--accent); box
 
 .guide-back { position: fixed; inset: 0; z-index: 35; display: flex; align-items: center; justify-content: center; padding: 24px; background: var(--voile, rgba(0, 0, 0, .5)); animation: fade-in .2s ease-out; }
 .guide { display: flex; flex-direction: column; width: 100%; max-width: 360px; height: min(440px, calc(100vh - 48px)); height: min(440px, calc(100dvh - 48px)); overflow-y: auto; padding: 28px 22px 18px; border-radius: 24px; background: var(--surface); text-align: center; box-shadow: 0 20px 50px rgba(0, 0, 0, .25); animation: rise .2s ease-out; }
-.guide-icon { align-self: center; flex: none; display: inline-flex; width: 72px; height: 72px; align-items: center; justify-content: center; border-radius: 22px; color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent); }
-.guide-icon svg { width: 36px; height: 36px; }
 .guide h2 { margin: 16px 0 8px; font-size: 22px; }
 .guide p { margin: 0 0 18px; color: var(--muted); font-size: 17px; }
 .guide-dots { display: flex; justify-content: center; gap: 8px; margin-bottom: 18px; }
@@ -1369,8 +1338,6 @@ button.incomplet.primary { background: var(--surface); color: var(--accent); box
 .guide-buttons { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; margin-top: auto; flex: none; }
 .guide-buttons button { min-height: 52px; padding: 0 12px; justify-content: center; text-align: center; font-size: 16px; font-weight: 700; }
 .guide-buttons .primary { grid-column: 2; }
-/* Dernière étape : « Passer » disparaît, le bouton prend toute la largeur (Tanguy, 27/11 : il restait seul à droite). */
-.guide-buttons .guide-skip[hidden] + .primary { grid-column: 1 / -1; }
 
 .remote-buttons #btn-logs { grid-column: 1 / -1; }
 .logs { max-height: 50vh; overflow: auto; margin: 6px 0 0; padding: 10px; border-radius: 10px; background: var(--bg); font-size: 11px; line-height: 1.4; white-space: pre-wrap; overflow-wrap: anywhere; }
@@ -1429,8 +1396,9 @@ body:has(#hors-ligne-bandeau:not([hidden])) .install-encart { display: none; }
 /* Sans la flèche, le titre (Photos, Réglages) collait au bord de l'écran : aligné sur les cartes (Tanguy, 20/11). */
 .depuis-barre .page-head { padding-left: 16px; }
 .depuis-barre .chat-bar { bottom: calc(var(--barre-bas) + env(safe-area-inset-bottom)); }
-/* Le bouton + garde un espace au-dessus de la barre du bas, il ne la touche pas (Tanguy, 27/10). */
-.depuis-barre .fab { bottom: calc(var(--barre-bas) + 16px + env(safe-area-inset-bottom)); }
+/* Le bouton + garde un espace au-dessus de la barre du bas, il ne la touche pas (Tanguy, 27/10). La barre fait
+   en vrai 73 px, pas 64 : avec 16 px, il n'en restait que 7 (Tanguy, 29/12 : « trop collé en bas »). 20 px, comme à droite. */
+.depuis-barre .fab { bottom: calc(var(--barre-bas) + 29px + env(safe-area-inset-bottom)); }
 .depuis-barre .chat-bar { padding-bottom: 10px; }
 .depuis-barre #view-photos, .depuis-barre #view-videos { padding-bottom: calc(var(--barre-bas) + 96px + env(safe-area-inset-bottom)); }
 .depuis-barre #view-settings { padding-bottom: calc(var(--barre-bas) + 24px + env(safe-area-inset-bottom)); }
@@ -1462,9 +1430,6 @@ body:not(.on-support) .ps-bouton, body:not(.on-support):not(.chat-libre) .ps-pan
 .lien-aide { display: block; margin: 6px auto 0; }
 /* Place sous le dernier élément pour la barre du bas et le bouton du chat. */
 .support-pad { padding-bottom: calc(170px + env(safe-area-inset-bottom)); }
-.support-ou { margin: 22px 0 16px; font-size: 16px; }
-.support-pad .gros-pb-titre { margin: 26px 4px 10px; }
-.support-pad .gros-pb { margin-bottom: 0; }
 
 .remote-panel { position: relative; margin-top: 12px; padding: 12px 14px; padding-right: 44px; border: 1px solid var(--line); border-radius: 14px; background: var(--bg); }
 .remote-panel .remote-result { margin: 0; padding: 0; background: none; }
@@ -1511,7 +1476,7 @@ body:not(.on-support) .ps-bouton, body:not(.on-support):not(.chat-libre) .ps-pan
 .setting-value { margin: 6px 0 0; font-size: 17px; font-weight: 600; overflow-wrap: anywhere; }
 .setting-edit { margin-top: 10px; }
 .setting-edit label { display: block; margin: 8px 0; }
-.setting-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 14px; }
+.setting-actions { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; margin-top: 14px; }
 
 /* Valeurs des réglages en texte normal, pour les distinguer des titres. */
 .setting-value { font-weight: 400; }
@@ -1645,7 +1610,7 @@ body:not(.on-support) .ps-bouton, body:not(.on-support):not(.chat-libre) .ps-pan
 .incoming-actions { margin-top: auto; margin-bottom: 14vh; display: flex; flex-wrap: wrap; gap: 14px; width: 100%; }
 .round-btn {
   flex: 1 1 140px; min-width: 0; display: flex; align-items: center; justify-content: center; gap: 10px;
-  min-height: 68px; border-radius: 999px; padding: 0 16px;
+  min-height: 78px; border-radius: 999px; padding: 0 16px;
   font-family: var(--display); font-size: 20px; font-weight: 800; color: #fff;
 }
 .round-btn svg { width: 30px; height: 30px; }
@@ -1656,8 +1621,6 @@ body:not(.on-support) .ps-bouton, body:not(.on-support):not(.chat-libre) .ps-pan
 .call.audio video, .call.sonne video { display: none; }
 .call-timer { margin: 8px 0 0; font-size: 18px; font-variant-numeric: tabular-nums; opacity: .8; min-height: 1.3em; }
 
-.agenda-edit { padding: 0 2px; margin-top: 6px; font-weight: 700; color: var(--accent); border-radius: 8px; -webkit-tap-highlight-color: transparent; }
-.agenda-edit:active { background: color-mix(in srgb, var(--accent) 14%, transparent); }
 
 /* Messages rapides, au-dessus du champ d'écriture. */
 #form-message { flex-wrap: wrap; }
@@ -1679,23 +1642,9 @@ body:not(.on-support) .ps-bouton, body:not(.on-support):not(.chat-libre) .ps-pan
 .call-video { display: none; }
 .call-video:disabled { display: none; }
 
-/* Première installation de la tablette (pas à pas). */
-.intro { text-align: left; max-width: 400px; height: min(620px, calc(100vh - 48px)); height: min(620px, calc(100dvh - 48px)); overflow: hidden; }
-.intro .intro-step:not([hidden]) { flex: 1; min-height: 0; overflow-y: auto; }
-.intro .intro-error { flex: none; margin: 8px 0; }
-.intro .guide-buttons { padding-top: 12px; }
-.intro .guide-dots { justify-content: center; margin: 0 0 12px; }
-.intro h2 { margin: 8px 0; }
-.intro .guide-icon { display: flex; margin: 0 auto 4px; }
-.intro .intro-step[data-step="0"], .intro .intro-step[data-step="5"] { text-align: center; }
-.intro input, .intro select, .intro .liste-papote { width: 100%; margin: 6px 0; }
-.intro .segmented { margin: 6px 0 14px; }
-.intro .switch-row { margin: 12px 0; }
-.intro .intro-son input[type=range] { padding: 0; border: none; background: none; accent-color: var(--accent); }
-
 /* Interrupteurs (options de la tablette, première installation) : une ligne par option. */
 .toggle-list { display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: 16px; background: var(--bg); overflow: hidden; margin: 6px 0; }
-.toggle-row, .setting-edit .toggle-row, .intro .toggle-row { display: flex; align-items: center; justify-content: space-between; gap: 14px; margin: 0 !important; padding: 14px 16px; cursor: pointer; }
+.toggle-row, .setting-edit .toggle-row { display: flex; align-items: center; justify-content: space-between; gap: 14px; margin: 0 !important; padding: 14px 16px; cursor: pointer; }
 .toggle-row + .toggle-row, .toggle-list .station { border-top: 1px solid var(--line); }
 .toggle-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .toggle-text strong { font-size: 17px; }
@@ -1755,7 +1704,8 @@ body:not(.on-support) .ps-bouton, body:not(.on-support):not(.chat-libre) .ps-pan
 .dialog-sos .dialog-buttons.stack button:disabled { opacity: .6; cursor: progress; }
 .dialog-sos .dialog-buttons.stack .en-cours { opacity: 1; background: color-mix(in srgb, var(--accent) 12%, var(--bg)); }
 .action-danger { color: var(--danger) !important; }
-.agenda-edit + .agenda-edit { margin-left: 18px; }
+.menu-texte small { display: block; margin-top: 2px; font-size: 15px; font-weight: 400; line-height: 1.3; color: var(--muted); }
+.dialog-mon-agenda > p:last-of-type { margin-bottom: 10px; }
 
 /* Réglages > Ce téléphone */
 .toggle:disabled { opacity: .45; cursor: default; }
@@ -1786,8 +1736,39 @@ body:not(.on-support) .ps-bouton, body:not(.on-support):not(.chat-libre) .ps-pan
    grisé et une ligne dit pourquoi (09/12). */
 .setup-essai:disabled { background: var(--surface); color: var(--muted); border-color: var(--line); opacity: .6; }
 .setup-essai:disabled svg { fill: var(--muted); }
-/* Volumes : « Sur la tablette » (Tanguy, 14/12 : « Écouter » ne disait pas que ça sonne chez Mamie), sur une ligne. */
-.volume-essai { width: auto; white-space: nowrap; }
+/* Volumes : « Faire sonner » devient « Arrêter » à la même place, même largeur : rien ne bouge (29/12). */
+.volume-essai { width: 154px; white-space: nowrap; }
+/* Ce que fait la tablette, écrit sur la ligne essayée. */
+.volume-aide.dit { color: var(--accent); font-weight: 600; }
+.volume-aide.attente::before { content: ""; display: inline-block; width: 12px; height: 12px; margin-right: 8px; vertical-align: -1px; border: 2px solid color-mix(in srgb, var(--accent) 25%, transparent); border-top-color: var(--accent); border-radius: 50%; animation: spin .8s linear infinite; }
+/* Un réglage dans sa fenêtre (29/12) : tout part de la gauche, comme dans la page ; les boutons du formulaire en bas. */
+.dialog.dialog-reglage { max-width: 420px; text-align: left; outline: none; }
+.dialog.dialog-reglage > .dialog-title { padding-right: 40px; text-align: left; }
+.dialog-reglage > .dialog-buttons:empty { display: none; }
+.dialog-reglage .setting-edit { margin: 0; }
+.dialog-reglage .setting-edit > :first-child { margin-top: 0; }
+.dialog-reglage .setting-edit p { margin: 0 0 12px; font-size: 16px; line-height: 1.4; }
+.dialog-reglage .setting-edit input + .muted, .dialog-reglage .setting-edit select + .muted, .dialog-reglage .setting-edit .liste-papote + .muted, .dialog-reglage .setting-edit .error + .muted { margin-top: 8px; }
+.dialog-reglage .setting-actions { margin-top: 18px; }
+.dialog-reglage .setting-edit .quitter-mot { margin: 18px 0 -6px; font-weight: 700; }
+.dialog-reglage .setting-edit .reglage-rate { margin: 14px 0 0; }
+.dialog-reglage .sos-ordre-ligne { gap: 8px; padding: 6px 8px; }
+.dialog-reglage .sos-ordre-rang { width: 28px; height: 28px; }
+.dialog-reglage .sos-ordre-tete { width: 42px; height: 42px; }
+.dialog-reglage .sos-ordre-role { font-size: 14px; }
+@media (max-width: 389px) { .dialog-reglage .sos-ordre-role { white-space: normal; } }
+.dialog-reglage .setting-edit #volumes .volume-aide { margin: -4px 0 2px; }
+.dialog-reglage #volumes-ou { margin: 0; }
+/* Ce que devient un réglage du son, écrit sur sa ligne à la place de sa valeur (29/12). */
+.reglage-etat { display: none; }
+.dit > .reglage-etat, .dit .toggle-text > .reglage-etat { display: block; color: var(--accent); }
+.dit > .setting-value, .dit .toggle-text > span:not(.reglage-etat) { display: none; }
+.card.rg > .reglage-etat { grid-column: 2; grid-row: 2; margin: 1px 0 0; font-size: 16px; align-self: start; }
+.reglage-etat.attente::before {
+  content: ""; display: inline-block; width: 12px; height: 12px; margin-right: 8px; vertical-align: -1px;
+  border: 2px solid color-mix(in srgb, var(--accent) 25%, transparent); border-top-color: var(--accent); border-radius: 50%; animation: spin .8s linear infinite;
+}
+.son-mot { color: var(--accent); }
 .ecouter-plus-tard { margin: 0 0 10px; }
 .volume-aide { margin: -4px 0 2px; }
 
@@ -1804,18 +1785,9 @@ a { text-decoration: none; }
 .genre-btn[aria-checked="true"] { background: var(--surface); color: var(--accent); font-weight: 600; box-shadow: 0 1px 3px rgba(0, 0, 0, .12); }
 .genre-choix + .primary { margin-top: 20px; }
 /* Ma photo à l'inscription : un petit rond (souhait de Tanguy), centré, avec un badge appareil photo. */
-.moi-visage { display: flex; flex-direction: column; align-items: center; gap: 4px; width: 100%; margin: 4px 0; padding: 0; background: none; border: 0; color: inherit; font: inherit; }
-.moi-rond { position: relative; width: 96px; height: 96px; border-radius: 50%; display: grid; place-items: center; background: color-mix(in srgb, var(--accent) 8%, transparent); border: 2px dashed color-mix(in srgb, var(--accent) 45%, transparent); }
-.moi-rond img { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; }
 .moi-rond > svg[hidden], .moi-rond img[hidden] { display: none; }
-.moi-rond > svg { width: 40px; height: 40px; color: color-mix(in srgb, var(--accent) 60%, transparent); }
-.moi-rond:has(img:not([hidden])) { border-style: solid; border-color: var(--accent); }
-.moi-badge { position: absolute; right: -2px; bottom: -2px; width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; background: var(--accent-fond); color: var(--accent-text); border: 3px solid var(--surface); }
-.moi-badge svg { width: 16px; height: 16px; }
-#moi-visage-titre { color: var(--accent); margin-top: 6px; }
 .moi-date { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1.5fr) minmax(0, 1.3fr); gap: 8px; }
 .moi-date select, .moi-date .liste-papote { margin-top: 0; padding-left: 12px; padding-right: 8px; }
-#form-moi .primary { margin-top: 20px; }
 
 /* 50 messages écrits aujourd'hui (A12) : la barre d'écriture laisse place à un mot calme jusqu'à minuit. */
 .chat-bar.limite > :not(.limite-note) { display: none; }
@@ -1944,39 +1916,30 @@ a { text-decoration: none; }
 .app-android body::after { content: ''; position: fixed; left: 0; right: 0; bottom: 0; height: env(safe-area-inset-bottom); background: #7a756f; z-index: 2147483647; pointer-events: none; }
 @media (prefers-color-scheme: dark) { .app-android body::after { background: #2a2826; } }
 
-/* Invitations par e-mail pas encore utilisées (refonte du 23/11) : l'adresse seule sur sa ligne (jamais coupée en
-   deux, « … » si elle est vraiment trop longue), la date d'envoi dessous, les actions à droite de la date. */
-/* « Inviter par e-mail » accordé aux listes d'aujourd'hui (Tanguy, 11/12), sans rien alourdir : le rond des membres,
-   un vrai petit titre, la date en gris, « Annuler » et « Renvoyer » en mots bleus comme « Modifier » dans les Rappels. */
-.invitations-titre { margin: 20px 0 0; font-family: var(--display); font-size: 16px; font-weight: 700; color: var(--text); }
-.invitations li.invitation { position: relative; z-index: 0; display: grid; grid-template-columns: 40px minmax(0, 1fr) auto; grid-template-areas: "rond email email" "rond etat actions"; align-items: center; gap: 0 12px; padding: 12px 0; overflow-x: visible; overflow-y: clip; }
-.invitation-rond { grid-area: rond; width: 40px; height: 40px; font-weight: 800; font-size: 17px; color: var(--accent); background: color-mix(in srgb, var(--accent) 16%, var(--surface)); }
-.invitation-email { grid-area: email; display: block; min-width: 0; font-size: 16px; font-weight: 600; line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.invitation-etat { grid-area: etat; display: flex; align-items: center; gap: 5px; min-width: 0; font-size: 14px; color: var(--muted); }
-.invitation-etat svg { flex: none; width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
-.invitation-ok { color: var(--ok); font-weight: 600; }
-.invitation-expiree .invitation-etat { font-weight: 600; }
-.invitation-actions { grid-area: actions; display: flex; align-items: center; gap: 18px; }
-.invitation-actions .link { min-height: 44px; margin: -10px 0; padding: 0 2px; font-size: 15px; font-weight: 700; white-space: nowrap; border-radius: 8px; }
-/* Variante B : les invitations en attente dans un encart clair, comme la carte d'une demande pour rejoindre. */
-.invitations:not(:empty) { margin-top: 8px; padding: 2px 14px; border-radius: 16px; background: var(--bg); }
-.invitations li.invitation::before { inset: 3px -8px; }
-/* Invitation expirée : « Renvoyer » et « Annuler » sous l'état, comme « Modifier » et « Mettre en pause » sous un rappel
-   (à côté, « Invitation expirée » passait sur deux lignes). */
-.invitations li.invitation-expiree { grid-template-areas: "rond email email" "rond etat etat" "rond actions actions"; }
-.invitation-expiree .invitation-actions { justify-self: start; margin-top: 6px; }
-.invitation-renvoyer { color: var(--accent); }
-.invitation-annuler { color: var(--muted); }
-/* Ligne d'une invitation : adresse, date, puis « Renvoyer ou annuler » sur sa ligne (la date ne passe plus sur 3 lignes). */
-.invitations li.invitation { grid-template-areas: "rond email" "rond etat" "rond actions"; grid-template-columns: 40px minmax(0, 1fr); }
-.invitations li.invitation .invitation-actions { justify-self: start; margin-top: 4px; }
-.invitations li.invitation .invitation-actions .link { margin: -10px 0 -12px; }
-.invitation-actions .spinner-inline { width: 12px; height: 12px; margin-right: 6px; }
-.invitation-expiree .invitation-rond { opacity: .55; }
+/* Invitations par e-mail pas encore utilisées (Tanguy, 29/12) : une carte à part, en bas de « Inviter la famille ». Une
+   ligne par personne : rond en pointillé (sa place l'attend), adresse sur une ligne (« … » si elle est vraiment trop
+   longue), puis le jour, « Renvoyer » et « Annuler » côte à côte. */
+.invitations { margin-top: 14px; }
+.invitations li.invitation { position: relative; z-index: 0; display: grid; grid-template-columns: 50px minmax(0, 1fr); grid-template-areas: "rond email" "rond bas"; align-items: center; gap: 0 12px; padding: 13px 0 9px; border-bottom: 0; border-top: 1px solid var(--line); overflow-x: visible; overflow-y: clip; }
+.invitation-rond { grid-area: rond; position: relative; box-sizing: border-box; width: 50px; height: 50px; font-family: var(--display); font-weight: 800; font-size: 20px; color: var(--accent); background: color-mix(in srgb, var(--accent) 8%, var(--surface)); border: 2.5px dashed color-mix(in srgb, var(--accent) 60%, var(--surface)); }
+.invitation-rond svg { position: absolute; right: -8px; bottom: -6px; box-sizing: border-box; width: 25px; height: 25px; padding: 4px; border: 2px solid var(--surface); border-radius: 50%; background: #db2777; color: #fff; stroke-width: 2.6; }
+.invitation-email { grid-area: email; display: block; min-width: 0; font-size: 16px; font-weight: 700; line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.invitation-bas { grid-area: bas; display: flex; flex-wrap: wrap; align-items: center; min-width: 0; }
+.invitation-etat { flex: 1 1 auto; display: flex; align-items: center; min-height: 44px; margin-right: 8px; font-size: 16px; color: var(--muted); }
+.invitation-expiree .invitation-etat { font-weight: 700; }
+.invitation-expiree .invitation-rond { opacity: .6; }
+.invitation-actions { display: flex; align-items: center; }
+/* Le fond clair fait 38 px, la zone à toucher 44. */
+.invitation-actions button { min-height: 44px; padding: 0 0 0 13px; background: none; font-size: 15.5px; font-weight: 700; white-space: nowrap; color: var(--muted); }
+.invitation-actions .invitation-renvoyer { padding: 0 13px; position: relative; z-index: 0; color: var(--accent); }
+.invitation-renvoyer::before { content: ""; position: absolute; z-index: -1; inset: 3px 0; border-radius: 12px; background: color-mix(in srgb, var(--accent) 13%, var(--surface)); }
+.invitation-etat .spinner-inline { width: 12px; height: 12px; margin-right: 6px; }
+@media (max-width: 379px) { .invitation-etat { margin-right: 4px; font-size: 15px; } .invitation-actions button { padding-left: 10px; } .invitation-actions .invitation-renvoyer { padding: 0 10px; } }
+#invitations-toutes { color: var(--accent); font-weight: 700; min-height: 48px; margin: 0; padding: 6px 0 0; border-top: 1px solid var(--line); border-radius: 0; }
 /* Le bouton « Inviter » pendant l'envoi : même taille, la roue seule (blanche sur l'indigo). */
 #form-invite button[type=submit] .spinner-inline { margin: 0; border-color: color-mix(in srgb, #fff 35%, transparent); border-top-color: #fff; }
 /* Une invitation qui vient de partir glisse à sa place et s'éclaire un instant ; une invitation annulée se replie. */
-@keyframes invitation-arrive { from { opacity: 0; max-height: 0; padding-top: 0; padding-bottom: 0; } to { opacity: 1; max-height: 90px; } }
+@keyframes invitation-arrive { from { opacity: 0; max-height: 0; padding-top: 0; padding-bottom: 0; } to { opacity: 1; max-height: 110px; } }
 /* L'éclat déborde un peu de chaque côté de la ligne, pour ne pas coller au texte. */
 .invitations li.invitation::before { content: ''; position: absolute; inset: 3px -10px; z-index: -1; border-radius: 12px; pointer-events: none; }
 @keyframes invitation-eclaire { from { background: color-mix(in srgb, var(--accent) 12%, transparent); } to { background: transparent; } }
@@ -1984,10 +1947,10 @@ a { text-decoration: none; }
 .invitations li.invitation-arrive { animation: invitation-arrive .38s cubic-bezier(.2, .8, .2, 1) both; }
 .invitations li.invitation-arrive::before { animation: invitation-eclaire 3s ease-out .15s both; }
 .invitations li.invitation-eclaire::before { animation: invitation-eclaire 3s ease-out both; }
-.invitations-titre.invitation-arrive { animation: invitation-titre .38s ease-out both; }
+#invitations-carte.invitation-arrive { animation: invitation-titre .38s ease-out both; }
 .invitations li.invitation-part { overflow: hidden; height: 0 !important; padding-top: 0; padding-bottom: 0; opacity: 0; border-bottom-color: transparent; transition: height .26s ease, padding .26s ease, opacity .2s ease; }
 @media (prefers-reduced-motion: reduce) {
-  .invitations li.invitation-arrive, .invitations li.invitation-arrive::before, .invitations li.invitation-eclaire::before, .invitations-titre.invitation-arrive { animation: none; }
+  .invitations li.invitation-arrive, .invitations li.invitation-arrive::before, .invitations li.invitation-eclaire::before, #invitations-carte.invitation-arrive { animation: none; }
   .invitations li.invitation-part { transition: none; }
 }
 #form-invite button[disabled] { opacity: 1; }
@@ -2009,7 +1972,7 @@ a { text-decoration: none; }
 .ligne-touchable:active .facture-pdf { background: color-mix(in srgb, var(--accent) 18%, transparent); }
 .facture-regler { flex: none; padding: 9px 16px; border-radius: 999px; background: var(--accent-fond); color: var(--accent-text); font-size: 16px; }
 /* Factures qui chargent : la forme des lignes, en gris qui respire doucement. */
-.factures-squelette li { min-height: 68px; }
+.factures-squelette li { min-height: 78px; }
 .factures-squelette .sq { display: block; height: 14px; border-radius: 7px; background: color-mix(in srgb, var(--muted) 16%, transparent); }
 .factures-squelette .sq-date { flex: 0 1 150px; height: 16px; margin-right: auto; box-shadow: 0 22px 0 -3px color-mix(in srgb, var(--muted) 10%, transparent); transform: translateY(-9px); }
 .factures-squelette .sq-montant { width: 44px; }
@@ -2021,8 +1984,10 @@ a { text-decoration: none; }
 @keyframes sq-respire { 50% { opacity: .45; } }
 #view-abonnement .abo-sortie { margin-left: 4px; }
 #view-abonnement .abo-sortie-info { margin: 18px 4px 0; }
-.retour-qr { margin: 4px 0 8px; text-align: center; }
-.retour-qr img { display: block; width: 100%; max-width: 320px; margin: 0 auto 8px; background: #fff; border-radius: 8px; }
+/* Le QR code de retour (Tanguy, 29/12) : dans sa fenêtre, aussi large qu'elle, sur fond blanc pour le scanner du point relais. */
+.dialog-qr-retour { text-align: center; }
+.dialog-qr-retour .dialog-ecran { display: block; width: min(100%, 48vh); margin: 0 auto 12px; background: #fff; border-radius: 12px; }
+.dialog-qr-retour > p { margin-bottom: 14px; font-size: 16px; }
 
 /* Accessibilité (30/10) : un lien dans une phrase se voit autrement que par sa couleur. */
 .activity a, .card p a { text-decoration: underline; text-underline-offset: 3px; }
@@ -2062,7 +2027,7 @@ a { text-decoration: none; }
 .sos-ordre-resume { margin: 8px 0 4px; padding-left: 26px; font-size: 16px; }
 .sos-ordre-resume li { padding: 3px 0; overflow-wrap: anywhere; }
 .sos-ordre-liste { list-style: none; margin: 12px 0 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
-.sos-ordre-ligne { display: flex; align-items: center; gap: 8px; min-height: 68px; padding: 6px 6px 6px 10px; border: 2px solid var(--line); border-radius: 14px; background: var(--surface); transition: border-color .2s, background-color .2s; }
+.sos-ordre-ligne { display: flex; align-items: center; gap: 8px; min-height: 64px; padding: 6px 8px; border: 1.5px solid var(--line); border-radius: 14px; background: var(--surface); transition: border-color .2s, background-color .2s; }
 .sos-ordre-ligne.vient-de-bouger { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, var(--surface)); }
 .sos-ordre-rang { flex: none; width: 32px; height: 32px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-weight: 700; color: var(--accent-text); background: var(--accent-fond); }
 .sos-ordre-tete { flex: none; width: 36px; height: 36px; border-radius: 50%; object-fit: cover; display: grid; place-items: center; font: 700 16px var(--display); color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); }
@@ -2071,33 +2036,20 @@ a { text-decoration: none; }
 /* Flèches de 50 px de large (au lieu de 54) : avec la marge de page de 20 px, un numéro entier tient sous le prénom. */
 .sos-ordre-apres { font-size: 15px; font-weight: 400; color: var(--muted); }
 .sos-ordre-role { font-size: 15px; font-weight: 400; color: var(--muted); }
-.sos-ordre-fleches { flex: none; display: flex; gap: 6px; }
-.sos-ordre-btn { width: 50px; height: 54px; padding: 0; border-radius: 12px; border: 2px solid var(--accent); color: var(--accent); background: var(--surface); touch-action: manipulation; }
+/* Une seule flèche par ligne, qui fait monter ; 48 px au moins pour le doigt. Le premier est mis en avant (Tanguy, 29/12). */
+.sos-ordre-btn { flex: none; width: 48px; height: 48px; padding: 0; border-radius: 12px; border: 0; color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, var(--surface)); touch-action: manipulation; }
+.sos-ordre-ligne:first-child:not(:only-child) { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 8%, var(--surface)); }
+.sos-ordre-ligne:focus { outline: none; }
+.sos-ordre-ligne.vient-de-bouger .sos-ordre-btn { background: color-mix(in srgb, var(--accent) 22%, var(--surface)); }
+.sos-ordre-premier { font-size: 14px; font-weight: 700; color: var(--accent); }
+.dialog-reglage .setting-edit .sos-ordre-fin { display: flex; align-items: center; gap: 10px; margin: 14px 0 6px; font-size: 15px; color: var(--muted); }
+.sos-ordre-fin svg { flex: none; width: 22px; height: 22px; color: var(--accent); stroke: var(--accent); }
 .sos-ordre-btn svg { width: 26px; height: 26px; fill: none; stroke: currentColor; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
 .sos-ordre-btn:active:not(:disabled) { background: var(--accent-fond); color: var(--accent-text); }
-.sos-ordre-btn:disabled { border-color: var(--line); color: var(--muted); opacity: .5; }
 .sos-ordre-btn:focus-visible { outline: 3px solid color-mix(in srgb, var(--accent) 40%, transparent); outline-offset: 2px; }
-.sos-ordre-annonce { min-height: 2.8em; line-height: 1.4; margin: 10px 0 0; font-size: 15px; font-weight: 600; color: var(--accent); overflow-wrap: anywhere; }
-.sos-ordre-defaut { display: block; min-height: 40px; margin: 0 0 4px; font-size: 15px; touch-action: manipulation; }
+/* « Paul passe en n° 2 » sur la ligne du titre : aucune place gardée vide en bas de la fenêtre (Tanguy, 29/12). */
+.sos-ordre-defaut { display: block; min-height: 40px; margin: 8px 0 -8px; font-size: 15px; touch-action: manipulation; }
 
-/* Téléphone tenu à l'horizontale (banc d'utilisateurs du 19/11) : la fenêtre « Réglons la tablette » était si basse
-   que les heures de la nuit tombaient sous les boutons et que les options étaient coupées. Quand la hauteur manque,
-   la fenêtre prend la largeur et presque toute la hauteur, avec des marges réduites, pour que chaque étape tienne. */
-@media (max-height: 520px) {
-  .guide-back.intro-back { padding: 8px 16px; }
-  .intro { max-width: 680px; height: calc(100vh - 16px); height: calc(100dvh - 16px); padding: 14px 22px 12px; }
-  .intro .guide-dots { margin: 0 0 4px; }
-  .intro h2 { margin: 2px 0 4px; font-size: 20px; }
-  .intro p.muted { margin: 0 0 6px; font-size: 15px; }
-  .intro .guide-icon { width: 48px; height: 48px; border-radius: 16px; }
-  .intro .guide-icon svg { width: 26px; height: 26px; }
-  .intro .toggle-row { padding-top: 8px; padding-bottom: 8px; }
-  .intro .guide-buttons { padding-top: 8px; }
-  .intro .guide-buttons button { min-height: 46px; }
-  .intro .sleep-hours label { margin: 0; }
-  .intro .sleep-hours select, .intro .sleep-hours .liste-papote { margin: 2px 0; }
-}
-.intro .intro-step.suite { -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 36px), transparent); mask-image: linear-gradient(to bottom, #000 calc(100% - 36px), transparent); }
 /* Très petit téléphone (320 px) : la roue, la cloche et « Inviter » se serrent un peu pour laisser « Papote » entier. */
 @media (max-width: 359px) {
   .home-head .brand { font-size: 26px; }
@@ -2157,9 +2109,6 @@ a { text-decoration: none; }
 .card.rg .setting-head h2 { grid-column: 2; grid-row: 1; margin: 0; font-size: 17px; align-self: end; }
 .card.rg .setting-modify { grid-column: 3; grid-row: 1 / span 2; min-height: 44px; min-width: 32px; padding: 0; justify-content: flex-end; }
 .card.rg .setting-value { grid-column: 2; grid-row: 2; margin: 1px 0 0; font-size: 16px; color: var(--muted); align-self: start; }
-.card.rg .setting-edit { grid-column: 1 / -1; grid-row: 3; margin-top: 12px; cursor: auto; }
-.card.rg.editing { cursor: auto; background: color-mix(in srgb, var(--accent) 4%, var(--surface)); }
-.card.rg.editing .setting-head h2 { grid-row: 1 / span 2; align-self: center; }
 .card.rg.setting:not(.editing):active, .card.rg.setting-like:active { background: color-mix(in srgb, var(--accent) 7%, transparent); }
 .card.rg .setting-value .muted, .card.rg .setting-value p { margin: 0; font-size: 16px; }
 .card.rg .sos-ordre-resume { margin: 2px 0; padding-left: 22px; font-size: 16px; }
@@ -2207,7 +2156,7 @@ details.card.rg > p:last-child { margin-bottom: 16px; }
 .rg-qui-tete h2 { margin: 0; font-size: 21px; }
 .avatar-qui { width: 72px; height: 72px; }
 .rg-qui .face-buttons { gap: 6px; }
-.rg-qui .face-buttons .secondary { min-height: 44px; padding: 8px 12px; font-size: 16px; }
+.rg-qui .face-buttons .secondary { min-height: 50px; padding: 8px 12px; font-size: 16px; }
 .rg-etat { margin: 2px 0 12px; font-size: 16px; color: var(--muted); display: flex; align-items: center; gap: 7px; }
 .rg-etat::before { content: ''; flex: none; width: 9px; height: 9px; border-radius: 50%; background: var(--muted); opacity: .6; }
 .rg-etat.en-ligne::before { background: var(--ok); opacity: 1; }
@@ -2219,16 +2168,11 @@ details.card.rg > p:last-child { margin-bottom: 16px; }
 .rg-qui .rg-qui-tete { flex: 1; min-width: 0; }
 .rg-qui .rg-etat { margin-bottom: 0; }
 .rg-qui-photo { margin-top: 12px; }
-.rg-qui-photo .face-buttons { flex-direction: row; flex-wrap: wrap; gap: 8px; }
-.rg-qui-photo .face-buttons .secondary { flex: 1 1 150px; justify-content: center; white-space: nowrap; }
-.rg-qui-photo .face-buttons .link { flex-basis: 100%; justify-content: center; }
 #ma-photo-card .rg-qui-tete .muted { margin: 2px 0 0; font-size: 16px; }
 /* SOS : l'ordre d'appel sur une ligne (1. Julie  2. Anne  3. Thomas). */
 .card.rg .sos-ordre-resume { display: flex; flex-wrap: wrap; gap: 0 12px; padding-left: 0; list-style: none; counter-reset: sos; }
 .card.rg .sos-ordre-resume li { counter-increment: sos; }
 .card.rg .sos-ordre-resume li::before { content: counter(sos) '. '; }
-.rg-qui-photo .face-buttons .secondary { flex: 1 1 0; min-width: 0; padding: 8px 6px; gap: 6px; font-size: 15px; }
-@media (max-width: 359px) { .rg-qui-photo .face-buttons .secondary { flex-basis: 100%; } }
 
    Une touche d'indigo plutôt que du tout indigo, des boutons plus petits, le même dessin partout. */
 
@@ -2241,13 +2185,28 @@ details.card.rg > p:last-child { margin-bottom: 16px; }
 /* « Vérifier la caméra » : la même fenêtre du début à la fin. Le dessin du haut tourne doucement tant qu'on attend la
    tablette, passe au vert quand le visage est bien vu ; le texte reste à la même place (hauteur gardée). */
 .dialog-camera { text-align: center; }
-.dialog-camera > p { min-height: 3.9em; margin-bottom: 14px; font-size: 16px; color: var(--muted); }
+.dialog-camera > p { margin-bottom: 14px; font-size: 16px; color: var(--muted); }
 .dialog-camera .dialog-icone { position: relative; transition: background-color .3s, color .3s; }
 .dialog-camera.attente .dialog-icone::after { content: ""; position: absolute; inset: -5px; border-radius: 50%; border: 3px solid color-mix(in srgb, var(--accent) 18%, transparent); border-top-color: var(--accent); animation: spin 1s linear infinite; }
 .dialog-camera.bien .dialog-icone { background: #16a34a; color: #fff; }
 .dialog-camera.bien .dialog-title { color: #15803d; }
 .dialog-camera .dialog-buttons:empty { display: none; }
 @media (prefers-reduced-motion: reduce) { .dialog-camera.attente .dialog-icone::after { animation-duration: 2.4s; } }
+/* « C'est fait » dans la fenêtre (ui.js, faite) : coche verte, titre vert, une phrase, « OK ». */
+.dialog-fait { text-align: center; }
+.dialog-fait .dialog-icone { background: #16a34a; color: #fff; animation: fait-coche .3s ease-out; }
+.dialog-fait .dialog-title { color: #15803d; animation: fait-texte .25s ease-out; }
+.dialog-fait > p { white-space: pre-line; overflow-wrap: anywhere; animation: fait-texte .25s ease-out; }
+@keyframes fait-coche { from { opacity: 0; transform: scale(.6); } }
+@keyframes fait-texte { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .dialog-fait .dialog-icone, .dialog-fait .dialog-title, .dialog-fait > p { animation: none; } }
+/* Action en cours dans la fenêtre (ui.js, tenir) : la roue dans le bouton touché, la croix s'efface. */
+.dialog .dialog-buttons button.tourne { opacity: 1; }
+.dialog .dialog-buttons button.tourne::before { content: ""; display: inline-block; width: 18px; height: 18px; margin-right: 10px; vertical-align: -3px; border: 2.5px solid color-mix(in srgb, currentColor 30%, transparent); border-top-color: currentColor; border-radius: 50%; animation: spin .8s linear infinite; }
+.dialog[aria-busy=true]:not(:has(.dialog-lente)) .dialog-croix { opacity: .3; }
+.dialog-lente { margin: 4px 0 12px; font-size: 16px; color: var(--muted); text-align: center; }
+.dialog-rate { text-align: center; }
+.dialog-fait.bref .dialog-buttons:empty { display: none; }
 /* La question et sa suite restent du texte en ligne (le texte lu par un lecteur d'écran ou un essai reste une seule
    phrase) ; chacune occupe sa ligne sans retour à la ligne écrit. */
 .dialog p.dialog-msg { margin: 0 0 20px; line-height: 0; }
@@ -2374,12 +2333,9 @@ details.card.rg > p:last-child { margin-bottom: 16px; }
 .invite-code-cote { display: grid; gap: 10px; }
 .invite-code .code { margin: 0; padding: 10px 4px; font-size: 21px; letter-spacing: 2px; white-space: nowrap; }
 .invite-code .primary { min-height: 44px; padding: 8px 12px; font-size: 16px; }
-#view-invite .card h2 { font-size: 18px; }
-#view-invite .card > p.muted { font-size: 16px; margin: 0; }
 #view-invite .inline-field .primary { min-height: 48px; padding: 8px 16px; }
 
 /* ---------- « Réglons la tablette » : la première et la dernière page centrées dans la hauteur ---------- */
-.intro .intro-step[data-step="0"]:not([hidden]), .intro .intro-step[data-step="5"]:not([hidden]) { display: flex; flex-direction: column; justify-content: center; padding-bottom: 24px; }
 
 /* ---------- Menu « ⋮ » d'un membre : la personne en tête, puis une action par ligne avec son dessin ---------- */
 .dialog.dialog-menu { padding: 20px 16px 12px; }
@@ -2421,23 +2377,6 @@ details.card.rg > p:last-child { margin-bottom: 16px; }
 .shot-sep { display: none; }
 .shot > .shot-caption { margin: 0; padding: 12px 16px 14px; font-size: 17px; font-weight: 400; line-height: 1.4; overflow-wrap: anywhere; }
 
-/* « Réglons la tablette » : la fenêtre prend la hauteur de ce qu'elle contient, page par page. */
-.intro { height: auto; max-height: calc(100vh - 48px); max-height: calc(100dvh - 48px); padding-top: 22px; }
-.intro .intro-step:not([hidden]) { flex: 0 1 auto; }
-.intro .intro-step[data-step="0"]:not([hidden]), .intro .intro-step[data-step="5"]:not([hidden]) { display: block; padding-bottom: 0; }
-.intro .guide-dots { margin-bottom: 18px; }
-.intro .guide-buttons { margin-top: 0; padding-top: 20px; }
-.intro .intro-step p { margin-bottom: 0; }
-.intro .intro-step > * + * { margin-top: 12px; }
-.intro .intro-step h2 { margin: 0; }
-.intro .guide-icon { margin-bottom: 14px; }
-.intro-son { padding: 14px 16px 8px; border: 1px solid var(--line); border-radius: 16px; background: var(--bg); }
-.intro-son-tete { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
-.intro-son-tete .setup-son-val { font-weight: 700; color: var(--accent); }
-.intro .intro-son input[type=range] { display: block; width: 100%; height: 40px; margin: 0; cursor: pointer; }
-.intro-son + .intro-son { margin-top: 10px; }
-.intro-son .intro-son-aide { margin: 2px 0 0; }
-
 /* Tablette muette : le fait en rouge, la piste en dessous en texte normal. */
 .activity-piste { display: block; margin-top: 2px; color: var(--muted); font-weight: 400; }
 .activity:has(.activity-piste)::before { top: 18px; margin-top: 0; }
@@ -2457,11 +2396,8 @@ details.card.rg > p:last-child { margin-bottom: 16px; }
 .card.rg.rg-qui .setting-head { display: flex; align-items: center; gap: 14px; }
 .card.rg.rg-qui .setting-head h2 { margin: 0; font-size: 21px; overflow-wrap: anywhere; }
 .card.rg.rg-qui .setting-modify { flex: none; min-height: 44px; min-width: 44px; padding: 0 2px; font-weight: 700; }
-.card.rg.rg-qui .setting-edit { margin-top: 14px; }
 .rg-qui-sous { margin: 2px 0 0; font-size: 16px; color: var(--muted); }
-.rg-qui .rg-qui-photo { margin: 0 0 14px; }
-.rg-qui .rg-qui-photo .muted { margin: 0 0 8px; }
-.rg-qui .setting-edit label.choice-titre { display: block; }
+.dialog-reglage .setting-edit label.choice-titre { display: block; }
 .rg-abo .abo-status { margin: 0; font-family: var(--display); font-size: 17px; }
 .rg-abo-tete { cursor: default !important; }
 .rg-abo-corps { padding-top: 12px; }
@@ -2474,12 +2410,6 @@ details.card.rg > p:last-child { margin-bottom: 16px; }
   .card.rg.rg-qui .setting-head h2 { font-size: 19px; }
   .rg-qui .avatar-qui { width: 52px; height: 52px; }
 }
-
-/* ================= Fenêtres et pages, revue du 20/11 (fil « Sublimer les fenêtres et pages ») ==========
-/* « Réglons la tablette » : la fenêtre a la hauteur de son contenu, mais son bas reste à la même place d'une page à
-   l'autre (elle grandit vers le haut) : « Retour » et « Suivant » ne bougent pas sous le doigt (règle V8, double appui). */
-.guide-back.intro-back { align-items: flex-end; padding-bottom: clamp(24px, calc(100vh - 668px), calc(50vh - 250px)); padding-bottom: clamp(24px, calc(100dvh - 668px), calc(50dvh - 250px)); }
-.intro { max-height: 100%; }
 
 /* ---------- Corrections après les tests du 21/11 ---------- */
 /* Écran court : les boutons d'une fenêtre restent visibles en bas pendant que son texte défile. */
@@ -2499,14 +2429,6 @@ details.card.rg > p:last-child { margin-bottom: 16px; }
 /* Liste des membres : « vous » sur sa propre ligne (Tanguy, 21/11). */
 /* « vous » et « Responsable » côte à côte : exactement le même badge (Tanguy, 06/12 : « ils ne font pas la même taille »). */
 .member-vous { display: inline-block; padding: 2px 8px; border-radius: 999px; background: color-mix(in srgb, var(--accent) 12%, transparent); color: var(--accent); font-size: 14px; font-weight: 700; }
-/* Petit téléphone : les trois volumes de l'assistant tiennent sans faire défiler. */
-@media (max-height: 700px) {
-  .intro-step[data-step="3"] > p.muted { display: none; }
-  .intro-son { padding: 8px 14px 2px; }
-  .intro-son + .intro-son { margin-top: 6px; }
-  .intro .intro-son input[type=range] { height: 32px; }
-  .intro-son .intro-son-aide { display: none; }
-}
 
 /* « Que faire ? » téléphone couché (tests IA du 21/11 : une seule étape visible) : étapes resserrées, sans dessin. */
 @media (orientation: landscape) and (max-height: 480px) and (min-width: 520px) {
@@ -2624,7 +2546,7 @@ details.card.rg > p:last-child { margin-bottom: 16px; }
 }
 
 /* ---------- Sonneries de la tablette (Réglages > Son, Tanguy 23/11) ---------- */
-/* Trois sons par usage : une ligne par son (rond, nom, aide), « Écouter » à droite comme dans Volumes. */
+/* Une ligne par son (rond, nom, aide), un petit bouton rond ▶ à droite (30/12). */
 .son-groupe { border: none; margin: 14px 0 0; padding: 14px 0 0; border-top: 1px solid var(--line); min-width: 0; }
 .son-groupe legend { float: left; width: 100%; padding: 0; margin-bottom: 6px; font-size: 17px; font-weight: 700; }
 .son-choix { clear: both; display: flex; flex-direction: column; gap: 4px; }
@@ -2634,17 +2556,56 @@ details.card.rg > p:last-child { margin-bottom: 16px; }
 .son-texte { display: flex; flex-direction: column; min-width: 0; }
 .son-texte strong { font-size: 16px; }
 .son-texte .small { line-height: 1.3; font-weight: 400; }
-.son-ligne .setup-essai { width: auto; min-height: 44px; padding: 0 12px; font-size: 15px; }
+.son-choix .son-ligne + .son-ligne { border-top: 1px solid var(--line); }
+.son-essai { flex: none; width: 48px; height: 48px; padding: 0; display: grid; place-items: center; border: 0; background: none; touch-action: manipulation; }
+.son-essai svg { box-sizing: border-box; width: 40px; height: 40px; padding: 10px; border-radius: 50%; stroke: none; fill: var(--accent); color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, var(--surface)); transition: background-color .15s; }
+.son-essai.en-cours svg { fill: var(--accent-text); color: var(--accent-text); background: var(--accent-fond); }
+.son-essai:focus-visible { outline: 3px solid color-mix(in srgb, var(--accent) 45%, transparent); outline-offset: -2px; border-radius: 50%; }
+.son-play { width: 17px; height: 17px; vertical-align: -3px; stroke: none; color: var(--accent); }
 
-/* Photo (Tanguy, 23/11) : un seul petit bouton « Changer la photo », le choix appareil photo / galerie dans un menu. */
-.rg-qui-photo .face-buttons .photo-changer { flex: 0 1 auto; padding: 8px 16px; gap: 8px; font-size: 15px; }
-/* Fenêtre photo (Tanguy, 23/11) : deux grandes cases côte à côte, une croix en haut à droite. */
+/* « Enregistrer » d'un réglage (Tanguy, 30/12) : le bouton passe au vert, la coche se dessine, puis la ligne du réglage
+   s'éclaire une fois. Opacité et couleur seulement : rien ne bouge autour. */
+.setting-actions .enregistre, .setting-actions .enregistre:disabled { background: #15803d; border-color: #15803d; color: #fff; opacity: 1; transition: background-color .2s; }
+.enregistre svg { width: 22px; height: 22px; fill: none; stroke: #fff; stroke-width: 3.2; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 24; animation: coche-dessine .35s .05s ease-out both; }
+@keyframes coche-dessine { from { stroke-dashoffset: 24; } to { stroke-dashoffset: 0; } }
+.setting.vient-de-changer { animation: reglage-eclaire 1.8s ease-out; }
+@keyframes reglage-eclaire { 0%, 35% { background-color: color-mix(in srgb, #16a34a 18%, var(--surface)); } }
+@media (prefers-reduced-motion: reduce) { .enregistre svg { animation: none; stroke-dasharray: none; } }
+
+/* Photo et prénom (Tanguy, 30/12) : le style des fenêtres « À faire » et d'Inviter. Titre au milieu, fond qui s'éclaire de
+   violet et de pêche, photo cerclée de blanc, deux cœurs, boutons violet clair. */
+.dialog.dialog-reglage:has(.rg-qui-photo) { max-width: 372px; border-radius: 28px; overflow-x: hidden; background: radial-gradient(330px 300px at 100% 0, color-mix(in srgb, #a78bfa 34%, transparent), transparent), radial-gradient(230px 200px at 0 210px, color-mix(in srgb, #ff9e7a 24%, transparent), transparent), var(--surface); }
+.dialog.dialog-reglage:has(.rg-qui-photo) > .dialog-title { padding: 0 34px; text-align: center; font-size: 26px; font-weight: 800; line-height: 1.1; }
+.dialog-reglage .rg-qui-photo { margin: 0 0 18px; }
+.photo-grande { position: relative; width: 164px; height: 164px; margin: 20px auto 18px; }
+.photo-grande > img, .photo-vide { box-sizing: border-box; display: grid; place-items: center; width: 100%; height: 100%; border-radius: 50%; object-fit: cover; }
+.photo-grande > img { position: relative; border: 6px solid #fff; background: #fff; box-shadow: 0 12px 26px rgba(50, 35, 90, .24); }
+.photo-vide { position: absolute; inset: 0; border: 3px dashed color-mix(in srgb, var(--accent) 60%, transparent); background: color-mix(in srgb, var(--accent) 9%, var(--surface)); color: var(--accent); font: 800 64px/1 var(--display); }
+.photo-grande > img[hidden], .photo-grande:has(> img:not([hidden])) > .photo-vide { display: none; }
+/* La croix : 34 px à l'œil, 48 px sous le doigt. */
+.photo-croix { position: absolute; top: -3px; right: -3px; width: 48px; height: 48px; padding: 0; border: 0; background: none; display: grid; place-items: center; touch-action: manipulation; }
+.photo-croix[hidden] { display: none; }
+.photo-croix svg { box-sizing: border-box; width: 34px; height: 34px; padding: 8px; border-radius: 50%; background: #fff; color: #3b3548; stroke: #3b3548; stroke-width: 3; box-shadow: 0 3px 10px rgba(50, 35, 90, .3); }
+.photo-croix:active svg { transform: scale(.9); }
+.photo-croix:focus-visible { outline: none; }
+.photo-croix:focus-visible svg { outline: 3px solid var(--accent); outline-offset: 2px; }
+.photo-coeur { position: absolute; fill: #ff5470; stroke: none; }
+.photo-coeur.un { left: -44px; top: 26px; width: 34px; height: 34px; transform: rotate(-14deg); }
+.photo-coeur.deux { right: -36px; bottom: 22px; width: 24px; height: 24px; fill: #ff8fa3; transform: rotate(12deg); }
+.sans-coeur > .photo-coeur { display: none; }
+.rg-qui-photo .face-buttons { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; }
+/* Le dessin au-dessus du mot : deux boutons de même taille, « Appareil photo » sur une ligne même en 320 px. */
+.rg-qui-photo .photo-changer { min-height: 62px; padding: 8px 4px; display: inline-flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; border: 0; border-radius: 14px; background: color-mix(in srgb, var(--accent) 12%, var(--surface)); color: var(--accent); font: inherit; font-size: 16px; font-weight: 700; touch-action: manipulation; }
+.rg-qui-photo .photo-changer svg { flex: none; width: 21px; height: 21px; color: inherit; stroke: currentColor; }
+@media (max-width: 349px) { .rg-qui-photo .photo-changer { font-size: 14px; } }
+.rg-qui-photo .photo-changer:active { background: color-mix(in srgb, var(--accent) 22%, var(--surface)); }
 .dialog.avec-croix { position: relative; }
 .dialog-croix { position: absolute; top: 10px; right: 10px; width: 44px; height: 44px; color: var(--muted); }
 .dialog-croix svg { width: 22px; height: 22px; }
 /* Croix posée sur toutes les fenêtres (03/12) : sans dessin rond en tête, le texte commence sous la croix. */
 .dialog:has(> .dialog-croix.ajoutee):not(:has(> .dialog-icone)) { padding-top: 48px; }
 .dialog-croix.ajoutee { top: 6px; right: 6px; }
+
 .dialog-photo .dialog-title { padding-right: 44px; }
 .dialog-photo .dialog-buttons.stack { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-auto-flow: row; gap: 10px; }
 .dialog-menu.dialog-photo .dialog-buttons.stack .photo-case {
@@ -2655,16 +2616,13 @@ details.card.rg > p:last-child { margin-bottom: 16px; }
 .dialog-photo .photo-case .menu-icone { width: 52px; height: 52px; border-radius: 50%; }
 .dialog-photo .photo-case .menu-icone svg { width: 26px; height: 26px; }
 .dialog.dialog-photo { padding-bottom: 18px; }
-/* « Retirer » à côté de « Changer la photo », en rouge discret. */
-.rg-qui-photo .face-buttons .photo-retirer-btn { flex: 0 1 auto; padding: 8px 14px; gap: 6px; font-size: 15px; color: var(--danger); }
-.rg-qui-photo .face-buttons .photo-retirer-btn svg { color: var(--danger); stroke: var(--danger); }
-
 /* ---------- Cohérence de toute l'app (23/11) : mêmes règles sur chaque page et chaque fenêtre ---------- */
 /* Un bouton tient sur une ligne. Dans une fenêtre à deux boutons, ils gardent la même largeur tant que les deux mots
    tiennent ; sinon celui qui renonce (« Annuler ») cède de la place au mot long (« Rendre responsable »). */
 .dialog-buttons:not(.stack) { grid-auto-columns: minmax(max-content, 1fr); }
 .dialog-buttons:not(.stack) button { white-space: nowrap; }
-.sans-coupure { white-space: nowrap; }
+.sans-coupure, mot-entier { white-space: nowrap; }
+@media (max-width: 300px) { mot-entier { white-space: normal; } }
 /* Le bouton qui a la main : le même anneau indigo partout (avant, l'anneau noir du navigateur sur les fenêtres
    ouvertes sans toucher : « Voulez-vous quitter ? », « Abonnement activé »). */
 .sheet-head h2:focus { outline: none; }
@@ -2692,7 +2650,7 @@ details.rg[open] > :not(summary), .faq details[open] > :not(summary) { animation
 /* Lot 1 validé par Tanguy le 23/11 : croix des petits menus, date des envois sur une ligne */
 .dialog-menu-croix .dialog-title, .dialog-menu-croix .dialog-tete { padding-right: 40px; }
 .dialog.dialog-menu-croix { padding-bottom: 14px; }
-/* Choix sans icône (« Mettre en pause », « Changer de famille ») : de vrais boutons de même taille, pas une liste de
+/* Choix sans icône (« Mettre en pause ») : de vrais boutons de même taille, pas une liste de
    mots en gras qui ressemblait à un ancien écran (Tanguy, 11/12). */
 .dialog-menu-boutons .dialog-buttons.stack { gap: 10px; }
 .dialog-menu.dialog-menu-boutons .dialog-buttons.stack .secondary {
@@ -2813,8 +2771,6 @@ details.rg[open] > :not(summary), .faq details[open] > :not(summary) { animation
 section.page-pad { padding-left: 20px; padding-right: 20px; }
 /* Curseurs : même trait, même rond, mais 44 px de haut à toucher (la marge négative garde la mise en page). */
 .viewer-temps { height: 44px; margin: -8px 0; }
-.intro .intro-son input[type=range] { height: 44px; margin: -2px 0; }
-@media (max-height: 700px) { .intro .intro-son input[type=range] { height: 44px; margin: -6px 0; } }
 
 /* Listes déroulantes au style Papote (listes.js) : le <select> reste dans la page, invisible ; ce bouton le remplace,
    et la liste des choix s'ouvre juste sous lui. */
@@ -2867,12 +2823,6 @@ input.liste-native { position: absolute; width: 1px !important; min-width: 0 !im
 .cal-pied { display: flex; justify-content: space-between; gap: 8px; margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--line); }
 .cal-lien { min-height: 40px; margin: 0; padding: 6px 10px; font: inherit; font-weight: 700; color: var(--accent); background: none; border: 0; border-radius: 10px; }
 .cal-lien:hover, .cal-lien:focus-visible { background: color-mix(in srgb, var(--accent) 8%, transparent); outline: none; }
-/* Petit guide du premier lancement : icône, titre et texte au milieu de la hauteur libre, au lieu d'un grand vide
-   sous le texte (vu sur le téléphone de Tanguy, 27/11). La fenêtre et les boutons gardent leur place d'une étape à l'autre. */
-.guide:not(.intro) > .guide-icon { margin-top: auto; }
-.guide:not(.intro) > .guide-dots { margin-top: auto; }
-.guide:not(.intro) > .guide-buttons { margin-top: 0; }
-.guide:not(.intro) > p { flex: none; }
 .station-row .liste-papote { min-height: 46px; padding-top: 10px; padding-bottom: 10px; }
 
 /* Petit écran (moins de 380 px) : « Rendez-vous » passait sur deux lignes et « Médicament » sortait de sa case ;
@@ -2886,14 +2836,11 @@ input.liste-native { position: absolute; width: 1px !important; min-width: 0 !im
    Flèches, pastilles et espaces un peu plus serrés ; sous 360 px, le numéro passe sur deux lignes plutôt que d'être coupé. */
 @media (max-width: 399px) { /* iPhone 390 px : avec les chiffres sans zéro barré, un peu plus larges, le numéro était coupé */
   .sos-ordre-ligne { gap: 6px; }
-  .sos-ordre-fleches { gap: 4px; }
 }
 @media (max-width: 389px) {
   .sos-ordre-ligne { gap: 6px; padding-left: 6px; padding-right: 4px; }
   .sos-ordre-rang { width: 28px; height: 28px; }
   .sos-ordre-tete { width: 32px; height: 32px; }
-  .sos-ordre-fleches { gap: 4px; }
-  .sos-ordre-btn { width: 48px; } /* 48 px au moins pour le doigt */
   .sos-ordre-role { font-size: 14px; }
 }
 @media (max-width: 359px) {
@@ -2901,10 +2848,9 @@ input.liste-native { position: absolute; width: 1px !important; min-width: 0 !im
 }
 /* Tanguy, 28/11 : très petits écrans (320 px), un bouton reste sur une ligne (marges intérieures et texte un peu réduits). */
 @media (max-width: 349px) {
-  #btn-google, #btn-share, #btn-portail-page, #support-assistant { padding-left: 10px; padding-right: 10px; white-space: nowrap; }
+  #btn-google, #btn-share, #btn-portail-page { padding-left: 10px; padding-right: 10px; white-space: nowrap; }
   #btn-google { padding-left: 34px; font-size: 15px; }
   #btn-share { font-size: 15px; }
-  #support-assistant { font-size: 16px; }
   .dialog-buttons .photo-case { padding-left: 4px; padding-right: 4px; font-size: 15px; white-space: nowrap; }
 }
 
@@ -2967,7 +2913,7 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 /* Ordre d'appel du SOS : le prénom en entier (« J… »), les flèches passent dessous à droite. */
 @media (max-width: 300px) { :root .sos-ordre-ligne { flex-wrap: wrap; } }
 @media (max-width: 300px) { :root .sos-ordre-nom { flex: 1 1 4.5em; } }
-@media (max-width: 300px) { :root .sos-ordre-fleches { margin-left: auto; } }
+@media (max-width: 300px) { :root .sos-ordre-btn { margin-left: auto; } }
 @media (max-width: 300px) { :root :is(.sos-ordre-prenom, .sos-ordre-role) { white-space: normal; overflow-wrap: anywhere; } }
 /* Listes Papote : le choix affiché passe à la ligne au lieu d'être coupé (« Certains jours de la s… »). */
 @media (max-width: 300px) { :root .liste-papote-texte { white-space: normal; overflow-wrap: anywhere; } }
@@ -2977,9 +2923,8 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 @media (max-width: 300px) { :root .inline-field { flex-wrap: wrap; } }
 @media (max-width: 300px) { :root .inline-field input { flex: 1 1 11em; } }
 @media (max-width: 300px) { :root .inline-field button { flex: 1 1 auto; } }
-@media (max-width: 300px) { :root .invitations li.invitation { grid-template-columns: 40px minmax(0, 1fr); grid-template-areas: "rond email" "rond etat" "rond actions"; } }
 @media (max-width: 300px) { :root .invitation-email { white-space: normal; overflow-wrap: anywhere; } }
-@media (max-width: 300px) { :root .invitation-actions { justify-self: start; margin-top: 6px; } }
+@media (max-width: 300px) { :root .invitation-actions { flex-wrap: wrap; } }
 /* Appel sans image : photo plus petite pour laisser la place au texte, et l'écran défile s'il le faut. */
 @media (max-width: 300px) { :root :is(.incoming, .call.sonne, .call.audio) { --photo: min(42vw, calc(var(--H) * .22), 300px); overflow-y: auto; } }
 /* Photo en grand : « Envoyer une photo » et « Télécharger » l'un sous l'autre. */
@@ -2990,12 +2935,12 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 @media (max-width: 300px) { :root #message-text:placeholder-shown { min-height: 4.4em; } }
 /* Les boutons gardés sur une ligne pour les petits écrans (320 px) repassent à la ligne ici : sur une ligne,
    « Changer de moyen de paiement » rendait la page plus large que l'écran (270 px pour 240). */
-@media (max-width: 300px) { :root :is(#btn-google, #btn-share, #btn-portail-page, #support-assistant, .dialog-buttons .photo-case) { white-space: normal; } }
+@media (max-width: 300px) { :root :is(#btn-google, #btn-share, #btn-portail-page, .dialog-buttons .photo-case) { white-space: normal; } }
 /* ---------- Passe « fenêtres claires » (29/11) : dans une fenêtre, un titre en gras puis le texte en noir (plus de
    paragraphe gris) ; dans les pages, les explications de 3 lignes et plus passent en noir elles aussi. ---------- */
 .dialog-d, .dialog-que-faire > p, .etape-texte, .dialog p.dialog-tete-sous { color: var(--text); }
 #join-help, #sans-abo-panel-deja > p.muted.small, #sans-abo-panel-prendre > p.muted.small, #abo-details, #abo-page-details,
-#abo-choices > p.muted.small, #retract-info, #phone-push-text, #view-invite .card > p.muted { color: var(--text); }
+#abo-choices > p.muted.small, #retract-info, #phone-push-text { color: var(--text); }
 
 /* ---------- Revue mesurée de l'appli (30/11) : trois défauts de forme ---------- */
 /* « Papote » posé sur la carte du dessous, sans air (Vos informations, Demande envoyée, Pas encore activée). */
@@ -3040,7 +2985,6 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 @media (prefers-reduced-motion: no-preference) {
   .call.entre-doux, .incoming.entre-doux { animation: fade-in .22s ease-out; }
   .voile-sortie { display: block; position: fixed; inset: 0; z-index: 41; pointer-events: none; animation: voile-sortie .24s ease-out forwards; }
-  .setting.editing .setting-edit { animation: fade-in .22s ease-out; }
   .factures li, #factures-vide { animation: fade-in .25s ease-out; }
 }
 
@@ -3131,7 +3075,7 @@ body:has(#call:not([hidden])) #hors-ligne-bandeau { display: none; }
    l'élément réapparaît). L'état ne change pas : rien n'attend la fin du fondu. */
 @keyframes depuis-fond { from { background-color: var(--fond-avant); } }
 @media (prefers-reduced-motion: no-preference) {
-  #nav.entre, #sans-abo-panel-deja, #sans-abo-panel-prendre, .intro-step { animation: fade-in .22s ease-out; }
+  #nav.entre, #sans-abo-panel-deja, #sans-abo-panel-prendre { animation: fade-in .22s ease-out; }
   .call.entre-depuis, .incoming.entre-depuis { animation: depuis-fond .25s ease-out; }
   .call.entre-depuis > *, .incoming.entre-depuis > * { animation: fade-in .25s ease-out; }
 }
@@ -3141,8 +3085,6 @@ body:has(#call:not([hidden])) #hors-ligne-bandeau { display: none; }
   .error:not([hidden]) { animation: fade-in .2s ease-out; }
 }
 /* Code à 6 chiffres (appli installée sur iPhone) : gros chiffres centrés, espacés, lisibles d'un coup d'œil. */
-.code-saisie { text-align: center; font-size: 1.9rem; font-weight: 700; letter-spacing: .18em; font-family: var(--display); font-feature-settings: 'zero' 0; padding-block: 14px; margin-bottom: 14px; }
-.code-saisie::placeholder { font-weight: 400; opacity: .75; }
 /* Écran d'appel : « Vidéo » et « Raccrocher » gardent leur dessin d'avant (Tanguy, 03/12 au soir : la même largeur
    forcée allait trop loin pour Raccrocher). Les autres boutons côte à côte restent de même largeur. */
 
@@ -3204,12 +3146,11 @@ body:has(#call:not([hidden])) #hors-ligne-bandeau { display: none; }
 .champ-eclaire { animation: champ-eclaire .7s ease-out; }
 
 /* Carte « où en est le colis » de l'accueil : le lien de suivi, sur sa ligne (passe du 09/12). */
-#tablette-en-route .colis-suivi { display: block; width: fit-content; margin-top: 8px; padding: 4px 0; font-weight: 700; color: var(--accent, #4f46e5); }
 
 /* Abonnement arrêté : ce qui part vers la tablette reste à sa place, grisé ; le toucher dit pourquoi (ARRETE_GRIS dans
    famille.js, Tanguy, 09/12). */
 body.abo-arrete :is([data-page="invite"], #btn-invite-famille, #photo-nudge, #tile-phone, #tile-call, .fab[data-add], #add-reminder, #add-birthday,
-  .agenda-edit, #form-message .quick-msg, #form-message .chat-field, #btn-message, #group-tablet .rg, #group-tablet label.rg-ligne, .ordre-appel-btn) {
+  #birthdays [data-anniv="personne"] .member-more, #form-message .quick-msg, #form-message .chat-field, #btn-message, #group-tablet .rg, #group-tablet label.rg-ligne, .ordre-appel-btn) {
   opacity: .5; filter: grayscale(1); box-shadow: none;
 }
 /* Tuiles d'appel : seule l'icône s'estompe, le texte reste lisible en gris (contraste 5:1, revue d'accessibilité). */
@@ -3508,15 +3449,12 @@ body.abo-arrete #message-text { pointer-events: none; }
 .dialog-accueil .dialog-title { padding-right: 40px; text-align: left; }
 
 /* Photo choisie pas encore enregistrée (Tanguy, 14/12) : une ligne d'indigo sous les boutons, qui arrive en fondu. */
-.photo-attente { margin: 10px 0 0; color: var(--accent); font-weight: 700; animation: fade-in .25s ease-out; }
 /* Photo ronde ouverte en grand (Tanguy, 14/12) : le prénom et « Fermer », rien d'autre. */
 .viewer.viewer-portrait .viewer-auteur-tete, .viewer.viewer-portrait > .viewer-etat, .viewer.viewer-portrait > .viewer-actions,
 .viewer.viewer-portrait .viewer-fleche, .viewer.viewer-portrait > .viewer-caption { display: none; }
 img.avatar-qui { cursor: zoom-in; }
 /* « Enregistrer vos changements ? » (14/12) : « Ne pas enregistrer » et « Enregistrer » restent côte à côte et de même
    taille (Tanguy) ; sur un téléphone étroit, « Ne pas enregistrer » passe sur deux lignes au lieu d'empiler les boutons. */
-.dialog-enregistrer .dialog-buttons:not(.stack) { grid-auto-columns: minmax(0, 1fr); }
-.dialog-enregistrer .dialog-buttons:not(.stack) button { white-space: normal; text-wrap: balance; text-align: center; line-height: 1.2; font-size: 15px; padding-inline: 8px; }
 /* « Garder sur la tablette ? » Oui / Non (14/12, sobre à la demande de Tanguy) : question à gauche,
    deux petites cases à droite. */
 .garder-choix { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 10px 0 4px; }
@@ -3590,9 +3528,6 @@ video::-internal-media-controls-overlay-cast-button { display: none; }
 .dialog-champ { text-align: center; }
 .dialog-champ .dialog-icone { display: flex; margin: 0 auto 14px; }
 /* Étape « Confirmez votre numéro » (17/12) */
-.moi-tel .tel-code { margin: 14px 0 6px; }
-.moi-tel button.wide { margin-top: 10px; }
-.moi-tel .numero { font-weight: 700; color: var(--ink, inherit); white-space: nowrap; }
 /* Phrase grise sous le titre d'un menu : pourquoi un choix manque (rappels, 19/12). */
 .dialog-menu-note > p { color: var(--muted); font-size: .92em; margin: 0 0 4px; }
 
@@ -3689,27 +3624,10 @@ html.page-figee, html.page-figee body { overflow: hidden; overscroll-behavior: n
 @keyframes reac-barre { from { opacity: 0; transform: translateY(8px) scale(.9); } }
 @media (prefers-reduced-motion: reduce) { .reac-voile, .reac-copie, .reac-barre, .reac-grille { animation-duration: .01s; } }
 
-/* Double toucher : le grand cœur, un instant, au milieu de l'image (reactions.js, montrerCoeur). */
-.coeur-double {
-  position: fixed; z-index: 940; width: 1.2em; margin: -.6em 0 0 -.6em; text-align: center; font-size: 104px; line-height: 1.2;
-  pointer-events: none; filter: drop-shadow(0 6px 18px rgba(20, 16, 30, .35));
-  animation: coeur-double .85s ease-out both;
-}
-@keyframes coeur-double {
-  0% { opacity: 0; transform: scale(.4); }
-  22% { opacity: 1; transform: scale(1.12); }
-  36%, 68% { opacity: 1; transform: scale(1); }
-  100% { opacity: 0; transform: scale(1.06); }
-}
-@media (prefers-reduced-motion: reduce) {
-  .coeur-double { animation-name: coeur-double-calme; }
-  @keyframes coeur-double-calme { 0%, 100% { opacity: 0; } 22%, 68% { opacity: 1; } }
-}
-
 /* Cloche : « Julie a réagi ❤️ à votre photo », l'emoji dans la pastille. */
-.n-reaction { --c: var(--surface); }
-.notif.n-reaction .notif-pastille { font-size: 13px; line-height: 1; box-shadow: 0 1px 3px rgba(0, 0, 0, .18); }
-.notif.n-reaction .notif-icon:not(.avec-visage) { font-size: 22px; }
+.n-reaction, .n-coeur { --c: var(--surface); }
+.notif:is(.n-reaction, .n-coeur) .notif-pastille { font-size: 13px; line-height: 1; box-shadow: 0 1px 3px rgba(0, 0, 0, .18); }
+.notif:is(.n-reaction, .n-coeur) .notif-icon:not(.avec-visage) { font-size: 22px; }
 
 /* Qui a mis quoi : une ligne par proche (photo, prénom, emoji en grand à droite), la mienne en tête. */
 .dialog-reactions > p:empty { display: none; }
@@ -3726,50 +3644,6 @@ html.page-figee, html.page-figee body { overflow: hidden; overscroll-behavior: n
 .reac-retirer { min-height: 32px; padding: 2px 0; border: 0; background: none; color: var(--accent); font: inherit; font-size: 15px; font-weight: 600; cursor: pointer; }
 .reac-son-emoji { flex: none; font-size: 28px; line-height: 1; }
 
-/* « Configurer votre téléphone » (applis Papote, 23/12, configurer.js) : version A, une étape par écran, tout centré. */
-#configurer {
-  position: fixed; inset: 0; z-index: 35; display: flex; flex-direction: column; overflow-y: auto; overflow-x: hidden;
-  padding: calc(env(safe-area-inset-top) + 20px) 22px calc(env(safe-area-inset-bottom) + 20px);
-  background: var(--bg); color: var(--text); font-family: var(--body); text-align: center;
-  animation: configurer-entre .22s ease-out;
-}
-#configurer > * { flex: none; }
-.configurer-points { display: flex; justify-content: center; gap: 6px; }
-.configurer-points i { width: 28px; height: 6px; border-radius: 3px; background: var(--line); transition: background-color .3s; }
-.configurer-points i.ici { background: var(--accent); }
-.configurer-points i.fait { background: var(--ok); }
-#configurer .configurer-etape { min-height: 1.4em; margin: 10px 0 0; color: var(--muted); font-size: 15px; }
-/* Le bloc du milieu (rond, titre, phrase, bouton, Plus tard) est centré dans la hauteur qui reste. */
-.configurer-centre { margin: auto 0; padding: 24px 0 8px; width: 100%; max-width: 420px; align-self: center; }
-.configurer-hero { position: relative; width: 132px; height: 132px; margin: 0 auto; }
-.configurer-rond {
-  display: grid; place-items: center; width: 100%; height: 100%; border-radius: 50%;
-  background: color-mix(in srgb, var(--accent) 10%, var(--surface)); color: var(--accent);
-  transition: background-color .3s, color .3s;
-}
-.configurer-rond svg { width: 60px; height: 60px; }
-.configurer-rond.ok { background: color-mix(in srgb, var(--ok) 14%, var(--surface)); color: var(--ok); }
-.configurer-proche {
-  position: absolute; right: -6px; bottom: -4px; display: grid; place-items: center; overflow: hidden;
-  width: 52px; height: 52px; border-radius: 50%; border: 3px solid var(--bg);
-  background: #f4d9c6; color: #7a4a2a; font: 700 22px var(--display);
-}
-.configurer-proche img { width: 100%; height: 100%; object-fit: cover; }
-/* Deux lignes réservées au titre et à la phrase : d'une étape à l'autre, le rond et le bouton ne bougent pas. */
-#configurer h1 { min-height: 2.4em; display: flex; align-items: center; justify-content: center; margin: 28px 0 12px; font-family: var(--display); font-size: 27px; line-height: 1.2; overflow-wrap: break-word; outline: none; }
-#configurer .configurer-texte { min-height: 2.9em; margin: 0 8px; color: var(--muted); font-size: 18px; line-height: 1.45; }
-#configurer .configurer-action {
-  width: 100%; margin: 32px 0 0; min-height: 56px; border-radius: 16px; font-size: 18px; font-weight: 700;
-  justify-content: center; box-shadow: 0 6px 16px color-mix(in srgb, var(--accent) 28%, transparent);
-}
-/* Pendant la question du téléphone ou la coche verte : le bouton garde sa couleur (pas de bouton « éteint »), il ne réagit juste plus. */
-#configurer .configurer-action.attente { pointer-events: none; }
-#configurer .configurer-action.fait { background: var(--ok); box-shadow: 0 6px 16px color-mix(in srgb, var(--ok) 28%, transparent); transition: background-color .25s; }
-#configurer .configurer-tard { display: inline-block; width: auto; margin-top: 10px; padding: 10px 14px; background: none; color: var(--muted); font-size: 16px; text-decoration: underline; }
-#configurer.configurer-sort { animation: configurer-sort .2s ease-in forwards; }
-@keyframes configurer-entre { from { opacity: 0; } to { opacity: 1; } }
-@keyframes configurer-sort { to { opacity: 0; } }
-@media (prefers-reduced-motion: reduce) { #configurer, #configurer.configurer-sort { animation: none; } }
 
 /* Liste des membres repliée (22/12) : un bouton centré sous les premières lignes. */
 .members li.members-plus { display: flex; justify-content: center; padding: 14px 0 4px; border-bottom: none; }
@@ -3874,12 +3748,11 @@ html.page-figee, html.page-figee body { overflow: hidden; overscroll-behavior: n
 
 /* 1. Dessins des fenêtres, du petit guide et des pages vides : les mêmes carrés de couleur que les tuiles de l'accueil et
    les lignes de Réglages, au lieu d'un trait fin sur fond lavande. */
-body:not(.admin-body) :is(.dialog-icone, .guide-icon, .vide-icone, .menu-icone) { border-radius: 30%; color: #fff; background: var(--f1, #4338ca) linear-gradient(135deg, var(--f1, #4338ca), var(--f2, #6366f1)); }
-body:not(.admin-body) :is(.dialog-icone, .guide-icon, .vide-icone) { box-shadow: 0 6px 16px rgba(34, 32, 29, .16); }
+body:not(.admin-body) :is(.dialog-icone, .vide-icone, .menu-icone) { border-radius: 30%; color: #fff; background: var(--f1, #4338ca) linear-gradient(135deg, var(--f1, #4338ca), var(--f2, #6366f1)); }
+body:not(.admin-body) :is(.dialog-icone, .vide-icone) { box-shadow: 0 6px 16px rgba(34, 32, 29, .16); }
 body:not(.admin-body) .dialog-icone { width: 56px; height: 56px; }
 body:not(.admin-body) .dialog-icone svg { width: 28px; height: 28px; }
 body:not(.admin-body) .dialog-icone.illustre svg { width: 40px; height: 40px; }
-.guide-icon.illustre svg, .vide-icone.illustre svg { width: 52px; height: 52px; }
 body:not(.admin-body) .menu-icone.illustre svg { width: 72%; height: 72%; }
 body:not(.admin-body) .dialog-photo .photo-case .menu-icone { width: 56px; height: 56px; border-radius: 30%; }
 .illustre svg { stroke: none; }
@@ -3939,13 +3812,9 @@ body:not(.admin-body) .secondary { background: var(--surface); }
 .member-name { font-weight: 700; }
 .member-name :is(.member-email, .member-tel, .member-vcard) { font-weight: 400; }
 
-/* 7. Aide et « Regardez vos e-mails » : les mêmes carrés de couleur que dans Réglages. */
-.gros-pb .rg-ligne:nth-child(1) .rg-ico { --f1: #0b5fa5; --f2: #1f7dba; }
-.gros-pb .rg-ligne:nth-child(2) .rg-ico { --f1: #9a4a08; --f2: #c26a14; }
-.gros-pb .rg-ligne:nth-child(3) .rg-ico { --f1: #4338ca; --f2: #6366f1; }
-.mail-parti-icone { border-radius: 30%; color: #fff; background: #4338ca linear-gradient(135deg, #4338ca, #6366f1); }
+/* 7. (l'Aide et « Regardez vos e-mails » ont leurs propres images) */
 /* Aide ouverte depuis une page : la flèche et le titre à la même place que sur les autres pages. */
-#view-support:not(.depuis-barre) .page-head { padding-left: 8px; }
+body:not(.depuis-barre) #view-support .page-head { padding-left: 8px; }
 /* Titre vert de « C'est fait » : le vert clair du mode sombre, lisible sur fond noir. */
 body:not(.admin-body) :is(.dialog-fait, .dialog-camera.bien) .dialog-title { color: var(--ok); }
 body:not(.admin-body) .dialog-icone.manque svg { width: 34px; height: 34px; }
@@ -4006,9 +3875,219 @@ body:not(.admin-body) :is(input, textarea)::placeholder { color: var(--exemple);
   .dialog-menu-croix:not(.dialog-menu-boutons) .dialog-buttons.stack .secondary { gap: 10px; padding-left: 9px; padding-right: 9px; font-size: 16px; }
 }
 
+/* ---------- Pas de vide inutile dans les fenêtres (Tanguy, 29/12) ---------- */
+/* Un lien en bas de fenêtre (« Fermer », « Chercher à nouveau »…) garde ses 44 px à toucher, mais sa marge invisible ne
+   s'ajoute plus à celle de la fenêtre. */
+body:not(.admin-body) .dialog-buttons.stack > .link:last-child { margin-bottom: -10px; }
+#post-retirer, #btn-wifi-scan { margin-bottom: -12px; }
+/* Dernier texte ou dernière ligne d'une feuille : la marge de la feuille suffit. */
+#wifi-scan-info { margin: 0 0 8px; }
+#wifi-scan-info:empty { display: none; }
+#sheet-zip .sheet-body > .zip-mois:has(+ #zip-tout[hidden]) { margin-bottom: 0; }
+#video-hint { margin-bottom: 0; }
+#post-status { margin: 10px 0 0; }
+/* La date d'un anniversaire n'est pas plus loin du champ du dessus que les autres lignes. */
+.bday-date label { margin-top: 4px; }
+/* Fenêtre sans dessin ni titre : la question se met à la hauteur de la croix, comme un titre (suite du 10/12). */
+body:not(.admin-body) .dialog:has(> .dialog-croix.ajoutee):has(> .dialog-msg):not(:has(> .dialog-icone)):not(:has(> .dialog-title:not(:empty))) { padding-top: 24px; }
+body:not(.admin-body) .dialog:has(> .dialog-croix.ajoutee):not(:has(> .dialog-icone)) > .dialog-msg > .dialog-q { box-sizing: border-box; padding: 0 28px; }
+body:not(.admin-body) .dialog:has(> .dialog-croix.ajoutee):not(:has(> .dialog-icone)) > .dialog-msg.seul { padding: 0 28px; }
+
 /* « Supprimer votre compte ? » : la case pour emporter aussi ses envois. */
 .case-effacer { display: flex; align-items: center; gap: 12px; margin: 4px 0 18px; padding: 13px 14px; border: 1.5px solid var(--line); border-radius: 16px; text-align: left; cursor: pointer; }
 .case-effacer input { flex: none; width: 24px; height: 24px; margin: 0; accent-color: var(--danger); }
 .case-effacer strong { display: block; font-size: 17px; line-height: 1.3; }
 .case-effacer small { display: block; margin-top: 2px; font-size: 15px; font-weight: 400; color: var(--muted); }
 .case-effacer:has(input:checked) { border-color: var(--danger); background: color-mix(in srgb, var(--danger) 7%, var(--surface)); }
+
+/* ---------- « Inviter la famille » vivante (Tanguy, 29/12) : la tablette, la famille autour, une place vide ---------- */
+/* La lueur reste en place pendant que la page défile ; l'en-tête la reprend au même endroit, donc sans raccord visible. */
+:is(#view-invite, #view-support) { isolation: isolate; --lueur: radial-gradient(330px 330px at 100% 31px, rgba(206, 193, 255, .62), rgba(206, 193, 255, 0)), radial-gradient(330px 280px at 0 230px, rgba(255, 206, 188, .5), rgba(255, 206, 188, 0)); }
+:is(#view-invite, #view-support)::before { content: ""; position: fixed; z-index: -1; top: var(--bandeau, 0px); left: 0; right: 0; height: 520px; background: var(--lueur) no-repeat; pointer-events: none; }
+:is(#view-invite, #view-support) .page-head { border-bottom: 0; background: var(--lueur) 0 0 / 100% 520px no-repeat, var(--bg); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) :is(#view-invite, #view-support) { --lueur: radial-gradient(330px 330px at 100% 31px, rgba(129, 110, 230, .3), rgba(129, 110, 230, 0)), radial-gradient(330px 280px at 0 230px, rgba(200, 110, 80, .18), rgba(200, 110, 80, 0)); } }
+:root[data-theme="dark"] :is(#view-invite, #view-support) { --lueur: radial-gradient(330px 330px at 100% 31px, rgba(129, 110, 230, .3), rgba(129, 110, 230, 0)), radial-gradient(330px 280px at 0 230px, rgba(200, 110, 80, .18), rgba(200, 110, 80, 0)); }
+/* Les proches arrivent des bords : rien ne dépasse, sinon le téléphone élargit la page. */
+#view-invite .page-pad { padding-top: 0; overflow: hidden; }
+/* Ordinateur : l'en-tête est plus étroit que la fenêtre, sa lueur suit quand même celle de la page. */
+@media (min-width: 600px) { :is(#view-invite, #view-support) .page-head { background-size: 100vw 520px, 100vw 520px, auto; background-attachment: fixed, fixed, scroll; } }
+/* Taille fixe, centrée ; les petits écrans la réduisent d'un bloc (--z). */
+.inv-scene { --z: 1; position: relative; left: 50%; width: 358px; height: 196px; margin: 0 0 calc(196px * (var(--z) - 1)) -179px; transform: scale(var(--z)); transform-origin: 50% 0; }
+.inv-tablette { position: absolute; left: 53px; top: 12px; box-sizing: border-box; width: 252px; padding: 7px; border-radius: 18px; background: #22201d; transform: rotate(-4deg); box-shadow: 0 16px 30px rgba(50, 35, 90, .26); animation: inv-tablette 1.1s .1s cubic-bezier(.16, 1, .3, 1) both; }
+.inv-tablette > div { position: relative; overflow: hidden; border-radius: 12px; aspect-ratio: 8 / 5; background: #fdfaf5; }
+.inv-tablette img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.inv-tablette img:nth-child(2) { animation: inv-fondu .8s 1.8s ease-in-out both; }
+.inv-tablette img:nth-child(3) { animation: inv-fondu .8s 2.9s ease-in-out both; }
+.inv-rond { position: absolute; display: grid; place-items: center; box-sizing: border-box; width: 66px; height: 66px; border: 4px solid #fff; border-radius: 50%; background: #e4e1fd; color: #4338ca; font: 800 26px var(--display); box-shadow: 0 6px 16px rgba(50, 35, 90, .22); animation: inv-rond .9s var(--t) cubic-bezier(.16, 1, .3, 1) both; }
+.inv-rond .avatar { width: 100%; height: 100%; }
+.inv-rond.p1 { left: 6px; top: 14px; --dx: -90px; --t: .7s; }
+.inv-rond.p2 { left: 0; top: 106px; --dx: -90px; --t: 1.1s; }
+.inv-rond.p3 { left: 290px; top: 16px; --dx: 90px; --t: 1.5s; }
+.inv-rond.p4 { left: 292px; top: 108px; --dx: 60px; --t: 2s; }
+.inv-rond.vide { border: 3px dashed #8b83f0; background: #fff; color: #4f46e5; box-shadow: none; }
+label.inv-rond { margin: 0; cursor: pointer; }
+label.inv-rond:active { background: #e4e1fd; }
+.inv-rond.vide.prise { border-style: solid; }
+.inv-coche { position: absolute; right: -9px; bottom: -9px; display: grid; place-items: center; box-sizing: border-box; width: 32px; height: 32px; border: 3px solid #fff; border-radius: 50%; background: #15803d; color: #fff; animation: inv-coche .5s cubic-bezier(.2, 1.5, .4, 1) both; }
+.inv-coche svg { width: 18px; height: 18px; stroke-width: 3.5; }
+.inv-coeur { position: absolute; width: 25px; height: 23px; color: #ff4d74; }
+.inv-coeur.c1 { left: 266px; top: 2px; transform: rotate(14deg); animation: inv-coeur .8s 3s cubic-bezier(.16, 1, .3, 1) both; }
+.inv-coeur.c2 { left: 76px; top: 164px; color: #ff8aa5; transform: rotate(-14deg); animation: inv-coeur .8s 2.3s cubic-bezier(.16, 1, .3, 1) both; }
+.inv-lettre { position: fixed; z-index: 60; width: 74px; pointer-events: none; will-change: transform, opacity; }
+.inv-lettre svg { display: block; width: 100%; height: auto; }
+.inv-accroche { max-width: 340px; margin: 4px auto 16px; font-size: 18px; line-height: 1.35; text-align: center; text-wrap: balance; overflow-wrap: anywhere; color: var(--text); }
+#view-invite .inv-carte { padding: 16px; }
+.inv-tete { display: flex; align-items: center; gap: 12px; }
+.inv-tete > div { flex: 1; min-width: 0; }
+.inv-tete h2 { margin: 0; font-size: 18px; line-height: 1.2; }
+.inv-tete p { margin: 2px 0 0; font-size: 16px; line-height: 1.3; }
+.inv-ico { flex: none; display: grid; place-items: center; width: 46px; height: 46px; border-radius: 13px; }
+.inv-ico svg { width: 34px; height: 34px; }
+.inv-ico.mail { background: linear-gradient(135deg, #9d174d, #db2777); }
+.inv-ico.lien { background: linear-gradient(135deg, #312e81, #4f46e5); }
+.inv-ico.attente { background: linear-gradient(135deg, #8a2c0d, #cf4d14); }
+#form-invite { margin-top: 14px; }
+#view-invite .invite-code .code { background: color-mix(in srgb, var(--accent) 7%, var(--surface)); }
+@keyframes inv-tablette { from { opacity: 0; transform: translateY(70px) rotate(-10deg); } }
+@keyframes inv-fondu { from { opacity: 0; } }
+@keyframes inv-rond { from { opacity: 0; transform: translateX(var(--dx)) scale(.5); } }
+@keyframes inv-coche { from { opacity: 0; transform: scale(.2); } }
+@keyframes inv-coeur { from { opacity: 0; transform: translateY(26px) scale(.4); } }
+@media (max-width: 379px) { .inv-scene { --z: .9; } }
+@media (max-width: 345px) { .inv-scene { --z: .78; } }
+@media (max-width: 300px) { .inv-scene { --z: .62; } .inv-accroche { font-size: 17px; } }
+@media (prefers-reduced-motion: reduce) { .inv-scene *, .inv-scene { animation: none !important; } }
+
+/* ---------- Aide vivante (Tanguy, 30/12) : un grand bouton, trois tuiles dessinées, les questions rangées par sujet ---------- */
+#view-support .page-pad { padding-top: 12px; }
+.aide-assistant { display: flex; align-items: center; gap: 14px; width: 100%; min-height: 78px; padding: 14px 18px; border-radius: 20px; text-align: left; color: #fff; background: #4338ca linear-gradient(135deg, #4338ca, #5b54ee); box-shadow: 0 8px 20px rgba(79, 70, 229, .32); }
+.aide-assistant > span { flex: 1; min-width: 0; }
+.aide-assistant > svg { width: 42px; height: 42px; }
+.aide-assistant > .aide-chev { width: 24px; height: 24px; stroke-width: 2.6; }
+.aide-assistant strong { display: block; font: 800 20px/1.2 var(--display); }
+.aide-assistant small { display: block; margin-top: 2px; font-size: 16px; font-weight: 400; line-height: 1.3; }
+.aide-titre { margin: 24px 4px 12px; font-size: 19px; line-height: 1.2; }
+.gros-pb { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.gros-pb-tuile { display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 9px; min-width: 0; padding: 14px 6px; border-radius: 20px; background: var(--surface); color: var(--text); box-shadow: var(--shadow); font-size: 15.5px; font-weight: 700; line-height: 1.2; text-wrap: balance; }
+.gros-pb-tuile svg { width: 78px; max-width: 100%; height: 62px; overflow: visible; stroke: none; }
+.pb-cadre { stroke: #6b6677; stroke-width: 1.5; }
+.pb-fissure { stroke-dasharray: 110; animation: pb-fissure 1s .5s ease-out both; }
+.pb-prise { animation: pb-prise .8s .6s cubic-bezier(.2, 1.2, .4, 1) both; }
+.pb-epingle { animation: pb-epingle .8s .7s cubic-bezier(.2, 1.4, .4, 1) both; }
+@keyframes pb-fissure { from { stroke-dashoffset: 110; } }
+@keyframes pb-prise { from { opacity: 0; transform: translateX(16px); } }
+@keyframes pb-epingle { from { opacity: 0; transform: translateY(-26px); } }
+.faq-sujet { padding: 14px 14px 2px; margin-bottom: 14px; }
+.faq-sujet h3 { margin: 0; font-size: 18px; line-height: 1.2; }
+.faq-sujet .inv-ico { width: 38px; height: 38px; border-radius: 11px; }
+.faq-sujet .inv-ico svg { width: 28px; height: 28px; }
+.inv-ico.tablette { background: linear-gradient(135deg, #0b5fa5, #1f7dba); }
+.inv-ico.appels { background: linear-gradient(135deg, #0c4f33, #1f8a55); }
+.inv-ico.envois { background: linear-gradient(135deg, #9d174d, #db2777); }
+.inv-ico.appli { background: linear-gradient(135deg, #8a2c0d, #cf4d14); }
+.faq .faq-sujet details { margin: 0; padding: 0; border-radius: 0; background: none; box-shadow: none; }
+.faq .faq-sujet details + details { border-top: 1px solid var(--line); }
+.faq .faq-sujet summary { min-height: 50px; box-sizing: border-box; padding: 14px 32px 14px 0; font-size: 17px; font-weight: 400; line-height: 1.3; }
+.faq .faq-sujet details[open] summary { font-weight: 700; }
+@media (max-width: 379px) { .aide-assistant { gap: 12px; padding: 14px; } .aide-assistant > svg { width: 38px; height: 38px; } .aide-assistant > .aide-chev { width: 22px; height: 22px; } .aide-assistant small { font-size: 15.5px; } }
+@media (max-width: 345px) { .aide-assistant strong { font-size: 18px; } .aide-assistant small { font-size: 15px; } }
+@media (max-width: 359px) { .gros-pb { gap: 8px; } .gros-pb-tuile { padding: 12px 4px; font-size: 15px; } }
+@media (max-width: 300px) { .gros-pb { grid-template-columns: minmax(0, 1fr); } .gros-pb-tuile { flex-direction: row; padding: 10px 14px; text-align: left; } .aide-assistant { gap: 10px; padding: 14px; } }
+@media (prefers-reduced-motion: reduce) { .pb-fissure, .pb-prise, .pb-epingle { animation: none; } }
+
+/* Le ⋮ d'un rappel ou d'un anniversaire en face de la 1re ligne (« MÉDICAMENT »), pas plus bas (balayage mesures, 29/12). */
+.reminder > .member-more { margin-top: -12px; margin-bottom: -12px; }
+
+/* ---------- Paiement en retard (js/retard.js, Tanguy 29/12) ----------
+   Une lueur violette et pêche, un dessin penché, une somme en grand, un seul bouton. */
+:root { --lueur-fond: #fff; --lueur-a: rgba(206, 193, 255, .6); --lueur-b: rgba(255, 206, 188, .5); --lueur-texte: #4b4658; }
+:root[data-theme="dark"] { --lueur-fond: #1e1c1a; --lueur-a: rgba(91, 84, 238, .34); --lueur-b: rgba(196, 104, 72, .2); --lueur-texte: #cdc7d4; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --lueur-fond: #1e1c1a; --lueur-a: rgba(91, 84, 238, .34); --lueur-b: rgba(196, 104, 72, .2); --lueur-texte: #cdc7d4; } }
+.abo-banner.retard-carte, .rg-abo.a-regler, #abo-page-resume.a-regler {
+  background: radial-gradient(320px 240px at 100% 0, var(--lueur-a), transparent), radial-gradient(320px 220px at 0 100%, var(--lueur-b), transparent), var(--lueur-fond);
+}
+.abo-banner.retard-carte { display: block; padding: 18px; border-radius: 22px; color: var(--text); font-weight: 400; box-shadow: var(--shadow); overflow: hidden; }
+.retard-carte .retard, .rg-abo .retard, #abo-page-resume .retard { position: relative; text-align: left; }
+.retard-textes { position: relative; }
+.abo-banner .retard p { flex: none; }
+.retard .retard-titre { margin: 0; padding-right: 150px; font-weight: 700; font-size: 17px; line-height: 1.25; }
+/* Somme pas encore connue : la suite passe quand même sous le dessin. */
+.retard .sans-somme .retard-titre { min-height: 78px; }
+.retard .retard-somme { margin: 8px 0 0; padding-right: 150px; font: 800 36px/1.05 var(--display); letter-spacing: -.02em; white-space: nowrap; }
+.retard .retard-quand { margin: 14px 0 0; font-size: 17px; font-weight: 700; line-height: 1.3; }
+.retard .retard-phrase { margin: 2px 0 0; color: var(--lueur-texte); font-size: 16px; line-height: 1.4; }
+.retard-carte #abo-banner-btn { width: 100%; min-height: 54px; margin-top: 16px; justify-content: center; font-size: 17px; font-weight: 700; }
+/* La carte bancaire refusée : tout est en « em », la taille se règle ici. */
+.retard-cb { position: absolute; top: -2px; right: -6px; width: 8.4em; height: 6em; font-size: 16px; }
+.rg-abo .retard-cb { top: 16px; right: 12px; }
+.retard-cb .cb { position: absolute; inset: 0 0 auto auto; width: 8em; height: 5.05em; border-radius: .65em; background: linear-gradient(135deg, #312e81, #4f46e5 55%, #8b83ff); box-shadow: 0 .6em 1.2em rgba(50, 35, 90, .32); color: #fff; transform: rotate(9deg); }
+.retard-cb i { position: absolute; font-style: normal; }
+.cb-puce { left: .75em; top: 1.3em; width: 1.35em; height: 1em; border-radius: .25em; background: linear-gradient(135deg, #fde68a, #d9a93b); }
+.cb-numero { left: .85em; bottom: .95em; font-size: .85em; letter-spacing: .06em; opacity: .9; }
+.cb-trait { right: .75em; top: .7em; width: 1.7em; height: .3em; border-radius: 1em; background: rgba(255, 255, 255, .55); }
+.cb-croix { position: absolute; right: 1.9em; top: .4em; width: 4.2em; height: 4.2em; border-radius: 50%; display: grid; place-items: center; background: #dc2626; color: #fff; border: .24em solid var(--lueur-fond); box-shadow: 0 .4em 1em rgba(120, 20, 30, .35); }
+.cb-croix svg { width: 62%; height: 62%; }
+.retard-tablette { aspect-ratio: 1.6; box-sizing: border-box; background: #1c1a20; box-shadow: inset 0 0 0 1px #57525f, 0 16px 30px rgba(50, 35, 90, .28); transform: rotate(var(--r)); overflow: hidden; }
+.retard-tablette img { display: block; width: 100%; height: 100%; object-fit: cover; }
+:is(.rg-abo, #abo-page-resume) .retard-tablette { --r: 7deg; position: absolute; top: 4px; right: -2px; width: 124px; padding: 4px; border-radius: 11px; }
+.rg-abo .retard-tablette { top: 20px !important; right: 16px !important; }
+:is(.rg-abo, #abo-page-resume) .retard-tablette img { border-radius: 7px; }
+/* Réglages : la carte à la place de l'en-tête « Paiement en retard », puis « Factures et résiliation ». */
+.rg-abo.a-regler { overflow: hidden; }
+.rg-abo.a-regler .rg-abo-tete, #abo-page-resume.a-regler :is(h2, .abo-page-etat, #abo-page-details), .rg-abo.a-regler #abo-readonly { display: none; }
+.rg-abo .retard { padding: 18px 18px 16px; }
+.rg-abo #btn-portail { width: calc(100% - 36px); margin: 0 18px 18px; }
+#abo-page-resume.a-regler #btn-portail-retard { margin-top: 16px; }
+#abo-page-resume.a-regler { overflow: hidden; }
+/* En pause : l'accueil n'est plus que cet écran (Tanguy, 29/12). Rien à envoyer ni à appeler ; la barre du bas reste. */
+body.abo-pause #view-home > :not(#abo-banner, #pending-banner, #outbox, .home-head),
+body.attente-tab:not(.abo-pause) #view-home > :not(#abo-banner, #outbox, #badges, #attente-tablette, .home-head),
+:is(body.abo-pause, body.attente-tab) .home-head > :not(#family-switch) { display: none !important; }
+:is(body.abo-pause, body.attente-tab) #view-home:not([hidden]) { display: flex; flex-direction: column; min-height: 100vh; min-height: 100dvh; box-sizing: border-box; padding-bottom: calc(var(--barre-bas) + 28px + env(safe-area-inset-bottom)); }
+:is(body.abo-pause, body.attente-tab) #view-home::before { content: ''; position: fixed; inset: 0; z-index: 0; pointer-events: none; background: radial-gradient(460px 400px at 100% 0, var(--lueur-a), transparent), radial-gradient(460px 400px at 0 100%, var(--lueur-b), transparent), var(--lueur-fond); }
+:is(body.abo-pause, body.attente-tab) #view-home > * { position: relative; z-index: 1; }
+:is(body.abo-pause, body.attente-tab) #view-home > .home-head { margin: 0; padding: 0; min-height: 0; }
+body.abo-pause #view-home > #abo-banner:not([hidden]) { flex: 1 0 auto; }
+.abo-banner.retard-scene { flex: 1; flex-flow: column nowrap; align-items: stretch; margin: 0; padding: 0 6px; background: none; color: var(--text); font-weight: 400; text-align: center; }
+.retard-scene .retard:not([hidden]) { flex: 1 0 auto; display: flex; flex-direction: column; align-items: center; }
+.retard-grand { margin: clamp(12px, 6.5vh, 58px) 0 0; font: 800 clamp(30px, 9.8vw, 40px)/1.08 var(--display); letter-spacing: -.02em; text-wrap: balance; }
+.retard-grand em { font-style: normal; color: var(--accent); }
+.retard-scene .retard .retard-phrase { max-width: 21em; margin: 12px 0 0; flex: none; font-size: 18px; text-wrap: balance; }
+.retard-scene .retard-tablette { --r: -5deg; flex: none; width: min(100% - 6px, 400px, 54vh); margin: auto; padding: 9px; border-radius: 22px; }
+.retard-scene .retard-tablette img { border-radius: 14px; }
+.retard-scene #abo-banner-btn { width: 100%; max-width: 440px; min-height: 58px; margin: 12px auto 0; justify-content: center; font-size: 18px; font-weight: 700; box-shadow: 0 8px 20px color-mix(in srgb, var(--accent) 30%, transparent); }
+/* Une seule fois, à l'arrivée. */
+@media (prefers-reduced-motion: no-preference) {
+  .retard-anime .cb { animation: cb-entre .7s cubic-bezier(.16, 1, .3, 1) both, cb-secoue .38s .95s ease-in-out; }
+  .retard-anime .cb-croix { animation: cb-croix .5s .75s cubic-bezier(.2, 1.6, .4, 1) both; }
+  .retard-anime .retard-tablette { animation: retard-pose .9s cubic-bezier(.16, 1, .3, 1) both; }
+  .retard-anime .retard-grand { animation: retard-monte .6s cubic-bezier(.16, 1, .3, 1) both; }
+  .retard-scene .retard-anime .retard-phrase { animation: retard-monte .6s .12s cubic-bezier(.16, 1, .3, 1) both; }
+  .retard-scene .retard-anime .retard-tablette { animation-delay: .2s; }
+}
+@keyframes cb-entre { from { opacity: 0; transform: translate(60px, 20px) rotate(26deg); } }
+@keyframes cb-secoue { 25% { transform: rotate(5deg) translateX(-3px); } 60% { transform: rotate(12deg) translateX(3px); } }
+@keyframes cb-croix { from { opacity: 0; transform: scale(.2) rotate(-40deg); } }
+@keyframes retard-pose { from { opacity: 0; transform: translateY(50px) rotate(4deg); } }
+@keyframes retard-monte { from { opacity: 0; transform: translateY(14px); } }
+
+/* « Changer de famille » (Tanguy, 29/12) : une carte par famille, avec la photo de la personne, son nom et l'état de sa
+   tablette ; celle qui est ouverte est teintée et cochée. La ligne d'état garde sa place avant la réponse : rien ne bouge. */
+.dialog.dialog-familles > .dialog-title { margin: 0 0 18px; padding: 0 40px; text-align: center; font-size: 22px; }
+@media (max-width: 359px) { .dialog.dialog-familles > .dialog-title { padding: 0 32px; font-size: 19px; } }
+/* Petit écran : la liste défile avec le titre (les boutons collés en bas des autres fenêtres le recouvraient). */
+.dialog.dialog-familles .dialog-buttons.stack { position: static; margin-bottom: 0; padding: 0; }
+.dialog.dialog-familles .dialog-buttons.stack .famille-carte { gap: 14px; min-height: 80px; padding: 11px 14px 11px 12px; border-radius: 20px; font-weight: 400; }
+.dialog.dialog-familles .dialog-buttons.stack .famille-carte.ouverte { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, var(--surface)); }
+.famille-photo { position: relative; flex: none; display: grid; place-items: center; width: 56px; height: 56px; overflow: hidden; border-radius: 50%; background: color-mix(in srgb, var(--accent) 16%, var(--surface)); }
+.famille-initiale { color: var(--accent); font: 700 24px/1 var(--display); }
+.famille-photo img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; animation: fade-in .2s ease-out; }
+.famille-qui { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.famille-nom { color: var(--text); font: 700 19px/1.2 var(--display); overflow-wrap: anywhere; }
+.famille-etat { display: flex; align-items: center; gap: 7px; min-height: 20px; color: var(--muted); font-size: 15px; line-height: 20px; opacity: 0; transition: opacity .2s ease-out; }
+.famille-etat.su { opacity: 1; }
+.famille-etat::before { content: ""; flex: none; width: 9px; height: 9px; border-radius: 50%; background: currentColor; opacity: .6; }
+.famille-etat.ok::before { background: var(--ok); opacity: 1; }
+.famille-coche { flex: none; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; color: #fff; background: var(--accent-fond); }
+.dialog-familles .famille-carte .famille-coche svg { width: 17px; height: 17px; color: #fff; stroke: #fff; stroke-width: 3; }
+@media (prefers-reduced-motion: reduce) { .famille-photo img { animation: none; } .famille-etat { transition: none; } }

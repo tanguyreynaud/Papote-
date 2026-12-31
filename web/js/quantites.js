@@ -8,11 +8,12 @@ const el = (tag, attrs = {}, ...enfants) => {
 
 // Prévu dans un colis d'après sa fiche : { id → nombre }. Obligatoire : la quantité de la fiche ; en option (Tanguy,
 // 24/12) : 0, affiché quand même pour y penser.
-export const prevusParColis = (articles, formule = null) => Object.fromEntries(articles
-  .filter((a) => a.parEnvoi === 'option' || obligatoire(a, formule)).map((a) => [a.id, a.parEnvoi === 'option' ? 0 : a.parColis || 1]));
+// poses { id → … } : déjà collé sur cette tablette (verre trempé, 29/12), donc 0, à remettre seulement s'il est abîmé.
+export const prevusParColis = (articles, formule = null, poses = null) => Object.fromEntries(articles
+  .filter((a) => a.parEnvoi === 'option' || obligatoire(a, formule)).map((a) => [a.id, a.parEnvoi === 'option' || (poses || {})[a.id] ? 0 : a.parColis || 1]));
 export const obligatoire = (a, formule) => a.parEnvoi === 'tous' || !!(formule && a.parEnvoi === formule);
 // Articles obligatoires qu'on a mis à 0 : le colis ne peut pas partir sans eux.
-export const oublies = (articles, valeurs, formule) => articles.filter((a) => obligatoire(a, formule) && !((valeurs || {})[a.id] > 0)).map((a) => a.nom);
+export const oublies = (articles, valeurs, formule, poses = null) => articles.filter((a) => obligatoire(a, formule) && !(poses || {})[a.id] && !((valeurs || {})[a.id] > 0)).map((a) => a.nom);
 // Ce que chaque article devient, déduit de la tablette avec laquelle il est parti (Tanguy, 24/12) : rien à saisir.
 // aller / retour : dans un colis ; clients : chez eux ; jetes : cassés, jetés ou perdus depuis le début.
 export function lieux(a, { stock = [], commandes = [] }) {
@@ -60,7 +61,7 @@ export function listeQuantites(articles, valeurs, changer = () => {}, { coches =
       moins.disabled = !n;
       if (coche) { coche.classList.toggle('pc-requis', n > 0); coche.disabled = !n; if (!n) { coche.checked = false; coches[a.id] = false; } }
       const court = n > (a.quantite || 0) && !a.sansStock;
-      stock.textContent = a.sansStock ? '' : `${a.quantite || 0} en stock`;
+      stock.textContent = a.sansStock ? '' : a.pose && !n ? 'déjà sur la tablette' : `${a.quantite || 0} en stock`;
       stock.className = court ? 'texte-ko' : 'muted';
     };
     maj();

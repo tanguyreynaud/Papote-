@@ -60,7 +60,7 @@ test('Réglage gardé par le téléphone puis refusé par le serveur : c\'est di
   await julie.context.route(ECRITURES, (r) => r.abort());
   await julie.page.click('#my-name-card .setting-modify');
   await julie.page.fill('#my-name', 'Juliette');
-  await julie.page.click('#my-name-card .setting-edit button[type=submit]');
+  await julie.page.click('[data-reglage="my-name-card"] button[type=submit]');
   await julie.page.waitForFunction(() => (window.__toastsVus || []).some((v) => /enregistré dès son retour/.test(v.texte)), null, { timeout: 30_000 });
   await regles(REGLES.replace(/allow ([a-z, ]*(?:write|create|update|delete)[a-z, ]*):\s*if/g, (tout, d) => (/read|get|list/.test(d) ? tout : `allow ${d}: if false &&`)));
   await julie.context.unroute(ECRITURES);
@@ -118,7 +118,7 @@ test('Compte supprimé mais réponse perdue : « Votre compte est supprimé », 
   await g.attendreVue(leo, 'view-join');
   await leo.page.click('#join-supprimer');
   await g.repondre(leo, 'Supprimer');
-  await g.toast(leo, 'Votre compte est supprimé');
+  await g.fait(leo, 'Votre compte est supprimé');
   assert.ok(!(await leo.page.evaluate(() => window.__dits)).some((d) => /n'a pas pu être supprimé/.test(d)));
   banc.tolerer(leo, BRUIT);
 });

@@ -57,64 +57,35 @@ test('Barre du bas : jamais cachée ni refondue d\'un onglet à l\'autre ; Aide 
   assert.strictEqual(await julie.page.evaluate(() => history.state?.niveau || 0), 0, 'revenu tout en bas de l\'historique');
 });
 
-test('Réglages : le titre du réglage ouvert arrive en haut, aucun clavier tout seul ; Retour et Annuler ramènent où l\'on était', async () => {
+test('Réglages : le réglage s\'ouvre dans une fenêtre, aucun clavier tout seul, la page ne bouge pas ; Retour et Annuler la ferment', async () => {
   const julie = await banc.telephone('Julie', { hauteur: 700 });
   await g.familleInstallee(julie, { email: 'julie.reglage@exemple.fr', prenom: 'Julie' });
-  await julie.page.click('#nav-reglages');
+  const p = julie.page;
+  await p.click('#nav-reglages');
   await g.attendreVue(julie, 'view-settings');
-  const titreSousEntete = async (carte) => julie.page.evaluate((id) => {
-    const h = document.getElementById(id).getBoundingClientRect().top;
-    const e = document.querySelector('#view-settings .page-head').getBoundingClientRect().bottom;
-    return Math.round(h - e);
-  }, carte);
-  // Le nom de la tablette (tout en haut, champ texte) : ouvert, sans clavier.
-  await julie.page.click('#family-name-card h2');
-  await julie.page.locator('#form-family-name').waitFor();
-  await julie.page.waitForTimeout(500);
+  // Le nom de la tablette (champ texte) : ouvert, sans clavier.
+  await p.click('#family-name-card h2');
+  await p.locator('#form-family-name').waitFor();
+  await p.waitForTimeout(500);
   assert.strictEqual(await champActif(julie), '', 'aucun champ ne prend la main (pas de clavier)');
-  // Volumes ouvert (grand), puis la Nuit, plus bas : la Nuit arrive par son titre, juste sous l'en-tête.
-  await julie.page.click('#volume-card h2');
-  await julie.page.locator('#volume-card .setting-edit').waitFor();
-  await julie.page.waitForTimeout(700);
-  await julie.page.click('#sleep-card h2');
-  await julie.page.locator('#sleep-card .setting-edit').waitFor();
-  await julie.page.waitForTimeout(900);
-  const ecart = await titreSousEntete('sleep-card');
-  assert.ok(ecart >= 0 && ecart <= 24, `titre de « Nuit » juste sous l'en-tête (écart ${ecart} px)`);
-  assert.strictEqual(await julie.page.locator('#volume-card .setting-edit').isVisible(), false, 'un seul réglage ouvert à la fois');
-  // Retour du téléphone : le réglage se referme, on reste sur Réglages.
-  await julie.page.goBack();
-  await julie.page.waitForTimeout(700);
+  await p.goBack();
+  await p.locator('.dialog-back').waitFor({ state: 'detached' });
   await g.attendreVue(julie, 'view-settings');
-  assert.strictEqual(await julie.page.locator('#sleep-card .setting-edit').isVisible(), false, 'Retour referme le réglage');
-  // Annuler : la page revient là où elle était avant « Modifier ».
-  await julie.page.evaluate(() => document.querySelector('#alerte-pas-vue-card').scrollIntoView({ block: 'center' }));
-  await julie.page.waitForTimeout(300);
-  const avant = await julie.page.evaluate(() => window.scrollY);
-  await julie.page.click('#alerte-pas-vue-card h2');
-  await julie.page.locator('#alerte-pas-vue-card .setting-edit').waitFor();
-  await julie.page.waitForTimeout(700);
-  assert.ok(await julie.page.evaluate(() => window.scrollY) > avant + 20, 'le réglage ouvert est monté');
-  await julie.page.click('#alerte-pas-vue-card .setting-cancel');
-  await julie.page.waitForTimeout(900);
-  const apres = await julie.page.evaluate(() => window.scrollY);
-  assert.ok(Math.abs(apres - avant) < 6, `Annuler ramène où l'on était (${avant} → ${apres})`);
-  await g.attendreVue(julie, 'view-settings');
-  // « Besoin d'aide ? » (gardé, Tanguy 08/12) pendant une modification : l'Aide s'ouvre ; Retour (flèche ou téléphone)
-  // ramène dans Réglages, réglage refermé, à la place d'avant « Modifier ».
-  for (const retour of ['fleche', 'telephone']) {
-    await julie.page.click('#alerte-pas-vue-card h2');
-    await julie.page.locator('#alerte-pas-vue-card .setting-edit').waitFor();
-    await julie.page.waitForTimeout(700);
-    await julie.page.click('#view-settings .aide-pastille');
-    await g.attendreVue(julie, 'view-support');
-    if (retour === 'fleche') await julie.page.click('#view-support .page-head .back');
-    else await julie.page.goBack();
+  // Un réglage du bas de la page : elle ne bouge pas, ni à l'ouverture ni à la fermeture.
+  await p.evaluate(() => document.querySelector('#alerte-pas-vue-card').scrollIntoView({ block: 'center' }));
+  await p.waitForTimeout(300);
+  const avant = await p.evaluate(() => window.scrollY);
+  for (const fermer of ['annuler', 'telephone']) {
+    await p.click('#alerte-pas-vue-card h2');
+    await p.locator('[data-reglage="alerte-pas-vue-card"]').waitFor();
+    await p.waitForTimeout(700);
+    assert.strictEqual(await p.evaluate(() => window.scrollY), avant, 'ouvert : la page n\'a pas bougé');
+    if (fermer === 'annuler') await p.click('[data-reglage="alerte-pas-vue-card"] .setting-cancel');
+    else await p.goBack();
+    await p.locator('.dialog-back').waitFor({ state: 'detached' });
+    await p.waitForTimeout(400);
+    assert.strictEqual(await p.evaluate(() => window.scrollY), avant, `fermé (${fermer}) : la page n'a pas bougé`);
     await g.attendreVue(julie, 'view-settings');
-    await julie.page.waitForTimeout(500);
-    const ici = await julie.page.evaluate(() => window.scrollY);
-    assert.ok(Math.abs(ici - avant) < 6, `Retour (${retour}) depuis l'Aide ramène où l'on était (${avant} → ${ici})`);
-    assert.strictEqual(await julie.page.locator('#alerte-pas-vue-card .setting-edit').isVisible(), false, 'réglage refermé');
   }
 });
 
@@ -152,6 +123,7 @@ test('Appui long : réactions sur une photo, menu d\'actions sur un message ; po
   await julie.page.click('#btn-send');
   await julie.page.locator('#photos li.shot').first().waitFor({ timeout: 30_000 });
   await julie.page.locator('#sheet-post').waitFor({ state: 'hidden', timeout: 30_000 });
+  await julie.page.locator('.envol').waitFor({ state: 'detached', timeout: 15_000 }); // « Photo envoyée » finie
   const rouge = await julie.page.evaluate(() => {
     const del = document.querySelector('#photos li.shot .icon-btn.del');
     return getComputedStyle(del).color === getComputedStyle(document.querySelector('.error') || document.body).getPropertyValue('color')
@@ -301,4 +273,18 @@ test('Barre du bas : un toucher qui glisse un peu agit au premier coup, une seul
   await toucherQuiGlisse('.nav-item[data-page="photos"]', 60);
   await julie.page.waitForTimeout(600);
   assert.strictEqual(await g.vue(julie), 'view-support', 'un vrai glissement n\'ouvre rien');
+});
+
+test('« Envoyer une photo » ne colle pas à la barre du bas : au moins 16 px entre les deux (Tanguy, 29/12)', async () => {
+  const julie = await banc.telephone('Julie', { largeur: 412, hauteur: 818 });
+  await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie' });
+  const p = julie.page;
+  await p.locator('.nav .nav-item', { hasText: 'Photos' }).click();
+  const bouton = p.locator('.fab[data-add="photo"]');
+  await bouton.waitFor({ state: 'visible' });
+  await p.waitForTimeout(500);
+  const b = await bouton.boundingBox();
+  const barre = await p.locator('.nav').boundingBox();
+  const ecart = barre.y - (b.y + b.height);
+  assert.ok(ecart >= 16, `écart avec la barre : ${ecart} px`);
 });

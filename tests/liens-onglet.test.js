@@ -184,7 +184,7 @@ test('app famille : un lien qui ouvre un nouvel onglet mène à un autre site, j
   for (const l of liensHtml(lire('index.html'))) {
     const href = attr(l.attrs, 'href');
     if (attr(l.attrs, 'target') !== '_blank') continue;
-    // Sans href dans la page : posé par le code (#retour-etiquette : l'étiquette Mondial Relay, un autre site).
+    // Sans href dans la page : posé par le code.
     if (href != null && !/^https:\/\//.test(href)) fautifs.push(`index.html:${l.ligne} ${href}`);
   }
   const famille = lire('js/famille.js');

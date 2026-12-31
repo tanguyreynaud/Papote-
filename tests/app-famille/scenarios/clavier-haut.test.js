@@ -54,6 +54,7 @@ for (const tel of TELEPHONES) {
     if (paire.width < feuille.width * 0.8) defauts.push(`Envoyer une vidéo : Refilmer et Galerie écrasés (${Math.round(paire.width)} px sur ${Math.round(feuille.width)})`);
     await ranger(julie);
     await p.click('#post-close');
+    await g.repondre(julie, 'Ne pas envoyer');
     await p.locator('#sheet-post').waitFor({ state: 'hidden' });
 
     await p.click('#view-videos .back');
@@ -67,6 +68,7 @@ for (const tel of TELEPHONES) {
     defauts.push(...await clavierHaut(julie, 'Envoyer une photo', '#post-text', '#sheet-post'));
     await ranger(julie);
     await p.click('#post-close');
+    await g.repondre(julie, 'Ne pas envoyer');
     await p.locator('#sheet-post').waitFor({ state: 'hidden' });
 
     await p.click('.nav-item[data-tab="home"]');
@@ -102,7 +104,7 @@ for (const tel of TELEPHONES) {
     const defauts = [];
     const modifier = async (carte) => {
       await p.click(`#${carte} .setting-modify`);
-      await p.locator(`#${carte} .setting-edit`).waitFor({ state: 'visible' });
+      await p.locator(`[data-reglage="${carte}"]`).waitFor({ state: 'visible' });
       await p.waitForTimeout(450);
     };
 
@@ -125,7 +127,9 @@ for (const tel of TELEPHONES) {
     await p.click('#btn-invite');
     await g.attendreVue(julie, 'view-invite');
     await p.locator('#invite-email-card').waitFor({ state: 'visible' });
-    defauts.push(...await clavierHaut(julie, 'Inviter par e-mail', '#invite-email', '#view-invite'));
+    // Les visages arrivent des bords à l'ouverture (29/12) : on mesure le clavier, pas leur arrivée.
+    await p.evaluate(() => Promise.all(document.getElementById('invite-scene').getAnimations({ subtree: true }).map((a) => a.finished)));
+    defauts.push(...await clavierHaut(julie, 'Inviter, par e-mail', '#invite-email', '#view-invite'));
     await ranger(julie);
 
     await p.click('#view-invite .back');
@@ -153,8 +157,14 @@ for (const tel of TELEPHONES) {
     await g.attendreVue(paul, 'view-moi');
     defauts.push(...await clavierHaut(paul, 'Vos informations, prénom', '#moi-prenom', '#view-moi'));
     await ranger(paul);
+    await p.fill('#moi-prenom', 'Paul');
+    await g.moiSuite(paul);
+    await p.click('#moi-sans');
+    await g.moiPage(paul, 'tel');
     defauts.push(...await clavierHaut(paul, 'Vos informations, numéro', '#moi-tel', '#view-moi'));
     await ranger(paul);
+    await p.click('#moi-retour');
+    await p.click('#moi-retour');
     await g.remplirMoi(paul, { prenom: 'Paul', genre: 'homme' });
     await p.locator('#join-code').waitFor({ state: 'visible' });
     defauts.push(...await clavierHaut(paul, 'Code famille', '#join-code', 'body'));
@@ -205,7 +215,7 @@ for (const tel of TELEPHONES) {
     const famille = await g.lire(`families/${fidPrep}`);
     await g.ouvrir(anne, `?code=${famille.code}`);
     await g.attendreVue(anne, 'view-invited', 30_000);
-    await anne.page.locator('#invitations form', { hasText: 'Votre espace famille Papote' }).locator('button[type=submit]').click();
+    await anne.page.locator('#invited-rejoindre').click();
     await g.attendreVue(anne, 'view-home', 30_000);
     await anne.page.locator('#nom-prepare').waitFor({ state: 'visible' });
     await anne.page.waitForTimeout(600);
@@ -309,6 +319,7 @@ test('iPhone, clavier par-dessus la page : la feuille, son « Envoyer » et la z
   const ferme = await releve([]);
   if (ferme.ouvert || ferme.dessus) defauts.push('clavier refermé : l\'appli le croit encore ouvert');
   await p.click('#post-close');
+  await g.repondre(julie, 'Ne pas envoyer');
   await p.locator('#sheet-post').waitFor({ state: 'hidden' });
 
   await p.click('.nav-item[data-tab="home"]');
