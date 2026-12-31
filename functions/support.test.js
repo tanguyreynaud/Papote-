@@ -579,3 +579,35 @@ test('fiche et suivi : l\'offre de la famille est dite au chat (box = sans carte
   assert.doesNotMatch(f.resumeFamille(d(undefined), { role: 'membre' }, 0), /Offre :/);
   assert.match(f.blocCommande({ expedition: 'a-preparer', formule: 'wifi' }, 0), /SANS carte SIM/);
 });
+
+// ---------- 2e agent neuf (31/12) ----------
+test('sujet de la demande : « rappelez-moi », « personne », « bénévole » n\'ouvrent plus une panne d\'appel ou un vol', () => {
+  const { devinerMotif } = require('./support')._test;
+  const u = (...t) => devinerMotif(t.map((content) => ({ role: 'user', content })));
+  for (const q of ['Non, rappelez-moi', 'Je veux parler à une personne', 'Je m\'appelle Odile, je veux un humain', 'Pouvez-vous m\'appeler ?', 'La bénévole ne peut pas entrer', 'je suis perdue']) assert.strictEqual(u(q), null, q);
+  assert.strictEqual(u('Mon paiement est refusé', 'non rappelez-moi'), 'paiement');
+  for (const q of ['L\'appel vidéo ne marche pas', 'Je n\'arrive pas à appeler Mamie', 'ça ne sonne pas', 'Les appels coupent']) assert.strictEqual(u(q), 'appels', q);
+  for (const q of ['On m\'a volé la tablette', 'La tablette est perdue', 'J\'ai perdu la tablette']) assert.strictEqual(u(q), 'vol', q);
+});
+
+test('demande envoyée après une panne : reconnue, même réunie avec la question restée sans réponse', () => {
+  const m = nettoyer([{ role: 'user', content: 'Le chargeur est mort' }, { role: 'user', content: '(Demande de rappel envoyée)' }, { role: 'assistant', content: 'Merci !' }, { role: 'user', content: 'ok' }]);
+  assert.strictEqual(etatMain(m), 'envoyee');
+});
+
+test('balises écrites un peu autrement par l\'IA : jamais montrées, toujours comprises', () => {
+  const motif = lireReponse('Je vois.\n[MOTIF : panne]\n[CONTACT]', 'appli', true, '');
+  assert.strictEqual(motif.motif, 'panne');
+  assert.doesNotMatch(motif.reponse, /MOTIF/);
+  const remarque = lireReponse('Merci.\n[ALLER:remarque]\n[REMARQUE: J\'aimerais un écran\nplus lumineux.]', 'appli', true, '');
+  assert.deepStrictEqual([remarque.reponse, remarque.remarque], ['Merci.', 'J\'aimerais un écran plus lumineux.']);
+  assert.strictEqual(lireReponse('Dites-moi.\n[CONTACT].', 'appli', true, '').contact, true);
+});
+
+test('suivi de commande : « peut-etre » tapé après le vrai code ne prend pas sa place', () => {
+  const { trouverCodeEmail } = require('./fiche-chat');
+  const u = (...t) => trouverCodeEmail(t.map((content) => ({ role: 'user', content })));
+  assert.deepStrictEqual(u('ABCD-2345 et odile@exemple.fr', 'il est peut-etre au relais ?'), { code: 'ABCD2345', email: 'odile@exemple.fr' });
+  assert.deepStrictEqual(u('peut-etre abcd-efgh, odile@exemple.fr'), { code: 'ABCDEFGH', email: 'odile@exemple.fr' });
+  assert.strictEqual(u('odile@exemple.fr, je me suis peut-etre trompée'), null);
+});

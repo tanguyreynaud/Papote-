@@ -38,6 +38,7 @@ const EVENEMENTS = [
   'invoice.payment_failed',
   'payment_intent.payment_failed',
   'charge.dispute.created',
+  'charge.dispute.closed',
   // La banque annonce une carte volée avant la contestation (functions/fausses-commandes.js).
   'radar.early_fraud_warning.created',
   // Remboursement refusé plus tard par la banque du client.

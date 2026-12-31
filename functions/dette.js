@@ -29,9 +29,16 @@ function etape(dette, maintenant) {
   return null;
 }
 
-// Factures de l'abonnement encore à payer (Stripe), les plus anciennes d'abord.
+// Factures de l'abonnement encore à payer (Stripe), les plus anciennes d'abord. Abonnement fini : le dernier mois aussi, prélevé
+// à part (index.js, prelevementDernierMois) et que Stripe ne relie pas à l'abonnement.
 async function facturesOuvertes(stripe, abonnementId) {
   const { data } = await stripe.invoices.list({ subscription: abonnementId, status: 'open', limit: 20 });
+  const abo = await stripe.subscriptions.retrieve(abonnementId);
+  if (abo.status === 'canceled') {
+    const client = typeof abo.customer === 'string' ? abo.customer : abo.customer.id;
+    const autres = (await stripe.invoices.list({ customer: client, status: 'open', limit: 50 })).data;
+    data.push(...autres.filter((f) => (f.metadata || {}).dernierMois === '1' && f.metadata.commande === abonnementId && !data.some((x) => x.id === f.id)));
+  }
   return data.filter((f) => f.amount_due > 0).sort((a, b) => (a.created || 0) - (b.created || 0));
 }
 
@@ -64,6 +71,22 @@ async function noter({ stripe, ref, abonnementId, maintenant = Date.now() }) {
   return { montant: r.montant, lien: await require('./regler').lienPour(ref) };
 }
 
+// Abonnement fini alors qu'un mois n'est pas payé (résilié par le client pendant son retard, dernier mois refusé par la
+// banque) : réclamé par le même chemin que l'arrêt automatique. Rejouable : une dette déjà notée est seulement remise à jour.
+// Un prélèvement SEPA encore à la banque n'est pas une dette ; refusé, le message de Stripe ramène ici (index.js, moisRefuseApresLaFin).
+// Après un décès aussi : reclamer la passe tout de suite « à voir », sans rien demander à la famille.
+async function noterALaFin({ stripe, ref, maintenant = Date.now() }) {
+  const c = (await ref.get()).data();
+  if (!c || c.offerte || c.retractation || c.expedition === 'annulee') return;
+  if (c.dette && c.dette.statut === 'a-voir') return;
+  // Des mois seulement : jamais la mise en service (commande ou reprise refusée par la banque).
+  const mois = (await require('./regler').trier(stripe, ref.id)).aPayer.filter((f) => f.billing_reason === 'subscription_cycle' || (f.metadata || {}).dernierMois === '1');
+  if (!mois.length) return;
+  const r = resume(mois);
+  if (c.dette && c.dette.statut === 'due') await ref.update({ 'dette.montant': r.montant, 'dette.factures': r.factures, 'dette.liens': r.liens });
+  else await ref.set({ dette: { statut: 'due', montant: r.montant, factures: r.factures, liens: r.liens, le: maintenant, relances: 0 } }, { merge: true });
+}
+
 // Chaque matin (restitutions, 9 h) : chaque dette « due » est relue chez Stripe, réessayée et rappelée à son heure.
 // envoyerMail(a, contenu), prevenirPapote(titre, snap, detail), mail : mail.js. Ne lève pas pour une commande.
 async function reclamer({ db, stripe, mail, envoyerMail, prevenirPapote, logger, maintenant = Date.now() }) {
@@ -77,11 +100,22 @@ async function reclamer({ db, stripe, mail, envoyerMail, prevenirPapote, logger,
         logger.info(`Commande ${snap.id} : mois impayés réglés.`);
         continue;
       }
+      // Après un décès (comme pour la tablette pas rendue) : ni nouvel essai ni rappel, Papote décide.
+      if (c.motif === 'deces') {
+        await snap.ref.update({ 'dette.statut': 'a-voir', 'dette.aVoirLe': maintenant });
+        await prevenirPapote(`Mois impayés après un décès : ${c.nom || c.email || snap.id} (${mail.euros(c.dette.montant)})`, snap, [
+          'Rien n\'est réclamé ni prélevé tout seul : à vous de décider.',
+          'Pour ne rien demander à la famille : annuler la facture dans Stripe, la ligne disparaît d\'elle-même.',
+        ]);
+        continue;
+      }
       const quoi = etape(c.dette, maintenant);
       if (!quoi) continue;
       if (quoi === 'relance') {
         // Nouvel essai sur le moyen de paiement enregistré ; un refus est normal ici, l'e-mail suit.
-        for (const f of factures) {
+        // Prélèvement SEPA déjà parti à la banque : ni nouvel essai, ni rappel d'une somme en route.
+        const { trier } = require('./regler');
+        for (const f of (await trier(stripe, snap.id)).aPayer) {
           await stripe.invoices.pay(f.id).catch((e) => logger.info(`Commande ${snap.id} : nouvel essai de ${f.id} refusé`, e.message));
         }
         factures = await facturesOuvertes(stripe, snap.id);
@@ -90,15 +124,16 @@ async function reclamer({ db, stripe, mail, envoyerMail, prevenirPapote, logger,
           logger.info(`Commande ${snap.id} : mois impayés réglés au nouvel essai.`);
           continue;
         }
+        const { aPayer } = await trier(stripe, snap.id);
         const r = resume(factures);
         const n = (Number(c.dette.relances) || 0) + 1;
         // L'état d'abord : un rappel en double serait pire qu'un rappel manqué.
         await snap.ref.update({ 'dette.relances': n, 'dette.montant': r.montant, 'dette.factures': r.factures, 'dette.liens': r.liens, 'dette.relanceLe': maintenant });
-        if (c.email) {
+        if (c.email && aPayer.length) {
           const fam = c.fid ? await db.doc(`families/${c.fid}`).get() : null;
           await envoyerMail(c.email, mail.detteRappel({
             nom: c.nom, famille: fam && fam.exists ? require('./nom-famille').nomDonne(fam) : null,
-            montant: r.montant, lien: await require('./regler').lienPour(snap.ref), dernier: n >= RELANCES_JOURS.length,
+            montant: resume(aPayer).montant, lien: await require('./regler').lienPour(snap.ref), dernier: n >= RELANCES_JOURS.length,
             finLe: c.arretAnnulable && ms(c.resiliationLe) > maintenant ? ms(c.resiliationLe) : null,
           }));
         }
@@ -114,15 +149,80 @@ async function reclamer({ db, stripe, mail, envoyerMail, prevenirPapote, logger,
       logger.error(`Commande ${snap.id} : mois impayés, relance impossible`, e.message);
     }
   }
-  // Lignes « à voir » réglées depuis (paiement dans Stripe, lien gardé) : rangées.
+  // Lignes « à voir » réglées depuis (paiement dans Stripe, lien gardé) : rangées. Une partie seulement, ou un mois de plus : la somme suit.
   const aVoir = await db.collection('commandes').where('dette.statut', '==', 'a-voir').get();
   for (const snap of aVoir.docs) {
     try {
-      if (!(await facturesOuvertes(stripe, snap.id)).length) await snap.ref.update({ 'dette.statut': 'reglee', 'dette.regleeLe': maintenant });
+      const factures = await facturesOuvertes(stripe, snap.id);
+      const r = resume(factures);
+      if (!factures.length) await snap.ref.update({ 'dette.statut': 'reglee', 'dette.regleeLe': maintenant });
+      else if (r.montant !== snap.get('dette.montant')) await snap.ref.update({ 'dette.montant': r.montant, 'dette.factures': r.factures, 'dette.liens': r.liens });
     } catch (e) {
       logger.warn(`Commande ${snap.id} : mois impayés illisibles`, e.message);
     }
   }
+}
+
+// Filet de chaque nuit (Tanguy, 30/12 : « il faut bien faire gaffe au moins impayé ») : toute facture Stripe pas payée depuis plus
+// de 3 jours est soit suivie (dette notée, délai ou pause de la famille), soit montrée dans « À faire ». Pure, testée.
+//   factures : ouvertes ou en brouillon chez Stripe, sans celles d'un prélèvement SEPA en route ; commandes : [{ id, ... }] ;
+//   familles : [{ id, abonnement }]. → [{ commande, montant, depuis (ms), n }], commande null : facture sans commande chez Papote.
+const OUBLI_JOURS = 3;
+function oubliees({ factures, commandes, familles, maintenant }) {
+  const parId = new Map(commandes.map((c) => [c.id, c]));
+  const abos = new Map(familles.map((f) => [f.id, f.abonnement || {}]));
+  const lignes = new Map();
+  for (const f of factures) {
+    const depuis = (f.created || 0) * 1000;
+    if (!(f.amount_due > 0) || maintenant - depuis < OUBLI_JOURS * JOUR) continue;
+    const c = parId.get(commandeDe(f)) || null;
+    if (c) {
+      // Plus rien à payer : offerte ou annulée.
+      if (c.offerte || c.retractation || c.expedition === 'annulee' || enCours(c)) continue;
+      const abo = (c.fid && abos.get(c.fid)) || {};
+      if (abo.stripeSubscriptionId === c.id) {
+        if (abo.statut === 'suspendu') continue; // en pause : arrêt automatique, puis dette
+        if (abo.statut === 'impaye' && !(ms(abo.graceJusqua) < maintenant - 2 * JOUR)) continue;
+      }
+    }
+    const cle = c ? c.id : null;
+    const l = lignes.get(cle) || { commande: cle, montant: 0, depuis, n: 0 };
+    lignes.set(cle, { ...l, montant: l.montant + f.amount_due, depuis: Math.min(l.depuis, depuis), n: l.n + 1 });
+  }
+  return [...lignes.values()];
+}
+// La commande d'une facture : son abonnement (selon la version de Stripe), ou la marque du dernier mois.
+function commandeDe(f) {
+  const s = f.subscription || (f.parent && f.parent.subscription_details && f.parent.subscription_details.subscription);
+  return (s && typeof s === 'object' ? s.id : s) || (f.metadata || {}).commande || null;
+}
+
+// Le filet lui-même. Abonnement fini : la dette est notée ici, et réclamée dès le matin (reclamer). Le reste devient une ligne.
+// → [{ texte, commande }], comme abonnement.js, ecartsStripe.
+async function controler({ db, stripe, finis, familles, euros, logger, maintenant = Date.now() }) {
+  const factures = [];
+  for (const status of ['open', 'draft']) {
+    for await (const f of stripe.invoices.list({ status, limit: 100 })) {
+      if (!(f.amount_due > 0) || maintenant - (f.created || 0) * 1000 < OUBLI_JOURS * JOUR) continue;
+      const pi = f.payment_intent && (typeof f.payment_intent === 'string' ? await stripe.paymentIntents.retrieve(f.payment_intent) : f.payment_intent);
+      if (!pi || pi.status !== 'processing') factures.push(f);
+    }
+  }
+  const lire = async () => (await db.collection('commandes').get()).docs.map((d) => ({ id: d.id, ...d.data() }));
+  let commandes = factures.length ? await lire() : [];
+  const chercher = () => oubliees({ factures, commandes, familles, maintenant });
+  const aNoter = chercher().filter((l) => l.commande && finis.has(l.commande));
+  for (const l of aNoter) {
+    await noterALaFin({ stripe, ref: db.doc(`commandes/${l.commande}`), maintenant });
+    logger.warn(`Commande ${l.commande} : mois impayé retrouvé par le contrôle de nuit.`);
+  }
+  if (aNoter.length) commandes = await lire();
+  const jour = (t) => new Date(t).toLocaleDateString('fr-FR', { timeZone: 'Europe/Paris', day: 'numeric', month: 'long' }).replace(/^1 /, '1er ');
+  return chercher().map((l) => {
+    const c = commandes.find((x) => x.id === l.commande);
+    return c ? { commande: c.id, texte: `Impayé que rien ne réclame : appeler ${c.nom || c.email || c.id} (${euros(l.montant)} depuis le ${jour(l.depuis)}), puis régler ou annuler la facture dans Stripe` }
+      : { texte: `${l.n > 1 ? `${l.n} factures Stripe pas payées` : 'Facture Stripe pas payée'} sans commande chez Papote (${euros(l.montant)}) : à vérifier dans Stripe` };
+  });
 }
 
 // Une dette encore ouverte (pour les e-mails : jamais « plus rien ne sera prélevé » tant qu'elle reste).
@@ -131,4 +231,4 @@ const enCours = (c) => !!(c && c.dette && ['due', 'a-voir'].includes(c.dette.sta
 // Pour un e-mail : { montant, lien } de la dette encore ouverte, ou null.
 const pourMail = async (ref, c) => (enCours(c) ? { montant: c.dette.montant, lien: await require('./regler').lienPour(ref) } : null);
 
-module.exports = { pourMail, etape, noter, reclamer, enCours, facturesOuvertes, rendrePayables, resume, RELANCES_JOURS, A_VOIR_JOURS };
+module.exports = { oubliees, controler, commandeDe, pourMail, etape, noter, noterALaFin, reclamer, enCours, facturesOuvertes, rendrePayables, resume, RELANCES_JOURS, A_VOIR_JOURS };

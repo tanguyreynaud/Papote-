@@ -40,6 +40,7 @@ const livraison = require('./livraison');
 
 const STRIPE_SECRET = defineSecret('STRIPE_SECRET');
 const regles = require('./abonnement');
+const contestations = require('./contestations');
 const statuts = require('./statuts');
 const simInstallation = require('./sim-installation');
 const chezPapote = require('./chez-papote');
@@ -1077,7 +1078,8 @@ exports.gestionDonnees = onCall(async (request) => {
           // Matériel reçu, prélèvement de ce qui manquait refusé (24/12) : la fiche le dit et ne propose plus de le recevoir.
           recueLe: ms(c.restitution.recueLe) || null, manquants: c.restitution.recueLe ? (c.restitution.manquants || []) : [], montant: c.restitution.recueLe ? c.restitution.montant || 0 : null, erreur: c.restitution.recueLe ? c.restitution.erreur || null : null,
           anticipe: c.restitution.anticipe === true, prolongations: (c.restitution.prolongations || []).length,
-          rembourse: c.restitution.rembourse ? { statut: c.restitution.rembourse.statut || null, montant: c.restitution.rembourse.montant || null } : null,
+          rembourse: c.restitution.rembourse ? { statut: c.restitution.rembourse.statut || null, montant: c.restitution.rembourse.montant || null,
+            deja: c.restitution.rembourse.deja || null, conteste: c.restitution.rembourse.conteste || null } : null,
           // Éléments notés manquants au retour (tabletteRendue) : « Facturer la casse » ne les propose pas.
           manquants: c.restitution.manquants || [] } : null,
         // Matériel rendu cassé (casse.js) : statut, cas, montant, dates, actions permises ; jamais le jeton du lien.
@@ -1106,6 +1108,8 @@ exports.gestionDonnees = onCall(async (request) => {
         // Réclamation à la main (reclamation.js) : ce qu'il y a à faire maintenant ; null si la commande n'est pas concernée.
         reclamation: require('./reclamation').resume(c),
         contestations: c.contestations || null,
+        // La ligne « À faire » du paiement contesté, tant qu'il n'est pas réglé (contestations.js).
+        contestationAFaire: contestations.ligne(c, mail.euros),
         pause: c.pause || null,
         alerteDoublon: c.alerteDoublon || null,
         alerteFraude: c.alerteFraude ? { raisons: c.alerteFraude.raisons || [], le: ms(c.alerteFraude.le) || null, verifieeLe: ms(c.alerteFraude.verifieeLe) || null } : null,
@@ -3144,6 +3148,12 @@ exports.gestionCommande = onCall({ secrets: [STRIPE_SECRET, MAIL_MOT_DE_PASSE] }
     await require('./fausses-commandes').verifiee(snap.ref, request.auth.token.email || request.auth.uid);
     return { ok: true };
   }
+  // { action: 'contestationReglee' } : « C'est réglé » sur un paiement repris par la banque (contestations.js).
+  if (request.data.action === 'contestationReglee') {
+    const n = await contestations.regler(db(), snap.ref, request.auth.token.email || request.auth.uid);
+    if (!n) throw new HttpsError('failed-precondition', 'Aucun paiement contesté à régler sur cette commande : rechargez la page.');
+    return { ok: true };
+  }
   // { action: 'relance', moyen } : appel ou e-mail au client pour un impayé, noté pour s'en souvenir (24/12). 20 au plus.
   if (request.data.action === 'relance') {
     const moyen = ['appel', 'e-mail'].includes(request.data.moyen) ? request.data.moyen : null;
@@ -4054,6 +4064,12 @@ async function rapprocherStripe(bilan, maintenant) {
     familles: familles.docs.map((f) => ({ id: f.id, nom: f.get('name') || null, abonnement: f.get('abonnement') || null })),
     vivants, connus, maintenant,
   });
+  // Aucun impayé oublié : toute facture pas payée est réclamée, ou montrée ici (dette.js).
+  bilan.rapprochement.push(...await require('./dette').controler({
+    db: db(), stripe: stripe(), logger, maintenant, euros: mail.euros,
+    finis: new Set(abonnements.filter((a) => a.status === 'canceled').map((a) => a.id)),
+    familles: familles.docs.map((f) => ({ id: f.id, abonnement: f.get('abonnement') || null })),
+  }).catch((e) => { bilan.erreurs.push(`Contrôle des impayés : ${e.message}`); return []; }));
   if (bilan.rapprochement.length) logger.warn('Contrôle Stripe ↔ base', bilan.rapprochement.map((l) => l.texte));
 }
 
@@ -4363,7 +4379,7 @@ async function creerEtiquette(commande, sens, qui, { sansImpression = false } = 
     // Remplacement d'un élément du kit : l'étiquette part tout de suite.
     await mail.envoyer({
       smtp: MAIL_SMTP.value(), expediteur: MAIL_EXPEDITEUR.value(), motDePasse: MAIL_MOT_DE_PASSE.value(),
-      a: c.email, contenu: mail.etiquetteRetour({ nom: c.nom, lien: url, avant: null,
+      a: c.email, contenu: mail.etiquetteRetour({ nom: c.nom, formule: c.formule, lien: url, avant: null,
         panne: (c.remplacement || {}).statut === 'attente-retour',
         cassee: (c.remplacement || {}).raison === 'casse' && !!(c.remplacement || {}).nouvelle }),
     });
@@ -4519,6 +4535,10 @@ exports.gestionRenvoyerCode = onCall({ secrets: [MAIL_MOT_DE_PASSE] }, avecHisto
   return { ok: true, a };
 }));
 
+// Stripe refuse de rembourser un paiement contesté : la banque du client lui a déjà rendu l'argent.
+const repriseParLaBanque = (e) => Boolean(e && (e.code === 'charge_disputed' || /charged back/i.test(e.message || '')));
+exports.repriseParLaBanque = repriseParLaBanque;
+
 // Abonnement Stripe arrêté (s'il tourne encore) et chaque facture payée remboursée de ce qui reste à rendre.
 // Rejouable : une facture déjà remboursée (ici ou à la main dans Stripe) est sautée.
 async function arreterEtRembourser(id, motif = 'admin') {
@@ -4531,6 +4551,7 @@ async function arreterEtRembourser(id, motif = 'admin') {
     await stripe().subscriptions.cancel(id, { prorate: false, invoice_now: false });
   }
   let rembourse = 0;
+  let conteste = false;
   const payees = await tout(stripe().invoices.list({ subscription: id, status: 'paid', limit: 100 }));
   for (const f of payees.filter((x) => x.amount_paid > 0 && x.payment_intent)) {
     const pi = await stripe().paymentIntents.retrieve(typeof f.payment_intent === 'string' ? f.payment_intent : f.payment_intent.id,
@@ -4540,11 +4561,17 @@ async function arreterEtRembourser(id, motif = 'admin') {
     if (pi.status !== 'succeeded' || !charge) continue;
     const reste = charge.amount - (charge.amount_refunded || 0);
     if (reste <= 0) continue;
-    const r = await stripe().refunds.create({ payment_intent: pi.id, amount: reste, reason: 'requested_by_customer', metadata: { commande: id, motif: 'annulation' } },
-      { idempotencyKey: `annulation-${f.id}-${reste}` });
-    rembourse += r.amount;
+    try {
+      const r = await stripe().refunds.create({ payment_intent: pi.id, amount: reste, reason: 'requested_by_customer', metadata: { commande: id, motif: 'annulation' } },
+        { idempotencyKey: `annulation-${f.id}-${reste}` });
+      rembourse += r.amount;
+    } catch (e) {
+      // Prélèvement contesté : la banque a déjà repris l'argent, il n'y a rien à rendre et la commande s'annule quand même.
+      if (!repriseParLaBanque(e)) throw e;
+      conteste = true;
+    }
   }
-  return rembourse;
+  return { rembourse, conteste };
 }
 
 // Annulation d'une commande pas encore partie : abonnement Stripe arrêté, tout ce qui a été payé remboursé,
@@ -4582,12 +4609,13 @@ exports.gestionAnnulerCommande = onCall({ secrets: [STRIPE_SECRET, MAIL_MOT_DE_P
     return c;
   });
   let rembourse = 0;
+  let conteste = false;
   // Abonnement inconnu de Stripe (commande de test, abonnement effacé) : rien à arrêter ni à rembourser,
   // la commande s'annule quand même, sans e-mail au client.
   let stripeIntrouvable = false;
   if (!c.offerte && id.startsWith('sub_')) {
     try {
-      rembourse = await arreterEtRembourser(id, colisRevenu ? 'colis-revenu' : 'admin');
+      ({ rembourse, conteste } = await arreterEtRembourser(id, colisRevenu ? 'colis-revenu' : 'admin'));
     } catch (e) {
       if (e.code === 'resource_missing' || /No such subscription/i.test(e.message || '')) {
         stripeIntrouvable = true;
@@ -4616,7 +4644,8 @@ exports.gestionAnnulerCommande = onCall({ secrets: [STRIPE_SECRET, MAIL_MOT_DE_P
     });
   }
   let mailEnvoye = false;
-  if (c.email && !c.offerte && !stripeIntrouvable) {
+  // Paiement contesté : ni « rien prélevé » ni « remboursé » ne serait vrai, et l'adresse est peut-être celle d'un fraudeur.
+  if (c.email && !c.offerte && !stripeIntrouvable && !conteste) {
     try {
       await mail.envoyer({
         smtp: MAIL_SMTP.value(), expediteur: MAIL_EXPEDITEUR.value(), motDePasse: MAIL_MOT_DE_PASSE.value(),
@@ -4627,7 +4656,7 @@ exports.gestionAnnulerCommande = onCall({ secrets: [STRIPE_SECRET, MAIL_MOT_DE_P
       logger.error(`Commande ${id} : e-mail d'annulation non parti`, e.message);
     }
   }
-  return { ok: true, rembourse, mailEnvoye, stripeIntrouvable };
+  return { ok: true, rembourse, mailEnvoye, stripeIntrouvable, ...(conteste ? { conteste } : {}) };
 }));
 
 // « Reprendre le colis » (Tanguy, 09/12) : « Colis déposé » (ou « Tablette remise ») touché trop tôt ou par erreur,
@@ -5048,15 +5077,18 @@ function aFaire({ commandes, stock, depenses, automatique, maintenant, sims = []
     if (!depuis || maintenant - depuis < JOURS(regles.SUSPENSION_RETOUR_JOURS + 2)) continue;
     liste.push(`Famille ${f.nom || f.id} en pause pour impayé depuis ${Math.floor((maintenant - depuis) / JOUR)} jours : l'arrêt automatique n'a pas marché, toucher « Arrêter l'abonnement » sur sa commande`);
   }
-  ajouter(actives.filter((c) => c.dernierMois && c.dernierMois.statut === 'echec').length, 'dernier mois refusé(s) par la banque, à relancer depuis Stripe');
+  // Réclamé tout seul (dette.noterALaFin) : une ligne seulement s'il ne l'est pas.
+  ajouter(actives.filter((c) => c.dernierMois && c.dernierMois.statut === 'echec' && !c.dette).length, 'dernier mois refusé(s) par la banque, à relancer depuis Stripe');
   // Mois impayés toujours pas réglés 30 jours après l'arrêt, malgré 2 essais et 2 e-mails (dette.js, Tanguy 10/12).
   // Le matériel refusé suit le même chemin (reclamation.js) : plus de ligne tant que le délai de la lettre court, ni une fois fini.
   const aReclamer = (c) => { const r = require('./reclamation').resume(c); return !r || !!r.prochaine; };
   for (const c of commandes.filter((x) => x.dette && x.dette.statut === 'a-voir' && aReclamer(x))) {
-    liste.push(`Mois impayés pas réglés : appeler ${c.nom || c.email || 'la famille'} (${mail.euros(c.dette.montant || 0)} à régler)`);
+    const somme = `(${mail.euros(c.dette.montant || 0)} à régler)`;
+    liste.push(c.motif === 'deces' ? `Mois impayés après un décès : décider pour ${c.nom || c.email || 'la famille'} ${somme}` : `Mois impayés pas réglés : appeler ${c.nom || c.email || 'la famille'} ${somme}`);
   }
   ajouter(actives.filter((c) => c.restitution && c.restitution.statut === 'echec' && aReclamer(c)).length, 'prélèvement(s) du matériel non rendu refusé(s), à réclamer depuis la fiche du client');
-  ajouter(commandes.filter((c) => (c.contestations || []).length).length, 'commande(s) avec un prélèvement contesté à la banque');
+  // Reste montré tant que ce n'est pas gagné ou noté réglé (contestations.js).
+  for (const c of commandes) { const l = contestations.ligne(c, mail.euros); if (l) liste.push(l); }
   // Payeur changé, sa carte pas encore ajoutée : l'ancienne est toujours prélevée (carte-attendue.js).
   for (const c of commandes) {
     const l = carteAttendue.ligne(c, c.abonnement);

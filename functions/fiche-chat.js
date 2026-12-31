@@ -96,6 +96,7 @@ async function lireFamille(db, { fid, famille }) {
   const abonnement = {
     statut: f('abonnement.statut'), graceJusqua: f('abonnement.graceJusqua'), finPeriode: f('abonnement.finPeriode'),
     essaiJusqua: f('abonnement.essaiJusqua'), resiliationLe: f('abonnement.resiliationLe'), formule: f('abonnement.formule'),
+    gratuit: f('abonnement.gratuit') === true,
     commande: idSur(f('abonnement.stripeSubscriptionId')),
   };
   const [membres, stock] = await Promise.all([
@@ -221,7 +222,7 @@ function lignesCommande(c, maintenant) {
     // Abonnement repris (« annulee ») ou état inconnu : rien à dire sur un retour.
     if (etat) {
       const qr = c.restitution.statut === 'attendue' && c.restitution.qr ? ', QR code de retour déjà créé (il est aussi dans l’e-mail reçu)' : '';
-      l.push(`Retour de la tablette : ${etat}${avant && c.restitution.statut === 'attendue' ? `, au plus tard le ${date(avant)}` : ''}${qr}${c.restitution.statut === 'attendue' ? ' (appli : Profil, « Abonnement », « Je renvoie la tablette ») ; hors ligne, elle est sans doute déjà rangée : ne propose pas de la dépanner' : ''}.`);
+      l.push(`Retour de la tablette : ${etat}${avant && c.restitution.statut === 'attendue' ? `, au plus tard le ${date(avant)}` : ''}${qr}${c.restitution.statut === 'attendue' ? ' (appli : Réglages, « Mon profil », « Abonnement », « Je renvoie la tablette ») ; hors ligne, elle est sans doute déjà rangée : ne propose pas de la dépanner' : ''}.`);
     }
   }
   return l;
@@ -282,12 +283,13 @@ function resumeFamille(d, qui, maintenant) {
       if (arret && ['actif', 'impaye'].includes(abo.statut)) a += `, arrêt demandé : l’abonnement s’arrête le ${date(arret)}`;
       const fin = enMillis(abo.finPeriode);
       const essai = enMillis(abo.essaiJusqua);
-      if (abo.statut === 'actif' && !arret && essai && essai > maintenant) {
+      if (abo.gratuit) a += ', gratuit grâce à son code promo : aucun mois n’est prélevé, ni le dernier mois à l’arrêt, ni le matériel (ne jamais lui annoncer de prélèvement)';
+      else if (abo.statut === 'actif' && !arret && essai && essai > maintenant) {
         // Hospitalisation dès le premier mois : lui non plus n'est pas prélevé.
         const suite = prochainPrelevement(d.commande, essai);
         a += suite.startsWith(', prochain') ? `, premier prélèvement le ${date(essai)}` : suite;
       }
-      if (abo.statut === 'actif' && !arret && !(essai && essai > maintenant) && fin && fin > maintenant) a += prochainPrelevement(d.commande, fin);
+      if (!abo.gratuit && abo.statut === 'actif' && !arret && !(essai && essai > maintenant) && fin && fin > maintenant) a += prochainPrelevement(d.commande, fin);
     }
     l.push(`${a}.`);
     if (!responsable && ['impaye', 'suspendu', 'resilie'].includes(abo.statut)) {
@@ -324,7 +326,7 @@ function resumeFamille(d, qui, maintenant) {
 
   l.push(...lignesCommande(d.commande && { ...d.commande, sansTablette: !tablette }, maintenant));
 
-  l.push(`Famille : ${d.proches} ${d.proches > 1 ? 'proches' : 'proche'} dans l’appli${responsable && d.enAttente ? `, ${d.enAttente} ${d.enAttente > 1 ? 'demandes' : 'demande'} pour rejoindre en attente (appli : Réglages, « Membres »)` : ''}.`);
+  l.push(`Famille : ${d.proches} ${d.proches > 1 ? 'proches' : 'proche'} dans l’appli${responsable && d.enAttente ? `, ${d.enAttente} ${d.enAttente > 1 ? 'demandes' : 'demande'} pour rejoindre en attente (appli : Réglages, « La famille », « Demandes pour rejoindre »)` : ''}.`);
   if (d.veille && typeof d.veille === 'object') {
     // Toujours active (Tanguy, 15/12), heures bornées comme sur la tablette (veilleSure) ; de: 0 = minuit.
     const v = require('./veille').veilleSure(d.veille);
@@ -347,9 +349,11 @@ ${texte}`;
 
 // Code de commande tel qu'il est affiché (« ABCD-EFGH », casse indifférente) ou collé en majuscules avec au moins un
 // chiffre (« ABCD2345 », « ABCD 2345 ») : jamais deux mots ordinaires (« avec deux », « PARTAGER »).
+// « peut-etre », « vous-meme » sans accent ne sont pas des codes : tapés après le vrai, ils prenaient sa place (31/12).
+const PAS_UN_CODE = ['PEUTETRE', 'VOUSMEME', 'NOUSMEME'];
 function codeDans(t) {
   const L = `[${ALPHABET_CODE}]`;
-  const tiret = t.toUpperCase().match(new RegExp(`(?:^|[^A-Z0-9])(${L}{4})[-‐‑–](${L}{4})(?![A-Z0-9])`));
+  const tiret = [...t.toUpperCase().matchAll(new RegExp(`(?:^|[^A-Z0-9])(${L}{4})[-‐‑–](${L}{4})(?![A-Z0-9])`, 'g'))].find((m) => !PAS_UN_CODE.includes(m[1] + m[2]));
   if (tiret) return tiret[1] + tiret[2];
   const colle = t.match(new RegExp(`(?:^|[^A-Za-z0-9])(${L}{4}) ?(${L}{4})(?![A-Za-z0-9])`));
   if (colle && /\d/.test(colle[1] + colle[2])) return colle[1] + colle[2];
