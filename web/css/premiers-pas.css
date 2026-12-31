@@ -148,7 +148,7 @@
 .pp-case::before { content: ""; position: absolute; left: 30%; right: 30%; top: 19%; height: 40%; border-radius: 50%; background: #e4e1fd; }
 .pp-case img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .pp-case-nom { position: absolute; left: 11.5%; width: 23.3%; top: 58%; height: 11%; display: flex; align-items: center; justify-content: center; font: 800 17px/1 var(--display); color: #2e2a78; white-space: nowrap; overflow: hidden; }
-.pp-case-nom.long { font-size: 11px; }
+.pp-case-nom.long { font-size: 10px; letter-spacing: -.02em; }
 .pp-fete { position: absolute; left: 13.7%; right: 13%; top: 17%; height: 45%; }
 .pp-fete-photo { position: absolute; left: 0; top: 1%; width: 78px; height: 78px; display: grid; place-items: center; overflow: hidden; border-radius: 8px; background: #4f46e5; color: #fff; font: 800 34px/1 var(--display); }
 .pp-fete-photo i { font-style: normal; }
@@ -207,6 +207,14 @@
 @media (max-height: 700px) { .pas { padding-top: calc(34px + env(safe-area-inset-top)); } .pas h1 { font-size: 31px; } :is(p.pas-phrase, .intro-back p.pas-phrase) { font-size: 17px; margin-top: 6px; } .pas-scene { min-height: 170px; } .pas .pas-carte { margin-top: 12px; padding-top: 12px; padding-bottom: 12px; } .pas-pied { padding-top: 34px; } .portrait .moi-rond, .moi-visage.portrait { width: 118px; height: 118px; } }
 @media (max-height: 600px) and (orientation: portrait) { .pas { padding-top: calc(28px + env(safe-area-inset-top)); } .pas h1 { font-size: 27px; } .pas-scene { min-height: 120px; } .pas-pied .primary, .pas-pied .secondary { min-height: 50px; } .pas-pied .link { min-height: 40px; } }
 @media (max-width: 340px) { .pas h1 { font-size: 27px; } .pas-retour { left: 2px; top: calc(2px + env(safe-area-inset-top)); width: 40px; height: 40px; } }
+/* Après une erreur, « Besoin d'aide ? » et « Je le ferai plus tard » restent à l'écran : c'est l'image qui cède la place. */
+:where(#view-login, #view-moi-tel, #view-join) .pas-scene { min-height: 84px; }
+.pas #login-error { text-align: left; }
+#view-login.envoye #login-install, #login-error:not([hidden]) ~ .pas-pied #login-install { display: none; } /* lien parti : seulement lui ; erreur : l'aide à sa place */
+:is(#email-sent-texte, #code-envoye) strong { display: block; } /* l'adresse sur sa ligne, pas coupée au tiret tant qu'elle tient */
+:root[data-theme="dark"] .pas-etapes i:not(.ici):not(.fait) { background: #55515f; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .pas-etapes i:not(.ici):not(.fait) { background: #55515f; } }
+@media (max-height: 700px) { .pas-retour { top: calc(3px + env(safe-area-inset-top)); width: 40px; height: 40px; } } /* pas sur le titre */
 .clavier-ouvert .pas { min-height: 0; }
 .clavier-ouvert .pas-scene { flex: 0 0 24px; min-height: 0; visibility: hidden; }
 .clavier-ouvert .pas-pied { padding-top: 6px; background: none; }

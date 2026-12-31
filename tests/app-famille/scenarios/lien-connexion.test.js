@@ -224,7 +224,7 @@ test('lien dont l\'adresse a été changée à la main : personne n\'est connect
   await g.toucherLeLien(autre.page, lien.href);
   await g.attendreVue(autre, 'view-login');
   banc.tolerer(autre, /FirebaseError|auth\/|status of 400|INVALID_EMAIL/i);
-  assert.strictEqual(await autre.page.locator('#login-error').innerText(), "Ce lien a déjà servi ou est trop ancien (chaque lien ne marche qu'une fois). Touchez « Recevoir le lien » : un nouveau part tout de suite.");
+  assert.strictEqual(await autre.page.locator('#login-error').innerText(), "Ce lien ne marche plus. Touchez « Recevoir le lien » pour en recevoir un nouveau.");
   assert.strictEqual(await autre.page.evaluate(() => localStorage.getItem('papote.fid')), null);
 });
 
@@ -379,7 +379,7 @@ test('lien déjà utilisé, ouvert sur un autre téléphone : retour à la conne
   await g.toucherLeLien(deux.page, lien);
   await g.attendreVue(deux, 'view-login');
   banc.tolerer(deux, /FirebaseError|auth\/|status of 400|INVALID_OOB_CODE|EXPIRED/i);
-  assert.strictEqual(await deux.page.locator('#login-error').innerText(), "Ce lien a déjà servi ou est trop ancien (chaque lien ne marche qu'une fois). Touchez « Recevoir le lien » : un nouveau part tout de suite.");
+  assert.strictEqual(await deux.page.locator('#login-error').innerText(), "Ce lien ne marche plus. Touchez « Recevoir le lien » pour en recevoir un nouveau.");
   assert.strictEqual(await deux.page.inputValue('#login-email'), 'nina@exemple.fr');
   assert.strictEqual(new URL(deux.page.url()).search, '', 'le lien mort est retiré de l\'adresse');
   // Un toucher : le nouveau lien part.
@@ -421,7 +421,7 @@ test('serveur lent : la roue tourne sur « Recevoir le lien », puis « Regardez
   assert.strictEqual(await p.locator('#btn-email').evaluate((b) => getComputedStyle(b).opacity), '1', 'le bouton ne pâlit pas');
   await p.locator('#email-sent').waitFor({ state: 'visible' });
   assert.ok(await p.locator('#login-choix').isHidden(), 'le formulaire laisse la place');
-  assert.match(await p.locator('#view-login').innerText(), /Regardez\s*vos\s*e.mails\s+Le lien de connexion est parti à\s+zoe@exemple\.fr\.\s+Rien reçu \? Regardez dans les courriers indésirables\./);
+  assert.match(await p.locator('#view-login').innerText(), /Regardez\s*vos\s*e.mails\s+Le lien de connexion est parti à\s+zoe@exemple\.fr\s+Rien reçu \? Regardez dans les courriers indésirables\./);
   // « Renvoyer le lien » : d'abord 60 s d'attente, dites sur le bouton (Tanguy, 17/12), même après un rechargement.
   assert.match(await p.locator('#email-renvoyer').innerText(), /^Renvoyer dans (60|59) s$/);
   assert.ok(await p.locator('#email-renvoyer').isDisabled());
