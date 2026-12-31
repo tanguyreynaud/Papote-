@@ -65,7 +65,7 @@ function lirePages() {
 }
 export function pageVue(page) {
   if (!session || !PAGES_LUES.includes(page)) return;
-  vuPages[page] = Date.now();
+  vuPages[page] = heureServeur(); // un téléphone en avance ne tait pas les nouvelles des minutes d'après
   try { localStorage.setItem(clePages(), JSON.stringify(vuPages)); } catch (e) { /* rien */ }
   render();
 }
@@ -94,16 +94,27 @@ function lastRead() {
 export function markNotifsRead() {
   if (!session) return;
   const avant = lastRead();
-  luAvantOuverture = avant;
+  // Revenu ici depuis une notification touchée : les autres nouvelles restent en gras, et annoncées par le bouton.
+  if (luAvantOuverture === null) luAvantOuverture = avant;
   const nouveau = !envoisLus || !avant || events().some((e) => !e.mine && !e.info && e.date.getTime() > avant);
-  vuIci = Date.now();
+  noterVu();
+  render();
+  if (nouveau) ecrireVu();
+}
+function noterVu(jusqua = 0) {
+  vuIci = Math.max(heureServeur(), jusqua);
   vuLocal = vuIci;
   try { localStorage.setItem(cleVues(), String(vuIci)); } catch (e) { /* rien */ }
-  render();
-  if (!nouveau) return;
+}
+function ecrireVu() {
   updateDoc(doc(db, 'families', session.fid, 'members', session.uid), { notifsVues: serverTimestamp() })
     .catch((err) => console.warn('Notifications vues non enregistrées', err));
 }
+
+// L'appli revient à l'écran sur cette page : ce qui est arrivé entre-temps est vu, et « 18 h » d'hier devient « hier, 18 h ».
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible' && $('view-notifs')?.hidden === false) render();
+});
 
 // Page ouverte quand on touche la notification (famille.js) : ce dont elle parle.
 const PAGE = {
@@ -313,6 +324,7 @@ function complet() {
 export const notifsDepliees = () => depliee;
 /** De retour sur l'accueil : la page se rouvrira sur ses 5 lignes. */
 export function replierNotifs() {
+  luAvantOuverture = null;
   if (!depliee || chargeAnciennes) return;
   depliee = false;
   render();
@@ -433,7 +445,7 @@ function render() {
   const ouverte = PAGES_LUES.find((p) => (p === 'agenda' || p === 'anniversaires'
     ? montree('view-agenda') && montree(p === 'agenda' ? 'reminders' : 'birthdays') : montree(`view-${p}`)));
   if (ouverte && document.visibilityState === 'visible') {
-    vuPages[ouverte] = Date.now();
+    vuPages[ouverte] = heureServeur();
     try { localStorage.setItem(clePages(), JSON.stringify(vuPages)); } catch (e) { /* rien */ }
   }
   // Ce qui s'est passé avant mon arrivée dans la famille reste dans la liste, mais n'est pas une nouveauté pour moi :
@@ -441,9 +453,15 @@ function render() {
   const arrivee = toDate((members.find((m) => m.id === session.uid) || {}).joinedAt);
   const depuis = arrivee ? arrivee.getTime() : 0;
   const isFresh = (e) => !e.mine && !e.info && e.date.getTime() > Math.max(read, vuPages[e.page] || 0, depuis);
-  const fresh = recentes.filter(isFresh).length;
+  let fresh = recentes.filter(isFresh).length;
   // Gras : nouveau au moment d'ouvrir la page (le chiffre, lui, est déjà remis à zéro).
   const pageOuverte = document.getElementById('view-notifs')?.hidden === false;
+  // Arrivé pendant qu'on regarde la liste : vu, sinon la cloche l'annonçait encore de retour sur l'accueil.
+  if (fresh && pageOuverte && luAvantOuverture !== null && document.visibilityState === 'visible') {
+    noterVu(recentes.find(isFresh).date.getTime());
+    ecrireVu();
+    fresh = 0;
+  }
   const lireDepuis = pageOuverte && luAvantOuverture !== null ? luAvantOuverture : read;
   const enGras = (e) => !e.mine && !e.info && e.date.getTime() > Math.max(lireDepuis, vuPages[e.page] || 0, depuis);
   $('nav-badge').textContent = fresh > 9 ? '9+' : String(fresh);
@@ -467,9 +485,12 @@ function render() {
     const m = members.find((x) => x.id === e.qui);
     return m ? { face: m.face || '', nom: m.name || '' } : null;
   };
-  const cle = list.map((e) => { const q = personne(e); return `${e.date.getTime()}|${e.text}|${enGras(e)}|${e.missed}|${q ? `${q.face}|${q.nom}` : ''}`; }).join('\n');
+  const cle = new Date().toDateString() + list.map((e) => { const q = personne(e); return `${e.date.getTime()}|${e.text}|${enGras(e)}|${e.missed}|${q ? `${q.face}|${q.nom}` : ''}`; }).join('\n');
   if (cle === dessinee) return;
   dessinee = cle;
+  // Une nouvelle arrive en haut pendant qu'on lit plus bas : la ligne lue reste sous le doigt.
+  const repere = pageOuverte && window.scrollY > 0 ? [...$('notifs').children].find((x) => x.getBoundingClientRect().top > 60) : null;
+  const haut = repere?.getBoundingClientRect().top;
   $('notifs').replaceChildren(...list.map((e) => {
     const li = document.createElement('li');
     li.className = `notif n-${e.icon}${enGras(e) ? ' fresh' : ''}${e.missed ? ' missed' : ''}`;
@@ -483,7 +504,7 @@ function render() {
     if (e.cible?.sosFin) li.dataset.sosFin = JSON.stringify(e.cible.sosFin);
     if (e.cible?.rappel) li.dataset.rappel = e.cible.rappel;
     if (e.cible?.anniv) li.dataset.anniv = e.cible.anniv;
-    const symbole = e.icon === 'reaction' || e.icon === 'coeur' ? '' : `<svg><use href="#i-${e.missed ? 'manque' : {
+    const symbole = e.icon === 'reaction' || e.icon === 'coeur' ? '' : `<svg><use href="#i-${e.missed && e.icon !== 'sos' ? 'manque' : {
       photo: 'photo', video: 'video', message: 'message', seen: 'eye', call: 'call', phone: 'phone', sos: 'sos', member: 'user', agenda: 'agenda',
     }[e.icon]}"/></svg>`;
     const q = personne(e);
@@ -509,6 +530,7 @@ function render() {
     }
     const body = document.createElement('div');
     body.className = 'notif-body';
+    if (e.page) { body.setAttribute('role', 'button'); body.tabIndex = 0; } // lecteur d'écran, clavier
     const text = document.createElement('p');
     poserSansCoupure(text, e.text); // « jamais seul en fin ou en début de ligne
     const time = document.createElement('p');
@@ -518,6 +540,9 @@ function render() {
     li.append(body);
     return li;
   }));
+  if (!repere) return;
+  const li = [...$('notifs').children].find((x) => x.dataset.cle === repere.dataset.cle);
+  if (li) window.scrollBy(0, li.getBoundingClientRect().top - haut);
 }
 
 export function setNotifMembers(list) { members = list; render(); }
@@ -574,6 +599,7 @@ export function stopNotifs() {
   envoisLus = false;
   lus = { posts: false, calls: false };
   dessinee = null;
+  luAvantOuverture = null;
   vuPages = {};
   vuLocal = 0;
 }
