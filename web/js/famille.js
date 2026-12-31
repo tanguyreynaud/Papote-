@@ -2596,7 +2596,9 @@ function jourDe(date) {
   const hier = new Date(now);
   hier.setDate(now.getDate() - 1);
   if (date.toDateString() === hier.toDateString()) return 'Hier';
-  const j = date.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' }).replace(/(^| )1 /, '$11er ');
+  // Presque un an ou plus : l'année à la place du jour de la semaine, sinon on le croit de cette année (31/12).
+  const vieux = now - date > 300 * 86400000;
+  const j = date.toLocaleDateString('fr-FR', { ...(vieux ? { year: 'numeric' } : { weekday: 'long' }), day: 'numeric', month: 'long' }).replace(/(^| )1 /, '$11er ');
   return j.charAt(0).toUpperCase() + j.slice(1);
 }
 
@@ -2615,6 +2617,7 @@ function carteMessage(post, grand) {
   qui.className = 'msg-qui';
   const prenom = document.createElement('strong');
   prenom.textContent = nom;
+  if ((nom || '').length <= 12) li.classList.add('nom-court'); // jamais coupé, même texte agrandi (famille.css)
   const heure = document.createElement('span');
   heure.className = 'msg-heure';
   heure.textContent = post.createdAt ? heureFr(toDate(post.createdAt)) : '';
@@ -2627,7 +2630,7 @@ function carteMessage(post, grand) {
     badge.setAttribute('role', 'button');
     badge.tabIndex = 0;
     badge.addEventListener('click', () => toast(post.enRoute ? TOAST_SERVEUR_MUET : post.seenAt
-      ? `Vu par ${grand} ${timeLabel(toDate(post.seenAt)).replace(/(\d+) h (\d+)$/, '$1\u00a0h\u00a0$2')}.`
+      ? `Vu par ${grand} ${timeLabel(toDate(post.seenAt)).replace(/(\d+) h(?: (\d+))?$/, (m, h, min) => `${h}\u00a0h${min ? `\u00a0${min}` : ''}`)}.`
       : `${grand} ne l'a pas encore vu.`));
     tete.append(badge);
   }
@@ -2642,6 +2645,7 @@ function carteMessage(post, grand) {
   if (reac) { reac.classList.add('msg-reac'); li.append(reac); }
   // Appui long : les réactions (comme sur une photo) et, dessous, Copier / Supprimer (Tanguy, 07/12 puis 23/12).
   appuiLong(li, async () => {
+    if (!li.isConnected) return; // la liste vient d'être redessinée sous le doigt : cette carte n'est plus à l'écran
     const actions = [];
     if (post.text && navigator.clipboard?.writeText) actions.push({ label: 'Copier', value: 'copier', icone: 'copie' });
     if (canDelete(post)) actions.push({ label: 'Supprimer', value: 'supprimer', icone: 'trash', danger: true });
@@ -2687,7 +2691,14 @@ let monteeDy = 40;
 // Tout de suite, sans attendre l'image suivante : la carte serait déjà posée, puis repartirait d'en bas.
 const monter = (li) => monterBulle(li, monteeDy, performance.now() - montee, MONTEE_MS);
 
+let messagesDessines = null; // { fid, posts, jour } : redessinés au retour sur l'appli si le jour a changé
+document.addEventListener('visibilitychange', () => {
+  const m = messagesDessines;
+  if (document.visibilityState !== 'visible' || page !== 'messages' || !m || m.fid !== session?.fid) return;
+  if (m.jour !== new Date().toDateString()) renderMessages(m.posts); // les messages d'hier restaient sous « Aujourd'hui »
+});
 function renderMessages(posts) {
+  messagesDessines = { fid: session.fid, posts, jour: new Date().toDateString() };
   const list = $('messages');
   const grand = session.family.name;
   // Les messages vocaux n'existent plus : les anciens ne sont pas montrés.
@@ -2712,12 +2723,9 @@ function renderMessages(posts) {
     cles.push(moi ? null : post.id);
     if (moi) mesCartes.push([carte, post.id]);
   }
-  // Un message en route que la base renvoie (le mien, même texte) : sa bulle grise s'efface.
-  for (const b of bullesEnRoute.slice()) {
-    const arrive = shown.some((p) => p.id === b.pid || (p.authorUid === session.uid && p.type === 'message' && p.text === b.text
-      && (!p.createdAt || toDate(p.createdAt).getTime() >= b.depuis - 60_000)));
-    if (arrive) retirerBulleEnRoute(b);
-  }
+  // Un message en route que la base renvoie : sa bulle grise s'efface. Reconnu à son identifiant, jamais à son texte :
+  // deux « Bonne nuit » de suite, le second encore en attente disparaissait avec le premier (31/12).
+  for (const b of bullesEnRoute.slice()) if (shown.some((p) => p.id === b.pid)) retirerBulleEnRoute(b);
   // Remonté lire les anciens : rien ne bouge sous les yeux. Sinon, en bas, sur le dernier.
   const enBas = document.documentElement.scrollHeight - window.innerHeight - window.scrollY < 300;
   const replacer = messagesPoses && !enBas ? garderPlace(list) : null;
@@ -2726,7 +2734,7 @@ function renderMessages(posts) {
   fonduNouveaux(list, cles);
   fonduMesMessages(list, mesCartes);
   $('messages-empty').hidden = shown.length > 0;
-  montrerBullesEnRoute();
+  montrerBullesEnRoute(!replacer);
   if (replacer) replacer();
   else requestAnimationFrame(() => { window.scrollTo(0, document.body.scrollHeight); messagesPoses = page === 'messages'; });
 }
@@ -2814,6 +2822,7 @@ $('form-message').addEventListener('submit', (e) => {
   e.preventDefault();
   const text = $('message-text').value.trim();
   if (!text) {
+    if (performance.now() - montee < 1000 && montee) return; // second toucher d'un double toucher sur « Envoyer »
     // « Envoyer » sans rien d'écrit : sur ordinateur, le champ prend la main ; sur téléphone (pas de clavier tout
     // seul), le champ s'éclaire un instant, comme dans le chat : le toucher a un effet visible (relecture du 07/12).
     const zone = $('message-text');
@@ -2828,8 +2837,8 @@ $('form-message').addEventListener('submit', (e) => {
 // Envoie un message écrit. Le champ est vidé tout de suite : le message s'affiche dans la conversation
 // sans attendre le serveur (réseau lent : sinon le texte reste écrit et donne envie de le renvoyer).
 // Plusieurs messages peuvent être en route en même temps (un message rapide juste après un message
-// écrit) : le bouton reste grisé tant qu'il en reste un.
-let messagesEnRoute = 0;
+// écrit, ou deux écrits à la suite) : le bouton reste utilisable (31/12 : grisé jusqu'à 15 s sur un réseau lent, le
+// message suivant ne partait pas). Le champ vidé tout de suite suffit contre un double toucher.
 // Bulles « en route » : le message apparaît dans la conversation à l'instant où on touche Envoyer,
 // en gris avec « Envoi… », et devient indigo quand la base le renvoie (4 s de vide sinon en 4G,
 // relecture du 28/10). Sans réseau, la bulle reste avec « En attente de réseau ».
@@ -2876,7 +2885,7 @@ function poubelleEnAttente(bulle, id) {
   });
   foot.prepend(del);
 }
-function montrerBullesEnRoute() {
+function montrerBullesEnRoute(descendre = true) {
   const list = $('messages');
   list.querySelectorAll('.en-route').forEach((e) => e.remove());
   const ici = bullesEnRoute.filter((b) => b.fid === session.fid); // celles d'une autre famille attendent la leur
@@ -2884,7 +2893,8 @@ function montrerBullesEnRoute() {
   list.append(...ici.map((b) => b.li));
   for (const b of ici) if (b.li.__fondu != null) fonduDepuis(b.li, b.li.__fondu);
   $('messages-empty').hidden = true;
-  requestAnimationFrame(() => window.scrollTo(0, document.body.scrollHeight));
+  // Remonté lire les anciens pendant qu'un message attend le réseau : la page ne redescend pas toute seule.
+  if (descendre) requestAnimationFrame(() => window.scrollTo(0, document.body.scrollHeight));
 }
 // Messages encore en attente sur ce téléphone (31/12) : appli fermée puis rouverte sans réseau, ils n'étaient plus dans
 // la liste et semblaient perdus. Leur carte revient, avec sa corbeille ; elle s'en va quand il ne reste rien à envoyer.
@@ -2892,6 +2902,8 @@ const etatEnAttente = () => (!abonnementOk(session.family) ? 'En attente' : hors
 function bullesGardees(attente) {
   for (const b of bullesEnRoute.slice()) if (b.gardee && b.fid === session.fid && !attente.some((x) => x.pid === b.pid)) retirerBulleEnRoute(b);
   if (page !== 'messages') return;
+  // Le réseau est revenu mais l'envoi attend encore : « En attente de réseau » n'est plus vrai.
+  for (const b of bullesEnRoute) if (b.gardee && b.fid === session.fid) b.li.querySelector('.msg-etat').lastChild.data = etatEnAttente();
   let plus = false;
   for (const item of attente) {
     if (item.kind !== 'message' || !item.pid || bullesEnRoute.some((b) => b.pid === item.pid)) continue;
@@ -2930,14 +2942,12 @@ async function verifierLimiteMessages() {
 // Écriture refusée : est-ce la limite du jour ?
 const refusParLimite = async (err) => err?.code === 'permission-denied' && verifierLimiteMessages();
 
-async function envoyerMessage(text) {
+// toutPret : message rapide ; ce qui était en train d'être écrit reste dans le champ (31/12 : il était effacé).
+async function envoyerMessage(text, toutPret = false) {
   if (paused()) return;
   if (finLimiteMessages && finLimiteMessages > new Date()) { montrerLimiteMessages(finLimiteMessages); return; }
-  messagesEnRoute++;
-  $('btn-message').disabled = true;
   const item = { kind: 'message', text, author: { authorUid: session.uid, authorName: session.member.name }, pid: nouvelIdEnvoi() };
-  $('message-text').value = '';
-  updateCount();
+  if (!toutPret) { $('message-text').value = ''; updateCount(); }
   const bulle = { text, li: bulleEnRoute(text, 'Envoi…'), depuis: Date.now(), fid: session.fid, pid: item.pid };
   bullesEnRoute.push(bulle);
   montee = performance.now();
@@ -2970,15 +2980,13 @@ async function envoyerMessage(text) {
     if (await refusParLimite(err)) {
       await oublierEnvoi(item);
       retirerBulleEnRoute(bulle);
-      if (!$('message-text').value) { $('message-text').value = text; updateCount(); }
+      if (!toutPret && !$('message-text').value) { $('message-text').value = text; updateCount(); }
       return;
     }
     console.warn('Message mis en attente', err);
     bulle.li.querySelector('.msg-etat').textContent = etatEnAttente();
     const id = await queue(item);
     if (id != null) { poubelleEnAttente(bulle, id); bulle.gardee = true; }
-  } finally {
-    if (--messagesEnRoute === 0) $('btn-message').disabled = false;
   }
 }
 
@@ -3700,7 +3708,7 @@ document.addEventListener('visibilitychange', () => {
 document.querySelectorAll('.quick-msg').forEach((b) => b.addEventListener('click', () => {
   if (Date.now() - (b.dernier || 0) < 2000) return;
   b.dernier = Date.now();
-  sansAttendre(b, envoyerMessage(b.textContent));
+  sansAttendre(b, envoyerMessage(b.textContent, true));
 }));
 
 // ---------- Ajouter une photo ou une vidéo ----------

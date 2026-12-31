@@ -269,6 +269,19 @@ export function barreReactions(carte, actuel, actions = []) {
       placer(grille);
       grille.querySelector('.reac-emoji')?.focus({ preventScroll: true });
     });
+    // Le menu sous la carte ; la pilule d'emojis y est déjà (pas la place au-dessus) : le menu passe sous elle. Trop bas
+    // pour l'écran : les deux remontent ensemble, jamais l'un sur l'autre (31/12 : le menu cachait les emojis).
+    const placerMenu = () => {
+      if (!menu || menu.hidden) return;
+      const h = menu.offsetHeight;
+      const bas = (window.visualViewport?.height || innerHeight) - 12;
+      const b = { haut: parseFloat(barre.style.top), h: barre.offsetHeight };
+      const sousCarte = Math.min(rect.bottom + 10, bas - h);
+      const top = sousCarte < b.haut + b.h + 10 ? Math.min(b.haut + b.h + 10, bas - h) : sousCarte;
+      if (top < b.haut + b.h + 10) barre.style.top = `${Math.round(Math.max(12, top - 10 - b.h))}px`;
+      menu.style.top = `${Math.round(top)}px`;
+      menu.style.left = `${Math.round(Math.max(8, Math.min(rect.left + rect.width - menu.offsetWidth, innerWidth - menu.offsetWidth - 8)))}px`;
+    };
     // Si la page bouge quand même (le téléphone avait déjà commencé à défiler), la copie suit la carte : jamais la même
     // photo deux fois, décalée, l'une derrière l'autre (Tanguy, 22/12).
     const suivre = () => {
@@ -276,6 +289,7 @@ export function barreReactions(carte, actuel, actions = []) {
       rect = placeCarte();
       Object.assign(copie.style, { top: `${rect.top}px`, left: `${rect.left}px` });
       placer(barre.hidden ? grille : barre);
+      placerMenu();
     };
     document.addEventListener('scroll', suivre, { capture: true, passive: true });
     voile.addEventListener('click', (e) => { if (e.target === voile || e.target === copie || copie.contains(e.target)) fermer(); });
@@ -283,13 +297,7 @@ export function barreReactions(carte, actuel, actions = []) {
     const relacher = garderOuverte(fermer);
     document.body.append(voile);
     placer(barre);
-    if (menu) {
-      // Sous la carte ; sans la place, en bas de l'écran (la carte reste visible au-dessus).
-      const h = menu.offsetHeight;
-      const bas = (window.visualViewport?.height || innerHeight) - 12;
-      menu.style.top = `${Math.round(Math.min(rect.bottom + 10, bas - h))}px`;
-      menu.style.left = `${Math.round(Math.max(8, Math.min(rect.left + rect.width - menu.offsetWidth, innerWidth - menu.offsetWidth - 8)))}px`;
-    }
+    placerMenu();
     barre.querySelector(actuel ? '.reac-emoji.mien' : '.reac-emoji')?.focus({ preventScroll: true });
   });
 }
