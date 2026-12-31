@@ -1628,8 +1628,8 @@ function carteFamille(f) {
       const bloc = blocImpaye({ statut: abo, graceJusqua: g.graceJusqua, suspenduLe: g.suspenduLe || (abo === 'suspendu' ? g.majLe : null), resiliationLe: g.resiliationLe,
         payeur: c.nom, telephone: c.telephone, email: c.email,
         stripe: c.stripeCustomerId ? `https://dashboard.stripe.com/customers/${encodeURIComponent(c.stripeCustomerId)}` : null });
-      // Page de l'admin : lien simple, sans flèche de lien extérieur (regard neuf 31/12).
-      if (c.id) bloc.querySelector('.boutons-impaye')?.append(Object.assign(document.createElement('a'), { href: `#commande/${encodeURIComponent(c.id)}`, className: 'secondary small-btn', textContent: 'Ouvrir la commande' }));
+      // Page de l'admin, dans le même onglet : un bouton qui va à la commande, pas un lien d'alerte (regard neuf 31/12).
+      if (c.id) bloc.querySelector('.boutons-impaye')?.append(Object.assign(document.createElement('button'), { type: 'button', className: 'secondary small-btn', textContent: 'Ouvrir la commande', onclick: () => { location.hash = `#commande/${encodeURIComponent(c.id)}`; } }));
       placeImpaye.replaceChildren(bloc);
       placeImpaye.hidden = false;
     });
@@ -1659,7 +1659,7 @@ function carteFamille(f) {
   const infos = [
     ['Code de la famille', f.code ? `${f.code.slice(0, 4)}-${f.code.slice(4)}` : '–'],
     ['Version de Papote', f.version || '–'],
-    ['Créée le', toDate(f.createdAt) ? toDate(f.createdAt).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' }) : '–'],
+    ['Créée le', toDate(f.createdAt) ? toDate(f.createdAt).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' }).replace(/(^| )1 /, '$11er ') : '–'],
   ];
   // Luminosité : touchée, la ligne ouvre la liste de 40 à 100 %. La tablette la prend tout de suite (rev).
   const lumActuelle = Number.isInteger(f.luminosite) && f.luminosite >= 40 && f.luminosite <= 100 ? f.luminosite : null;
