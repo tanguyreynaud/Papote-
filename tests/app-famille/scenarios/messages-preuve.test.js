@@ -61,14 +61,16 @@ async function repondre(t, libelle) {
   const fenetre = await t.page.locator('.dialog-back:not(.closing)', { has: t.page.locator('button', { hasText: libelle }) }).first().elementHandle();
   await t.page.waitForFunction(() => performance.now() - (window.__dernierToucher ?? -Infinity) >= 520, null, { timeout: 2000 });
   await t.page.locator('.dialog-back:not(.closing) .dialog button', { hasText: libelle }).first().click();
-  await fenetre.waitForElementState('hidden');
+  // Partie, ou la même fenêtre attend ou dit le résultat (29/12 : question, attente et réponse au même endroit).
+  await t.page.waitForFunction((f) => !f.isConnected || f.classList.contains('closing')
+    || !!f.querySelector('.dialog[aria-busy=true], .dialog-fait, .dialog-sobre, .dialog-rate') || f.matches('.dialog-fait, .dialog-sobre, .dialog-rate'), fenetre);
 }
 
 const membre = (t, prenom) => t.page.click(`button[aria-label="Actions pour ${prenom}"]`);
 const reglage = async (t, carte, remplir) => {
   await t.page.click(`#${carte} .setting-modify`);
   await remplir();
-  await t.page.click(`#${carte} .setting-edit button[type=submit]`);
+  await t.page.click(`[data-reglage="${carte}"] button[type=submit]`);
 };
 // Retour à l'accueil d'où que l'on soit (page ouverte par une autre : deux flèches à toucher).
 async function accueil(t) {
@@ -103,7 +105,7 @@ const GESTES = [
     faire: async (t) => { await t.page.fill('#invite-email', 'marc@exemple.fr'); await t.page.locator('#invite-email').press('Enter'); await repondre(t, 'Inviter'); },
     fait: async (f) => (await g.liste(`families/${f.fid}/invitations`)).some((i) => i.email === 'marc@exemple.fr') },
   { nom: 'Supprimer un rappel', aller: (t) => g.ouvrirTuile(t, 'agenda'), dit: /Rappel supprimé/,
-    faire: async (t) => { await t.page.click('button[aria-label="Supprimer ce rappel"]'); await repondre(t, 'Supprimer'); },
+    faire: async (t) => { await t.page.click('#reminders .member-more'); await repondre(t, 'Supprimer'); await t.page.locator('.dialog', { hasText: 'Supprimer le rappel' }).waitFor(); await repondre(t, 'Supprimer'); },
     fait: async (f) => !(await g.liste(`families/${f.fid}/reminders`)).length },
   { nom: 'Retirer Paul', aller: g.ouvrirFamille, dit: /ne fait plus partie/,
     faire: async (t) => { await membre(t, 'Paul'); await repondre(t, 'Retirer de la famille'); await repondre(t, 'Retirer'); },
@@ -133,7 +135,7 @@ async function preparer(avant = async () => {}) {
 async function banc_photo() { const p = await g.photo({ texte: 'Plage' }); return typeof p === 'string' ? fs.readFileSync(p) : p.buffer || p; }
 
 // Ce que l'appli répond quand rien n'est fait.
-const REPONSE = /Réessayer|n'a pas pu|a échoué|Pas de réseau/i;
+const REPONSE = /Réessayer|Pas enregistré|n'a pas pu|a échoué|Pas de réseau/i;
 const BRUIT = /permission|false for '|insufficient|Could not reach|WebChannel|net::|Failed to load resource|access control|Failed to fetch|Load failed|offline|unavailable|internet|hors ligne|Pas de réseau|refus|Unexpected state|INTERNAL|failed-precondition/i;
 
 for (const [mode, couper] of [

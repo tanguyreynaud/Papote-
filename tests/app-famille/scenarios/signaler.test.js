@@ -65,7 +65,7 @@ test('Appli : signaler quelqu\'un depuis « ⋮ » (réseau coupé puis « Rées
 
   // Navigateur : ni « ⋮ » pour un simple proche, ni « Signaler ».
   await g.ouvrirFamille(paul);
-  assert.strictEqual(await paul.page.locator('.member-more').count(), 0, 'navigateur : rien de neuf');
+  assert.strictEqual(await paul.page.locator('li.member-row .member-more').count(), 0, 'navigateur : rien de neuf');
 
   await dansLAppliAndroid(paul);
   const reglage = { coupe: true };

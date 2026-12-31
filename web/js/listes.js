@@ -360,16 +360,19 @@ function deuxListes(champ, classe, { lire, ecrire, gauche, droite }) {
   maj();
 }
 
+// champ.min (« 14:25 ») : les heures d'avant ne sont pas proposées (rappel d'aujourd'hui, agenda.js, Tanguy 31/12).
 function habillerHeure(champ) {
   const pas = 5;
+  const min = () => (/^\d{2}:\d{2}$/.test(champ.min) ? champ.min.split(':').map(Number) : [0, 0]);
   deuxListes(champ, 'heure-papote', {
     lire: (v) => { const m = /^(\d{2}):(\d{2})/.exec(v); return m ? [Number(m[1]), Number(m[2])] : null; },
-    ecrire: ([h, m]) => `${deux(h)}:${deux(m)}`,
-    gauche: { nom: 'heure', vide: 'Heure', label: (h) => `${h} h`, choix: () => Array.from({ length: 24 }, (_, h) => h), defaut: () => 9 },
+    ecrire: ([h, m]) => { const v = `${deux(h)}:${deux(m)}`; return champ.min && v < champ.min ? champ.min : v; },
+    gauche: { nom: 'heure', vide: 'Heure', label: (h) => `${h} h`, choix: () => Array.from({ length: 24 }, (_, h) => h).filter((h) => h >= min()[0]), defaut: () => 9 },
     droite: {
       nom: 'minutes', vide: 'Min', label: (m) => deux(m), defaut: () => 0,
       // De 5 en 5 ; une heure déjà enregistrée à la minute près (09:07) garde sa minute dans la liste.
-      choix: (v) => [...new Set([...Array.from({ length: 60 / pas }, (_, i) => i * pas), ...(v ? [v[1]] : [])])].sort((x, y) => x - y),
+      choix: (v) => [...new Set([...Array.from({ length: 60 / pas }, (_, i) => i * pas), ...(v ? [v[1]] : [])])].sort((x, y) => x - y)
+        .filter((m) => !v || v[0] !== min()[0] || m >= min()[1]),
     },
   });
 }

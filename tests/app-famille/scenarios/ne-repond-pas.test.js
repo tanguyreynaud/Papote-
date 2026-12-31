@@ -19,8 +19,7 @@ test('Code SMS : OVH refuse l\'envoi → « Ce n\'est pas votre faute » + Rées
   const fiche = (await banc.s.db.collection(`families/${fid}/members`).get()).docs.find((d) => d.get('email') === 'julie-sms@exemple.fr');
   await julie.page.evaluate(() => localStorage.setItem('papote.telephone', 'aucun'));
   await fiche.ref.update({ telephone: '' });
-  await julie.page.reload();
-  await g.attendreVue(julie, 'view-home');
+  await g.rechargerAccueil(julie);
   await julie.page.waitForFunction(() => document.querySelector('#tile-phone')?.dataset.sansNumero === '1');
   await julie.page.click('#tile-phone');
   await fenetre(julie).filter({ hasText: 'Votre numéro de portable' }).waitFor();

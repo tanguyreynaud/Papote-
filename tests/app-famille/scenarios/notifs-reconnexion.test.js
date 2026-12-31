@@ -77,8 +77,7 @@ test('Notifications vues : toujours vues après déconnexion et reconnexion, et 
   assert.strictEqual(await badge(julie), null, 'déjà vues avant la déconnexion : badge vide à la reconnexion');
 
   // Page rechargée : toujours vide.
-  await julie.page.reload();
-  await g.attendreVue(julie, 'view-home');
+  await g.rechargerAccueil(julie);
   await notifsArrivees(julie, ['Merci ma chérie']);
   assert.strictEqual(await badge(julie), null, 'badge vide après rechargement');
 
@@ -192,8 +191,7 @@ test('Cloche : « Mamie a vu » et rappels confirmés ne comptent pas dans le ch
   assert.strictEqual(await julie.page.locator('#notifs li', { hasText: /Vous avez écrit|Julie a appelé/ }).count(), 0, 'lignes inutiles retirées');
   assert.strictEqual(await badge(julie), '2', 'seuls les deux appels des autres comptent');
   await voirLesNotifs(julie);
-  await julie.page.reload();
-  await g.attendreVue(julie, 'view-home');
+  await g.rechargerAccueil(julie);
   await notifsArrivees(julie, ['a confirmé le rappel « Pharmacie »']);
   assert.strictEqual(await badge(julie), null, 'toujours rien après rechargement');
 
@@ -241,8 +239,7 @@ test('Cloche : ce qui a été vu dans Messages n\'est plus compté, même après
   await g.attendreVue(julie, 'view-home');
   await notifsArrivees(julie, ['Il fait beau ici']);
   assert.strictEqual(await badge(julie), null, 'vues dans Messages : plus de chiffre');
-  await julie.page.reload();
-  await g.attendreVue(julie, 'view-home');
+  await g.rechargerAccueil(julie);
   await notifsArrivees(julie, ['Merci ma chérie', 'Il fait beau ici']);
   assert.strictEqual(await badge(julie), null, 'toujours rien après rechargement');
   await reponseDeMamie(fid, tab, 'Bisous');
@@ -270,8 +267,7 @@ test('Cloche : vue une fois, elle reste vide après rechargement même si la fic
   await voirLesNotifs(julie);
   await julie.page.waitForTimeout(1500);
   assert.strictEqual((await s.lire(`families/${fid}/members/${uid}`)).notifsVues.toMillis(), premier, 'la fiche n\'a pas été écrite');
-  await julie.page.reload();
-  await g.attendreVue(julie, 'view-home');
+  await g.rechargerAccueil(julie);
   await notifsArrivees(julie, ['Merci ma chérie', 'Il fait beau ici']);
   assert.strictEqual(await badge(julie), null, 'déjà vues : pas de chiffre après rechargement');
   await reponseDeMamie(fid, tab, 'Bisous');

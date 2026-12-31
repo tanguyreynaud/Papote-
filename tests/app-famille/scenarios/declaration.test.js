@@ -336,7 +336,12 @@ test('admin : la déclaration arrive complète (tablette, réponses, photos qui 
   // La photo s'affiche et s'ouvre en grand.
   await fiche.locator('.decl-photo img').waitFor({ state: 'visible' });
   await fiche.locator('.decl-photo').click();
-  await g.attendreBase(async () => ouvertes.length === 1, 'photo ouverte dans un onglet');
+  // Ouverte dans l'admin (visionneuse, 29/12), plus dans un autre onglet.
+  const vue = adm.page.locator('dialog.visionneuse[open] img.visionneuse-image');
+  await vue.waitFor({ state: 'visible', timeout: 10_000 });
+  assert.strictEqual(ouvertes.length, 0, 'aucun onglet en plus');
+  await adm.page.locator('dialog.visionneuse[open] .visionneuse-fermer').click();
+  await adm.page.locator('dialog.visionneuse[open]').waitFor({ state: 'detached', timeout: 5000 }).catch(() => {});
 
   // Double clic sur « Marquer traitée » : un seul appel, rangée dans « Déjà traitées ».
   const avant = banc.appels.filter((x) => x.nom === 'gestionDeclarations' && x.data.action === 'traiter').length;

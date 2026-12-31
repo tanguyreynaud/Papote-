@@ -76,16 +76,16 @@ test('Style Papote : aucune liste standard du téléphone visible ; une liste Pa
     .map((s) => s.id || s.name));
   assert.deepStrictEqual(nus, []);
   // Le bouton montre la valeur, la liste s'ouvre juste sous lui (pas de fenêtre), et le choix s'enregistre comme avant.
-  const bouton = julie.page.locator('#alerte-pas-vue-card .liste-papote');
+  const bouton = julie.page.locator('[data-reglage="alerte-pas-vue-card"] .liste-papote');
   assert.strictEqual((await bouton.innerText()).trim(), '5 jours'); // 5 jours par défaut (Tanguy, 21/11)
   await bouton.click();
   const menu = julie.page.locator('.liste-papote-menu');
   await menu.waitFor();
-  assert.strictEqual(await julie.page.locator('.dialog-back:not(.closing)').count(), 0, 'aucune fenêtre');
+  assert.strictEqual(await julie.page.locator('.dialog-back:not(.closing)').count(), 1, 'aucune autre fenêtre que le réglage');
   assert.deepStrictEqual(await menu.locator('.liste-papote-choix').allInnerTexts(), ['1 jour', '2 jours', '3 jours', '4 jours', '5 jours']);
   assert.strictEqual((await menu.locator('[aria-selected="true"]').innerText()).trim(), '5 jours');
   const place = await julie.page.evaluate(() => {
-    const b = document.querySelector('#alerte-pas-vue-card .liste-papote').getBoundingClientRect();
+    const b = document.querySelector('[data-reglage="alerte-pas-vue-card"] .liste-papote').getBoundingClientRect();
     const m = document.querySelector('.liste-papote-menu').getBoundingClientRect();
     return { dessous: Math.round(m.top - b.bottom), gauche: Math.round(m.left - b.left), large: Math.round(m.width - b.width), bas: Math.round(window.innerHeight - m.bottom) };
   });
@@ -93,13 +93,13 @@ test('Style Papote : aucune liste standard du téléphone visible ; une liste Pa
   await menu.getByRole('option', { name: '2 jours' }).click();
   await menu.waitFor({ state: 'detached' });
   assert.strictEqual((await bouton.innerText()).trim(), '2 jours');
-  await julie.page.click('#alerte-pas-vue-card button[type=submit]');
+  await julie.page.click('[data-reglage="alerte-pas-vue-card"] button[type=submit]');
   await g.attendreBase(async () => (await g.lire(`families/${fid}`)).alertePasVueJours === 2, 'alerte après 2 jours enregistrée');
   // Toucher à côté referme sans rien changer ; toucher le bouton une 2e fois aussi.
   await julie.page.click('#alerte-pas-vue-card .setting-modify');
   await bouton.click();
   await menu.waitFor();
-  await julie.page.locator('#alerte-pas-vue-card h2').click();
+  await julie.page.locator('.dialog-reglage .dialog-title').click();
   await menu.waitFor({ state: 'detached' });
   await bouton.click();
   await menu.waitFor();

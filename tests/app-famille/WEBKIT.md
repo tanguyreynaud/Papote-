@@ -125,13 +125,18 @@ n'a pas de cible de partage web et l'app Android n'existe pas sur iPhone
 Raison : appui long : le WebKit de Playwright n'a pas de vrai doigt (pas de CDP) ; le doigt simulé (pointer/touch)
 n'engendre aucun clic, donc « au plus une page » est vérifié mais pas « la page s'ouvre »
 
-### premiere-visite (3 essais sur 3)
+### premiere-visite (4 essais sur 4)
 
 - `une seule visite, puis plus de réseau : l'appli se rouvre quand même (rien ne manque dans la copie gardée)`
 - `première connexion avec le service worker actif : « Envoyer une photo » marche du premier coup ; appli rouverte sans réseau : l'accueil est là`
 - `première ouverture après une publication, réseau lent : ancienne page et scripts neufs, l'appli s'ouvre`
+- `première ouverture après une grosse publication, réseau lent : la page d'avant laisse la place à la nouvelle`
 
 Raison : service worker : le WebKit de Playwright ne laisse pas le banc servir Firebase aux requêtes du service worker (elles partiraient sur internet) ; la copie hors ligne est donc jouée dans Chromium seulement, et contrôlée sans navigateur par tests/copie-hors-ligne.test.js
+
+- `première ouverture après une grosse publication, réseau lent : la page d'avant laisse la place à la nouvelle`
+
+Raison : service worker : voir le premier essai
 
 ### appels (2 essais sur 9)
 
@@ -194,3 +199,12 @@ Raison : appui long puis doigt qui glisse : le WebKit de Playwright n'a pas de v
 - `Réglages touché pendant que la liste des photos défile encore : ouvert au premier toucher, une fois`
 
 Raison : toucher qui arrête une liste lancée : le WebKit de Playwright n'a pas de vrai doigt (pas de CDP), la liste ne se lance pas ; à refaire sur un vrai iPhone
+
+### fichiers-appli-android (3 essais sur 3), video-appli-android (1 essai sur 1)
+
+- `appli Android à jour : la photo et le numéro de la tablette sont vraiment rangés dans le téléphone`
+- `appli Android d'avant : la photo s'ouvre dans le navigateur, jamais « Enregistré » pour rien`
+- `fichiers donnés par l'appli Android : le service worker les laisse passer`
+- `appli Android : fenêtre refermée pendant la préparation, la vidéo est là au retour, même appli fermée`
+
+Raison : Fichiers de l'appli Android (WebView) : cette appli n'existe pas sur iPhone, qui a la sienne (Telechargements.swift)

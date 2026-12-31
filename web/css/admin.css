@@ -43,10 +43,14 @@
 .contenu { padding: 24px 32px 48px; max-width: 1200px; width: 100%; }
 .contenu-tete { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-bottom: 16px; }
 .contenu-tete h1 { margin: 0; font-size: 28px; font-weight: 800; flex: 1; min-width: 180px; }
-.contenu-tete .periode { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-.contenu-tete .periode select, .contenu-tete .periode .liste-papote, .contenu-tete .periode input { width: auto; margin: 0; padding: 8px 12px; font-size: 15px; }
-.contenu-tete .periode label { display: flex; align-items: center; gap: 6px; margin: 0; font-weight: 400; font-size: 15px; }
-.etat-periode { margin: -8px 0 14px; }
+.periode-compta { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.periode-compta select, .periode-compta .liste-papote, .periode-compta input { width: auto; margin: 0; padding: 8px 12px; font-size: 15px; }
+.periode-compta label { display: flex; align-items: center; gap: 6px; margin: 0; font-weight: 400; font-size: 15px; }
+.periode-compta { margin: 0 0 6px; }
+.etat-periode { margin: 0 0 14px; }
+/* Déclarations : ses trimestres à elle, pas la période des chiffres. */
+[data-panneau="compta"][data-onglet-actif="impots"] .periode-compta,
+[data-panneau="compta"][data-onglet-actif="impots"] .etat-periode { display: none !important; }
 
 /* Bouton menu (☰) : seulement sur téléphone. */
 .nav-menu { display: none; }

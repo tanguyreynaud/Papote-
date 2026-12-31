@@ -99,21 +99,12 @@ test('Session perdue : « Je n\'ai pas de numéro » n\'est pas redemandé', asy
   const { code } = await g.lire(`families/${fid}`);
   const marc = await banc.telephone('Marc');
   await g.seConnecter(marc, 'marc@exemple.fr', `?code=${code}`);
-  await g.attendreVue(marc, 'view-moi');
-  await marc.page.fill('#moi-prenom', 'Marc');
-  await marc.page.click('#form-moi .genre-btn[data-genre="homme"]');
-  await marc.page.setInputFiles('#moi-in', await g.photo({ largeur: 600, hauteur: 600, texte: 'Marc' }));
-  await marc.page.locator('#moi-photo').waitFor({ state: 'visible' });
-  await marc.page.selectOption('#moi-jour', '3');
-  await marc.page.selectOption('#moi-mois', '4');
-  await marc.page.selectOption('#moi-annee', '1990');
-  await marc.page.click('#form-moi button[type=submit]');
-  await g.repondre(marc, 'Continuer'); // « Continuer sans numéro ? » (17/12)
+  await g.remplirMoi(marc, { prenom: 'Marc', genre: 'homme', tel: '' }); // « Je n'en ai pas », « Continuer sans numéro ? »
   await g.attendreVue(marc, 'view-join');
   await marc.page.click('#form-join button[type=submit]');
   await g.attendreVue(marc, 'view-pending');
   await g.ouvrirCarte(julie, '#badges-liste > .join-card:has-text("Marc")');
-  await g.repondre(julie, 'Accepter');
+  await g.repondre(julie, 'Accepter', { fait: 'a rejoint la famille' });
   await g.attendreVue(marc, 'view-home', 30_000);
 
   const marc2 = await reconnecter('Marc, téléphone vidé', 'marc@exemple.fr');
@@ -133,7 +124,7 @@ test('Session perdue : photo de profil retirée, pas redemandée', async () => {
   if (!(await lea.page.locator('#face-remove').isVisible())) await lea.page.click('#my-name-card .setting-modify');
   await lea.page.click('#face-remove');
   // Retirée de l'aperçu, écrite au toucher de « Enregistrer » (Tanguy, 14/12).
-  await lea.page.click('#my-name-card .setting-edit button[type=submit]');
+  await lea.page.click('[data-reglage="my-name-card"] button[type=submit]');
   await g.attendreBase(async () => !(await g.liste(`families/${fid}/members`)).find((m) => m.email === 'lea@exemple.fr').face, 'photo retirée');
 
   const lea2 = await reconnecter('Léa, téléphone vidé', 'lea@exemple.fr');
@@ -161,8 +152,8 @@ test('iPhone, appli installée sur l\'écran d\'accueil, secours sans code : le 
   await p.fill('#login-email', 'paul@exemple.fr');
   await p.click('#btn-email');
   await p.locator('#email-sent').waitFor({ state: 'visible' });
-  assert.match(await p.locator('#email-sent').innerText(), /parti à\s+paul@exemple\.fr/);
-  assert.doesNotMatch(await p.locator('#email-sent').innerText(), /touchez/, 'dans l\'appli installée on ne dit pas de toucher le lien');
+  assert.match(await p.locator('#view-login').innerText(), /parti à\s+paul@exemple\.fr/);
+  assert.doesNotMatch(await p.locator('#email-sent-texte').innerText(), /touchez/, 'dans l\'appli installée on ne dit pas de toucher le lien');
   await p.locator('#form-paste-link').waitFor({ state: 'visible' });
   await g.verifierLargeur(appli, 'connexion, lien à coller');
   const lien = await lienDuMail('paul@exemple.fr', avant);
@@ -219,7 +210,7 @@ test('iPhone : lien demandé dans l\'appli installée mais ouvert dans Safari ja
   await g.attendreVue(safari, 'view-link-email');
   // Le navigateur ne se connecte pas à la place de l'appli, et ne redemande pas l'adresse (03/12).
   await safari.page.locator('#link-appli').waitFor({ state: 'visible' });
-  assert.match(await safari.page.locator('#form-link-email').innerText(), /Encore une étape/);
+  assert.match(await safari.page.locator('#form-link-email').innerText(), /Encore\s*une\s*étape/);
   assert.ok(await safari.page.locator('#link-email').isHidden(), 'pas d\'adresse à retaper');
   assert.ok(await safari.page.locator('#link-ios').isHidden(), 'un seul bouton pour copier');
   await g.verifierLargeur(safari, 'Encore une étape, sur iPhone');
@@ -259,7 +250,7 @@ test('iPhone, appli installée sur l\'écran d\'accueil : le code à 6 chiffres 
   await p.fill('#login-email', 'paul@exemple.fr');
   await p.click('#btn-email');
   await g.attendreVue(appli, 'view-code');
-  assert.match(await p.locator('#view-code').innerText(), /Entrez votre code\s+Envoyé à paul@exemple\.fr/);
+  assert.match(await p.locator('#view-code').innerText(), /Votre\s*code\s+[\s\S]*paul@exemple\.fr/);
   await g.verifierLargeur(appli, 'page du code, sur iPhone');
   const code = g.codeRecu('paul@exemple.fr');
   assert.match(code, /^\d{6}$/, 'l\'e-mail porte le code dans son objet');
@@ -283,18 +274,18 @@ test('Nouveau téléphone, appli ouverte par un lien : le petit guide ne s\'ouvr
   await g.ouvrir(julie, `?famille=${fid}&envoyer=photo`);
   await julie.page.locator('#sheet-post').waitFor({ state: 'visible' });
   await julie.page.waitForTimeout(1500);
-  assert.strictEqual(await julie.page.locator('.guide-back').count(), 0, 'pas de guide par-dessus l\'envoi d\'une photo');
-  // Retour du mandat SEPA : le message « C'est noté », seul.
+  assert.strictEqual(await julie.page.locator('.guide-back, .premier').count(), 0, 'pas de guide par-dessus l\'envoi d\'une photo');
+  // Retour du mandat SEPA : le message « C'est fait », seul.
   await guidePasVu();
   await g.ouvrir(julie, '?sepa=ok');
   await julie.page.locator('.dialog-back:not(.closing) .dialog').waitFor({ state: 'visible' });
   await julie.page.waitForTimeout(1500);
-  assert.strictEqual(await julie.page.locator('.guide-back').count(), 0, 'pas de guide par-dessus « C\'est noté »');
+  assert.strictEqual(await julie.page.locator('.guide-back, .premier').count(), 0, 'pas de guide par-dessus « C\'est fait »');
   // Ouverture suivante, sans lien : le guide vient, et se ferme comme d'habitude.
   await g.ouvrir(julie);
-  await julie.page.locator('.guide-back').waitFor({ state: 'visible' });
-  await julie.page.click('.guide-back .guide-skip');
-  await julie.page.locator('.guide-back').waitFor({ state: 'detached' });
+  await julie.page.locator('#sheet-post.premier').waitFor({ state: 'visible' });
+  await julie.page.click('#premier-tard');
+  await julie.page.locator('#sheet-post').waitFor({ state: 'hidden' });
 });
 
 // Vrai iPhone, 03/12 : « Une photo pour Mamie ? » touchée alors que la famille n'a pas d'abonnement. L'envoi ne

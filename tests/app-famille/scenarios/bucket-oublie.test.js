@@ -14,8 +14,7 @@ test('Réglage gardé sans bucket : relu, les photos partent vers le bucket euro
   const { fid } = await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie' });
   const p = julie.page;
   await p.evaluate(() => localStorage.setItem('papote.base', JSON.stringify({ database: 'europe', bucket: null })));
-  await p.reload();
-  await g.attendreVue(julie, 'view-home');
+  await g.rechargerAccueil(julie);
   assert.deepStrictEqual(await p.evaluate(() => JSON.parse(localStorage.getItem('papote.base'))), { database: 'europe', bucket: 'papote-famille-eu' }, 'bucket retrouvé et gardé');
   await g.ouvrirTuile(julie, 'photos');
   await p.click('.fab[data-add="photo"]');

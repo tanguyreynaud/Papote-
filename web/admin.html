@@ -13,6 +13,9 @@
   <!-- « Papote Admin » installable (23/12). Pas sur app.mapapote.fr : l'appli des familles y couvre tout le site (portée
        « / »), Chrome confondrait les deux. L'autre adresse du même hébergement sert à l'admin. Aucun service worker ici. -->
   <script>
+    // Déjà connecté sur cet appareil (29/12, Tanguy : « quand ça refresh ça lance carrement l'icône en gros ») : la page
+    // revient tout de suite, sans l'écran d'ouverture ; il reste pour la première ouverture et la connexion.
+    try { if (localStorage.getItem('papote-admin-deja')) document.documentElement.classList.add('deja'); } catch (e) { /* privé */ }
     if (!/(^|\.)mapapote\.fr$/.test(location.hostname)) {
       const lien = document.createElement('link');
       lien.rel = 'manifest';
@@ -24,6 +27,8 @@
        style (1,7 s d'écran blanc sinon en 4G, relecture du 28/10). -->
   <style>
     html, body { margin: 0; background: #fdfaf5; }
+    html.deja .chargement { display: none; }
+    html.deja #dashboard[hidden] { display: grid; }
     .chargement { position: fixed; inset: 0; z-index: 1000; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; background: #fdfaf5; }
     .chargement-logo { width: 96px; height: 96px; }
     .chargement-nom { margin: 0; font-family: 'Bricolage Grotesque', system-ui, sans-serif; font-size: 34px; font-weight: 700; color: #24212f; }
@@ -31,6 +36,10 @@
   <link rel="stylesheet" href="css/famille.css">
   <!-- Modules de l'administration demandés tous d'un coup : sans cette liste, le navigateur ne découvre chaque fichier
        qu'après avoir lu celui qui l'importe (un aller-retour réseau de plus à chaque niveau). -->
+  <!-- Polices chargées tout de suite (29/12) : sinon le texte s'affiche puis change de forme au rechargement. -->
+  <link rel="preload" href="polices/atkinson-400.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="polices/atkinson-700.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="polices/bricolage.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="modulepreload" href="js/admin.js">
   <link rel="modulepreload" href="js/gestion.js">
   <link rel="modulepreload" href="js/dialogue.js">
@@ -44,6 +53,7 @@
   <link rel="modulepreload" href="js/gestion-api.js">
   <link rel="modulepreload" href="js/parcours.js">
   <link rel="modulepreload" href="js/colis.js">
+  <link rel="modulepreload" href="js/liste-attente.js">
   <link rel="modulepreload" href="js/installer-pc.js">
   <link rel="modulepreload" href="js/historique.js">
   <link rel="modulepreload" href="js/validation.js">
@@ -152,20 +162,7 @@
           <input type="search" id="recherche" placeholder="Rechercher" aria-label="Rechercher" autocomplete="off">
           <ul id="resultats" class="resultats" hidden></ul>
         </div>
-        <div class="periode no-print" id="periode" hidden>
-          <select id="p-choix" aria-label="Période">
-            <option value="mois">Ce mois-ci</option>
-            <option value="mois-1">Mois dernier</option>
-            <option value="trimestre">Ce trimestre</option>
-            <option value="annee" selected>Cette année</option>
-            <option value="annee-1">Année dernière</option>
-            <option value="perso">Autre période…</option>
-          </select>
-          <label id="p-du-l" hidden>du <input type="date" id="p-du"></label>
-          <label id="p-au-l" hidden>au <input type="date" id="p-au"></label>
-        </div>
       </header>
-      <p id="p-etat" class="muted small etat-periode" hidden></p>
       <p id="erreur" class="bandeau-erreur" hidden></p>
 
       <!-- ---------- Accueil ---------- -->
@@ -252,6 +249,7 @@
         <div class="onglets no-print onglets-caches" role="tablist">
           <button type="button" data-onglet="liste">Clients</button>
           <button type="button" data-onglet="familles">Familles et tablettes</button>
+          <button type="button" data-onglet="attente">Liste d'attente</button>
           <button type="button" data-onglet="email">E-mail d'information</button>
           <button type="button" data-onglet="declarations">Déclarations <span class="pastille" id="declarations-n" hidden></span></button>
           <button type="button" data-onglet="remarques">Remarques <span class="pastille" id="remarques-n" hidden></span></button>
@@ -300,17 +298,9 @@
           <div id="famille-actions"></div>
         </div>
         </div>
+        <!-- Qui attend une tablette, et l'envoi que Papote fait seul (web/js/liste-attente.js). -->
+        <div data-onglet="attente"><div id="liste-attente"></div></div>
         <div data-onglet="email">
-          <!-- Trois cartes, une par geste (Tanguy 27/11 : la page était floue) : prévenir la liste d'attente, écrire un message, relire les envois. -->
-          <div class="card">
-            <h3>Prévenir la liste d'attente</h3>
-            <p><strong>« Une tablette Papote est disponible ».</strong> À envoyer quand il y a de nouveau du stock. Personne ne le reçoit deux fois.</p>
-            <div class="actions no-print">
-              <button type="button" class="secondary" id="lancement-test">M'envoyer un essai</button>
-              <button type="button" class="primary" id="lancement-envoyer">Envoyer à la liste d'attente</button>
-            </div>
-            <p id="lancement-msg" class="small" hidden></p>
-          </div>
           <div class="card">
             <h3>Écrire un message</h3>
             <form id="f-campagne" class="campagne no-print">
@@ -345,12 +335,14 @@
           <button type="button" data-onglet="sim"><span class="long">Cartes </span>SIM</button>
           <button type="button" data-onglet="accessoires">Accessoires</button>
           <button type="button" data-onglet="emballage">Emballage</button>
+          <button type="button" data-onglet="bureau">Bureau</button>
         </div>
         <div data-onglet="tablettes">
           <p id="alerte-stock-bas" class="bandeau-erreur" hidden></p>
           <div class="barre-liste">
             <div class="filtres no-print" id="filtres-stock" role="group" aria-label="Filtrer les tablettes"></div>
             <span class="espace"></span>
+            <a class="petit-inventaire no-print" href="#inventaire">Faire l'inventaire</a>
             <div class="menu-actions no-print" data-texte="+ Ajouter" data-classe="principal" data-titre="Ajouter des tablettes">
               <button type="button" id="btn-recevoir" data-detail="Il arrive du vendeur : un numéro par boîte">J'ai reçu un colis</button>
               <button type="button" id="btn-installer-pc" data-detail="Branchée à ce PC avec son câble">Installer une tablette</button>
@@ -370,6 +362,7 @@
           <div class="barre-liste">
             <div class="filtres no-print" id="filtres-sim" role="group" aria-label="Filtrer les cartes SIM"></div>
             <span class="espace"></span>
+            <a class="petit-inventaire no-print" href="#inventaire">Faire l'inventaire</a>
             <button type="button" class="primary small-btn no-print" id="btn-sim">+ Ajouter</button>
           </div>
           <select id="filtre-sim" aria-label="Filtrer" hidden><option value="">Toutes sauf résiliées</option></select>
@@ -379,19 +372,26 @@
         </div>
         <div data-onglet="accessoires">
           <div class="barre-liste">
-            <p class="muted small" style="margin:0">Ce qui reste chez la personne : chargeur, support, notice…</p>
             <span class="espace"></span>
+            <a class="petit-inventaire no-print" href="#inventaire">Faire l'inventaire</a>
             <button type="button" class="primary small-btn no-print" id="btn-accessoire">+ Ajouter</button>
           </div>
           <div class="table courte"><table id="t-accessoires"></table></div>
         </div>
         <div data-onglet="emballage">
           <div class="barre-liste">
-            <p class="muted small" style="margin:0">Ce qui sert au colis : cartons, pochettes, étiquettes…</p>
             <span class="espace"></span>
+            <a class="petit-inventaire no-print" href="#inventaire">Faire l'inventaire</a>
             <button type="button" class="primary small-btn no-print" id="btn-emballage">+ Ajouter</button>
           </div>
           <div class="table courte"><table id="t-emballage"></table></div>
+        </div>
+        <div data-onglet="bureau">
+          <div class="barre-liste">
+            <span class="espace"></span>
+            <button type="button" class="primary small-btn no-print" id="btn-bureau">+ Ajouter</button>
+          </div>
+          <div class="table courte"><table id="t-bureau"></table></div>
         </div>
         <a class="lien-inventaire no-print" href="#inventaire">Faire l'inventaire</a>
       </section>
@@ -406,11 +406,10 @@
         <div class="card carte-taches taches-espace no-print" data-taches="Fonctionnement" hidden></div>
         <div class="card taches-espace no-print" id="etat-papote-tel" hidden></div>
         <div class="barre-liste">
-          <p class="muted small" style="margin:0">Notez l'échéance de ce qui se renouvelle à la main : vous êtes prévenu 30 jours avant.</p>
           <span class="espace"></span>
-          <button type="button" class="primary small-btn no-print" id="btn-service">+ Ajouter</button>
+          <button type="button" class="primary no-print" id="btn-service">+ Ajouter</button>
         </div>
-        <div class="table courte"><table id="t-services"></table></div>
+        <div id="l-services" class="services-en-gros"></div>
       </section>
 
       <section data-panneau="service" hidden>
@@ -428,6 +427,21 @@
           <button type="button" data-onglet="depenses">Dépenses</button>
           <button type="button" data-onglet="impots">Déclarations</button>
         </div>
+        <!-- Période des chiffres (Tanguy 28/12 : « pas au bon endroit au-dessus d'À faire ») : sous les onglets, pour
+             Bilan, Recettes et Dépenses ; cachée sur Déclarations, qui a ses propres trimestres. -->
+        <div class="periode periode-compta no-print" id="periode" hidden>
+          <select id="p-choix" aria-label="Période">
+            <option value="mois">Ce mois-ci</option>
+            <option value="mois-1">Mois dernier</option>
+            <option value="trimestre">Ce trimestre</option>
+            <option value="annee" selected>Cette année</option>
+            <option value="annee-1">Année dernière</option>
+            <option value="perso">Autre période…</option>
+          </select>
+          <label id="p-du-l" hidden>du <input type="date" id="p-du"></label>
+          <label id="p-au-l" hidden>au <input type="date" id="p-au"></label>
+        </div>
+        <p id="p-etat" class="muted small etat-periode" hidden></p>
         <div data-onglet="bilan" id="bilan-zone">
           <!-- Téléphone (25/12) : le mois en 3 chiffres ; le reste du bilan sous « Voir le détail ». -->
           <div class="card compta-mois" id="compta-mois"></div>
@@ -467,13 +481,8 @@
             </div>
           </div>
           <details class="card repli bilan-detail" id="rentabilite">
-            <summary><h2>Rentabilité d'un abonné</h2><span class="badge" id="rentabilite-resume"></span></summary>
-            <details class="aide-repliee"><summary>Comment c'est calculé ?</summary>
-              <p class="muted small">Par abonné : ce qui reste chaque mois après frais Stripe et forfait SIM, avant l'impôt sur les sociétés ; ce que coûte un nouveau client au départ (matériel, colis, envoi et retour, moins la mise en service) ; et en combien de mois il est remboursé.</p>
-            </details>
-            <div class="table cartes" tabindex="0"><table id="t-rentabilite"></table></div>
-            <h3>Contenu du colis</h3>
-            <div id="rentabilite-colis"></div>
+            <summary><h2>Rentabilité</h2><span class="badge" id="rentabilite-resume"></span></summary>
+            <div id="rentabilite-corps"></div>
           </details>
         </div>
         <div data-onglet="factures">
@@ -729,6 +738,7 @@
             <li><p><strong>Verrouillez-la à distance.</strong> Ouvrez la tablette (menu Matériel), bouton « Actions », puis « Verrouiller (perdue ou volée) » (il faut retaper son n° de série). Plus rien ne répond dessus ; les photos et données de la famille restent gardées. Si elle est éteinte, elle se verrouille dès qu'elle se reconnecte.</p>
               <p class="aide-liens"><a class="secondary small-btn" href="#stock/tablettes" target="_blank" rel="noopener">Ouvrir les tablettes</a></p></li>
             <li><p><strong>Envoyez-en une autre.</strong> Sur la commande du client, menu ⋮ « Remplacer un élément du kit (cassé ou perdu)… » : d'abord la tablette, puis la carte SIM (l'ancienne carte passe « suspendue » : résiliez-la aussi chez l'opérateur). Prévenez la famille par téléphone : l'étiquette de retour qu'elle reçoit par e-mail ne sert pas si la tablette a disparu.</p>
+              <p>Perdue, ou volée sans plainte : raison « Perdue » (200 €, 160 € sur la box). Volée, et vous avez la photo du dépôt de plainte (Clients, Demandes) : raison « Volée, plainte reçue » (150 €, 140 € sur la box).</p>
               <p class="aide-liens"><a class="secondary small-btn" href="#commandes" target="_blank" rel="noopener">Ouvrir les clients</a></p></li>
             <li><p><strong>Rayez l'ancienne du stock.</strong> Sur sa page, menu ⋮ « Déclarer perdue ». Si elle réapparaît : ⋮ « Retrouvée », puis « Déverrouiller ».</p>
               <p class="aide-liens"><a class="secondary small-btn" href="#stock/tablettes" target="_blank" rel="noopener">Ouvrir les tablettes</a></p></li>
@@ -836,7 +846,7 @@
             <summary><h2>Documents</h2><span class="badge" id="dt-n-pieces"></span></summary>
             <ul class="pieces" id="dt-pieces"></ul>
           </details>
-          <details class="repli">
+          <details class="repli" id="dt-pli-parcours">
             <summary><h2>Parcours de la tablette</h2><span class="badge" id="dt-n-historique"></span></summary>
             <ul class="historique small muted" id="dt-historique"></ul>
           </details>
@@ -981,14 +991,14 @@
   <div id="d-accessoire" hidden>
     <form id="f-accessoire" class="grille">
       <label>Nom <input name="nom" required placeholder="Ex. : Chargeur"></label>
-      <label>Rayon <select name="rayon"><option value="tablette">Accessoires</option><option value="emballage">Emballage</option></select></label>
-      <label>Dans un colis <select name="parEnvoi"></select></label>
+      <label>Catégorie <select name="rayon"><option value="tablette">Accessoires</option><option value="emballage">Emballage</option><option value="bureau">Bureau</option></select></label>
+      <label>Dans les colis <select name="parEnvoi"></select></label>
       <label>En stock <input name="quantite" inputmode="numeric" required></label>
       <label>Alerte sous (quantité) (facultatif) <input name="seuil" inputmode="numeric"></label>
-      <label>Prix unitaire (€) <input name="prixAchat" inputmode="decimal"></label>
+      <label>Prix d'une pièce (€) <input name="prixAchat" inputmode="decimal"></label>
       <label class="large">Page d'achat chez le vendeur (facultatif) <input name="lien" inputmode="url" autocapitalize="off" autocomplete="off" placeholder="https://…"></label>
       <label class="case large"><input type="checkbox" name="gratuit"> Gratuit, sans facture (imprimé chez un ami, offert…)</label>
-      <label class="case large"><input type="checkbox" name="retour"> Revient avec la tablette et repart chez le client suivant (chargeur, housse…). Sinon : consommé à chaque envoi (carton, papier, fiche).</label>
+      <label class="case large"><input type="checkbox" name="retour"> Revient au stock avec la tablette (chargeur, housse…)</label>
       <label class="large">Note <textarea name="note" rows="2"></textarea></label>
       <div class="large boutons">
         <button type="submit" class="primary">Enregistrer</button>

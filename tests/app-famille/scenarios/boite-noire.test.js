@@ -132,8 +132,7 @@ test('iPhone qui recharge l\'appli au retour de l\'appareil photo (feuille d\'en
   await p.click('#pick-camera');
   await galerie;
   // Le téléphone manque de mémoire pendant la photo : il recharge la page au retour.
-  await p.reload();
-  await g.attendreVue(julie, 'view-home');
+  await g.rechargerAccueil(julie);
   // Depuis « Garder où l'on en était » (Tanguy, 04/12, progression.test.js) : la feuille commencée revient, vide (la
   // photo prise est perdue), les deux boutons de choix prêts. Avant, l'accueil revenait sans elle.
   await p.locator('#sheet-post').waitFor({ state: 'visible', timeout: 5_000 });

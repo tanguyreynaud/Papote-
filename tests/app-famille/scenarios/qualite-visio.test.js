@@ -24,9 +24,9 @@ test('Qualité de l\'image en appel : Nette par défaut, Économe puis Très net
   await valeur.filter({ hasText: 'Nette : environ 3 h par mois' }).waitFor();
   const choisir = async (v, texte) => {
     await julie.page.click(`#${CARTE} .setting-modify`);
-    await julie.page.locator(`#${CARTE} .setting-edit`).waitFor({ state: 'visible' });
-    await julie.page.click(`#${CARTE} label:has(input[value="${v}"])`);
-    await julie.page.click(`#${CARTE} .setting-edit button[type=submit]`);
+    await julie.page.locator(`[data-reglage="${CARTE}"]`).waitFor({ state: 'visible' });
+    await julie.page.click(`[data-reglage="${CARTE}"] label:has(input[value="${v}"])`);
+    await julie.page.click(`[data-reglage="${CARTE}"] button[type=submit]`);
     await valeur.filter({ hasText: texte }).waitFor();
   };
   await choisir('econome', 'Économe : environ 3 h 30');

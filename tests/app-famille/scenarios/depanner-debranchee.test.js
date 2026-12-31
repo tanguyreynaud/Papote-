@@ -114,12 +114,13 @@ test('Tablette débranchée mais vue il y a un instant : le bouton tourne, 15 s,
   assert.match(await g.texteFenetre(julie), /Redémarrer la tablette de .+ \? Elle s'éteint et se rallume chez elle : Papote revient en une à quatre minutes\./);
   await g.repondre(julie, 'Redémarrer');
   const restart = await ordre(fid, 'restart');
-  await julie.page.locator('#remote-card [data-cmd="restart"][data-retour]').waitFor();
-  await fen.locator('.dialog-title', { hasText: 'La tablette n\'a pas redémarré' }).waitFor({ timeout: 20_000 });
+  const rep = julie.page.locator('.dialog-back:not(.closing) .dialog'); // la même fenêtre, de la question à la réponse (29/12)
+  await rep.locator('button.tourne').waitFor();
+  await rep.locator('.dialog-title', { hasText: 'La tablette n\'a pas redémarré' }).waitFor({ timeout: 20_000 });
   await g.attendreBase(async () => !(await ordres(fid, 'restart')).some((c) => c.id === restart.id), 'redémarrage retiré');
   assert.ok(await redemarrer(julie).isHidden(), '« Redémarrer » retiré de nouveau');
   await capture(julie, '5-pas-redemarre');
-  await fen.locator('button', { hasText: 'OK' }).click();
+  await g.repondre(julie, 'Fermer');
   assert.strictEqual(await verifier(julie).innerText(), 'Vérifier la tablette');
 });
 

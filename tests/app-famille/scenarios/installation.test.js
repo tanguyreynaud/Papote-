@@ -47,7 +47,7 @@ test('Entrer dans la famille : la demande arrive deux fois au serveur (réseau q
     }
     return r.continue();
   });
-  await julie.page.locator('#invitations form button[type=submit]', { hasText: 'Entrer dans ma famille' }).click();
+  await julie.page.locator('#invited-rejoindre', { hasText: 'Entrer dans ma famille' }).click();
   await g.attendreVue(julie, 'view-home', 30_000);
   assert.strictEqual(doublees, 1);
   assert.strictEqual((await g.liste(`families/${fid}/members`)).filter((m) => m.email === 'julie@exemple.fr').length, 1);
@@ -61,8 +61,8 @@ test('Entrer dans la famille : invitation annulée entre-temps, l\'appli le dit 
   await g.ouvrir(julie, `?code=${(await g.lire(`families/${fid}`)).code}`);
   await g.attendreVue(julie, 'view-invited', 30_000);
   await banc.s.db.doc(`families/${fid}/invitations/julie@exemple.fr`).delete();
-  await julie.page.locator('#invitations form button[type=submit]', { hasText: 'Entrer dans ma famille' }).click();
-  await julie.page.locator('#invitations .error', { hasText: 'Impossible de rejoindre' }).waitFor({ timeout: 20_000 });
+  await julie.page.locator('#invited-rejoindre', { hasText: 'Entrer dans ma famille' }).click();
+  await julie.page.locator('#invited-error', { hasText: 'Impossible de rejoindre' }).waitFor({ timeout: 20_000 });
   assert.strictEqual(await g.vue(julie), 'view-invited');
   banc.tolerer(julie, /for 'create'|permission-denied/);
 });
