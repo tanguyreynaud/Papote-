@@ -914,12 +914,19 @@ public class MainActivity extends Activity implements Sync.Listener {
 
         /**
          * Test du son demandé par le téléphone du proche (commande « son », lue par appels.js) :
-         * « sonnerie » = 3 s de la sonnerie d'appel, « voix » ou « appel » = une phrase, au volume demandé
+         * « sonnerie » = 6 s de la sonnerie d'appel, « voix » ou « appel » = une phrase, au volume demandé
          * (10-100). Chaque essai coupe le son de l'essai d'avant (EssaiSon).
+         * id : l'ordre du téléphone ; la page reçoit onEssaiSon { id, etat } au vrai début et à la vraie fin du son.
          */
         @JavascriptInterface
-        public void testSon(String quoi, int volume, String texte) {
-            handler.post(() -> playSoundTest(quoi, volume, texte));
+        public void testSon(String quoi, int volume, String texte, String id) {
+            handler.post(() -> playSoundTest(quoi, volume, texte, id));
+        }
+
+        /** « Arrêter » sur le téléphone du proche : cet essai se tait, la tablette reprend ses volumes. */
+        @JavascriptInterface
+        public void arreterSon(String id) {
+            handler.post(() -> { if (essai.arreter(id)) reprendreVolumes(0); });
         }
 
         /** Code d'appairage en cours (pour l'inscription du compte des appels), ou null. */
@@ -933,7 +940,12 @@ public class MainActivity extends Activity implements Sync.Listener {
             // Papote en pause (abonnement) : pas de sonnerie.
             if (on && enPause()) return;
             // Un vrai appel pendant un essai de la sonnerie : la fin programmée de l'essai ne le coupe pas.
-            handler.post(() -> { essai.appelReel(); callAudio.ring(on); });
+            // « Plus de sonnerie » alors qu'aucun appel ne sonne : l'essai va jusqu'au bout.
+            handler.post(() -> {
+                if (on) essai.appelReel();
+                else if (essai.sonne()) return;
+                callAudio.ring(on);
+            });
         }
 
         // ----- Redémarrage à la main (volume bas tenu 10 s) -----
@@ -1570,7 +1582,13 @@ public class MainActivity extends Activity implements Sync.Listener {
     // Après un essai, la tablette reprend les volumes enregistrés : un essai suivi d'« Annuler » dans
     // l'app laissait la sonnerie ou les médias au niveau essayé jusqu'au prochain démarrage.
     private boolean essaiSon;
+    // Repris à la vraie fin du son (29/12 ; avant, 12 s après la demande : une phrase dite tard changeait de niveau en route).
     private final Runnable volumesEnregistres = () -> { essaiSon = false; setVolumes(); };
+
+    private void reprendreVolumes(long dans) {
+        handler.removeCallbacks(volumesEnregistres);
+        handler.postDelayed(volumesEnregistres, dans);
+    }
 
     // Un seul son à la fois : chaque essai coupe le précédent (EssaiSon, Tanguy 19/11).
     private final EssaiSon essai = new EssaiSon(new EssaiSon.Sortie() {
@@ -1581,14 +1599,14 @@ public class MainActivity extends Activity implements Sync.Listener {
             int flux = "sonnerie".equals(quoi) ? AudioManager.STREAM_RING : AudioManager.STREAM_MUSIC;
             am.setStreamVolume(flux, am.getStreamMaxVolume(flux) * pourcent / 100, 0);
         }
-        @Override public void sonnerie(boolean on) { callAudio.ring(on); }
-        @Override public void parler(String texte) {
+        @Override public boolean sonnerie(boolean on) { return callAudio.ring(on); }
+        @Override public void parler(String texte, String id) {
             // Voix Google (fichier préparé par le serveur, gardé par Sync) si elle dit exactement cette phrase ;
             // sinon, ou fichier illisible : la voix d'Android (hors ligne, tablette pas encore synchronisée).
             java.io.File voix = sync == null ? null : sync.voixEssai(texte);
-            if (voix != null && jouerVoixEssai(voix, texte)) return;
+            if (voix != null && jouerVoixEssai(voix, texte, id)) return;
             ttsPendingGuide = false;
-            speakNow(texte);
+            speakNow(texte, VOIX_ESSAI + id);
         }
         @Override public void taire() {
             stopVoixEssai();
@@ -1597,12 +1615,29 @@ public class MainActivity extends Activity implements Sync.Listener {
         }
         @Override public void plusTard(Runnable r, long ms) { handler.postDelayed(r, ms); }
         @Override public void annuler(Runnable r) { handler.removeCallbacks(r); }
+        @Override public void etat(String id, String etat) {
+            // Un vrai appel sonne tout de suite à son niveau ; sinon un souffle, le temps que les derniers sons sortent.
+            if (EssaiSon.APPEL.equals(etat)) reprendreVolumes(0);
+            else if (EssaiSon.FIN.equals(etat) || EssaiSon.ECHEC.equals(etat)) reprendreVolumes(400);
+            try {
+                callPage("onEssaiSon", new JSONObject().put("id", id).put("etat", etat));
+            } catch (Exception ignored) { }
+        }
     });
+    /** Phrase de l'essai du son dite par la voix d'Android : son nom chez le moteur de voix, suivi de l'ordre. */
+    private static final String VOIX_ESSAI = "essai:";
+
+    /** Le moteur de voix (autre fil) a commencé ou fini la phrase d'un essai. */
+    private void voixDEssai(String nom, boolean debut, boolean ok) {
+        if (nom == null || !nom.startsWith(VOIX_ESSAI)) return;
+        String id = nom.substring(VOIX_ESSAI.length());
+        handler.post(() -> { if (debut) essai.voixCommence(id); else essai.voixFinie(id, ok); });
+    }
 
     /** Phrase de l'essai du son dite par la voix Google (fichier local), sur le flux des médias comme la voix d'Android. */
     private android.media.MediaPlayer voixEssai;
 
-    private boolean jouerVoixEssai(java.io.File fichier, String texte) {
+    private boolean jouerVoixEssai(java.io.File fichier, String texte, String id) {
         stopVoixEssai();
         android.media.MediaPlayer mp = new android.media.MediaPlayer();
         try {
@@ -1610,18 +1645,19 @@ public class MainActivity extends Activity implements Sync.Listener {
                     .setUsage(android.media.AudioAttributes.USAGE_MEDIA)
                     .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SPEECH).build());
             mp.setDataSource(fichier.getAbsolutePath());
-            mp.setOnCompletionListener(m -> { if (voixEssai == m) voixEssai = null; m.release(); });
+            mp.setOnCompletionListener(m -> { boolean courant = voixEssai == m; if (courant) voixEssai = null; m.release(); if (courant) essai.voixFinie(id, true); });
             // Fichier abîmé en cours de lecture : la phrase est dite par la voix d'Android (si c'est toujours cet essai).
             mp.setOnErrorListener((m, quoi, extra) -> {
                 boolean courant = voixEssai == m;
                 if (courant) voixEssai = null;
                 m.release();
-                if (courant) { ttsPendingGuide = false; speakNow(texte); }
+                if (courant) { ttsPendingGuide = false; speakNow(texte, VOIX_ESSAI + id); }
                 return true;
             });
             mp.prepare();
             voixEssai = mp;
             mp.start();
+            essai.voixCommence(id);
             return true;
         } catch (Exception e) {
             Log.w(TAG, "Voix de l'essai du son", e);
@@ -1639,14 +1675,14 @@ public class MainActivity extends Activity implements Sync.Listener {
         mp.release();
     }
 
-    private void playSoundTest(String quoi, int volume, String texte) {
+    private void playSoundTest(String quoi, int volume, String texte, String id) {
         essaiSon = true;
-        handler.removeCallbacks(volumesEnregistres);
-        handler.postDelayed(volumesEnregistres, 12_000);
+        reprendreVolumes(40_000); // au plus tard ; d'habitude à la fin du son
         try {
-            essai.jouer(quoi, volume, texte);
+            essai.jouer(quoi, volume, texte, id);
         } catch (Exception e) {
             Log.w(TAG, "Test du son", e);
+            essai.voixFinie(id, false);
         }
     }
 
@@ -1657,6 +1693,7 @@ public class MainActivity extends Activity implements Sync.Listener {
     private boolean ttsReady;
     private boolean ttsFailed;
     private String ttsPending;
+    private String ttsPendingNom = "papote";
     private boolean ttsPendingGuide;
     private volatile boolean lectureEnCours;
 
@@ -1672,7 +1709,7 @@ public class MainActivity extends Activity implements Sync.Listener {
             if (!ttsReady) {
                 ttsFailed = true;
                 Journal.log(this, "Lecture à voix haute indisponible");
-                if (ttsPending != null) { ttsPending = null; speechState("done"); }
+                if (ttsPending != null) { ttsPending = null; voixDEssai(ttsPendingNom, false, false); speechState("done"); }
                 return;
             }
             tts.setLanguage(java.util.Locale.FRANCE);
@@ -1694,12 +1731,12 @@ public class MainActivity extends Activity implements Sync.Listener {
             }
             tts.setSpeechRate(0.85f); // un peu plus lent, plus facile à suivre
             tts.setOnUtteranceProgressListener(new android.speech.tts.UtteranceProgressListener() {
-                @Override public void onStart(String id) { if (!"prechauffage".equals(id)) speechState("speaking"); }
-                @Override public void onDone(String id) { if (!"prechauffage".equals(id)) { lectureEnCours = false; speechState("done"); } }
-                @Override public void onError(String id) { if (!"prechauffage".equals(id)) { lectureEnCours = false; speechState("done"); } }
-                @Override public void onStop(String id, boolean interrupted) { if (!"prechauffage".equals(id)) { lectureEnCours = false; speechState("done"); } }
+                @Override public void onStart(String id) { if (!"prechauffage".equals(id)) speechState("speaking"); voixDEssai(id, true, true); }
+                @Override public void onDone(String id) { if (!"prechauffage".equals(id)) { lectureEnCours = false; speechState("done"); } voixDEssai(id, false, true); }
+                @Override public void onError(String id) { if (!"prechauffage".equals(id)) { lectureEnCours = false; speechState("done"); } voixDEssai(id, false, false); }
+                @Override public void onStop(String id, boolean interrupted) { if (!"prechauffage".equals(id)) { lectureEnCours = false; speechState("done"); } voixDEssai(id, false, true); }
             });
-            if (ttsPending != null) { String t = ttsPending; ttsPending = null; ttsPendingGuide = false; speakNow(t); }
+            if (ttsPending != null) { String t = ttsPending; ttsPending = null; ttsPendingGuide = false; speakNow(t, ttsPendingNom); }
             else if (!prechauffeFait) {
                 // Une seule fois par démarrage de l'app : l'écran peut être recréé (langue, mise à jour)
                 // et le « bonjour » tout bas s'entendait deux fois (Tab 60 Pro, 23/10).
@@ -1721,14 +1758,16 @@ public class MainActivity extends Activity implements Sync.Listener {
         } catch (Exception ignored) { }
     }
 
-    private void speakNow(String text) {
+    private void speakNow(String text) { speakNow(text, "papote"); }
+
+    /** nom : « papote », ou VOIX_ESSAI suivi de l'ordre pour un essai du son (voixDEssai). */
+    private void speakNow(String text, String nom) {
         text = Emojis.sans(text); // affichés à l'écran, jamais lus
-        if (text == null || text.trim().isEmpty()) { speechState("done"); return; }
-        if (ttsFailed) { speechState("done"); return; }
-        if (tts == null || !ttsReady) { ttsPending = text; prepareTts(); return; }
+        if (text == null || text.trim().isEmpty() || ttsFailed) { voixDEssai(nom, false, false); speechState("done"); return; }
+        if (tts == null || !ttsReady) { ttsPending = text; ttsPendingNom = nom; prepareTts(); return; }
         ttsPendingGuide = false;
         lectureEnCours = true;
-        tts.speak(text, android.speech.tts.TextToSpeech.QUEUE_FLUSH, null, "papote");
+        if (tts.speak(text, android.speech.tts.TextToSpeech.QUEUE_FLUSH, null, nom) != android.speech.tts.TextToSpeech.SUCCESS) voixDEssai(nom, false, false);
     }
 
     /** Chargeur branché ou débranché : la famille est prévenue tout de suite (fiche de la tablette). */

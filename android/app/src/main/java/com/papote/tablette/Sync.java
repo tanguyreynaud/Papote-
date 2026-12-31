@@ -3109,7 +3109,9 @@ final class Sync {
                             .put("filters", new JSONArray()
                                     .put(eq("target", firebase.uid()))
                                     .put(eq("state", "pending")))))
-                    .put("limit", 5);
+                    // 30 (5 avant le 29/12) : les essais du son écrits aussi pour ce compte, et que personne ne lit ici,
+                    // remplissaient la liste, et « Redémarrer » ou « Vérifier » n'étaient plus vus.
+                    .put("limit", 30);
             JSONArray rows;
             try {
                 rows = firebase.runQuery("families/" + fid, q);

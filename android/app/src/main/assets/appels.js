@@ -2237,8 +2237,12 @@ async function start() {
 // ---------- Test du son à l'installation ----------
 // Le téléphone du proche écrit families/{fid}/commands/{id} { type: 'son', quoi: 'sonnerie' | 'voix' | 'appel',
 // volume, parle?, target: ce compte, state: 'pending' } seulement quand on touche « Écouter » : la tablette
-// joue tout de suite (Android, testSon, qui coupe l'essai d'avant : un seul son à la fois), puis écrit
-// state 'done'. Une commande de plus de 2 minutes est seulement marquée faite. Changer un volume ne joue rien.
+// joue tout de suite (Android, testSon, qui coupe l'essai d'avant : un seul son à la fois) et répond sur l'ordre
+// (Tanguy, 29/12 : l'appli disait « Elle sonne » avant la tablette, et rien ne l'arrêtait) :
+//   state 'running' quand on l'ENTEND vraiment ;
+//   puis 'done' + result 'fini', 'appel' (un vrai appel arrive) ou 'remplace' (un autre essai) ;
+//   ou 'failed' + result 'occupee' (déjà en appel), 'ancienne' (plus de 2 minutes) ou 'son' (pas pu être joué).
+// « Arrêter » sur le téléphone efface l'ordre : la tablette se tait. Changer un volume ne joue rien.
 // Seuls les essais de VOLUME sonnent ici (Tanguy, 09/12) : une sonnerie qu'on choisit s'écoute sur le téléphone
 // du proche. Une appli d'avant demandait encore d'écouter un son choisi (champ son, ou quoi 'arrivee') : la
 // tablette ne joue rien (elle sonnait à la place du téléphone, ou disait une phrase), l'ordre est seulement marqué fait.
@@ -2258,15 +2262,64 @@ function traiterOrdres(docs) {
     // Un seul écran à la fois : la dernière demande est suivie, une plus ancienne lue en même temps est refermée.
     cameras.slice(0, -1).forEach((d0) => repondreVerif(d0.ref, 'failed', 'ancienne'));
     if (cameras.length) verifierCamera(cameras[cameras.length - 1]);
-    const essais = nouveaux.map((d0) => d0.data()).filter((d) => essaiDeVolume(d) && heureServeur() - quand(d) < 120_000);
-    const dernier = essais.reduce((a, d) => (!a || quand(d) >= quand(a) ? d : a), null);
-    if (dernier && !ringing && !enReponse && !active && android() && android().testSon) {
-      const d = dernier;
-      android().testSon(d.quoi === 'sonnerie' || d.quoi === 'appel' ? d.quoi : 'voix', Number(d.volume) || 80, typeof d.parle === 'string' ? d.parle : '');
-      motEssaiSon(d);
-    }
-    nouveaux.filter((d0) => d0.data().type === 'son').forEach((d0) => updateDoc(d0.ref, { state: 'done' }).catch((e) => console.warn('Test du son : état', e && e.code)));
+    const sons = nouveaux.filter((d0) => d0.data().type === 'son');
+    const essais = sons.filter((d0) => essaiDeVolume(d0.data()));
+    const recents = essais.filter((d0) => heureServeur() - quand(d0.data()) < 120_000);
+    const dernier = recents.reduce((a, d0) => (!a || quand(d0.data()) >= quand(a.data()) ? d0 : a), null);
+    sons.forEach((d0) => {
+      if (d0 === dernier) return;
+      if (recents.includes(d0)) repondreEssai(d0.ref, 'done', 'remplace');
+      else if (essais.includes(d0)) repondreEssai(d0.ref, 'failed', 'ancienne');
+      else repondreEssai(d0.ref, 'done');
+    });
+    if (dernier) lancerEssaiSon(dernier);
 }
+
+const repondreEssai = (ref, state, result) => updateDoc(ref, result ? { state, result } : { state })
+  .catch((e) => console.warn('Test du son : état', e && e.code)); // ordre déjà effacé par le téléphone
+// Essais dont Android n'a pas encore dit la fin. Sans nouvelles de lui (page rechargée, voix bloquée) : 25 s au plus.
+const ESSAI_SON_MAX_MS = 25_000;
+const essaisSon = new Map(); // id de l'ordre → { ref, d, commence, stop, garde }
+function lancerEssaiSon(d0) {
+  const d = d0.data();
+  if (ringing || enReponse || active || (window.Papote && window.Papote.gsmEnCours && window.Papote.gsmEnCours())) { repondreEssai(d0.ref, 'failed', 'occupee'); return; }
+  if (!android() || !android().testSon) { repondreEssai(d0.ref, 'failed', 'son'); return; }
+  const essai = { ref: d0.ref, d, commence: false };
+  essaisSon.set(d0.id, essai);
+  essai.garde = setTimeout(() => {
+    android().arreterSon(d0.id);
+    window.papoteEssaiSon({ id: d0.id, etat: essai.commence ? 'fin' : 'echec' });
+  }, ESSAI_SON_MAX_MS);
+  // « Arrêter », ou fenêtre fermée sur le téléphone : il efface l'ordre.
+  essai.stop = onSnapshot(d0.ref, (snap) => {
+    if (snap.exists() || !essaisSon.has(d0.id)) return;
+    oublierEssai(d0.id);
+    android().arreterSon(d0.id);
+  }, () => {});
+  android().testSon(d.quoi === 'sonnerie' || d.quoi === 'appel' ? d.quoi : 'voix', Number(d.volume) || 80, typeof d.parle === 'string' ? d.parle : '', d0.id);
+}
+function oublierEssai(id) {
+  const essai = essaisSon.get(id);
+  essaisSon.delete(id);
+  clearTimeout(essai.garde);
+  essai.stop();
+  if (!essaisSon.size) cacherMotEssai();
+}
+// Android (EssaiSon.java) : 'debut' quand le son sort, puis 'fin', 'appel', 'remplace' ou 'echec'.
+window.papoteEssaiSon = ({ id, etat }) => {
+  const essai = essaisSon.get(id);
+  if (!essai) return;
+  if (etat === 'debut') {
+    if (essai.commence) return;
+    essai.commence = true;
+    repondreEssai(essai.ref, 'running');
+    motEssaiSon(essai.d);
+    return;
+  }
+  oublierEssai(id);
+  if (etat === 'echec') repondreEssai(essai.ref, 'failed', 'son');
+  else repondreEssai(essai.ref, 'done', etat === 'fin' ? 'fini' : etat);
+};
 
 // ---------- « Vérifier la caméra » ----------
 // Tanguy, 14/12 : la tablette a été déplacée, un proche est à côté de Mamie. Dans l'appli (Réglages), il touche
@@ -2486,12 +2539,20 @@ window.papoteVerifFermer = (pourquoi) => fermerVerif(pourquoi || 'interrompue');
 $('verif-fermer').addEventListener('click', () => fermerVerif('fermee'));
 // Pendant un essai du son, un mot calme à l'écran (Tanguy, 14/12 : une sonnerie sans appel derrière peut faire croire
 // à Mamie qu'elle a raté quelqu'un) : « Julie essaie le son. Ce n'est pas un appel. » Le prénom vient de la fiche du
-// proche qui a demandé l'essai ; sans prénom lisible : « Un proche ». Le mot reste le temps du son (sonnerie 3 s,
-// phrase ≈ 4 s) et un peu plus, puis s'efface seul ; un nouvel essai le remplace. Aucun bouton : rien à toucher.
-const MOT_ESSAI_MS = { sonnerie: 6000, voix: 9000 };
+// proche qui a demandé l'essai ; sans prénom lisible : « Un proche ». Le mot arrive avec le son et reste 2 s
+// après lui, le temps de le lire ; un nouvel essai le remplace. Aucun bouton : rien à toucher.
+const MOT_ESSAI_RESTE_MS = 2000;
 let motEssaiTimer = null;
+let motEssaiDe = null;
+function cacherMotEssai() {
+  motEssaiDe = null;
+  clearTimeout(motEssaiTimer);
+  motEssaiTimer = setTimeout(() => { const mot = document.getElementById('mot-essai-son'); if (mot) mot.hidden = true; }, MOT_ESSAI_RESTE_MS);
+}
 function motEssaiSon(d) {
+  motEssaiDe = d;
   const montrer = (nom) => {
+    if (motEssaiDe !== d) return; // le son est déjà fini, ou un autre essai a pris la place
     let mot = document.getElementById('mot-essai-son');
     if (!mot) {
       mot = document.createElement('div');
@@ -2510,7 +2571,6 @@ function motEssaiSon(d) {
     mot.appendChild(s2);
     mot.hidden = false;
     clearTimeout(motEssaiTimer);
-    motEssaiTimer = setTimeout(() => { mot.hidden = true; }, d.quoi === 'sonnerie' ? MOT_ESSAI_MS.sonnerie : MOT_ESSAI_MS.voix);
   };
   const uid = typeof d.createdBy === 'string' ? d.createdBy : '';
   if (!uid || !fid) { montrer('Un proche'); return; }

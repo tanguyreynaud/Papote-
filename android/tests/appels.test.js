@@ -601,13 +601,54 @@ test('Julie sans numéro : pas de bouton « Appeler », aucun appel internet lan
     assert.strictEqual(ids.length, 0, 'aucun appel écrit');
   } finally { await b.fermer(); }
 });
-test('test du son demandé par le téléphone du proche : la tablette joue, puis répond « fait »', async () => {
+// Android dit où en est le son (EssaiSon.java) : ici, le banc le dit à sa place.
+const sonEst = (b, id, etat) => b.page.evaluate((e) => window.Papote.onEssaiSon(e), { id, etat });
+const reponse = async (b, id) => { const c = await b.lire(`families/F1/commands/${id}`); return [c.state, c.result]; };
+// Tanguy, 29/12 : « ça met ça sonne alors que ce n'est même pas en même temps ».
+test('test du son demandé par le téléphone du proche : la tablette répond quand on l\'entend, puis quand il finit', async () => {
   const b = await tablette();
   try {
     await b.ecrire('families/F1/commands/s1', { type: 'son', quoi: 'sonnerie', volume: 60, target: MOI, state: 'pending', createdAt: { __serverTimestamp: true } });
     await b.avancer(500);
     assert.deepStrictEqual((await b.appels('testSon')).map((a) => a.args.slice(0, 2)), [['sonnerie', 60]]);
-    assert.strictEqual((await b.lire('families/F1/commands/s1')).state, 'done');
+    assert.deepStrictEqual(await reponse(b, 's1'), ['pending', undefined], 'demandé à Android, pas encore entendu');
+    await sonEst(b, 's1', 'debut');
+    await b.avancer(100);
+    assert.deepStrictEqual(await reponse(b, 's1'), ['running', undefined]);
+    await sonEst(b, 's1', 'fin');
+    await b.avancer(100);
+    assert.deepStrictEqual(await reponse(b, 's1'), ['done', 'fini']);
+    // Voix qui ne parle pas, appel qui arrive, Android sans nouvelles pendant 25 s.
+    const ordre = { type: 'son', quoi: 'voix', volume: 60, target: MOI, state: 'pending', createdAt: { __serverTimestamp: true } };
+    for (const [id, etats, attendu] of [['e1', ['echec'], ['failed', 'son']], ['e2', ['debut', 'appel'], ['done', 'appel']]]) {
+      await b.ecrire(`families/F1/commands/${id}`, ordre);
+      await b.avancer(300);
+      for (const e of etats) await sonEst(b, id, e);
+      await b.avancer(100);
+      assert.deepStrictEqual(await reponse(b, id), attendu);
+    }
+    await b.ecrire('families/F1/commands/e3', ordre);
+    await b.avancer(26_000);
+    assert.deepStrictEqual(await reponse(b, 'e3'), ['failed', 'son']);
+    assert.deepStrictEqual((await b.appels('arreterSon')).map((a) => a.args), [['e3']]);
+  } finally { await b.fermer(); }
+});
+// Tanguy, 29/12 : « il y a pas de stop c'est normal ? ». Le téléphone efface l'ordre : la tablette se tait.
+test('« Arrêter » sur le téléphone : la tablette se tait, le mot s\'efface ; une demande trop vieille ne sonne pas', async () => {
+  const b = await tablette();
+  try {
+    const ordre = { type: 'son', quoi: 'sonnerie', volume: 60, target: MOI, createdBy: 'inconnu', state: 'pending' };
+    await b.ecrire('families/F1/commands/x1', { ...ordre, createdAt: { __serverTimestamp: true } });
+    await b.avancer(300);
+    await sonEst(b, 'x1', 'debut');
+    await b.avancer(300);
+    assert.ok(await b.visible('#mot-essai-son'));
+    await b.page.evaluate(() => window.__fs.effacer('families/F1/commands/x1'));
+    await b.avancer(300);
+    assert.deepStrictEqual((await b.appels('arreterSon')).map((a) => a.args), [['x1']]);
+    await b.avancer(2200);
+    assert.ok(!(await b.visible('#mot-essai-son')));
+    assert.ok(!(await b.lire('families/F1/commands/x1')), 'rien de réécrit');
   } finally { await b.fermer(); }
 });
 // Tanguy, 14/12 : pendant l'essai, un mot calme dit qui essaie le son et que ce n'est pas un appel, puis s'efface seul.
@@ -617,14 +658,22 @@ test('essai du son : « Julie essaie le son. Ce n\'est pas un appel. » à l\'é
     await b.ecrire('families/F1/members/julie', { name: 'Julie', role: 'membre' });
     await b.ecrire('families/F1/commands/s2', { type: 'son', quoi: 'sonnerie', volume: 60, target: MOI, createdBy: 'julie', state: 'pending', createdAt: { __serverTimestamp: true } });
     await b.avancer(500);
+    assert.ok(!(await b.visible('#mot-essai-son')), 'pas avant le son');
+    await sonEst(b, 's2', 'debut');
+    await b.avancer(100);
     assert.ok(await b.visible('#mot-essai-son'), 'le mot est affiché');
     const texte = (await b.page.locator('#mot-essai-son').innerText()).replace(/\s+/g, ' ').trim();
     assert.strictEqual(texte, 'Julie essaie le son. Ce n\'est pas un appel.');
-    await b.avancer(6500);
+    await b.avancer(6000);
+    assert.ok(await b.visible('#mot-essai-son'), 'tant que ça sonne');
+    await sonEst(b, 's2', 'fin');
+    await b.avancer(2200);
     assert.ok(!(await b.visible('#mot-essai-son')), 'effacé tout seul après la sonnerie');
     // Sans fiche lisible : « Un proche ».
     await b.ecrire('families/F1/commands/s3', { type: 'son', quoi: 'voix', volume: 60, target: MOI, createdBy: 'inconnu', state: 'pending', createdAt: { __serverTimestamp: true } });
     await b.avancer(500);
+    await sonEst(b, 's3', 'debut');
+    await b.avancer(100);
     assert.match(await b.page.locator('#mot-essai-son').innerText(), /Un proche essaie le son\./);
   } finally { await b.fermer(); }
 });
@@ -868,7 +917,10 @@ test('réveil par le serveur : un push « ordre » joue le test du son demandé'
     await b.page.evaluate(() => window.Papote.onPush({ type: 'ordre', id: 'o1' }));
     await b.avancer(500);
     assert.deepStrictEqual((await b.appels('testSon')).map((a) => a.args.slice(0, 2)), [['sonnerie', 70]]);
-    assert.strictEqual((await b.lire('families/F1/commands/o1')).state, 'done');
+    await sonEst(b, 'o1', 'debut');
+    await sonEst(b, 'o1', 'fin');
+    await b.avancer(100);
+    assert.deepStrictEqual(await reponse(b, 'o1'), ['done', 'fini']);
     await b.page.evaluate(() => window.Papote.onPush({ type: 'ordre', id: 'o1' }));
     await b.avancer(500);
     assert.strictEqual((await b.appels('testSon')).length, 1, 'un ordre déjà fait n\'est pas rejoué');
@@ -881,12 +933,11 @@ test('« Écouter » des appels : la tablette dit une phrase au volume des appel
   try {
     await b.ecrire('families/F1/commands/a1', { type: 'son', quoi: 'appel', volume: 80, parle: 'Bonjour Mamie', target: MOI, state: 'pending', createdAt: { __serverTimestamp: true } });
     await b.avancer(500);
-    assert.deepStrictEqual((await b.appels('testSon')).map((a) => a.args), [['appel', 80, 'Bonjour Mamie']]);
-    assert.strictEqual((await b.lire('families/F1/commands/a1')).state, 'done');
+    assert.deepStrictEqual((await b.appels('testSon')).map((a) => a.args), [['appel', 80, 'Bonjour Mamie', 'a1']]);
   } finally { await b.fermer(); }
 });
 
-test('plusieurs « Écouter » lus d\'un coup au réveil : seul le dernier joue, tous marqués faits', async () => {
+test('plusieurs « Écouter » lus d\'un coup au réveil : seul le dernier joue, les autres sont fermés', async () => {
   const b = await ouvrir('2026-10-26T10:00:00', { ...FAMILLE, push: true });
   try {
     await b.android('onPosts', lot([]));
@@ -899,7 +950,7 @@ test('plusieurs « Écouter » lus d\'un coup au réveil : seul le dernier joue,
     await b.page.evaluate(() => window.Papote.onPush({ type: 'ordre', id: 'p3' }));
     await b.avancer(500);
     assert.deepStrictEqual((await b.appels('testSon')).map((a) => a.args.slice(0, 2)), [['appel', 90]], 'un seul son');
-    for (const [id] of essais) assert.strictEqual((await b.lire(`families/F1/commands/${id}`)).state, 'done');
+    assert.deepStrictEqual([await reponse(b, 'p1'), await reponse(b, 'p2'), await reponse(b, 'p3')], [['done', 'remplace'], ['done', 'remplace'], ['pending', undefined]]);
   } finally { await b.fermer(); }
 });
 
@@ -948,7 +999,8 @@ test('push en panne : écoute directe tant qu\'Android l\'autorise, puis secours
     await b.avancer(30_000);
     assert.strictEqual((await b.lire('families/F1/commands/o1')).state, 'pending', 'pas d\'écoute : rien avant la relecture');
     await b.avancer(5 * 60_000 + 30_000);
-    assert.strictEqual((await b.lire('families/F1/commands/o1')).state, 'done', 'relu dans les 5 min');
+    // Lu trop tard pour sonner (plus de 2 minutes) : fermé sans bruit.
+    assert.deepStrictEqual(await reponse(b, 'o1'), ['failed', 'ancienne'], 'relu dans les 5 min');
     assert.strictEqual(await ecoutes(b), 0, 'toujours aucune écoute');
     // Trois heures de plus en bridé : jamais une écoute rouverte.
     for (let i = 0; i < 18; i++) {

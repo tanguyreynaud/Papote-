@@ -5921,6 +5921,8 @@
     onFamily: onFamily,
     onVoiceEnded: voiceEnded,
     onSpeech: onSpeech,
+    // Essai du son demandé par un proche : il commence, il finit (EssaiSon.java), appels.js répond à son téléphone.
+    onEssaiSon: function (e) { if (window.papoteEssaiSon) window.papoteEssaiSon(e || {}); },
     onLeave: function () { if (window.papoteAppelsLeave) window.papoteAppelsLeave(); },
     // Famille supprimée ou installation annulée : le compte des appels oublie l'ancienne famille et
     // attendra le prochain jumelage (sa fiche a déjà disparu avec la famille).
