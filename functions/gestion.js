@@ -1084,6 +1084,8 @@ exports.gestionDonnees = onCall(async (request) => {
           manquants: c.restitution.manquants || [] } : null,
         // Matériel rendu cassé (casse.js) : statut, cas, montant, dates, actions permises ; jamais le jeton du lien.
         casse: require('./casse').resume(c.casse, Date.now(), c),
+        // Offerte, ou code promo à 100 % pour toujours : pas de « Facturer la casse » (24/12).
+        materielOffert: regles.materielOffert(c),
         // Tablette en panne en attente de retour (A9), mois remboursés (A9), hospitalisations passées (A8).
         remplacement: c.remplacement ? { statut: c.remplacement.statut || null, raison: c.remplacement.raison || null, le: c.remplacement.le || null, kit: c.remplacement.kit || null, annuleLe: c.remplacement.annuleLe || null, annulePar: c.remplacement.annulePar || null,
           nouvelle: c.remplacement.nouvelle || null, recueLe: c.remplacement.recueLe || null, renvoyeeLe: c.remplacement.renvoyeeLe || null, arriveeLe: c.remplacement.arriveeLe || null } : null,
@@ -4570,6 +4572,14 @@ async function arreterEtRembourser(id, motif = 'admin') {
       if (!repriseParLaBanque(e)) throw e;
       conteste = true;
     }
+  }
+  // Un mois refusé par la banque avant l'annulation n'est plus dû (comme annulerSurDemande, index.js).
+  try {
+    for (const f of (await require('./regler').trier(stripe(), id)).aPayer) {
+      if (f.billing_reason === 'subscription_cycle') await stripe().invoices.voidInvoice(f.id);
+    }
+  } catch (e) {
+    logger.error(`Commande ${id} : annulée, facture ouverte pas annulée chez Stripe`, e.message);
   }
   return { rembourse, conteste };
 }
