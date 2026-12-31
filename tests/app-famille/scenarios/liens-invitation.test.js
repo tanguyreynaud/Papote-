@@ -105,7 +105,7 @@ test('Déjà inscrit ailleurs : « Plus tard » garde sa famille, puis « Rejoin
   assert.strictEqual(await paul.page.evaluate(() => localStorage.getItem('papote.fid')), emma);
   assert.strictEqual(await codeGarde(paul), null);
   await paul.page.click('#family-switch');
-  await g.repondre(paul, 'Famille de Papi Jean');
+  await g.repondre(paul, 'Papi Jean');
   await paul.page.locator('#family-switch', { hasText: 'Pour Papi Jean' }).waitFor();
 });
 
