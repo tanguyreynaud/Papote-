@@ -364,6 +364,10 @@ const TOLERE_PAGE = WEBKIT ? [
   // Même abandon pour « finDeContrat », encore en route quand la page se ferme (iPhone SE, 04/12) : l'app le rattrape
   // déjà (famille.js, « Fin de contrat illisible »). Seulement cet appel, mot pour mot.
   /^Fetch API cannot load http:\/\/(localhost|127\.0\.0\.1):\d+\/\S*\/finDeContrat due to access control checks\./,
+  // Même abandon pour les trois polices que l'app met de côté 1 s après son démarrage, quand la page se ferme ou est
+  // rechargée pile à ce moment (iPhone 15, 31/12) : rattrapé (rafraichir.js, garderEcran). Une police absente donne un
+  // autre message (404), qui reste une erreur.
+  /^Fetch API cannot load http:\/\/localhost:\d+\/polices\/(bricolage|atkinson-400|atkinson-700)\.woff2 due to access control checks\./,
   // Même abandon pour la relecture discrète de l'admin (gestionDonnees), coupée quand l'essai ferme la page (admin-etat,
   // 1 fois sur 15 sous WebKit, 30/12) : gestion-api.js la rattrape (cache.catch).
   /^Fetch API cannot load http:\/\/(localhost|127\.0\.0\.1):\d+\/\S*\/gestionDonnees due to access control checks\./,
