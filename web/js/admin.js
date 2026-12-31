@@ -1623,7 +1623,8 @@ function carteFamille(f) {
       const bloc = blocImpaye({ statut: abo, graceJusqua: g.graceJusqua, suspenduLe: g.suspenduLe || (abo === 'suspendu' ? g.majLe : null), resiliationLe: g.resiliationLe,
         payeur: c.nom, telephone: c.telephone, email: c.email,
         stripe: c.stripeCustomerId ? `https://dashboard.stripe.com/customers/${encodeURIComponent(c.stripeCustomerId)}` : null });
-      if (c.id) bloc.querySelector('.boutons-impaye')?.append(lienOnglet(`#commande/${encodeURIComponent(c.id)}`, 'Ouvrir la commande', 'secondary small-btn'));
+      // Page de l'admin : lien simple, sans flèche de lien extérieur (regard neuf 31/12).
+      if (c.id) bloc.querySelector('.boutons-impaye')?.append(Object.assign(document.createElement('a'), { href: `#commande/${encodeURIComponent(c.id)}`, className: 'secondary small-btn', textContent: 'Ouvrir la commande' }));
       placeImpaye.replaceChildren(bloc);
       placeImpaye.hidden = false;
     });

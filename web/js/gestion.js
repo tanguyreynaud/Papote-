@@ -582,6 +582,9 @@ function afficherPage() {
   const placer = () => {
     if (!ancre) { window.scrollTo(0, 0); return; }
     if ($(ancre).tagName === 'DETAILS') $(ancre).open = true; // bloc replié (rentabilité) : l'ouvrir en y arrivant
+    // Bloc dans le détail du Bilan, caché au téléphone : ouvrir le détail d'abord (regard neuf 31/12).
+    const zoneBilan = $(ancre).closest('#bilan-zone');
+    if (zoneBilan && $(ancre).closest('.bilan-detail') && !zoneBilan.classList.contains('detail-ouvert')) { zoneBilan.classList.add('detail-ouvert'); try { afficherMoisCompta(); } catch { /* données pas encore lues */ } }
     $(ancre).scrollIntoView({ block: 'center' });
   };
   placer();
@@ -1458,7 +1461,8 @@ function afficherAccueil() {
   // Pannes de Papote : comptées avec « Services » (la sauvegarde en retard a déjà sa ligne « À faire »).
   pastille('te-services', parGroupe('Fonctionnement').length + pannesPapote().length);
   pastille('n-envois', compteGroupe('Envois')); // le même nombre que la pastille « Envois » de « À faire » (25/12)
-  pastille('n-stock', manque + aVerifier + simsAResilier + simsARegarder + accessoires.length + remplacees + clientsSansSim + simsSansTablette + (bas.tablette ? 1 : 0) + (bas.sim ? 1 : 0));
+  // Le même nombre que « Matériel » dans « À faire » (regard neuf 31/12 : 12 contre 11, comptés à part).
+  pastille('n-stock', compteGroupe('Matériel'));
   pastille('n-services', services.length);
   blocEtat($('etat-papote'), donnees.etat);
   // Téléphone : la carte n'est plus sur l'accueil ; elle est dans « Services », seulement quand quelque chose ne va pas.
@@ -1723,7 +1727,8 @@ async function remplirCommande(id) {
   if (commandeAffichee === cle && $('dc-corps').children.length) return;
   commandeAffichee = cle;
   const t = donnees.stock.find((x) => x.commande === c.id);
-  const [texte, classe] = ETATS_COMMANDE[etatCommande(c)];
+  // Même mot que la liste des clients (regard neuf 31/12) : une commande impayée n'est pas « En service » en vert.
+  const [texte, classe] = commandeImpayee(c) ? [c.abonnement === 'suspendu' ? 'En pause, impayé' : 'Impayé', 'ko'] : ETATS_COMMANDE[etatCommande(c)];
   document.title = `Papote Admin · Commande ${codeCommande(c.code)}`;
   const ligne = (k, v) => (v ? [h('dt', {}, k), h('dd', {}, v)] : []);
   const factures = h('div', {}, h('p', { class: 'muted small' }, 'Lecture des factures…'));
@@ -2625,7 +2630,7 @@ function prochaineEtape(c, t) {
       if (c.remplacement && c.remplacement.renvoyeeLe && !c.remplacement.arriveeLe && ['reparation', 'fait'].includes(c.remplacement.statut)) {
         return ['attendre l\'arrivée du colis : la tablette est repartie.'];
       }
-      if (t && !t.jumeleeLe && c.envoyeeLe) return ['attendre que la tablette soit reliée à la famille.', c.code ? boutonRenvoyerCode(c) : null];
+      if (t && !t.jumeleeLe && !relieeAUneFamille(t) && c.envoyeeLe) return ['attendre que la tablette soit reliée à la famille.', c.code ? boutonRenvoyerCode(c) : null];
       return ['rien à faire, la tablette est chez le client.'];
     case 'retour':
       if (c.restitution.statut === 'a-recuperer') return ['reprendre la tablette et ses accessoires chez le proche, puis, sur la page de la tablette, « Modifier » et choisir « Revenue, à vérifier ».'];
@@ -2867,6 +2872,17 @@ function ficheGrosCommande(c, t, relais, liv) {
     ouvrirTablette(t.id);
     if (!type) return;
     let n = 0;
+    // « Dépanner » (regard neuf 31/12) : ouvre le menu de la tablette sur « Dépannage », pas seulement sa fiche.
+    if (type === 'depannage') {
+      const ouvrir = () => {
+        const menu = document.querySelector('#dt-agir-menu > .menu-points > button, #dt-agir-menu button[aria-haspopup]');
+        if (!menu || !menu.offsetParent) { if (n++ < 30) setTimeout(ouvrir, 100); return; }
+        menu.click();
+        setTimeout(() => [...document.querySelectorAll('.menu-points-liste button')].find((b) => /^Dépannage/.test(b.textContent.trim()))?.click(), 60);
+      };
+      ouvrir();
+      return;
+    }
     const essai = () => {
       const bouton = document.querySelector(`#dt-agir-menu button[data-ordre="${type}"]:not(:disabled)`);
       if (bouton) bouton.click(); else if (n++ < 30) setTimeout(essai, 100);
@@ -2879,7 +2895,7 @@ function ficheGrosCommande(c, t, relais, liv) {
       h('span', { class: 'fg-libelle' }, k), h('b', { class: classeValeur(v) }, v), lien ? h('span', { class: 'fg-fleche', 'aria-hidden': 'true' }, '›') : null))),
     reliee ? h('div', { class: 'fg-boutons carte-tablette-client no-print' },
       h('button', { type: 'button', class: 'secondary fg-bouton', onclick: () => agir('restart') }, 'Redémarrer la tablette'),
-      h('button', { type: 'button', class: 'secondary fg-bouton', onclick: () => agir(null) }, 'Dépanner')) : null,
+      h('button', { type: 'button', class: 'secondary fg-bouton', onclick: () => agir('depannage') }, 'Dépanner')) : null,
   ];
 }
 
@@ -3216,7 +3232,7 @@ function afficherStock() {
       return {
         onclick: () => ouvrirTablette(t.id),
         cellules: [
-          nomEtDetail(t.ref || t.numero || t.serieAndroid || 'Tablette', client || (t.ref ? t.numero : null), alertes.length ? h('span', { class: 'texte-ko' }, alertes[0]) : null),
+          nomEtDetail(t.ref || t.numero || t.serieAndroid || 'Tablette', client || (t.ref ? t.numero : null), alertes.length ? h('span', { class: 'texte-ko' }, alertes[0]) : (t.essai === true || (tabletteLibre(t) && t.enVente === false)) ? aSavoir.textContent : null),
           badge(donnees.etats[t.affiche] || t.affiche, classeEtat(t.affiche)),
           client || h('span', { class: 'muted' }, '—'),
           t.sim || h('span', { class: 'muted' }, '—'),
@@ -6173,7 +6189,9 @@ function depensesParMois(deps) {
       reste <= 0 ? null : h('button', { type: 'button', class: 'gl-ligne gl-plus', onclick: () => { blocsEnEntier.set(cle, n + PAR_PAGE); afficherCompta(); } },
         `Voir ${Math.min(PAR_PAGE, reste)} de plus`, h('span', { class: 'gl-fleche', 'aria-hidden': 'true' }, '›')));
   };
-  const total = deps.reduce((t, d) => t + (d.montant || 0), 0);
+  // Le gros total suit ce qui est montré : filtre ou recherche compris (regard neuf 31/12).
+  const total = liste.reduce((t, d) => t + (d.montant || 0), 0);
+  const tri = filtreDepenses || q;
   const nomPeriode = $('p-choix') ? ($('p-choix').selectedOptions[0]?.textContent || '').toLowerCase() : '';
   const champ = h('input', { type: 'search', class: 'gl-cherche', placeholder: 'Chercher un vendeur, un montant…', 'aria-label': 'Chercher une dépense', value: chercheDepenses });
   champ.addEventListener('input', () => {
@@ -6184,7 +6202,7 @@ function depensesParMois(deps) {
     if (nouveau) { nouveau.focus(); nouveau.setSelectionRange(pos, pos); }
   });
   const corps = [
-    h('div', { class: 'gl-total' }, h('b', {}, euros(total)), h('span', {}, `dépensés ${nomPeriode || 'sur la période'}`)),
+    h('div', { class: 'gl-total' }, h('b', {}, euros(total)), h('span', {}, tri ? `pour ${pluriel(liste.length, 'dépense')} montrée${liste.length > 1 ? 's' : ''}` : `dépensés ${nomPeriode || 'sur la période'}`)),
     h('div', { class: 'gl-barre' }, h('label', { class: 'gl-champ' }, h('span', { class: 'gl-loupe', 'aria-hidden': 'true' }), champ)),
   ];
   const urgent = filtreDepenses ? [] : liste.filter(aTraiter);
@@ -6192,7 +6210,8 @@ function depensesParMois(deps) {
     corps.push(h('div', { class: 'gl-tete' }, h('h2', {}, 'À traiter'), h('span', { class: 'gl-compte' }, String(urgent.length))));
     corps.push(bloc('a-traiter', urgent, true));
   }
-  const reste = filtreDepenses ? liste : liste.filter((d) => !aTraiter(d));
+  // Chaque mois compte TOUTES ses dépenses, « À traiter » comprises (même total que l'accueil et le Bilan, regard neuf 31/12).
+  const reste = liste;
   const annee = new Date().getFullYear();
   const groupes = new Map();
   for (const d of reste) {
@@ -6212,7 +6231,13 @@ function depensesParMois(deps) {
     } }, h('h2', {}, nom.charAt(0).toUpperCase() + nom.slice(1)), h('span', { class: 'gl-nb' }, pluriel(l.length, 'dépense')),
       h('span', { class: 'gl-somme' }, euros(l.reduce((t, d) => t + (d.montant || 0), 0))), h('span', { class: 'gl-chevron', 'aria-hidden': 'true' }, '›'));
     corps.push(tete);
-    if (ouvert) corps.push(bloc(cle, l, !!filtreDepenses));
+    // Les « À traiter » sont comptées dans le mois mais montrées une seule fois, en haut (pas de ligne en double).
+    const enHaut = urgent.length ? l.filter(aTraiter) : [];
+    const ici = enHaut.length ? l.filter((d) => !aTraiter(d)) : l;
+    if (ouvert) {
+      if (ici.length) corps.push(bloc(cle, ici, !!filtreDepenses));
+      if (enHaut.length) corps.push(h('p', { class: 'gl-note' }, `Et ${enHaut.length} dans « À traiter », en haut.`));
+    }
   }
   if (!liste.length) corps.push(h('p', { class: 'gl-vide' }, q ? 'Aucune dépense ne correspond.' : filtreDepenses ? 'Aucune dépense de ce genre sur cette période.' : 'Aucune dépense sur cette période.'));
   // Rien n'a changé (la page est redessinée après « Ranger les factures », une donnée lue…) : la liste à l'écran
@@ -6478,7 +6503,7 @@ function carteAjouterFacture(d) {
       ? `Reçu : la confirmation de commande, pas la facture. Téléchargez la facture ${d.fournisseur ? `chez ${d.fournisseur}` : 'chez le vendeur'}, puis ajoutez-la ici.`
       : `${d.confirmation ? 'Pas encore reçue. ' : ''}Téléchargez-la ${d.fournisseur ? `chez ${d.fournisseur}` : 'chez le vendeur'}, puis ajoutez-la ici.`,
     corps: joints.length ? [h('div', { class: 'pieces-liste a-faire-doc' }, ...joints)] : undefined,
-    actions: boutonAjouterFacture(d, '📄 Choisir le PDF ou une photo', 'primary'),
+    actions: boutonAjouterFacture(d, 'Choisir le PDF ou une photo', 'primary'),
     apres: [h('p', { class: 'small muted a-faire-ou' }, 'ou transférez le mail du vendeur à'),
       h('p', { class: 'a-faire-adresse-seule' }, h('strong', {}, ADRESSE_FACTURES)), copier,
       boutonSansFactureVendeur(d)],
@@ -7359,7 +7384,7 @@ function afficherMoisTelephone() {
       barre(l.encaisse, 'g-encaisse', 'Encaissé'),
       barre(l.depenses, 'g-depense', 'Dépensé'),
       h('p', { class: 'mt-abonnes small muted' }, `${pluriel(enCours, 'abonné')}`, arrivees || departs ? ` (${[arrivees ? `+${arrivees}` : null, departs ? `−${departs}` : null].filter(Boolean).join(', ')})` : ''));
-  })) : h('p', { class: 'muted small' }, 'Rien sur cette période.'), voirAutres);
+  })) : h('p', { class: 'muted small' }, 'Rien sur cette période.'), ...(voirAutres ? [voirAutres] : []));
 }
 const MOIS_TELEPHONE = 3;
 let moisTelTout = false;
@@ -8520,3 +8545,19 @@ new MutationObserver(() => {
   requestAnimationFrame(() => { lecturePrevue = false; cartesEnLecture(); });
 }).observe(document.body, { childList: true, subtree: true });
 surOrdinateur.addEventListener('change', cartesEnLecture);
+
+// Gros chiffres qui dépassent de leur case (« 259,98 € » sur un téléphone de 360 px, regard neuf 31/12) : la police
+// baisse par pas de 1 px jusqu'à 16 px, seulement pour ce chiffre-là. Les autres gardent leur taille.
+function ajusterGrosChiffres() {
+  for (const b of document.querySelectorAll('.fg-chiffre b')) {
+    if (!b.offsetParent) continue;
+    b.style.fontSize = '';
+    let taille = parseFloat(getComputedStyle(b).fontSize);
+    const place = b.parentElement.clientWidth - parseFloat(getComputedStyle(b.parentElement).paddingLeft) - parseFloat(getComputedStyle(b.parentElement).paddingRight);
+    while (b.scrollWidth > place + 0.5 && taille > 16) { taille -= 1; b.style.fontSize = `${taille}px`; }
+  }
+}
+let chiffresPrevus = false;
+const prevoirChiffres = () => { if (chiffresPrevus) return; chiffresPrevus = true; requestAnimationFrame(() => { chiffresPrevus = false; ajusterGrosChiffres(); }); };
+new MutationObserver(prevoirChiffres).observe(document.body, { childList: true, subtree: true });
+window.addEventListener('resize', prevoirChiffres);
