@@ -109,6 +109,19 @@ function etapesJournaux(db, maintenant, fin) {
       .where('state', 'in', APPELS_FINIS).where('createdAt', '<=', limite).limit(LOT).select(), { recursif: true, fin }),
     ordres: () => effacerParLots(db, () => db.collectionGroup('commands')
       .where('state', 'in', ORDRES_FINIS).where('createdAt', '<=', limite).limit(LOT).select(), { fin }),
+    // Image de l'écran de la tablette demandée par un proche (ordre « ecran ») : l'appli l'efface une fois montrée ;
+    // fermée avant, elle ne reste pas plus d'un jour. Les 4 derniers jours seulement : le reste est déjà passé.
+    ecrans: async () => {
+      const { docs } = await db.collectionGroup('commands').where('state', 'in', ORDRES_FINIS)
+        .where('createdAt', '<=', new Date(maintenant - JOUR)).where('createdAt', '>', new Date(maintenant - 4 * JOUR)).select('type').get();
+      const ecrans = docs.filter((d) => d.get('type') === 'ecran');
+      for (let i = 0; i < ecrans.length; i += LOT) {
+        const lot = db.batch();
+        ecrans.slice(i, i + LOT).forEach((d) => lot.delete(d.ref));
+        await lot.commit();
+      }
+      return ecrans.length;
+    },
     alertes: () => effacerParLots(db, () => db.collection('alertes').where('le', '<=', limite).limit(LOT).select(), { fin }),
     incidentsAppels: () => effacerParLots(db, () => db.collection('incidentsAppels').where('le', '<=', limite).limit(LOT).select(), { fin }),
   };

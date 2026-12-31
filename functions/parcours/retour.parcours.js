@@ -231,7 +231,7 @@ test('main propre notée par Papote, puis la famille passe quand même par Mondi
   assert.ok((await commande(id)).restitution.mainPropreLe);
   // L'appli de la famille ne parle jamais de main propre : seulement Mondial Relay.
   const fin = await s.appeler('finDeContrat', { fid }, paul);
-  assert.deepStrictEqual(Object.keys(fin.restitution).sort(), ['avant', 'etiquette', 'qr', 'statut']);
+  assert.deepStrictEqual(Object.keys(fin.restitution).sort(), ['avant', 'bon', 'etiquette', 'qr', 'statut']);
   assert.strictEqual(fin.mainPropre, undefined);
   assert.strictEqual(fin.adresse, true);
   // Paul n'a pas attendu Tanguy : il crée le QR code et dépose le colis.
@@ -259,7 +259,7 @@ test('tâche des restitutions relancée le même jour : un seul rappel, 200 € 
   const { id } = await finDeContrat(paul);
   s.boite.length = 0;
   const RAPPEL = 'Pensez à nous rendre la tablette Papote';
-  const AVIS = 'Tablette non rendue : 200 € prélevés';
+  const AVIS = 'Tablette non rendue : prélèvement de 200 €';
 
   // 7 jours avant la limite : le rappel part une fois, même si la tâche repart (nouvel essai du serveur).
   s.avancer(24);
@@ -334,7 +334,7 @@ test('tâche des restitutions lancée deux fois en même temps à la limite : la
   assert.strictEqual(c.restitution.statut, 'facturee');
   assert.deepStrictEqual(preleveMateriel().map((p) => p.amount), [20000], 'même clé d\'idempotence chez Stripe : un seul prélèvement');
   assert.strictEqual(c.restitution.paiement, preleveMateriel()[0].id);
-  assert.deepStrictEqual(mailsA(paul.email).filter((m) => /non rendue/.test(m)), ['Tablette non rendue : 200 € prélevés'], 'un seul avis au client');
+  assert.deepStrictEqual(mailsA(paul.email).filter((m) => /non rendue/.test(m)), ['Tablette non rendue : prélèvement de 200 €'], 'un seul avis au client');
 });
 
 test('étiquette annoncée puis Sendcloud en panne : annulée au nouvel essai ou dans la nuit, une seule reste', async () => {
@@ -393,7 +393,7 @@ test('commande signée avant le passage à 200 € : jamais rendue, 150 € pré
   await s.tache('restitutions');
   await s.calme();
   assert.deepStrictEqual(preleveMateriel().map((p) => p.amount), [15000]);
-  assert.deepStrictEqual(mailsA(paul.email), ['Tablette non rendue : 150 € prélevés']);
+  assert.deepStrictEqual(mailsA(paul.email), ['Tablette non rendue : prélèvement de 150 €']);
 });
 
 test('fin de contrat, tablette volée, plainte reçue : « Matériel reçu » prélève 150 €, et plus rien à la date limite', async () => {
