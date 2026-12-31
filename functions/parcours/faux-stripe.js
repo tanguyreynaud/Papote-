@@ -222,8 +222,13 @@ function creerFauxStripe(horloge) {
         }
         return copie(f);
       },
-      pay: async (x, { payment_method: avec } = {}) => {
+      pay: async (x, { payment_method: avec, paid_out_of_band: hors } = {}) => {
         const f = lire('factures', 'invoice', x);
+        // Payée hors Stripe (matériel déjà prélevé à part) : aucun paiement rattaché, 0 payé et tout dû (vu chez le vrai Stripe 31/12).
+        if (hors) {
+          Object.assign(f, { status: 'paid', paid_out_of_band: true, amount_paid: 0, amount_remaining: f.amount_due, status_transitions: { paid_at: secondes() } });
+          return copie(f);
+        }
         const client = lire('clients', 'customer', f.customer);
         const refusee = avec && etat.mandats.has(avec) && (etat.mandats.get(avec).moyen.card || {}).last4 === '0341';
         // Comme Stripe : carte expirée, la facture reste ouverte (payable depuis sa page) et le refus part au webhook.
@@ -295,6 +300,12 @@ function creerFauxStripe(horloge) {
       list: ({ created } = {}) => liste([
         ...charges().map((c) => ({ id: `txn_${c.id}`, type: 'charge', amount: c.amount, net: c.amount, fee: 0, created: c.created, source: c, description: c.description })),
         ...etat.remboursements.map((r) => ({ id: `txn_${r.id}`, type: 'refund', amount: -r.amount, net: -r.amount, fee: 0, created: r.created, source: r, description: 'Remboursement' })),
+        // Comme le vrai Stripe (docs « Balance transaction types ») : contestation, gain et remboursement raté = « adjustment ».
+        ...etat.litiges.flatMap((l) => [
+          { id: `txn_${l.id}`, type: 'adjustment', reporting_category: 'dispute', amount: -l.amount, net: -l.amount - 2000, fee: 2000, created: l.created, source: l, description: `Chargeback withdrawal for ${l.charge}` },
+          ...(l.status === 'won' ? [{ id: `txn_${l.id}_gagne`, type: 'adjustment', reporting_category: 'dispute_reversal', amount: l.amount, net: l.amount, fee: 0, created: l.created, source: l, description: `Chargeback reversal for ${l.charge}` }] : []),
+        ]),
+        ...etat.remboursements.filter((r) => r.status === 'failed').map((r) => ({ id: `txn_${r.id}_rate`, type: 'refund_failure', reporting_category: 'refund_failure', amount: r.amount, net: r.amount, fee: 0, created: r.created, source: r, description: 'REFUND FAILURE' })),
       ].filter((bt) => !created || ((!created.gte || bt.created >= created.gte) && (!created.lt || bt.created < created.lt)))),
     },
     creditNotes: {

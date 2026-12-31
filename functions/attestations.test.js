@@ -128,3 +128,26 @@ test('Attestations : payé en décembre, rendu début janvier : déduit de l\'an
   assert.deepStrictEqual(totaux(rendu('2028-01-05T10:00:00+01:00')), [0, 2990]);
   assert.deepStrictEqual(totaux(rendu('2028-01-20T10:00:00+01:00')), [6000, 0], 'attestation déjà partie : déduit l\'année d\'après');
 });
+
+test('Attestations : facture payée des mois après sa date, et contestation d\'un paiement de l\'année d\'avant : comptées', async () => {
+  const sec = (iso) => paris(iso) / 1000;
+  const f = (id, client, creee, payee) => ({ id, customer: client, created: sec(creee), status: 'paid', status_transitions: { paid_at: sec(payee) }, lines: { data: [{ description: 'Papote', amount: 2990 }] } });
+  const factures = [
+    f('in_1', 'cus_retard', '2027-09-10T10:00:00+02:00', '2028-02-10T10:00:00+01:00'), // impayé réclamé, réglé en février
+    f('in_2', 'cus_conteste', '2027-09-10T10:00:00+02:00', '2027-09-10T10:00:00+02:00'),
+    f('in_3', 'cus_conteste', '2028-02-10T10:00:00+01:00', '2028-02-10T10:00:00+01:00'),
+    f('in_4', 'cus_conteste', '2028-03-10T10:00:00+01:00', '2028-03-10T10:00:00+01:00'),
+  ];
+  const liste = (l) => ({ async *[Symbol.asyncIterator]() { yield* l; } });
+  const selon = (l) => ({ list: ({ created }) => liste(l.filter((x) => x.created >= created.gte && x.created < created.lt)) });
+  const stripe = {
+    invoices: selon(factures), refunds: selon([]),
+    disputes: selon([{ id: 'dp_1', status: 'lost', amount: 2990, created: sec('2028-01-20T10:00:00+01:00'), charge: { invoice: 'in_2' } }]),
+    customers: { retrieve: async (id) => ({ name: id, email: `${id}@exemple.fr`, address: { line1: '3 rue des Lilas', postal_code: '07160', city: 'Le Cheylard' } }) },
+  };
+  const docs = {};
+  const db = { doc: (c) => ({ get: async () => ({ exists: false }), set: async (v) => { docs[c] = v; } }) };
+  await a.attestationsDuJour({ db, stripe, bucket: { name: 'b', file: () => ({ save: async () => null }) }, envoyerMail: async () => null, mail, numero: 'SAP123456789', maintenant: paris('2029-01-10T06:00:00+01:00'), logger: { error() {} } });
+  assert.strictEqual((docs['attestations/2028_cus_retard'] || {}).centimes, 2990);
+  assert.strictEqual(docs['attestations/2028_cus_conteste'].centimes, 2990, 'deux mois payés moins un repris');
+});

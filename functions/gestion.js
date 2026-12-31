@@ -159,9 +159,15 @@ function lien(valeur) {
   return t && /^https:\/\//.test(t) ? t : null;
 }
 
-// Nature d'un mouvement Stripe (balance transaction) pour le livre des recettes.
+// Nature d'un mouvement Stripe (balance transaction) pour le livre des recettes. Un paiement contesté n'a pas de type à
+// lui chez Stripe : c'est un « adjustment » (repris, puis rendu si le litige est gagné), à lire dans reporting_category
+// ou dans son objet d'origine (docs.stripe.com/reports/balance-transaction-types, lu le 31/12/2026).
 function natureMouvement(bt) {
   const source = bt.source && typeof bt.source === 'object' ? bt.source : {};
+  const categorie = bt.reporting_category || '';
+  if (/^dispute/.test(categorie) || (bt.type === 'adjustment' && source.object === 'dispute')) return 'litige';
+  // Remboursement refusé par la banque du client : l'argent revient chez Papote.
+  if (bt.type === 'refund_failure' || categorie === 'refund_failure' || (bt.type === 'adjustment' && source.object === 'refund')) return 'remboursement';
   switch (bt.type) {
     case 'charge':
     case 'payment': {
@@ -180,6 +186,7 @@ function natureMouvement(bt) {
       return 'frais';
     case 'dispute':
     case 'payment_failure_refund':
+    case 'payment_reversal':
       return 'litige';
     default:
       return 'autre';
@@ -2761,8 +2768,8 @@ function versFacture(f) {
     ht: f.total_excluding_tax != null ? f.total_excluding_tax : f.total,
     tva: f.tax != null ? f.tax
       : (f.total_taxes || []).reduce((s, t) => s + (t.amount || 0), 0),
-    paye: f.amount_paid,
-    du: f.amount_remaining,
+    paye: ventes.payeDe(f),
+    du: ventes.duDe(f),
     lignes: ((f.lines && f.lines.data) || []).map((l) => l.description).filter(Boolean).join(' + '),
     lienPdf: f.invoice_pdf || null,
     lienPage: f.hosted_invoice_url || null,
@@ -2811,7 +2818,9 @@ async function lireMouvements(periode) {
       client: facturation.name || null,
       email: facturation.email || charge.receipt_email || null,
       facture: typeof charge.invoice === 'string' ? charge.invoice
-        : (charge.invoice && charge.invoice.id) || null,
+        : (charge.invoice && charge.invoice.id)
+          // Matériel prélevé à part : sa facture est faite la nuit et notée sur le paiement (facturerPenalites).
+          || (charge.metadata && charge.metadata.facture) || null,
       source: source.id || null,
     };
   });
@@ -5405,8 +5414,9 @@ async function livresDe(debut, fin, cle) {
   const recettes = livreDesRecettes(mouvements, await numerosFactures(mouvements, debut - JOURS(35)));
   // Factures du mois copiées (rattrapage), puis contrôle « une facture = un PDF = un paiement ».
   const { factures } = await copierVentes(debut, fin);
+  // Paiements arrivés depuis, jusqu'à aujourd'hui : un mois refait plus tard (achatsChanges) a pu être payé bien après.
   const [apres, pieces] = await Promise.all([
-    lireMouvements({ gte: Math.floor(fin / 1000), lt: Math.floor((fin + JOURS(10)) / 1000) }),
+    lireMouvements({ gte: Math.floor(fin / 1000), lt: Math.floor(Math.max(Date.now(), fin + JOURS(10)) / 1000) }),
     piecesVente().get(),
   ]);
   const test = factures.some((f) => f.livemode === false);
@@ -5440,6 +5450,15 @@ async function livresDe(debut, fin, cle) {
   };
 }
 
+// Le registre des achats d'un mois clos dit-il encore la même chose que la base ?
+async function achatsChanges(annee, mois, fiche) {
+  if (!fiche || !fiche.achats) return false;
+  const snap = await db().collection('depenses')
+    .where('date', '>=', Timestamp.fromMillis(debutMoisParis(annee, mois))).where('date', '<', Timestamp.fromMillis(debutMoisParis(annee, mois + 1)))
+    .select('montant').get();
+  return snap.size !== fiche.achats.nombre || snap.docs.reduce((t, d) => t + (d.get('montant') || 0), 0) !== fiche.achats.total;
+}
+
 // Clôture le mois écoulé, rattrape les mois précédents jamais clôturés (tant qu'ils ont de l'activité),
 // ou refait un mois précis (refaire : « AAAA-MM »). En décembre, ajoute l'année entière et le chiffre
 // d'affaires à reporter sur la déclaration de revenus. Envoie le tout à contact@mapapote.fr.
@@ -5448,6 +5467,7 @@ async function cloturer(maintenant, refaire) {
   const deja = (await ref.get()).data() || {};
   const faits = { ...(deja.mois || {}) };
   const aFaire = [];
+  const refaits = new Set();
   if (refaire) {
     const m = /^(\d{4})-(\d{2})$/.exec(String(refaire));
     if (!m || Number(m[2]) < 1 || Number(m[2]) > 12) throw new HttpsError('invalid-argument', 'Mois invalide.');
@@ -5457,7 +5477,10 @@ async function cloturer(maintenant, refaire) {
   } else {
     let { annee, mois } = moisPrecedent(maintenant);
     for (let i = 0; i < MAX_RATTRAPAGE; i += 1) {
-      if (!faits[cleMois(annee, mois)]) aFaire.push({ annee, mois, toujours: i === 0 });
+      const cle = cleMois(annee, mois);
+      if (!faits[cle]) aFaire.push({ annee, mois, toujours: i === 0 });
+      // Dépense ajoutée, corrigée ou supprimée après la clôture (facture arrivée en retard) : le registre est refait.
+      else if (await achatsChanges(annee, mois, faits[cle])) { aFaire.push({ annee, mois, toujours: true }); refaits.add(cle); }
       mois -= 1;
       if (mois === 0) { annee -= 1; mois = 12; }
     }
@@ -5467,6 +5490,7 @@ async function cloturer(maintenant, refaire) {
   const annees = {};
   const pieces = [];
   const resume = [];
+  const aRefaire = new Set();
   for (const m of aFaire) {
     const cle = cleMois(m.annee, m.mois);
     const { fiche, pieces: p } = await livresDe(debutMoisParis(m.annee, m.mois), debutMoisParis(m.annee, m.mois + 1), cle);
@@ -5478,22 +5502,27 @@ async function cloturer(maintenant, refaire) {
     }
     mois[cle] = fiche;
     pieces.push(...p);
+    if (refaire) refaits.add(cle);
     resume.push([`${MOIS_NOMS[m.mois - 1]} ${m.annee}`, [
+      refaits.has(cle) && faits[cle] ? `Refait${refaire ? '' : ' : des dépenses ont changé depuis la clôture'}. Ces fichiers remplacent les précédents.` : null,
       `Recettes : ${fiche.recettes.nombre} ligne${fiche.recettes.nombre > 1 ? 's' : ''}, ${eurosTexte(fiche.recettes.total)}`,
       `Achats : ${fiche.achats.nombre} ligne${fiche.achats.nombre > 1 ? 's' : ''}, ${eurosTexte(fiche.achats.total)}`,
       fiche.controle.length ? `Factures à vérifier : ${fiche.controle.join(' ; ')}` : 'Factures : chaque facture a sa copie PDF et son paiement',
+    ].filter(Boolean)]);
+    // L'année : à la clôture de décembre, et chaque fois qu'un de ses mois est refait ensuite (une seule fois par passage).
+    const a = String(m.annee);
+    if (m.mois === 12 || (deja.annees && deja.annees[a])) aRefaire.add(m.annee);
+  }
+  for (const annee of aRefaire) {
+    const a = String(annee);
+    const { fiche: ficheAnnee, pieces: pa } = await livresDe(debutMoisParis(annee, 1), debutMoisParis(annee + 1, 1), a);
+    annees[a] = ficheAnnee;
+    pieces.push(...pa);
+    resume.push([`Année ${a}`, [
+      `Chiffre d'affaires encaissé (paiements reçus moins remboursements) : ${eurosTexte(ficheAnnee.recettes.total)}`,
+      'Société à l\'impôt sur les sociétés : ce chiffre d\'affaires va dans le compte de résultat de la liasse fiscale (formulaires 2065 et 2033), à envoyer mi-mai. À vérifier sur impots.gouv.fr.',
+      `Achats de l'année : ${eurosTexte(ficheAnnee.achats.total)}`,
     ]]);
-    if (m.mois === 12) {
-      const a = String(m.annee);
-      const { fiche: ficheAnnee, pieces: pa } = await livresDe(debutMoisParis(m.annee, 1), debutMoisParis(m.annee + 1, 1), a);
-      annees[a] = ficheAnnee;
-      pieces.push(...pa);
-      resume.push([`Année ${a}`, [
-        `Chiffre d'affaires encaissé (paiements reçus moins remboursements) : ${eurosTexte(ficheAnnee.recettes.total)}`,
-        'Société à l\'impôt sur les sociétés : ce chiffre d\'affaires va dans le compte de résultat de la liasse fiscale (formulaires 2065 et 2033), à envoyer mi-mai. À vérifier sur impots.gouv.fr.',
-        `Achats de l'année : ${eurosTexte(ficheAnnee.achats.total)}`,
-      ]]);
-    }
   }
   if (!Object.keys(mois).length) return { ok: true, mois: [] };
   await ref.set({ mois, ...(Object.keys(annees).length ? { annees } : {}) }, { merge: true });

@@ -11,6 +11,11 @@ function aGarder(f) {
   return Boolean(f && f.number && f.status !== 'draft' && (f.invoice_pdf || f.pdf));
 }
 
+// Payé et dû d'une facture. Payée « hors Stripe » (matériel non rendu, prélevé à part) : Stripe garde 0 payé et tout dû.
+const horsStripe = (f) => f.status === 'paid' && f.paid_out_of_band === true;
+const payeDe = (f) => (horsStripe(f) ? f.amount_due : f.amount_paid);
+const duDe = (f) => (horsStripe(f) ? 0 : f.amount_remaining);
+
 // Avoir (credit note) ou facture.
 const typeDe = (f) => (f && f.object === 'credit_note' ? 'avoir' : 'facture');
 
@@ -66,8 +71,8 @@ function controleMois({ factures, mouvements, pieces }) {
     const nom = `Facture ${f.number}`;
     if (!copies.has(f.id)) problemes.push(`${nom} : pas de copie du PDF chez Papote`);
     // Payée chez Stripe sans aucun paiement reçu (ou payée « hors Stripe » à la main) : à vérifier.
-    if (f.status === 'paid' && f.amount_paid > 0 && !payees.has(f.id)) {
-      problemes.push(`${nom} (${euros(f.amount_paid)}) : marquée payée mais aucun paiement trouvé`);
+    if (f.status === 'paid' && payeDe(f) > 0 && !payees.has(f.id)) {
+      problemes.push(`${nom} (${euros(payeDe(f))}) : marquée payée mais aucun paiement trouvé`);
     }
   }
   // Même abonnement facturé deux fois pour la même période.
@@ -100,4 +105,4 @@ function controleMois({ factures, mouvements, pieces }) {
   return problemes;
 }
 
-module.exports = { aGarder, typeDe, cheminCopie, fiche, estPdf, decouper, controleMois, idAbonnement };
+module.exports = { payeDe, duDe, aGarder, typeDe, cheminCopie, fiche, estPdf, decouper, controleMois, idAbonnement };

@@ -190,8 +190,9 @@ async function attestationsDuJour({ db, stripe, bucket, envoyerMail, mail, numer
   if (annee == null) return { etat: 'hors période' };
   const { debut, fin } = bornesAnnee(annee);
   const s = Math.floor;
-  // Une facture créée jusqu'à 2 mois avant l'année peut avoir été payée dedans (prélèvement SEPA en retard).
-  const factures = (await tout(stripe.invoices.list({ status: 'paid', created: { gte: s(debut / 1000) - 62 * 86400, lt: s(fin / 1000) }, limit: 100 })))
+  // L'année d'avant est lue aussi : une facture peut être payée des mois après (impayé réclamé), et un remboursement ou une
+  // contestation de l'année peut porter sur un paiement de l'année d'avant (31/12/2026 ; avant : 62 jours seulement).
+  const factures = (await tout(stripe.invoices.list({ status: 'paid', created: { gte: s(bornesAnnee(annee - 1).debut / 1000), lt: s(fin / 1000) }, limit: 100 })))
     .map(versFacture);
   // Jusqu'au 10 janvier suivant (anneeDuRetour). Paiement contesté et pas gagné : la banque a rendu l'argent au client.
   const rendus = { created: { gte: s(debut / 1000), lt: s(fin / 1000) + 9 * 86400 }, limit: 100, expand: ['data.charge'] };

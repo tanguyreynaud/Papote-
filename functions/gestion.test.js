@@ -11,6 +11,13 @@ test('nature des mouvements Stripe', () => {
   assert.strictEqual(g.natureMouvement({ type: 'payout' }), 'virement');
   assert.strictEqual(g.natureMouvement({ type: 'stripe_fee' }), 'frais');
   assert.strictEqual(g.natureMouvement({ type: 'adjustment' }), 'autre');
+  // Paiement contesté, puis gagné ; remboursement refusé par la banque (avec ou sans l'objet d'origine).
+  assert.strictEqual(g.natureMouvement({ type: 'adjustment', reporting_category: 'dispute', source: 'dp_1' }), 'litige');
+  assert.strictEqual(g.natureMouvement({ type: 'adjustment', reporting_category: 'dispute_reversal', source: 'dp_1' }), 'litige');
+  assert.strictEqual(g.natureMouvement({ type: 'adjustment', source: { object: 'dispute' } }), 'litige');
+  assert.strictEqual(g.natureMouvement({ type: 'payment_reversal' }), 'litige');
+  assert.strictEqual(g.natureMouvement({ type: 'refund_failure' }), 'remboursement');
+  assert.strictEqual(g.natureMouvement({ type: 'adjustment', source: { object: 'refund' } }), 'remboursement');
 });
 
 test('montant mensuel d\'un abonnement', () => {
