@@ -371,6 +371,20 @@ function lienPiece(piece) {
 // ---------- État ----------
 
 let donnees = null; // gestionDonnees
+// « À faire » qui compte plusieurs éléments d'une liste (Tanguy 31/12 : « pourquoi ça ne le met pas en surbrillance ») :
+// la liste ouverte fait ressortir ceux-là, en haut, pendant 2 minutes. Un seul : la ligne ouvre directement sa fiche.
+let aMontrer = null; // { ids: Set, jusqua: ms }
+const montre = (id) => !!aMontrer && aMontrer.jusqua > Date.now() && aMontrer.ids.has(id);
+const enHaut = (id) => (montre(id) ? 0 : 1);
+// Après l'ouverture de la liste : redessinée avec ces lignes en haut, la première à l'écran.
+function montrerDans(ids) {
+  aMontrer = { ids: new Set(ids), jusqua: Date.now() + 120000 };
+  setTimeout(() => {
+    try { afficherStock(); afficherSim(); afficherAccessoires(); } catch (e) { console.warn('Lignes à voir', e); }
+    const tr = [...document.querySelectorAll('tr.a-voir')].find((x) => x.offsetParent);
+    if (tr) tr.scrollIntoView({ block: 'center' });
+  }, 80);
+}
 let stripe = null; // gestionStripe pour la période choisie
 let stripeMois = null; // le mois en cours (accueil), tiré de stripeAnnee
 let stripeAnnee = null; // gestionStripe pour l'année civile en cours (franchise de TVA)
@@ -1114,12 +1128,15 @@ function afficherAccueil() {
   const aVerifier = donnees.stock.filter((t) => t.etat === 'revenue').length;
   const tachesCoupees = ((donnees.taches && donnees.taches.taches) || []).filter((t) => t.argent && t.coupee);
   const problemes = donnees.automatique ? (donnees.automatique.erreurs || []).length : 0;
-  const simsAResilier = lignesSim().filter((l) => l.aResilier).length;
-  const simsARegarder = donnees.sims.filter((l) => alertesSim(l).length).length;
+  const simsAResilierListe = lignesSim().filter((l) => l.aResilier).map((l) => donnees.sims.find((x) => x.id === l.t.simId) || l.t);
+  const simsAResilier = simsAResilierListe.length;
+  const simsARegarderListe = donnees.sims.filter((l) => alertesSim(l).length);
+  const simsARegarder = simsARegarderListe.length;
   const remplacees = donnees.stock.filter((t) => t.etat === 'en-retour' && t.remplaceePour).length;
   const parCommande = new Map(donnees.stock.filter((t) => t.commande).map((t) => [t.commande, t]));
-  const clientsSansSim = cmd.filter((c) => c.expedition !== 'annulee' && c.formule === 'sim' && parCommande.get(c.id)
-    && ['envoyee', 'chez-client', 'en-retour'].includes(parCommande.get(c.id).etat) && !parCommande.get(c.id).sim).length;
+  const clientsSansSimListe = cmd.filter((c) => c.expedition !== 'annulee' && c.formule === 'sim' && parCommande.get(c.id)
+    && ['envoyee', 'chez-client', 'en-retour'].includes(parCommande.get(c.id).etat) && !parCommande.get(c.id).sim).map((c) => parCommande.get(c.id));
+  const clientsSansSim = clientsSansSimListe.length;
   const accessoires = accessoiresAPrevoir().filter((a) => a.manque || a.bas);
   const bas = stockBas();
   const services = servicesAFaire();
@@ -1139,11 +1156,13 @@ function afficherAccueil() {
   // « reçue sans facture » + « facture à télécharger » pour la même tablette (Tanguy, 2026-10-27).
   const aRelier = sansFactureListe.filter((t) => fichesAchetees(t).length);
   const achatsARelier = new Set(aRelier.flatMap((t) => fichesAchetees(t).map((x) => x.depense)).filter(Boolean));
-  const sansFacture = sansFactureListe.length - aRelier.length;
+  const sansFactureSeules = sansFactureListe.filter((t) => !aRelier.includes(t));
+  const sansFacture = sansFactureSeules.length;
   // Ajoutée depuis moins de 7 jours : la facture peut encore arriver.
   const attendAchat = (x) => (x.creeLe || 0) > Date.now() - JOURS_FACTURE_MANQUANTE * 864e5;
-  const simsSansAchat = donnees.sims.filter((l) => !l.depense && l.statut !== 'resiliee' && !attendAchat(l)).length;
-  const accessoiresSansAchat = donnees.accessoires.filter((x) => !(x.depenses || []).length && (x.quantite || 0) > 0 && !x.gratuit && !attendAchat(x)).length;
+  const simsSansAchatListe = donnees.sims.filter((l) => !l.depense && l.statut !== 'resiliee' && !attendAchat(l));
+  const simsSansAchat = simsSansAchatListe.length;
+  const accessoiresSansAchatListe = donnees.accessoires.filter((x) => !(x.depenses || []).length && (x.quantite || 0) > 0 && !x.gratuit && !attendAchat(x));
   const sansDepense = (donnees.services || []).filter((x) => x.etatDepense === 'manque');
   // Seulement pour qui a la compta : le serveur refuse « Pas une dépense » aux autres (relecture admin-8, point 10).
   const sansFactureBanque = mesDroits().espaces.includes('compta') ? ((donnees.banque && donnees.banque.sansFacture) || []) : [];
@@ -1155,6 +1174,11 @@ function afficherAccueil() {
   const nomT = (t) => `Tablette ${t.ref || t.numero || t.modele || ''}`.trim();
   const versTablette = (t) => `#tablette/${encodeURIComponent(t.id)}`;
   const versCommande = (c) => `#commande/${encodeURIComponent(c.id)}`;
+  const versSim = (l) => (donnees.sims.includes(l) ? `#sim/${encodeURIComponent(l.id)}` : versTablette(l));
+  const versAccessoire = (a) => `#accessoire/${encodeURIComponent(a.id)}`;
+  // Une ligne qui compte des éléments : un seul, sa fiche ; plusieurs, la liste où ils ressortent.
+  const vers = (liste, fiche, page) => (liste.length === 1 ? fiche(liste[0]) : page);
+  const montrer = (liste) => (liste.length > 1 ? { montrer: liste.map((x) => x.id) } : undefined);
   const versReclamation = (c) => (enReclamation(c) && c.email ? `#client/${encodeURIComponent(c.email.toLowerCase())}` : versCommande(c));
   const aReclamer = (c) => !c.reclamation || !!c.reclamation.prochaine;
   let taches = [
@@ -1253,13 +1277,13 @@ function afficherAccueil() {
         : `Tablette pas rendue ni payée : réclamer l'argent à ${c.nom || c.email || 'client'}`, versReclamation(c), 'ko']),
     // Paiement contesté : montré jusqu'à ce qu'il soit gagné ou noté réglé, sans limite de temps (functions/contestations.js).
     ...donnees.commandes.filter((c) => c.contestationAFaire).map((c) => [1, c.contestationAFaire, versCommande(c), 'ko', null, 'argent']),
-    [simsAResilier, `${simsAResilier} ${simsAResilier > 1 ? 'forfaits SIM payés' : 'forfait SIM payé'} depuis 30 jours pour une tablette sans client : à réutiliser, sinon à résilier`, '#stock/sim', 'ko'],
+    [simsAResilier, `${simsAResilier} ${simsAResilier > 1 ? 'forfaits SIM payés' : 'forfait SIM payé'} depuis 30 jours pour une tablette sans client : à réutiliser, sinon à résilier`, vers(simsAResilierListe, versSim, '#stock/sim'), 'ko', montrer(simsAResilierListe)],
     ...donnees.stock.filter((t) => t.etat === 'en-retour' && t.remplaceePour)
       .map((t) => [1, `${nomT(t)} remplacée, à récupérer chez le client`, versTablette(t), '']),
-    [clientsSansSim, `${clientsSansSim} client${clientsSansSim > 1 ? 's' : ''} sans carte SIM notée sur sa tablette`, '#stock/sim', 'ko'],
+    [clientsSansSim, `${clientsSansSim} client${clientsSansSim > 1 ? 's' : ''} sans carte SIM notée sur sa tablette`, vers(clientsSansSimListe, versTablette, '#stock'), 'ko', montrer(clientsSansSimListe)],
     // Réseau mobile faible chez un client et notifications d'une tablette en secours : plus de ligne (Tanguy, 08/12) ;
     // la page de la tablette les montre toujours, et la tablette continue de marcher (secours toutes les 5 min).
-    [simsARegarder, `${simsARegarder} carte${simsARegarder > 1 ? 's' : ''} SIM à regarder`, '#stock/sim', 'ko'],
+    [simsARegarder, `${simsARegarder} carte${simsARegarder > 1 ? 's' : ''} SIM à regarder`, vers(simsARegarderListe, versSim, '#stock/sim'), 'ko', montrer(simsARegarderListe)],
     ...accessoires.map((a) => [1, a.manque ? `${a.nom} : il en manque ${a.manque} pour les envois` : `${a.nom} : stock bas (${a.quantite || 0})`, `#stock/${ONGLET_RAYON[rayonDe(a)]}`, a.manque ? 'ko' : '', { racheter: a.lien }]),
     // Stock bas sous le seuil réglé sur la page Matériel (Tanguy, 21/12).
     [bas.tablette ? 1 : 0, bas.tablette, '#stock', '', { racheter: donnees.reglages.lienTablette }],
@@ -1279,8 +1303,11 @@ function afficherAccueil() {
       `#depense/${encodeURIComponent(d.id)}`, '']),
     ...facturesMensuelles.map((d) => [1, factureMensuelle(d), `#depense/${encodeURIComponent(d.id)}`, '']),
     // Chaque carte SIM et chaque accessoire doit avoir son achat (Tanguy, 2026-10-22).
-    [simsSansAchat, `${simsSansAchat} carte${simsSansAchat > 1 ? 's' : ''} SIM sans achat lié : ouvrir la carte et choisir son achat`, '#stock/sim', ''],
-    [accessoiresSansAchat, `${pluriel(accessoiresSansAchat, 'accessoire')} sans achat lié : ouvrir l'accessoire et ajouter son achat`, '#stock/accessoires', ''],
+    [simsSansAchat, `${simsSansAchat} carte${simsSansAchat > 1 ? 's' : ''} SIM sans achat lié : ouvrir la carte et choisir son achat`, vers(simsSansAchatListe, versSim, '#stock/sim'), '', montrer(simsSansAchatListe)],
+    // Une ligne par onglet de Matériel (accessoires, emballage, bureau) : la liste ouverte montre bien tous ceux comptés.
+    ...Object.keys(RAYONS).map((r) => accessoiresSansAchatListe.filter((x) => rayonDe(x) === r)).filter((l) => l.length)
+      .map((l) => [l.length, `${rayonDe(l[0]) === 'bureau' ? `${l.length} article${l.length > 1 ? 's' : ''} de bureau` : pluriel(l.length, rayonDe(l[0]) === 'emballage' ? 'emballage' : 'accessoire')} sans achat lié : ouvrir ${l.length > 1 ? 'chacun' : 'sa fiche'} et ajouter son achat`,
+        vers(l, versAccessoire, `#stock/${ONGLET_RAYON[rayonDe(l[0])]}`), '', montrer(l)]),
     // Plus sortis que comptés en stock (24/12) : le stock s'est arrêté à 0, à recompter.
     ...(donnees.accessoires || []).filter((x) => x.aRecompter).map((x) => [1, `${x.nom || 'Article'} : plus sortis que le stock n'en comptait, à recompter`, `#accessoire/${encodeURIComponent(x.id)}`, '']),
     // Commandée depuis trop longtemps et toujours pas reçue (Tanguy, 29/12) : une ligne par commande.
@@ -1301,7 +1328,7 @@ function afficherAccueil() {
     [sansDepense.length, `${pluriel(sansDepense.length, 'service')} payant${sansDepense.length > 1 ? 's' : ''} sans dépense depuis plus de 7 jours : ${[...new Set(sansDepense
       .map((x) => String(x.fournisseur || x.nom).replace(/\s*\(.*?\)/g, '')))].join(', ')}. Glisser la facture ici ou l'envoyer à factures@`,
     sansDepense.length === 1 ? `#service/${encodeURIComponent(sansDepense[0].id)}` : '#services', ''],
-    [sansFacture, `${pluriel(sansFacture, 'tablette')} reçue${sansFacture > 1 ? 's' : ''} sans facture depuis 7 jours : transférez la facture du vendeur à factures@mapapote.fr`, '#stock', ''],
+    [sansFacture, `${pluriel(sansFacture, 'tablette')} reçue${sansFacture > 1 ? 's' : ''} sans facture depuis 7 jours : transférez la facture du vendeur à factures@mapapote.fr`, vers(sansFactureSeules, versTablette, '#stock'), '', montrer(sansFactureSeules)],
     ...aVerifierMail.map((d) => [1, `Facture ${d.fournisseur || ''} à vérifier : ${[d.libelle, euros(d.montant)].filter(Boolean).join(', ')}${/^e-mail/.test(d.source || '') ? ', reçue par e-mail' : ''}`.replace('  ', ' '),
       `#depense/${encodeURIComponent(d.id)}`, '']),
     // Le détail est sous la liste des dépenses (Compta > Dépenses, #courrier) : le lien y ouvre et y descend
@@ -1426,7 +1453,8 @@ function afficherAccueil() {
     }
     const [titre, detail] = i > 0 ? [texte.slice(0, i), texte.slice(i + 3)] : [texte, null];
     const retard = tache[4] && tache[4].retard;
-    return h('li', { class: 'ligne-tache' }, h('a', { href: lien, onclick: retard ? (e) => { e.preventDefault(); repondreRetard(retard); } : null, class: [classe === 'ko' ? 'urgent' : '', tache[5] === 'envoi' ? 'envoi' : ''].filter(Boolean).join(' ') },
+    const aVoir = tache[4] && tache[4].montrer;
+    return h('li', { class: 'ligne-tache' }, h('a', { href: lien, onclick: retard ? (e) => { e.preventDefault(); repondreRetard(retard); } : aVoir ? () => { montrerDans(aVoir); } : null, class: [classe === 'ko' ? 'urgent' : '', tache[5] === 'envoi' ? 'envoi' : ''].filter(Boolean).join(' ') },
       h('span', { class: 'pastille-tache', 'aria-hidden': 'true' }),
       h('span', { class: 'tache' }, h('span', { class: 'tache-titre' }, titre.charAt(0).toUpperCase() + titre.slice(1)),
         detail ? h('span', { class: 'tache-detail' }, detail.charAt(0).toUpperCase() + detail.slice(1)) : null),
@@ -3290,7 +3318,7 @@ function afficherStock() {
     { titre: 'Tablette' }, { titre: 'État' }, { titre: 'Client', classe: 'pc' }, { titre: 'SIM', classe: 'pc' },
     { titre: 'À savoir', classe: 'pc' },
   ], stock.filter((t) => !filtre || (GROUPES_STOCK[filtre] ? dansGroupe(GROUPES_STOCK[filtre], t) : t.affiche === filtre))
-    .sort((a, b) => String(a.ref || '~').localeCompare(String(b.ref || '~'), 'fr', { numeric: true }))
+    .sort((a, b) => enHaut(a.id) - enHaut(b.id) || String(a.ref || '~').localeCompare(String(b.ref || '~'), 'fr', { numeric: true }))
     .map((t) => {
       const c = parId.get(t.commande);
       const client = c ? c.nom || c.email || codeCommande(c.code) : DISPONIBLES.includes(t.etat) && dansUneFamille(t) ? nomFamille(t.fid) : '';
@@ -3302,6 +3330,7 @@ function afficherStock() {
           : t.modele && !/tab 60 pro/i.test(t.modele) ? h('span', { class: 'muted' }, t.modele) : '';
       return {
         onclick: () => ouvrirTablette(t.id),
+        classe: montre(t.id) ? 'a-voir' : null,
         cellules: [
           nomEtDetail(t.ref || t.numero || t.serieAndroid || 'Tablette', client || (t.ref ? t.numero : null), alertes.length ? h('span', { class: 'texte-ko' }, alertes[0]) : (t.essai === true || (tabletteLibre(t) && t.enVente === false)) ? aSavoir.textContent : null),
           badge(donnees.etats[t.affiche] || t.affiche, classeEtat(t.affiche)),
@@ -3410,7 +3439,7 @@ function afficherSim() {
       if (t && aResilier.has(t.id) && l.statut === 'active') alertes.unshift('tablette plus chez un client : à réutiliser, sinon à résilier');
       return { l, t, c: t && parCommande.get(t.commande), alertes };
     })
-    .sort((a, b) => b.alertes.length - a.alertes.length || (ordre[a.l.statut] ?? 9) - (ordre[b.l.statut] ?? 9));
+    .sort((a, b) => enHaut(a.l.id) - enHaut(b.l.id) || b.alertes.length - a.alertes.length || (ordre[a.l.statut] ?? 9) - (ordre[b.l.statut] ?? 9));
   // Anciennes lignes saisies directement sur la fiche d'une tablette, avant le registre.
   const anciennes = donnees.stock.filter((t) => t.sim && !t.simId);
   const actives = donnees.sims.filter((l) => l.statut === 'active');
@@ -3431,6 +3460,7 @@ function afficherSim() {
   ], [
     ...lignes.map(({ l, t, c, alertes }) => ({
       onclick: () => ouvrirSim(l.id),
+      classe: montre(l.id) ? 'a-voir' : null,
       cellules: [
         nomEtDetail(l.numero || `ICCID\u00a0${fin4(l.iccid)}` || 'Carte SIM', [l.operateur, l.numero ? grave(l) : null].filter(Boolean).join(', '), t ? `dans ${nomTab(t)}` : null, c ? c.nom || c.email : null,
           alertes.length ? h('span', { class: 'texte-ko' }, alertes[0]) : null),
@@ -3879,13 +3909,14 @@ function afficherRayon(rayon) {
     { titre: 'Article' }, { titre: suivi ? 'Chez nous' : 'En stock', n: 1 },
     // « Lecture d'abord » (29/12) : 4 colonnes ; « Dans un colis · À savoir » sous le nom, jetés ou perdus dans la fiche.
     ...(suivi ? [{ titre: 'En transit', classe: 'pc', n: 1 }, { titre: 'Chez les clients', classe: 'pc', n: 1 }] : []),
-  ], accessoiresAPrevoir().filter((a) => rayonDe(a) === rayon).sort((a, b) => a.nom.localeCompare(b.nom, 'fr')).map((a) => {
+  ], accessoiresAPrevoir().filter((a) => rayonDe(a) === rayon).sort((a, b) => enHaut(a.id) - enHaut(b.id) || a.nom.localeCompare(b.nom, 'fr')).map((a) => {
     const alerte = a.manque ? `il en manque ${a.manque} pour les envois` : a.bas ? 'stock bas' : null;
     const l = lieux(a, donnees);
     const ailleurs = [l.transit ? `${l.transit} en transit` : null, l.clients ? `${l.clients} chez les clients` : null].filter(Boolean).join(', ');
     const enRoute = a.commandes ? h('span', { class: 'muted' }, `${a.commandes} commandé${a.commandes > 1 ? 's' : ''}`) : null;
     return {
       onclick: () => ouvrirAccessoire(a.id),
+      classe: montre(a.id) ? 'a-voir' : null,
       cellules: [h('div', { class: 'avec-racheter' }, h('div', {}, h('strong', {}, a.nom),
         h('small', { class: 'sous-nom' }, ...[phraseColis(a),
           alerte ? h('span', { class: 'texte-ko' }, alerte) : null, enRoute].filter(Boolean).flatMap((x, i) => (i ? [' · ', x] : [x])))), racheter(a.lien)),

@@ -2280,3 +2280,10 @@ html .admin-body .taches-auto button.ta-plus { width: 100%; min-height: 52px !im
 .admin-body .pc-branchez-stop > b { color: #dc2626; font-size: 1.4rem; line-height: 1.2; }
 .admin-body .pc-branchez-stop strong { display: block; }
 .admin-body .pc-a-la-main { display: block; margin: 16px auto 0; }
+/* Lignes à voir, venues d'un « À faire » qui en compte plusieurs (Tanguy 31/12) : en haut, surlignées. */
+.admin-body tr.a-voir > td { background: #fff7d6; }
+.admin-body tr.a-voir > td:first-child { box-shadow: inset 5px 0 0 #f59e0b; }
+@media (max-width: 860px) {
+  .admin-body table tbody tr.a-voir, .admin-body .card .table.cartes tbody tr.a-voir { background: #fff7d6 !important; box-shadow: inset 6px 0 0 #f59e0b; }
+  .admin-body tr.a-voir > td, .admin-body tr.a-voir > td:first-child { background: transparent; box-shadow: none; }
+}
