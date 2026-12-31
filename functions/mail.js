@@ -1156,13 +1156,15 @@ function payeurRemplace({ nom, famille, par, sansCarte = false }) {
   ], APPLI_RETOUR);
 }
 // Au nouveau payeur choisi dans l'admin (carte-attendue.js) : sa carte manque, celle de l'ancien sert encore.
-function carteDemandee({ nom, famille, ancien, code = null, relance = false }) {
+// retard : un mois refusé reste à payer ; ajouter la carte le règle (index.js, payerALaPlace).
+function carteDemandee({ nom, famille, ancien, code = null, relance = false, retard = false }) {
   const de = famille ? ` ${deOuD(famille)}${echapper(famille)}` : '';
   return message(relance ? 'Rappel : ajoutez votre carte pour Papote' : 'Ajoutez votre carte pour l\'abonnement Papote', [
     bonjour(nom),
     `<b>Vous payez maintenant l'abonnement Papote${de}. Il reste à ajouter votre carte ou votre compte bancaire.</b>`,
     `En attendant, les prélèvements se font encore chez ${ancien ? echapper(ancien) : 'l\'ancien payeur'}.`,
-    'Cela prend une minute, sur la page sécurisée de Stripe. Rien n\'est prélevé tout de suite : même montant, même date.',
+    retard ? 'Un paiement est en retard : il sera prélevé dès que vous ajoutez votre carte. La somme est écrite sur la page sécurisée de Stripe, avant de valider.'
+      : 'Cela prend une minute, sur la page sécurisée de Stripe. Rien n\'est prélevé tout de suite : même montant, même date.',
     numeroDuPayeur(code),
   ], { texte: 'Ajouter ma carte', lien: LIEN_ABONNEMENT });
 }

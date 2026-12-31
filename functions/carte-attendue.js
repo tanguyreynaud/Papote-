@@ -76,6 +76,7 @@ async function demander({ db, mail, envoyerMail, logger, commandeId, relance = f
     await envoyerMail(n.email, mail.carteDemandee({
       nom: n.prenom || n.nom, famille: fam && fam.exists ? require('./nom-famille').nomDonne(fam.data()) : null, ancien: n.ancien.prenom || n.ancien.nom,
       code: c.code ? require('./abonnement').afficherCode(c.code) : null, relance,
+      retard: Boolean(fam && fam.exists && ['impaye', 'suspendu'].includes(fam.get('abonnement.statut'))),
     }));
   } catch (e) {
     erreur = e.message;

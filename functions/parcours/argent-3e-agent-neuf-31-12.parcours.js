@@ -140,7 +140,11 @@ test('Page « Régler » ouverte par l\'ancien payeur, validée après le change
 
 test('Nouveau payeur, carte pas encore ajoutée : « Régler » l\'emmène ajouter sa carte dans l\'appli, qui règle le retard', async () => {
   const f = await payeurChangeEnRetard('Neuve');
+  s.boite.length = 0;
   await f.changer();
+  const demande = s.boite.find((m) => m.a === f.lea.email && /Ajoutez votre carte/.test(m.sujet));
+  assert.doesNotMatch(demande.texte, /Rien n'est prélevé tout de suite/);
+  assert.match(demande.texte, /Un paiement est en retard : il sera prélevé dès que vous ajoutez votre carte/);
   s.boite.length = 0;
   s.avancer(8);
   await s.tache('finDeGrace');
