@@ -5943,7 +5943,8 @@ async function supprimerMonCompte() {
   suppressionEnCours = true;
   try {
     const raison = pourquoiPasSupprimer();
-    if (raison) { await notice(raison); return; }
+    // Un titre court, puis la raison en texte normal : trois phrases en gras, c'était un pavé (31/12).
+    if (raison) { await notice(`Pas encore possible.\n${raison}`); return; }
     // Ses envois : gardés par la famille (Tanguy, 05/12), sauf si la personne coche la case (28/12 : une seule fenêtre,
     // qui parle d'abord du compte ; Apple exige de pouvoir effacer ce qu'on a partagé). Sans famille, pas de case.
     // L'attente (jusqu'à 2 minutes), l'échec avec « Réessayer » et « Votre compte est supprimé » restent dans cette
@@ -7721,11 +7722,12 @@ let familyFull = false;
 // Réglages d'un proche qui n'a pas installé la tablette : dire qui peut la régler.
 function renderTabletOwnerNote() {
   if (!session) return;
-  const owner = allMembers.find((m) => m.id === session.family.createdBy);
   // Abonnement et réglages de la tablette : tout responsable (propriétaire et responsables nommés).
   $('tablet-owner-note').hidden = amFamilyAdmin();
-  $('tablet-owner-text').textContent = owner?.name
-    ? `Ils se changent depuis le téléphone d'un responsable : ${owner.name}.`
+  // Tous les responsables, pas seulement celui qui a créé la famille : n'importe lequel peut le faire (31/12).
+  const noms = nomsResponsables();
+  $('tablet-owner-text').textContent = noms.length
+    ? `Ils se changent depuis le téléphone d'un responsable : ${noms.length > 1 ? `${noms.slice(0, -1).join(', ')} ou ${noms[noms.length - 1]}` : noms[0]}.`
     : "Ils se changent depuis le téléphone d'un responsable de la famille.";
 }
 
@@ -7882,7 +7884,9 @@ function renderMembers(all) {
       if (amFamilyAdmin() && m.email) {
         const mail = document.createElement('span');
         mail.className = 'member-email';
-        mail.textContent = m.email;
+        // Écran très étroit : l'adresse se coupe avant « @ », pas au milieu d'un mot.
+        const [avant, apres = ''] = m.email.split(/(?=@)/);
+        mail.append(avant, document.createElement('wbr'), apres);
         name.append(mail);
       }
       // Les responsables gèrent les autres membres. Le créateur reste toujours responsable et ne peut
@@ -8052,7 +8056,7 @@ $('members').addEventListener('click', (e) => {
   if (more) { more.click(); return; }
   const m = allMembers.find((x) => x.id === li.dataset.uid);
   if (!m) return;
-  if (m.id === session.uid) { toast('C\'est vous. Votre prénom, votre photo, votre numéro et « Quitter cette famille » sont dans « Mon profil ».'); return; }
+  if (m.id === session.uid) { toast(`C'est vous. Votre prénom, votre photo${$('btn-leave').hidden ? ' et votre numéro' : ', votre numéro et « Quitter cette famille »'} sont dans « Mon profil ».`); return; }
   const f = session.family;
   toast(f.createdBy === m.id ? `${m.name} a créé la famille : son rôle de responsable ne change pas.`
     : payeurProtege(m.id) ? `${m.name} paie l'abonnement : son rôle de responsable ne change pas tant que l'abonnement court.`
@@ -8244,7 +8248,7 @@ async function renvoyerInvitation(inv) {
     return;
   }
   // Tanguy, 16/12 : une fenêtre de confirmation avant de renvoyer ; « Réessayer » y reste après un échec (29/12).
-  await questionFaire('Renvoyer l’e-mail d’invitation ?', () => renvoyerVraiment(inv, cle), 'Renvoyer', 'Annuler', email);
+  await questionFaire('Renvoyer l’e-mail d’invitation ? Un nouvel e-mail part avec le lien.', () => renvoyerVraiment(inv, cle), 'Renvoyer', 'Annuler', email);
 }
 async function renvoyerVraiment(inv, cle) {
   const email = inv.email;
@@ -8775,7 +8779,7 @@ const maCarteAttendue = () => carteAttendue()?.uid === session?.uid && !!session
 const textePortail = (id) => (maCarteAttendue() ? 'Ajouter ma carte' : id !== 'btn-portail-page' && regleAttendu ? 'Paiement en cours…' : TEXTES_PORTAIL[id]);
 function direPasLePayeur() {
   const nom = nomDuPayeur();
-  notice(`${nom ? `${nom} paie l'abonnement : seule cette personne` : 'Seule la personne qui paie l\'abonnement'} peut ouvrir la page de paiement, où sont sa carte et son adresse.\nPour payer vous-même, touchez « Payer à la place », plus bas sur la page « Abonnement et paiement ».`);
+  notice(`${nom ? `${nom} paie l'abonnement.\nSeule cette personne` : 'Seule la personne qui paie l\'abonnement'} peut ouvrir la page de paiement, où sont sa carte et son adresse.\nPour payer vous-même, touchez « Payer à la place », plus bas sur la page « Abonnement et paiement ».`);
 }
 // Grisé avec une explication (règle du 09/12) : un autre responsable voit le bouton, le toucher dit pourquoi.
 function majBoutonsPortail() {
@@ -9326,7 +9330,7 @@ $('btn-resilier').addEventListener('click', async () => {
     intro: `En résiliant, ${nom} perdra :`,
     perdu: [
       'les photos et les vidéos de la famille sur sa tablette',
-      `les appels vidéo avec ${nom}`,
+      'les appels vidéo avec vous',
       'les messages et les rappels de l\'agenda',
     ],
     suite,
@@ -9785,6 +9789,8 @@ function renderAbonnement() {
     // Le même bouton en tête de « Abonnement et paiement » : en retard, on y arrive pour payer.
     $('btn-portail-retard').hidden = $('btn-portail').hidden;
     $('btn-abo-page').hidden = !admin || !abo.stripeCustomerId || statut === 'offert';
+    // Arrêt déjà demandé ou passé : plus rien à résilier sur cette page.
+    $('btn-abo-page').querySelector('.rg-titre').textContent = statut === 'resilie' || abo.resiliationLe ? 'Factures et paiement' : 'Factures et résiliation';
     renderPayeur(admin, abo);
     // En pause pour impayé aussi (Tanguy, 07/12 : « oui pour le bouton résilier ») : comme la page Résilier du site.
     resilierPossible = admin && (enCours || statut === 'suspendu') && !abo.resiliationLe && !!abo.stripeSubscriptionId;
@@ -10906,7 +10912,8 @@ const renderTel = () => {
 
 SETTINGS['my-tel-card'] = {
   fill() {
-    $('my-tel').value = telPropre(session.member.telephone).replace(/ /g, '');
+    // Le numéro montré sur la ligne : celui qui attend son code, sinon il fallait le retaper pour finir (31/12).
+    $('my-tel').value = (telAVerifier() || telPropre(session.member.telephone)).replace(/ /g, '');
     showError($('my-tel-error'), '');
   },
   async save() {
