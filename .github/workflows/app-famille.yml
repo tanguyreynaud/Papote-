@@ -7,7 +7,7 @@ run-name: "[partiel] Plantage WebKit de l'appel : réparation, essais répétés
 env: { TZ: Europe/Paris }
 jobs:
   demo:
-    strategy: { fail-fast: false, matrix: { a: ['iPhone 15', 'iPhone SE (3rd gen)'], n: [1, 2, 3] } }
+    strategy: { fail-fast: false, matrix: { a: ['iPhone 15'], n: [1, 2, 3, 4] } }
     runs-on: ubuntu-latest
     timeout-minutes: 30
     container: { image: 'mcr.microsoft.com/playwright:v1.63.0-noble', options: --ipc=host }
@@ -27,30 +27,6 @@ jobs:
           export PAPOTE_FONCTIONS=/tmp/srv/functions; r=0
           for i in $(seq 1 $FOIS); do
             npx --yes firebase-tools@14 emulators:exec --only firestore,auth,storage --project demo-papote --config firebase.json "node --test --test-concurrency=1 --test-timeout=600000 --test-reporter=spec --test-name-pattern=Examinateur $FICHIERS" > s.txt 2>&1 || r=1
-            echo "# ZZ tour $i reussis=$(grep -c '^✔' s.txt) rates=$(sed '/failing tests/,$d' s.txt | grep -c '^✖') plantes=$(grep -c 'page plantée' s.txt)"
-            sed -n '/failing tests/,$p' s.txt | head -120
-          done; exit $r
-  appels:
-    strategy: { fail-fast: false, matrix: { f: ['appels appel-android appel-sombre demo-magasins', 'reseau hors-reseau qualite-visio natif', 'autorisations interruptions retourner-camera boite-noire', 'tablette-occupee tablette-arrivee ne-repond-pas plusieurs-proches sos-rappel forfait'] } }
-    runs-on: ubuntu-latest
-    timeout-minutes: 40
-    container: { image: 'mcr.microsoft.com/playwright:v1.63.0-noble', options: --ipc=host }
-    env: { PAPOTE_MOTEUR: webkit, PAPOTE_APPAREIL: iPhone 15, FOIS: '1' }
-    steps:
-      - run: for f in ${{ matrix.f }}; do printf 'scenarios/%s.test.js ' $f; done > /tmp/f; echo "FICHIERS=$(cat /tmp/f)" >> $GITHUB_ENV
-      - uses: actions/checkout@v4
-        with: { fetch-depth: 0 }
-      - run: git config --global --add safe.directory '*'
-      - uses: actions/setup-node@v4
-        with: { node-version: 22 }
-      - run: apt-get update -qq && apt-get install -y -qq --no-install-recommends openjdk-21-jdk-headless >/dev/null
-      - { run: npm ci && node preparer.js, working-directory: tests/app-famille }
-      - working-directory: tests/app-famille
-        shell: bash {0}
-        run: |
-          r=0
-          for i in $(seq 1 $FOIS); do
-            npx --yes firebase-tools@14 emulators:exec --only firestore,auth,storage --project demo-papote --config firebase.json "node --test --test-concurrency=1 --test-timeout=600000 --test-reporter=spec $FICHIERS" > s.txt 2>&1 || r=1
             echo "# ZZ tour $i reussis=$(grep -c '^✔' s.txt) rates=$(sed '/failing tests/,$d' s.txt | grep -c '^✖') plantes=$(grep -c 'page plantée' s.txt)"
             sed -n '/failing tests/,$p' s.txt | head -120
           done; exit $r
