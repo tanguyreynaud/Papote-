@@ -215,6 +215,40 @@
     '.ps-note.ps-plein{color:var(--ps-texte);font-weight:700}.ps-panneau.ps-serre .ps-note:not(.ps-plein){display:none}.ps-panneau.ps-serre .ps-tete{padding:.15rem .5rem .15rem 1rem}' +
     '.ps-panneau.ps-serre .ps-saisie{padding:.5rem}.ps-panneau.ps-serre .ps-fil{padding:.7rem 1rem}';
 
+  // L'appli en sombre (Tanguy, 31/12) : la bulle suit, demande à l'équipe comprise (chat-declaration.js prend les mêmes
+  // couleurs). « Sombre » choisi dans Réglages, ou « Automatique » sur un téléphone en sombre, comme famille.css. Le site
+  // n'a pas de version sombre : il reste clair.
+  // --ps-clair : le bleu des mots et des dessins posés sur un fond sombre (--ps-indigo reste le fond des boutons).
+  var SOMBRE = [
+    ['', '--ps-fond:#121110;--ps-carte:#1e1c1a;--ps-texte:#f5f5f4;--ps-gris:#a8a29e;--ps-ligne:#3a3633;--ps-indigo:#5b54ee;--ps-indigo-fonce:#c7d2fe;--ps-doux:#2a2850;--ps-clair:#a5b4fc;--ps-rouge:#f87171;color-scheme:dark;box-shadow:0 12px 40px rgba(0,0,0,.6)'],
+    [' textarea::placeholder', 'color:var(--ps-gris);opacity:1'],
+    [' button:focus-visible', 'outline-color:var(--ps-clair)'],
+    [' a.ps-aller:focus-visible', 'outline-color:var(--ps-clair)'],
+    [' .ps-attente i', 'color:var(--ps-gris)'],
+    [' .ps-attente span', 'background:var(--ps-clair)'],
+    [' .ps-etapes li', 'color:var(--ps-gris)'],
+    [' .ps-etapes li.ps-encours', 'color:var(--ps-texte)'],
+    [' .ps-patience', 'color:var(--ps-gris)'],
+    [' .ps-remarque svg', 'color:var(--ps-clair)'],
+    [' .ps-apercu span.ps-rate b', 'color:var(--ps-rouge)'],
+    [' .ps-erreur', 'color:var(--ps-rouge)'],
+    [' .ps-erreur.ps-alerte', 'background:#3a1f1f'],
+    [' .ps-aller:hover', 'background:#4f46e5'],
+    [' .ps-aller.ps-ecrire', 'background:var(--ps-carte);color:var(--ps-indigo-fonce)'],
+    [' .ps-aller.ps-ecrire:hover', 'background:var(--ps-doux)'],
+    [' .ps-lien', 'color:var(--ps-indigo-fonce)'],
+    [' .ps-decl .ps-d-choix button svg', 'color:var(--ps-clair)'],
+    [' .ps-decl .ps-d-ajout svg', 'color:var(--ps-clair)'],
+    [' .ps-decl .ps-d-prendre svg', 'color:var(--ps-clair)']
+  ];
+  function enSombre(racine) {
+    return SOMBRE.map(function (r) { return racine + ' .ps-panneau' + r[0] + '{' + r[1] + '}'; }).join('');
+  }
+  if (PAGE === 'appli') {
+    css += enSombre(':root[data-theme="dark"]') +
+      '@media (prefers-color-scheme:dark){' + enSombre(':root:not([data-theme="light"])') + '}';
+  }
+
   // La conversation est gardée sur l'appareil (Tanguy, 04/12 : « on reprend là où on était ») : page rechargée, autre
   // page du site, onglet ou navigateur fermé puis rouvert, appli installée relancée. Elle s'efface toute seule
   // GARDE_JOURS jours après le dernier message. Si le téléphone refuse (navigation privée), elle tient au moins le

@@ -978,5 +978,48 @@ for (const nom of NAVIGATEURS) {
       assert.strictEqual(await p.locator('.ps-saisie textarea').inputValue(), 'Bonjour');
       await contexte.close();
     });
+
+    // L'appli en sombre (Tanguy, 31/12) : la bulle et la demande à l'équipe suivent, « Automatique » compris ; choisi
+    // « Clair », ou sur le site, elle reste claire. Tous les mots restent lisibles (contraste 4,5).
+    test('couleurs : sombre comme l\'appli, demande à l\'équipe comprise ; le site reste clair', async () => {
+      const contact = { hote: 'app.mapapote.fr', crochets: APPLI, repondre: (req, route) => json(route, { reponse: 'Voyez **l’équipe**, juste en dessous.', contact: true }) };
+      const fond = (p) => p.locator('.ps-panneau').evaluate((e) => getComputedStyle(e).backgroundColor);
+      const illisibles = (p) => p.evaluate(() => {
+        const rvb = (c) => (c.match(/[\d.]+/g) || []).map(Number);
+        const lum = (c) => { const [r, v, b] = c.map((x) => { const y = x / 255; return y <= 0.03928 ? y / 12.92 : ((y + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * v + 0.0722 * b; };
+        const fondDe = (e) => { for (let x = e; x; x = x.parentElement) { const c = rvb(getComputedStyle(x).backgroundColor); if (c.length && (c.length < 4 || c[3] > 0.99)) return c.slice(0, 3); } return [255, 255, 255]; };
+        return [...document.querySelectorAll('.ps-panneau *')].filter((e) => e.offsetHeight && [...e.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim())).map((e) => {
+          const a = lum(rvb(getComputedStyle(e).color).slice(0, 3)); const b = lum(fondDe(e));
+          return { mot: e.textContent.trim().slice(0, 30), c: (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05) };
+        }).filter((x) => x.c < 4.5);
+      });
+      const { p, contexte } = await ouvrir(navigateur, nom, contact);
+      assert.strictEqual(await fond(p), 'rgb(253, 250, 245)', 'téléphone en clair');
+      await p.emulateMedia({ colorScheme: 'dark' });
+      assert.strictEqual(await fond(p), 'rgb(18, 17, 16)', 'Automatique : comme le téléphone');
+      await p.evaluate(() => { document.documentElement.dataset.theme = 'light'; });
+      assert.strictEqual(await fond(p), 'rgb(253, 250, 245)', '« Clair » choisi dans l\'appli');
+      await p.emulateMedia({ colorScheme: 'light' });
+      await p.evaluate(() => { document.documentElement.dataset.theme = 'dark'; });
+      assert.strictEqual(await fond(p), 'rgb(18, 17, 16)', '« Sombre » choisi dans l\'appli');
+      await envoyerQuestion(p, 'Je veux parler à quelqu’un');
+      await p.locator('.ps-contacter').click();
+      await p.locator('.ps-decl .ps-d-motifs button').first().waitFor();
+      await p.waitForTimeout(600);
+      assert.deepStrictEqual(await illisibles(p), []);
+      await p.locator('.ps-d-motifs button', { hasText: 'La tablette' }).click();
+      await p.waitForTimeout(400);
+      await p.locator('.ps-d-motifs button').nth(1).click();
+      await p.locator('.ps-d-choix button').first().click();
+      await p.locator('.ps-d-envoyer').last().click(); // il manque des réponses : les mots en rouge
+      await p.waitForTimeout(600);
+      assert.deepStrictEqual(await illisibles(p), []);
+      await contexte.close();
+
+      const site = await ouvrir(navigateur, nom, { hote: 'mapapote.fr' });
+      await site.p.emulateMedia({ colorScheme: 'dark' });
+      assert.strictEqual(await fond(site.p), 'rgb(253, 250, 245)', 'le site reste clair');
+      await site.contexte.close();
+    });
   });
 }
