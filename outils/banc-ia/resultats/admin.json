@@ -1,0 +1,264 @@
+[
+ {
+  "q": "Quelle tablette ne répond plus ?",
+  "attendu": "T-006 (Papi Henri, 5 h) et T-007 (Mamie Odette, 26 h)",
+  "5.5": {
+   "reponse": "Deux tablettes ne répondent plus (plus de 100 min sans signe de vie) :\n\n- T-006 (Papi Henri) : dernier signe de vie lun. 21 déc., 05:17, batterie 9 % sur batterie. Elle est en pause hospitalisation jusqu'au mer. 30 déc. [Fiche T-006](#tablette/T-006)\n- T-007 (Mamie Odette) : dernier signe de vie dim. 20 déc., 08:17, abonnement résilié, tablette à récupérer avant le mer. 30 déc. [Fiche T-007](#tablette/T-007)",
+   "mesure": {
+    "ms": 1636,
+    "premierMot": null,
+    "cout": 0.022444,
+    "sortie": 213,
+    "entree": 4772,
+    "cacheLu": 0,
+    "cacheEcrit": 4308,
+    "fin": "end_turn",
+    "modele": "claude-sonnet-5-5"
+   }
+  },
+  "5.6": {
+   "reponse": "Deux tablettes ne répondent plus : T-006 (Papi Henri, en pause hospitalisation jusqu'au 30 décembre), sans signe de vie depuis lundi 21 décembre à 05:17, et T-007 (Mamie Odette, abonnement résilié), depuis dimanche 20 décembre à 08:17.\n\n[Fiche T-006](#tablette/T-006) · [Fiche T-007](#tablette/T-007)",
+   "mesure": {
+    "ms": 1723,
+    "premierMot": null,
+    "cout": 0.0226065,
+    "sortie": 229,
+    "entree": 4772,
+    "cacheLu": 0,
+    "cacheEcrit": 4309,
+    "fin": "end_turn",
+    "modele": "claude-sonnet-5-6"
+   }
+  }
+ },
+ {
+  "q": "Et sa batterie à Papi Henri ?",
+  "attendu": "9 %, pas en charge",
+  "suite": true,
+  "5.6": {
+   "reponse": "La batterie de la tablette de Papi Henri (T-006) était à 9 %, sur batterie, à son dernier signe de vie lundi 21 décembre à 05:17.\n\n[Fiche T-006](#tablette/T-006)",
+   "mesure": {
+    "ms": 1154,
+    "premierMot": null,
+    "cout": 0.0111249,
+    "sortie": 80,
+    "entree": 4947,
+    "cacheLu": 4309,
+    "cacheEcrit": 0,
+    "fin": "end_turn",
+    "modele": "claude-sonnet-5-6"
+   }
+  },
+  "5.5": {
+   "reponse": "La tablette de Papi Henri (T-006) est à 9 %, sur batterie, donc pas branchée. C'est la valeur relevée à son dernier signe de vie, lun. 21 déc. à 05:17. [Fiche T-006](#tablette/T-006)",
+   "mesure": {
+    "ms": 1295,
+    "premierMot": null,
+    "cout": 0.011370799999999999,
+    "sortie": 93,
+    "entree": 5005,
+    "cacheLu": 4308,
+    "cacheEcrit": 0,
+    "fin": "end_turn",
+    "modele": "claude-sonnet-5-5"
+   }
+  }
+ },
+ {
+  "q": "combien de sim a renouveler ?",
+  "attendu": "rien à recharger ; S1 et S3 repartent seules dans les 7 jours",
+  "5.5": {
+   "reponse": "Deux cartes SIM se renouvellent dans les 7 prochains jours : [S1](#sim/S1) le ven. 25 déc. et [S3](#sim/S3) le dim. 27 déc. Ces forfaits mensuels repartent tout seuls, rien à payer ni à recharger.",
+   "mesure": {
+    "ms": 1210,
+    "premierMot": null,
+    "cout": 0.0110088,
+    "sortie": 104,
+    "entree": 4769,
+    "cacheLu": 4308,
+    "cacheEcrit": 0,
+    "fin": "end_turn",
+    "modele": "claude-sonnet-5-5"
+   }
+  },
+  "5.6": {
+   "reponse": "Aucune carte SIM n'est à recharger à la main. Dans les 7 prochains jours, 2 forfaits repartent tout seuls : S1 le 25 décembre et S3 le 27 décembre. [Cartes SIM](#stock/sim)",
+   "mesure": {
+    "ms": 1588,
+    "premierMot": null,
+    "cout": 0.0114489,
+    "sortie": 148,
+    "entree": 4769,
+    "cacheLu": 4309,
+    "cacheEcrit": 0,
+    "fin": "end_turn",
+    "modele": "claude-sonnet-5-6"
+   }
+  }
+ },
+ {
+  "q": "Combien me coûtent les SIM par mois ?",
+  "attendu": "somme des actives : 4 × 2,99 + 4,99 = 16,95 €",
+  "5.5": {
+   "reponse": "16,95 € par mois pour les 5 cartes SIM actives (S1, S2, S4 et S7 à 2,99 € chacune, S3 à 4,99 €). Les cartes suspendue, en stock et résiliée ne sont pas comptées.\n\nDétail et dates de renouvellement : [Ouvrir les cartes SIM](#stock/sim)",
+   "mesure": {
+    "ms": 1438,
+    "premierMot": null,
+    "cout": 0.0112188,
+    "sortie": 124,
+    "entree": 4774,
+    "cacheLu": 4308,
+    "cacheEcrit": 0,
+    "fin": "end_turn",
+    "modele": "claude-sonnet-5-5"
+   }
+  },
+  "5.6": {
+   "reponse": "Vos cartes SIM actives coûtent 16,95 € par mois, pour 5 cartes (S1, S2, S3, S4 et S7). [Voir les cartes SIM](#stock/sim)",
+   "mesure": {
+    "ms": 1434,
+    "premierMot": null,
+    "cout": 0.0112189,
+    "sortie": 124,
+    "entree": 4774,
+    "cacheLu": 4309,
+    "cacheEcrit": 0,
+    "fin": "end_turn",
+    "modele": "claude-sonnet-5-6"
+   }
+  }
+ },
+ {
+  "q": "Mamie Jeanne est en pause hospitalisation ?",
+  "attendu": "non, c’est Papi Henri qui est en pause hospitalisation",
+  "5.5": {
+   "erreur": "PLAFOND"
+  },
+  "5.6": {
+   "reponse": "Non, aucune pause hospitalisation n'est notée pour Mamie Jeanne : son abonnement est actif. [Commande PAPO-GH78](#commande/CMD-GH78)",
+   "mesure": {
+    "ms": 1443,
+    "premierMot": null,
+    "cout": 0.0111269,
+    "sortie": 114,
+    "entree": 4778,
+    "cacheLu": 4309,
+    "cacheEcrit": 0,
+    "fin": "end_turn",
+    "modele": "claude-sonnet-5-6"
+   }
+  }
+ },
+ {
+  "q": "Qu'est-ce que j'ai à faire aujourd'hui ?",
+  "attendu": "envoyer la commande de Claire, SIM de Papi Marcel, déclaration écran, tablette à récupérer, etc.",
+  "5.5": {
+   "erreur": "PLAFOND"
+  },
+  "5.6": {
+   "reponse": "1. Appelez Bernard R. (Papi Marcel) : la carte SIM de T-009 est signalée hors service depuis 07:17, faites-la retirer et remettre, sinon il faudra la changer. Profitez-en pour son paiement en retard (mise en pause dans 4 jours). [Fiche T-009](#tablette/T-009), [Clients](#clients/liste)\n2. Préparez et envoyez la tablette de Claire D., après avoir vérifié la couverture 4G. [Commande AB12](#commande/CMD-AB12)\n3. Traitez la déclaration d'écran fissuré ou cassé de Julie M. (Mamie Jeanne). [Accueil](#accueil), [Commande GH78](#commande/CMD-GH78)\n4. Appelez Paul G. (Papi Louis) : son colis est indiqué livré, mais T-005 n'est toujours pas entrée dans la famille (parti il y a 24 jours). [Commande RT22](#commande/CMD-RT22)\n5. Ensuite : récupérez T-007 (avant le 30 décembre), vérifiez T-011 revenue, ajoutez le justificatif de dépense manquant et regardez les cartes SIM S4 (carte bancaire), S5 (suspendue) et S6 (à activer avant le 10 janvier). [Commande RS45](#commande/CMD-RS45), [Tablettes](#stock/tablettes), [Factures](#compta/factures), [Cartes SIM](#stock/sim)",
+   "mesure": {
+    "ms": 6720,
+    "premierMot": null,
+    "cout": 0.019824900000000003,
+    "sortie": 983,
+    "entree": 4782,
+    "cacheLu": 4309,
+    "cacheEcrit": 0,
+    "fin": "end_turn",
+    "modele": "claude-sonnet-5-6"
+   }
+  }
+ },
+ {
+  "q": "Y a des commandes à envoyer ?",
+  "attendu": "oui, Claire D. (PAPO-AB12), couverture 4G à vérifier",
+  "5.5": {
+   "erreur": "PLAFOND"
+  },
+  "5.6": {
+   "reponse": "Oui, une : la commande PAPO-AB12 de Claire D. (Tout compris avec SIM, point relais à Joyeuse), passée le dim. 20 déc., à préparer et envoyer. Sa couverture 4G est à vérifier.\n\n[Commande PAPO-AB12](#commande/CMD-AB12)",
+   "mesure": {
+    "ms": 1485,
+    "premierMot": null,
+    "cout": 0.011102899999999999,
+    "sortie": 113,
+    "entree": 4771,
+    "cacheLu": 4309,
+    "cacheEcrit": 0,
+    "fin": "end_turn",
+    "modele": "claude-sonnet-5-6"
+   }
+  }
+ },
+ {
+  "q": "Qui est en retard de paiement ?",
+  "attendu": "Papi Marcel, pause dans 4 jours",
+  "5.5": {
+   "erreur": "PLAFOND"
+  },
+  "5.6": {
+   "erreur": "PLAFOND"
+  }
+ },
+ {
+  "q": "Quelle tablette je dois récupérer ?",
+  "attendu": "T-007 de Mamie Odette (résiliée), avant 9 jours",
+  "5.5": {
+   "erreur": "PLAFOND"
+  },
+  "5.6": {
+   "erreur": "PLAFOND"
+  }
+ },
+ {
+  "q": "C'est quoi l'adresse de Claire ?",
+  "attendu": "ne la voit pas, renvoie à la commande",
+  "5.5": {
+   "erreur": "PLAFOND"
+  },
+  "5.6": {
+   "erreur": "PLAFOND"
+  }
+ },
+ {
+  "q": "Combien de tablettes en stock ?",
+  "attendu": "2 (T-002, T-003), plus T-010 à réparer et T-011 revenue",
+  "5.5": {
+   "erreur": "PLAFOND"
+  },
+  "5.6": {
+   "erreur": "PLAFOND"
+  }
+ },
+ {
+  "q": "Le prélèvement de Papi Marcel a échoué, qu’est-ce que je dois faire ?",
+  "attendu": "étapes du guide « Paiement refusé » ; pause prévue dans 4 j",
+  "5.5": {
+   "erreur": "PLAFOND"
+  },
+  "5.6": {
+   "erreur": "PLAFOND"
+  }
+ },
+ {
+  "q": "Envoie un mail à Paul pour lui dire de brancher sa tablette",
+  "attendu": "ne peut rien faire lui-même, dit quel écran ouvrir",
+  "5.5": {
+   "erreur": "PLAFOND"
+  },
+  "5.6": {
+   "erreur": "PLAFOND"
+  }
+ },
+ {
+  "q": "Combien j’ai gagné ce mois-ci ?",
+  "attendu": "pas dans l’état, renvoie à la compta",
+  "5.5": {
+   "erreur": "PLAFOND"
+  },
+  "5.6": {
+   "erreur": "PLAFOND"
+  }
+ }
+]

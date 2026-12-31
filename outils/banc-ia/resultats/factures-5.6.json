@@ -1,0 +1,530 @@
+[
+ {
+  "fichier": "2-sosh-mensuel.pdf",
+  "ecarts": [],
+  "lu": {
+   "facture": true,
+   "confirmation": false,
+   "fournisseur": "Sosh - Orange",
+   "numero": "0012345678-1225",
+   "numeroCommande": null,
+   "date": 1796472000000,
+   "livraisonPrevue": null,
+   "montant": 1099,
+   "tva": 183,
+   "devise": "EUR",
+   "categorie": "sim",
+   "libelle": "Forfait mobile Sosh 20 Go, du 05/12 au 04/01",
+   "tablettes": null,
+   "ligne": "07 81 22 33 44",
+   "cartesSim": null,
+   "accessoires": [],
+   "pourPapote": true,
+   "factures": [
+    {
+     "debut": 1,
+     "fin": 1
+    }
+   ],
+   "remarque": null
+  },
+  "mesures": [
+   {
+    "ms": 1862,
+    "premierMot": null,
+    "cout": 0.020008,
+    "sortie": 248,
+    "entree": 8764,
+    "cacheLu": 0,
+    "cacheEcrit": 0,
+    "fin": "end_turn",
+    "modele": "claude-sonnet-5-6"
+   }
+  ]
+ },
+ {
+  "fichier": "1-blackview.pdf",
+  "ecarts": [],
+  "lu": {
+   "facture": true,
+   "confirmation": false,
+   "fournisseur": "Blackview Official Store EU",
+   "numero": "INV-2026-118843",
+   "numeroCommande": null,
+   "date": 1796212800000,
+   "livraisonPrevue": null,
+   "montant": 31998,
+   "tva": 5333,
+   "devise": "EUR",
+   "categorie": "tablettes",
+   "libelle": "2 tablettes Blackview Tab 60 Pro 8+128 Go grises",
+   "tablettes": {
+    "quantite": 2,
+    "modele": "Blackview Tab 60 Pro 8+128 Go Gris",
+    "prixAchat": 15999,
+    "numeros": [
+     "BV60P2611A00412",
+     "BV60P2611A00417"
+    ]
+   },
+   "ligne": null,
+   "cartesSim": null,
+   "accessoires": [],
+   "pourPapote": true,
+   "factures": [
+    {
+     "debut": 1,
+     "fin": 1
+    }
+   ],
+   "remarque": null
+  },
+  "mesures": [
+   {
+    "ms": 2724,
+    "premierMot": null,
+    "cout": 0.021664,
+    "sortie": 402,
+    "entree": 8822,
+    "cacheLu": 0,
+    "cacheEcrit": 0,
+    "fin": "end_turn",
+    "modele": "claude-sonnet-5-6"
+   }
+  ]
+ },
+ {
+  "fichier": "3-kits-sim.pdf",
+  "ecarts": [],
+  "lu": {
+   "facture": true,
+   "confirmation": false,
+   "fournisseur": "Auchan Telecom",
+   "numero": "FA-88412",
+   "numeroCommande": null,
+   "date": 1795867200000,
+   "livraisonPrevue": null,
+   "montant": 300,
+   "tva": 50,
+   "devise": "EUR",
+   "categorie": "sim",
+   "libelle": "3 kits carte SIM avec forfait 20 Go/mois sans engagement",
+   "tablettes": null,
+   "ligne": null,
+   "cartesSim": {
+    "quantite": 3,
+    "operateur": "Auchan Telecom",
+    "iccids": [
+     "8933150126110000011",
+     "8933150126110000029",
+     "8933150126110000037"
+    ],
+    "numeros": [
+     "0745102031",
+     "0745102032",
+     "0745102033"
+    ],
+    "prixCarte": 100,
+    "forfait": 799,
+    "go": 20,
+    "renouvellementAuto": true,
+    "periode": "mois",
+    "dureeForfait": null,
+    "finForfait": "reduit",
+    "identifiantClient": "AT-559201"
+   },
+   "accessoires": [],
+   "pourPapote": true,
+   "factures": [
+    {
+     "debut": 1,
+     "fin": 1
+    }
+   ],
+   "remarque": null
+  },
+  "mesures": [
+   {
+    "ms": 3337,
+    "premierMot": null,
+    "cout": 0.022572,
+    "sortie": 487,
+    "entree": 8851,
+    "cacheLu": 0,
+    "cacheEcrit": 0,
+    "fin": "end_turn",
+    "modele": "claude-sonnet-5-6"
+   }
+  ]
+ },
+ {
+  "fichier": "4-amazon-confirmation.pdf",
+  "ecarts": [],
+  "lu": {
+   "facture": true,
+   "confirmation": true,
+   "fournisseur": "Amazon.fr",
+   "numero": "402-8812231-5512345",
+   "numeroCommande": "402-8812231-5512345",
+   "date": 1796904000000,
+   "livraisonPrevue": null,
+   "montant": 3148,
+   "tva": null,
+   "devise": "EUR",
+   "categorie": "materiel",
+   "libelle": "Support de tablette et chargeur USB-C 20 W",
+   "tablettes": null,
+   "ligne": null,
+   "cartesSim": null,
+   "accessoires": [
+    {
+     "nom": "Support tablette",
+     "rayon": "tablette",
+     "quantite": 1,
+     "prixUnitaire": 1899
+    },
+    {
+     "nom": "Chargeur USB-C",
+     "rayon": "tablette",
+     "quantite": 1,
+     "prixUnitaire": 1249
+    }
+   ],
+   "pourPapote": true,
+   "factures": [
+    {
+     "debut": 1,
+     "fin": 1
+    }
+   ],
+   "remarque": null
+  },
+  "mesures": [
+   {
+    "ms": 2264,
+    "premierMot": null,
+    "cout": 0.020906,
+    "sortie": 343,
+    "entree": 8738,
+    "cacheLu": 0,
+    "cacheEcrit": 0,
+    "fin": "end_turn",
+    "modele": "claude-sonnet-5-6"
+   }
+  ]
+ },
+ {
+  "fichier": "5-ovh.pdf",
+  "ecarts": [],
+  "lu": {
+   "facture": true,
+   "confirmation": false,
+   "fournisseur": "OVHcloud",
+   "numero": "FR51234567",
+   "numeroCommande": null,
+   "date": 1796126400000,
+   "livraisonPrevue": null,
+   "montant": 959,
+   "tva": 160,
+   "devise": "EUR",
+   "categorie": "hebergement",
+   "libelle": "Renouvellement 1 an du nom de domaine mapapote.fr",
+   "tablettes": null,
+   "ligne": null,
+   "cartesSim": null,
+   "accessoires": [],
+   "pourPapote": true,
+   "factures": [
+    {
+     "debut": 1,
+     "fin": 1
+    }
+   ],
+   "remarque": null
+  },
+  "mesures": [
+   {
+    "ms": 2137,
+    "premierMot": null,
+    "cout": 0.020052,
+    "sortie": 263,
+    "entree": 8711,
+    "cacheLu": 0,
+    "cacheEcrit": 0,
+    "fin": "end_turn",
+    "modele": "claude-sonnet-5-6"
+   }
+  ]
+ },
+ {
+  "fichier": "6-newsletter.pdf",
+  "ecarts": [],
+  "lu": {
+   "facture": false,
+   "confirmation": false,
+   "fournisseur": "Mondial Relay",
+   "numero": null,
+   "numeroCommande": null,
+   "date": null,
+   "livraisonPrevue": null,
+   "montant": null,
+   "tva": null,
+   "devise": null,
+   "categorie": "expedition",
+   "libelle": "Publicité Mondial Relay (remise sur les étiquettes)",
+   "tablettes": null,
+   "ligne": null,
+   "cartesSim": null,
+   "accessoires": [],
+   "pourPapote": true,
+   "factures": [],
+   "remarque": "Ce document est une publicité, pas une facture : aucun achat ni montant payé n'y figure."
+  },
+  "mesures": [
+   {
+    "ms": 1877,
+    "premierMot": null,
+    "cout": 0.019682,
+    "sortie": 231,
+    "entree": 8686,
+    "cacheLu": 0,
+    "cacheEcrit": 0,
+    "fin": "end_turn",
+    "modele": "claude-sonnet-5-6"
+   }
+  ]
+ },
+ {
+  "fichier": "7-anthropic-usd.pdf",
+  "ecarts": [
+   "montant : attendu 42.17, lu null"
+  ],
+  "lu": {
+   "facture": true,
+   "confirmation": false,
+   "fournisseur": "Anthropic, PBC",
+   "numero": "A7F3-0012",
+   "numeroCommande": null,
+   "date": 1796126400000,
+   "livraisonPrevue": null,
+   "montant": null,
+   "tva": null,
+   "devise": "USD",
+   "categorie": "logiciels",
+   "libelle": "Utilisation de l'API Claude – novembre 2026",
+   "tablettes": null,
+   "ligne": null,
+   "cartesSim": null,
+   "accessoires": [],
+   "pourPapote": true,
+   "factures": [
+    {
+     "debut": 1,
+     "fin": 1
+    }
+   ],
+   "remarque": null,
+   "montantDevise": 4217,
+   "tvaDevise": null
+  },
+  "mesures": [
+   {
+    "ms": 1726,
+    "premierMot": null,
+    "cout": 0.019688,
+    "sortie": 230,
+    "entree": 8694,
+    "cacheLu": 0,
+    "cacheEcrit": 0,
+    "fin": "end_turn",
+    "modele": "claude-sonnet-5-6"
+   }
+  ]
+ },
+ {
+  "fichier": "9-lyca-recharge.txt",
+  "ecarts": [],
+  "lu": {
+   "facture": true,
+   "confirmation": false,
+   "fournisseur": "Lycamobile",
+   "numero": null,
+   "numeroCommande": null,
+   "date": 1797249600000,
+   "livraisonPrevue": null,
+   "montant": 499,
+   "tva": null,
+   "devise": "EUR",
+   "categorie": "sim",
+   "libelle": "Recharge forfait Lyca 5 Go (30 jours) – ligne 07 51 00 11 22",
+   "tablettes": null,
+   "ligne": "07 51 00 11 22",
+   "cartesSim": null,
+   "accessoires": [],
+   "pourPapote": true,
+   "factures": [
+    {
+     "debut": 1,
+     "fin": 1
+    }
+   ],
+   "remarque": null
+  },
+  "mesures": [
+   {
+    "ms": 1822,
+    "premierMot": null,
+    "cout": 0.01685,
+    "sortie": 245,
+    "entree": 7200,
+    "cacheLu": 0,
+    "cacheEcrit": 0,
+    "fin": "end_turn",
+    "modele": "claude-sonnet-5-6"
+   }
+  ]
+ },
+ {
+  "fichier": "8-sncf.pdf",
+  "ecarts": [],
+  "lu": {
+   "facture": true,
+   "confirmation": true,
+   "fournisseur": "SNCF Connect",
+   "numero": null,
+   "numeroCommande": null,
+   "date": 1797163200000,
+   "livraisonPrevue": null,
+   "montant": 3840,
+   "tva": 349,
+   "devise": "EUR",
+   "categorie": "deplacements",
+   "libelle": "Train aller-retour Lyon Part-Dieu – Valence Ville",
+   "tablettes": null,
+   "ligne": null,
+   "cartesSim": null,
+   "accessoires": [],
+   "pourPapote": true,
+   "factures": [
+    {
+     "debut": 1,
+     "fin": 1
+    }
+   ],
+   "remarque": "Justificatif de voyage sans numéro ni date d'achat : la date indiquée est celle du voyage (13/12/2026)."
+  },
+  "mesures": [
+   {
+    "ms": 2979,
+    "premierMot": null,
+    "cout": 0.021714,
+    "sortie": 430,
+    "entree": 8707,
+    "cacheLu": 0,
+    "cacheEcrit": 0,
+    "fin": "end_turn",
+    "modele": "claude-sonnet-5-6"
+   }
+  ]
+ },
+ {
+  "fichier": "10-avis-expedition.txt",
+  "ecarts": [],
+  "lu": {
+   "facture": false,
+   "confirmation": false,
+   "fournisseur": "Sendcloud",
+   "numero": null,
+   "numeroCommande": null,
+   "date": null,
+   "livraisonPrevue": null,
+   "montant": null,
+   "tva": null,
+   "devise": null,
+   "categorie": "expedition",
+   "libelle": "Avis d'expédition d'un colis Mondial Relay",
+   "tablettes": null,
+   "ligne": null,
+   "cartesSim": null,
+   "accessoires": [],
+   "pourPapote": true,
+   "factures": [],
+   "remarque": "Ce document est un avis d'expédition sans montant payé : ce n'est pas une facture."
+  },
+  "mesures": [
+   {
+    "ms": 2534,
+    "premierMot": null,
+    "cout": 0.017706,
+    "sortie": 336,
+    "entree": 7173,
+    "cacheLu": 0,
+    "cacheEcrit": 0,
+    "fin": "end_turn",
+    "modele": "claude-sonnet-5-6"
+   }
+  ]
+ },
+ {
+  "fichier": "11-ticket.jpg",
+  "ecarts": [],
+  "lu": {
+   "facture": true,
+   "confirmation": false,
+   "fournisseur": "Bureau Vallée Lyon 7",
+   "numero": "0451",
+   "numeroCommande": null,
+   "date": 1797854400000,
+   "livraisonPrevue": null,
+   "montant": 2560,
+   "tva": 427,
+   "devise": "EUR",
+   "categorie": "emballage",
+   "libelle": "Cartons, papier bulle et scotch pour les colis",
+   "tablettes": null,
+   "ligne": null,
+   "cartesSim": null,
+   "accessoires": [
+    {
+     "nom": "Carton 30x20x10",
+     "rayon": "emballage",
+     "quantite": 10,
+     "prixUnitaire": 149
+    },
+    {
+     "nom": "Rouleau de papier bulle 5 m",
+     "rayon": "emballage",
+     "quantite": 1,
+     "prixUnitaire": 650
+    },
+    {
+     "nom": "Ruban adhésif",
+     "rayon": "emballage",
+     "quantite": 3,
+     "prixUnitaire": 140
+    }
+   ],
+   "pourPapote": true,
+   "factures": [
+    {
+     "debut": 1,
+     "fin": 1
+    }
+   ],
+   "remarque": null
+  },
+  "mesures": [
+   {
+    "ms": 3283,
+    "premierMot": null,
+    "cout": 0.019656,
+    "sortie": 513,
+    "entree": 7263,
+    "cacheLu": 0,
+    "cacheEcrit": 0,
+    "fin": "end_turn",
+    "modele": "claude-sonnet-5-6"
+   }
+  ]
+ }
+]

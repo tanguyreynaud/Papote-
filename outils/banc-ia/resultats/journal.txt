@@ -1,0 +1,18 @@
+clé bonne, les deux modèles sont accessibles
+factures 5.6 : 10/11 sans écart
+factures 5.6 fini ; coût cumulé 0.220 $
+chat fini ; coût cumulé 1.686 $
+admin fini ; coût cumulé 1.841 $
+{"severity":"WARNING","message":"Lecture de facture impossible erreur inattendue"}
+{"severity":"WARNING","message":"Lecture de facture impossible erreur inattendue"}
+{"severity":"WARNING","message":"Lecture de facture impossible erreur inattendue"}
+{"severity":"WARNING","message":"Lecture de facture impossible erreur inattendue"}
+{"severity":"WARNING","message":"Lecture de facture impossible erreur inattendue"}
+{"severity":"WARNING","message":"Lecture de facture impossible erreur inattendue"}
+{"severity":"WARNING","message":"Lecture de facture impossible erreur inattendue"}
+{"severity":"WARNING","message":"Lecture de facture impossible erreur inattendue"}
+{"severity":"WARNING","message":"Lecture de facture impossible erreur inattendue"}
+{"severity":"WARNING","message":"Lecture de facture impossible erreur inattendue"}
+{"severity":"WARNING","message":"Lecture de facture impossible erreur inattendue"}
+factures 5.5 : 0/11 sans écart
+factures 5.5 fini ; coût cumulé 1.841 $
