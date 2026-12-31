@@ -61,7 +61,7 @@ import {
   inviteByEmail, cancelInvitation, invitationExpiree, acceptMember, changeFamilyCode,
 } from './compte.js';
 import {
-  startNotifs, stopNotifs, markNotifsRead, setNotifMembers, setNotifReminders, setNotifAnniversaires, pageVue, rangEnvoi, envoiRetire, voirAnciennes,
+  startNotifs, stopNotifs, markNotifsRead, setNotifMembers, setNotifReminders, setNotifAnniversaires, pageVue, rangEnvoi, envoiRetire, voirAnciennes, notifsDepliees, replierNotifs,
 } from './notifs.js';
 
 const $ = (id) => document.getElementById(id);
@@ -508,7 +508,7 @@ function show(view, barre = false) {
   document.querySelectorAll('.nav-item').forEach((b) => b.classList.toggle('active', `view-${b.dataset.tab}` === view
     || (barre && `view-${b.dataset.page}` === view) || (reglages && b.id === 'nav-reglages')));
   // De retour sur l'accueil : Réglages rouvrira sur son premier choix (toujours le même écran au même bouton).
-  if (view === 'view-home') reglagesPanneau = 'tablette';
+  if (view === 'view-home') { reglagesPanneau = 'tablette'; replierNotifs(); }
   if (VUES_PARCOURS.includes(view)) rendreEcran(null); // rechargée, mais il faut se connecter
   if (reglages) majReglagesChoix(view); else indicateurChoix = null; // revenu sur Réglages : le fond est déjà posé
   // « Ce téléphone » (notifications, petits rappels) est dans « Mon profil » : à jour à chaque ouverture.
@@ -1103,7 +1103,8 @@ $('notifs').addEventListener('click', (e) => {
   else if (anniv) allerA(() => $('birthdays').querySelector(`li[data-anniv="${CSS.escape(anniv)}"]`), li.dataset.page);
 });
 
-// La suite vient toute seule en arrivant en bas (Tanguy, 25/12), avec les mêmes points que les photos. Le bouton reste
+// Cinq lignes, puis « Voir les plus anciennes » (Tanguy, 31/12). Une fois touché, la suite vient toute seule en
+// arrivant en bas (Tanguy, 25/12), avec les mêmes points que les photos. Le bouton reste
 // pour une liste plus courte que l'écran, et après un échec : pas de nouvel essai en boucle tant qu'il n'est pas touché
 // ou que le réseau n'est pas revenu.
 let anciennesRatees = false;
@@ -1119,7 +1120,7 @@ async function suiteDesNotifs() {
   }
 }
 const guetNotifs = guetterBout($('notifs-suite'), () => {
-  if (!anciennesRatees && window.scrollY > 0 && !$('notifs-plus').hidden) suiteDesNotifs();
+  if (!anciennesRatees && notifsDepliees() && window.scrollY > 0 && !$('notifs-plus').hidden) suiteDesNotifs();
 });
 $('notifs-plus').addEventListener('click', suiteDesNotifs);
 addEventListener('online', () => { if (anciennesRatees) { anciennesRatees = false; guetNotifs.revoir(); } });
@@ -1367,9 +1368,15 @@ document.querySelectorAll('[data-reglages-choix]').forEach((b) => b.addEventList
   }
   history.replaceState({ ...history.state, panneau: vers }, '');
 }));
-// Aide : une seule question ouverte à la fois (Tanguy, 16/12).
+// Aide : un seul sujet et une seule question ouverts à la fois (Tanguy, 16/12 et 31/12). La ligne touchée ne bouge pas
+// quand ce qui était ouvert au-dessus d'elle se replie. Un sujet replié oublie sa question ouverte.
 document.querySelectorAll('.faq').forEach((faq) => faq.addEventListener('toggle', (e) => {
-  if (e.target.open) faq.querySelectorAll('details[open]').forEach((d) => { if (d !== e.target) d.open = false; });
+  const d = e.target;
+  if (!d.open) { d.querySelectorAll('details[open]').forEach((x) => { x.open = false; }); return; }
+  const haut = d.getBoundingClientRect().top;
+  faq.querySelectorAll('details[open]').forEach((x) => { if (x !== d && !x.contains(d)) x.open = false; });
+  const ecart = d.getBoundingClientRect().top - haut;
+  if (ecart) window.scrollBy(0, ecart);
 }, true));
 
 // Barre du bas : on change d'onglet sans empiler l'historique.
@@ -1488,8 +1495,8 @@ window.addEventListener('popstate', (e) => {
   if (fermerListeOuverte()) { annulerRetour(); return; }
   // Une fenêtre de l'app (question, menu, réglage) : « retour » vaut la croix, l'écran ne bouge pas.
   if (fermerFenetre()) { annulerRetour(); return; }
-  // Une question ouverte dans l'Aide : « retour » la referme seulement (Tanguy, 16/12).
-  const question = document.querySelector('section[id^="view-"]:not([hidden]) .faq details[open]');
+  // Une question ouverte dans l'Aide : « retour » la referme seulement (Tanguy, 16/12), puis son sujet.
+  const question = [...document.querySelectorAll('section[id^="view-"]:not([hidden]) .faq details[open]')].pop();
   if (question) { question.open = false; annulerRetour(); return; }
   // L'assistant ouvert en plein écran (bulle chat-support.js) : « retour » le referme, l'écran derrière ne bouge pas
   // (07/12). Une ancienne bulle n'a pas estOuvert : rien ne change.
@@ -3779,7 +3786,7 @@ function openAdd(kind, titre, repris = false, enPremier = false) {
   oublierApercuVideo();
   if (pendingVideo) $('video-preview').src = URL.createObjectURL(pendingVideo.blob);
   compterLegende();
-  setStatus(b.erreur || '');
+  if (b.erreur) direVideoRatee(); else setStatus('');
   b.erreur = '';
   // Vidéo encore en préparation (fenêtre refermée entre-temps) : l'anneau reprend où elle en est.
   if (b.prep) {
@@ -4212,6 +4219,17 @@ function setBusy(label) {
 function setStatus(text) {
   $('post-status').textContent = text;
   $('post-status').hidden = !text;
+  $('post-status').classList.remove('encadre-rate');
+}
+
+// Vidéo illisible (Tanguy, 31/12) : le fait en rouge et en gras, puis quoi faire, dans un encadré rouge pâle.
+const VIDEO_RATEE = 'Cette vidéo ne s\'ouvre pas.';
+function direVideoRatee() {
+  setStatus(' ');
+  const fait = document.createElement('strong');
+  fait.textContent = VIDEO_RATEE;
+  $('post-status').replaceChildren(fait, ' Choisissez-en une autre, ou filmez-la de nouveau.');
+  $('post-status').classList.add('encadre-rate');
 }
 
 async function onPhotosChosen(e) {
@@ -4358,8 +4376,8 @@ async function addVideoFile(file) {
   } catch (err) {
     if (!vivant()) return; // retirée, ou échec après un envoi : plus rien à dire
     console.error(err);
-    if (ici()) setStatus("Cette vidéo n'a pas pu être préparée.");
-    else b.erreur = "Cette vidéo n'a pas pu être préparée.";
+    if (ici()) direVideoRatee();
+    else b.erreur = VIDEO_RATEE;
   } finally {
     b.enCours = false;
     b.prep = null;
@@ -10388,7 +10406,7 @@ function renderRemote() {
 // Chaque réglage s'ouvre dans sa fenêtre (Tanguy, 29/12 : « c'est mieux une version popup, c'est plus aéré » ; avant, il se
 // dépliait dans la page). Son formulaire (.setting-edit) vit dans la carte, passe dans la fenêtre à l'ouverture et revient
 // dans la carte à la fermeture : ses champs gardent leurs id et ce qui les remplit ne change pas.
-// SETTINGS[id] : fill() à l'ouverture, save() (false : erreur sous un champ), ferme(), etat(), titre, fondInerte.
+// SETTINGS[id] : fill() à l'ouverture, ouvert() une fois à l'écran, save() (false : erreur sous un champ), ferme(), etat(), titre, fondInerte.
 const formes = new Map(); // carte → son formulaire
 const fenetresReglage = new Map(); // carte ouverte → sa fenêtre
 // Ce que contient le formulaire d'un réglage (pour savoir si quelque chose a changé depuis son ouverture).
@@ -10497,6 +10515,7 @@ function openSetting(card) {
   });
   fenetre.fond = form.closest('.dialog-back');
   fenetresReglage.set(card, fenetre);
+  reglage.ouvert?.(); // à l'écran : les hauteurs se mesurent
   etatsOuverture.set(card, etatReglage(card));
   fenetre.fin.then(() => { if (fenetresReglage.get(card) === fenetre) closeSetting(card); });
 }
@@ -11233,11 +11252,41 @@ let sosOrdreBouge = null; // uid du proche qui vient de changer de place (mis en
 
 const FLECHE_MONTER = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"/></svg>';
 
+// Au plus 5 lignes à la fois (Tanguy, 31/12) : la liste défile dans son cadre, la ligne d'après dépasse à moitié pour
+// le montrer. Sur un petit écran, une ou deux lignes de moins, pour que « Enregistrer » reste à l'écran. Au bout de la
+// liste, le doigt continue de faire défiler la fenêtre (rien ne reste bloqué).
+const SOS_LIGNES_VUES = 5;
+const SOS_LIGNES_MIN = 3;
+function cadrerSosOrdre() {
+  const liste = $('sos-ordre-liste');
+  liste.style.maxHeight = '';
+  liste.classList.remove('defile');
+  liste.removeAttribute('tabindex');
+  const boite = liste.closest('.dialog');
+  const lignes = liste.children;
+  if (!boite || !liste.offsetHeight || lignes.length <= SOS_LIGNES_MIN + 1) return;
+  liste.classList.add('defile');
+  const jusqua = (n) => lignes[n].offsetTop + Math.round(lignes[n].offsetHeight / 2);
+  const fond = boite.parentElement;
+  const style = getComputedStyle(fond);
+  const place = fond.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom) - (boite.scrollHeight - liste.offsetHeight);
+  let n = SOS_LIGNES_VUES;
+  if (lignes.length <= n) {
+    if (liste.scrollHeight <= place) { liste.classList.remove('defile'); return; }
+    n = lignes.length - 1;
+  }
+  while (n > SOS_LIGNES_MIN && jusqua(n) > place) n -= 1;
+  liste.style.maxHeight = `${jusqua(n)}px`;
+  liste.tabIndex = 0; // au clavier, les flèches font défiler
+}
+addEventListener('resize', () => { if (fenetresReglage.has($('sos-ordre-card'))) cadrerSosOrdre(); });
+
 function dessinerSosOrdre(focus) {
   const parUid = new Map(prochesAppelables().map((m) => [m.id, m]));
   sosOrdreEdit = sosOrdreEdit.filter((uid) => parUid.has(uid));
   const liste = $('sos-ordre-liste');
   const glisser = glisserDebut(liste);
+  const defile = liste.scrollTop;
   liste.replaceChildren(...sosOrdreEdit.map((uid, i) => {
     const m = parUid.get(uid);
     const li = document.createElement('li');
@@ -11289,10 +11338,17 @@ function dessinerSosOrdre(focus) {
     }
     return li;
   }));
+  cadrerSosOrdre();
+  const ligne = focus ? liste.querySelector(`li[data-uid="${CSS.escape(focus)}"]`) : null;
+  liste.scrollTop = ligne ? defile : 0;
+  // La ligne qui monte reste entière dans le cadre, avec celle du dessus : on voit derrière qui elle est passée.
+  if (ligne) {
+    const haut = (ligne.previousElementSibling || ligne).offsetTop;
+    if (haut < liste.scrollTop) liste.scrollTop = haut;
+  }
   glisser();
   if (focus) {
     // Arrivé en premier, il n'a plus de flèche : la ligne elle-même garde le repère (lecteur d'écran, clavier).
-    const ligne = liste.querySelector(`li[data-uid="${CSS.escape(focus)}"]`);
     const cible = ligne?.querySelector('.monter') || ligne;
     if (cible === ligne && ligne) ligne.tabIndex = -1;
     cible?.focus({ preventScroll: true });
@@ -11343,6 +11399,7 @@ SETTINGS['sos-ordre-card'] = {
     $('sos-ordre-defaut').hidden = proches.length < 2;
     dessinerSosOrdre();
   },
+  ouvert: cadrerSosOrdre,
   async save() {
     // Le bouton SOS et l'ordre d'appel partent ensemble. L'ordre n'est écrit que s'il a été touché : ouvrir la
     // ligne pour couper ou remettre le bouton ne fige pas l'ordre par défaut.

@@ -552,3 +552,22 @@ test('Photo : le Retour pendant la préparation la garde ; elle est là dans la 
   assert.strictEqual(await p.locator('#pickers').isVisible(), false);
   assert.ok(await p.locator('#btn-send').isEnabled(), '« Envoyer » se touche');
 });
+
+// Tanguy, 31/12 : l'échec se voyait à peine (petit texte gris). Encadré : le fait, puis quoi faire ; une autre vidéo l'efface.
+test('Vidéo illisible : un encadré dit le fait et quoi faire, puis s\'efface', async () => {
+  const julie = await banc.telephone('Julie');
+  await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie' });
+  const p = julie.page;
+  await g.ouvrirTuile(julie, 'videos');
+  await p.click('.fab[data-add="video"]');
+  await g.visible(julie, '#pick-camera').waitFor();
+  await p.setInputFiles('#in-video-gallery', { name: 'abimee.mp4', mimeType: 'video/mp4', buffer: Buffer.from('pas une vidéo') });
+  const mot = p.locator('#post-status.encadre-rate');
+  await mot.waitFor({ state: 'visible', timeout: 30_000 });
+  assert.strictEqual(await mot.locator('strong').innerText(), 'Cette vidéo ne s\'ouvre pas.');
+  assert.match((await mot.innerText()).replace(/\s+/g, ' '), /^Cette vidéo ne s'ouvre pas\. Choisissez-en une autre, ou filmez-la de nouveau\.$/);
+  await g.visible(julie, '#pick-camera').waitFor();
+  await p.setInputFiles('#in-video-gallery', await g.video({ secondes: 2, page: p }));
+  await p.waitForFunction(() => { const e = document.getElementById('post-status'); return e.hidden && !e.classList.contains('encadre-rate'); }, null, { timeout: 30_000 });
+  banc.tolerer(julie, /./); // l'échec de lecture est écrit dans la console
+});

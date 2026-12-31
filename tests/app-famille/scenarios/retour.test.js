@@ -208,15 +208,34 @@ test('Appli installée : Retour ferme d\'abord ce qui est ouvert (assistant, fen
   await zoe.page.waitForFunction((d) => document.querySelector('#view-settings [data-reglages-choix].active')?.dataset.reglagesChoix === d, depart);
   await retour(zoe, 'view-home');
 
-  // Aide : une seule question ouverte à la fois ; Retour la referme sans quitter l'Aide.
+  // Aide : quatre sujets repliés (Tanguy, 31/12), un seul sujet et une seule question ouverts à la fois ; Retour referme
+  // la question, puis le sujet, sans quitter l'Aide.
   await zoe.page.click('#nav-aide');
   await g.attendreVue(zoe, 'view-support');
-  const qs = zoe.page.locator('#view-support .faq summary');
+  const ouverts = (n) => zoe.page.waitForFunction((x) => document.querySelectorAll('#view-support .faq details[open]').length === x, n);
+  const sujets = zoe.page.locator('#view-support .faq-sujet > summary');
+  assert.strictEqual(await sujets.count(), 4);
+  assert.strictEqual(await zoe.page.locator('#view-support .faq summary:visible').count(), 4, 'quatre lignes à l\'ouverture');
+  const qs = zoe.page.locator('#view-support .faq-sujet[open] details > summary');
+  await sujets.nth(0).click();
   await qs.nth(0).click();
   await qs.nth(1).click();
-  await zoe.page.waitForFunction(() => document.querySelectorAll('#view-support .faq details[open]').length === 1); // une seule question ouverte
+  await ouverts(2); // le sujet et une seule question
+  // Un autre sujet : le premier se replie avec sa question, la ligne touchée reste sous le doigt.
+  const haut = () => sujets.nth(2).evaluate((e) => Math.round(e.getBoundingClientRect().top));
+  await sujets.nth(2).scrollIntoViewIfNeeded();
+  const avant = await haut();
+  await sujets.nth(2).click();
+  await ouverts(1);
+  await zoe.page.waitForTimeout(200);
+  const apres = await haut();
+  assert.ok(apres > 0 && apres <= avant + 2, `le sujet touché reste à l'écran (${avant} puis ${apres})`);
+  await qs.nth(0).click();
+  await ouverts(2);
   await zoe.page.goBack();
-  await zoe.page.waitForFunction(() => !document.querySelector('#view-support .faq details[open]'));
+  await ouverts(1);
+  await zoe.page.goBack();
+  await ouverts(0);
   await g.attendreVue(zoe, 'view-support');
   await retour(zoe, 'view-home');
 });

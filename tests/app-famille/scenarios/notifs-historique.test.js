@@ -1,5 +1,5 @@
 // Historique des notifications (Tanguy, 25/12 : « pourquoi les notifs disparaissent au bout d'un moment ? »). La page
-// s'ouvre sur les lignes récentes, comme avant ; en bas de la liste, la suite arrive seule, dans l'ordre et sans trou,
+// s'ouvre sur 5 lignes (Tanguy, 31/12) ; « Voir les plus anciennes » montre les récentes, puis la suite arrive seule en bas de la liste, sans trou,
 // jusqu'au premier envoi. La cloche ne compte rien de plus ; une vieille photo touchée s'ouvre sur elle ; sans réseau,
 // un mot et rien de perdu.
 
@@ -58,12 +58,17 @@ test('« Voir les plus anciennes » : tout l\'historique, dans l\'ordre, sans to
     id: `appel${i}`, data: { state: 'missed', callerUid: tab.tabletUid, callerName: 'Mamie Emma', calleeUid: 'paul', calleeName: `Paul${i}`, createdAt: le(3 + i * 24), endedAt: le(3 + i * 24) },
   })));
   await g.rechargerAccueil(julie);
-  await p.waitForFunction(() => document.querySelectorAll('#notifs li').length === 50, null, { timeout: 15_000 });
+  await p.waitForFunction(() => document.querySelectorAll('#notifs li').length === 5, null, { timeout: 15_000 });
   const badge = await p.locator('#nav-badge').innerText().catch(() => '');
 
   await p.click('#btn-bell');
   await g.attendreVue(julie, 'view-notifs');
-  assert.strictEqual((await lignes(julie)).length, 50, 'comme avant à l\'ouverture');
+  // Cinq lignes : arriver en bas ne déroule rien tout seul, il faut toucher le bouton.
+  await p.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+  await p.waitForTimeout(400);
+  assert.strictEqual((await lignes(julie)).length, 5, 'cinq lignes à l\'ouverture');
+  await p.click('#notifs-plus');
+  await p.waitForFunction(() => document.querySelectorAll('#notifs li').length === 50);
 
   // Sans réseau, arrivé en bas : un mot, la liste reste, le bouton aussi (un seul essai, pas en boucle).
   await g.reseau(julie, true);
@@ -111,7 +116,15 @@ test('« Voir les plus anciennes » : tout l\'historique, dans l\'ordre, sans to
   await g.retourAccueil(julie);
   assert.strictEqual(await cachee(julie, 'nav-badge'), true, `badge vide après lecture (${badge} avant)`);
 
-  // Rouverte : comme au départ.
+  // Repassée par l'accueil, ou page rechargée : de nouveau cinq lignes.
+  assert.strictEqual(await p.locator('#notifs li').count(), 5, 'repliée en passant par l\'accueil');
   await g.rechargerAccueil(julie);
-  await p.waitForFunction(() => document.querySelectorAll('#notifs li').length === 50, null, { timeout: 15_000 });
+  await p.waitForFunction(() => document.querySelectorAll('#notifs li').length === 5, null, { timeout: 15_000 });
+
+  // Sept nouvelles : la cloche les compte toutes, la page n'en montre que cinq.
+  await remplir(`families/${fid}/posts`, Array.from({ length: 7 }, (_, i) => ({
+    id: `du-jour${i}`, data: { type: 'photo', text: `Du jour ${i}`, thumb: VIGNETTE, imageUrl: VIGNETTE, authorUid: 'paul', authorName: 'Paul', createdAt: s.Timestamp.now() },
+  })));
+  await p.waitForFunction(() => document.getElementById('nav-badge').textContent === '7', null, { timeout: 15_000 });
+  assert.strictEqual(await p.locator('#notifs li').count(), 5);
 });
