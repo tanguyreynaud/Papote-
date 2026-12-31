@@ -1,6 +1,6 @@
 // Listes de l'admin : la même règle partout (Tanguy 30/12 : « des listes longues et pas de voir 15 de +, pas le moindre
 // tri possible sur les colonnes ni possible de filtrer »).
-// - 15 lignes, puis « Voir 15 de plus » (et le compte « 15 sur 48 ») ; jamais de liste sans fin.
+// - 5 lignes, puis « Voir 5 de plus » (et le compte « 5 sur 48 ») ; Tanguy 31/12 : 4 ou 5 lignes au plus ; jamais de liste sans fin.
 // - Trier : toucher le titre d'une colonne sur ordinateur (une 2e fois : dans l'autre sens) ; au téléphone, où les
 //   colonnes deviennent des cartes, un choix « Trier » au-dessus de la liste.
 // - Filtrer : un champ au-dessus de la liste dès qu'elle dépasse 15 lignes.
@@ -8,7 +8,10 @@
 // lignes) tient quand la liste est redessinée, jusqu'au changement de page.
 // Sert à toute <table> déjà remplie : rangerTableau(table) après chaque remplissage.
 
-export const PAR_PAGE = 15;
+// 5 lignes au plus, puis « Voir 5 de plus » (Tanguy 31/12 : « max 4/5 lignes, sinon […] la montagne de travail »).
+export const PAR_PAGE = 5;
+// Le champ « Filtrer la liste » apparaît au-delà de 15 lignes (règle du 30/12, inchangée).
+const FILTRE_DES = 15;
 const etats = new Map(); // id de la table → { col, sens, q, n }
 addEventListener('hashchange', () => { for (const e of etats.values()) { e.n = PAR_PAGE; } });
 
@@ -41,7 +44,7 @@ function comparer(a, b) {
 }
 
 /**
- * Range une table remplie : tri, filtre, 15 lignes puis « Voir 15 de plus ».
+ * Range une table remplie : tri, filtre, 5 lignes puis « Voir 5 de plus ».
  * opts.trier = false : ordre imposé (mois, résumé) ; opts.couper = false : jamais coupée.
  */
 export function rangerTableau(table, { trier = true, couper = true } = {}) {
@@ -121,7 +124,7 @@ function outils(table, etat, nombre, triable, titres, redessiner) {
     barre = h('div', { class: 'liste-outils' });
     place.before(barre);
   }
-  const avecFiltre = nombre > PAR_PAGE || !!etat.q;
+  const avecFiltre = nombre > FILTRE_DES || !!etat.q;
   const avecTri = triable && nombre > 5;
   barre.hidden = !avecFiltre && !avecTri;
   if (barre.hidden) { barre.replaceChildren(); return; }

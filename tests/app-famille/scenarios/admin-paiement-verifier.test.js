@@ -47,6 +47,7 @@ test('paiement à vérifier : ligne « À faire », raisons sur la commande, « 
   await p.locator('.dialog-back:not(.closing) button').last().click();
   await avis.waitFor({ state: 'detached' });
   await bloc.getByRole('button', { name: 'C\'est vérifié' }).click();
+  await p.locator('.dialog-back:not(.closing)').getByRole('button', { name: 'C\'est vérifié' }).click();
   await bloc.waitFor({ state: 'detached', timeout: 20_000 });
   await capture(p, '4-verifie');
   assert.ok((await s.lire(`commandes/${abonnement}`)).alerteFraude.verifieeLe, 'noté sur la commande');

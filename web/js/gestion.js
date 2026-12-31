@@ -151,7 +151,7 @@ function remplirTable(table, colonnes, lignes, { total, vide = 'Rien sur cette p
   couperAuTelephone(table);
 }
 
-// Listes : 15 lignes puis « Voir 15 de plus », tri par colonne, filtre (Tanguy 30/12, web/js/tableaux.js).
+// Listes : 5 lignes puis « Voir 5 de plus » (Tanguy 31/12), tri par colonne, filtre (Tanguy 30/12, web/js/tableaux.js).
 const LIGNES_TELEPHONE = PAR_PAGE;
 const LIGNES_ORDINATEUR = PAR_PAGE;
 // Les dépenses rangées par mois gardent leur ordre et ne se coupent pas.
@@ -1170,10 +1170,15 @@ function afficherAccueil() {
       .map((c) => [1, `Commande à envoyer : ${c.nom || c.email || 'client'}${c.preparation && Object.keys(c.preparation.faits || {}).length ? ', préparation commencée' : ''}`, versCommande(c), manque ? 'ko' : '', null, 'envoi'])
       : [[aEnvoyer, `${aEnvoyer} commandes à envoyer`, '#envois', manque ? 'ko' : '', null, 'envoi']]),
     [manque, `Il manque ${pluriel(manque, 'tablette')} en stock pour les envoyer`, '#stock', 'ko'],
-    ...cmd.filter((c) => etatCommande(c) === 'en-route' && c.envoyeeLe && Date.now() - c.envoyeeLe > 20 * 864e5)
-      // Colis suivi jamais noté retiré : il est perdu ou il revient (les deux gestes sont sur la commande).
-      .map((c) => [1, jamaisRetire(c) ? `Colis pas retiré après 20 jours : ${c.nom || c.email || 'client'}, regarder le suivi, puis « Colis perdu » ou « Colis revenu »`
-        : `Tablette pas jumelée après 20 jours : ${c.nom || c.email || 'client'}, l'appeler`, versCommande(c), 'ko']),
+    // Colis suivi jamais noté retiré : il est perdu ou il revient (les deux gestes sont sur la commande).
+    ...cmd.filter((c) => etatCommande(c) === 'en-route' && c.envoyeeLe && Date.now() - c.envoyeeLe > 20 * 864e5 && jamaisRetire(c))
+      .map((c) => [1, `Colis pas retiré après 20 jours : ${c.nom || c.email || 'client'}, regarder le suivi, puis « Colis perdu » ou « Colis revenu »`, versCommande(c), 'ko']),
+    // Tablettes pas jumelées : une seule ligne au-delà de 2 (semaine de 20 clients, 31/12 : six lignes pareilles).
+    ...(() => {
+      const l = cmd.filter((c) => etatCommande(c) === 'en-route' && c.envoyeeLe && Date.now() - c.envoyeeLe > 20 * 864e5 && !jamaisRetire(c));
+      return l.length > 2 ? [[l.length, `${l.length} tablettes pas jumelées après 20 jours : appeler ${l.map((c) => c.nom || c.email || 'client').join(', ')}`, '#commandes', 'ko']]
+        : l.map((c) => [1, `Tablette pas jumelée après 20 jours : ${c.nom || c.email || 'client'}, l'appeler`, versCommande(c), 'ko']);
+    })(),
     ...cmd.filter((c) => etatCommande(c) === 'retour' && c.restitution.statut !== 'echec').map((c) => {
       const t = tabletteDe(c);
       const main = c.restitution.mainPropreLe ? ' (en main propre)' : '';
@@ -1359,8 +1364,9 @@ function afficherAccueil() {
   const parGroupe = (g) => taches.filter((t) => groupe(t[2], t) === g);
   // Compte d'un groupe : la ligne « N commandes à envoyer » compte pour N, comme en haut de l'accueil (25/12).
   const compteGroupe = (g) => { const l = parGroupe(g); const e = l.filter((t) => t[5] === 'envoi').length; return l.length - e + (e ? nEnvois : 0); };
-  // Liste déjà courte (8 lignes au plus) : tout est montré, pas besoin de trier.
-  const COURT = 8;
+  // 5 lignes au plus, puis « Voir les N autres » (Tanguy 31/12 : « max 4/5 lignes, sinon ça fait peur […] la montagne
+  // de travail »). Les urgentes passent en premier ; celles qui restent cachées sont dites sur le bouton.
+  const COURT = 5;
   if (filtreTaches === null || (filtreTaches !== 'tout' && filtreTaches !== 'urgent' && !parGroupe(filtreTaches).length)) filtreTaches = urgentes.length && taches.length > COURT ? 'urgent' : 'tout';
   if (filtreTaches === 'urgent' && !urgentes.length) filtreTaches = 'tout';
   const montrees = filtreTaches === 'urgent' ? urgentes : filtreTaches === 'tout' ? [...urgentes, ...taches.filter((t) => !urgentes.includes(t))] : parGroupe(filtreTaches);
@@ -1409,7 +1415,7 @@ function afficherAccueil() {
   const tachesFantomes = remplaceFantomes($('a-faire'));
   $('a-faire').replaceChildren(...(taches.length ? vues.map(ligneTache) : [h('li', { class: 'vide' }, 'Rien à faire pour le moment.')]),
     ...(reste > 0 ? [h('li', { class: 'voir-plus' }, h('button', { type: 'button', class: 'link', onclick: () => { tachesToutes = true; afficherAccueil(); } },
-      `Voir ${reste > 1 ? `les ${reste} autres` : 'la dernière'}`))] : []),
+      `Voir ${reste > 1 ? `les ${reste} autres` : 'la dernière'}${(() => { const u = montrees.slice(vues.length).filter((t) => urgentes.includes(t)).length; return u ? `, dont ${u} urgente${u > 1 ? 's' : ''}` : ''; })()}`))] : []),
     ...(nMasquees ? [h('li', { class: 'muted small masquees' }, `${texteMasquees} · `,
       h('button', { type: 'button', class: 'link', onclick: () => masquer(null, 0) }, 'Tout réafficher'))] : []));
   fonduApresFantomes($('a-faire'), tachesFantomes);
@@ -1445,15 +1451,18 @@ function afficherAccueil() {
   // et chaque commande à envoyer pour une.
   const total = taches.length - envois.length + nEnvois;
   const autresUrgentes = nUrgent - nEnvois;
-  const resume = total ? [`${pluriel(total, 'chose')} à faire`, nEnvois ? `dont ${envoisTexte}` : null,
-    autresUrgentes ? `${nEnvois ? 'et ' : ''}${autresUrgentes} ${nEnvois ? 'autre' : ''}${nEnvois && autresUrgentes > 1 ? 's' : ''}${nEnvois ? ' ' : ''}urgente${autresUrgentes > 1 ? 's' : ''}` : null].filter(Boolean).join(', ').replace(', et ', ' et ') : '';
+  // Pas de « 27 choses à faire » en haut (Tanguy 31/12, la « montagne ») : seulement ce qui presse.
+  const resume = [nEnvois ? envoisTexte : null,
+    autresUrgentes ? `${autresUrgentes} ${nEnvois ? 'autre' : 'chose'}${autresUrgentes > 1 ? 's' : ''} urgente${autresUrgentes > 1 ? 's' : ''}` : null].filter(Boolean).join(' et ')
+    || (total ? 'rien d\'urgent' : '');
   $('sous-accueil').textContent = `${ceJour.charAt(0).toUpperCase()}${ceJour.slice(1)}${resume ? ` · ${resume}` : ''}`;
 
   const pastille = (id, n) => {
     $(id).hidden = !n;
     $(id).textContent = n || '';
   };
-  pastille('n-accueil', total);
+  // Le menu dit ce qui presse, pas la « montagne » (Tanguy 31/12).
+  pastille('n-accueil', nUrgent);
   // Tuiles du téléphone : autant que de lignes « À faire » de chaque espace.
   pastille('te-stock', compteGroupe('Envois') + compteGroupe('Matériel'));
   pastille('te-clients', parGroupe('Clients').length);
@@ -1797,7 +1806,11 @@ async function remplirCommande(id) {
     // avant les autres ; « Préparer l'envoi » attend la vérification. Mêmes textes et mêmes règles qu'avant.
     ...cartesArgent(c),
     // La carte « À faire » (24/12) : la question et ses boutons, en haut ; l'impayé en est une, en rouge.
-    ...cartesAFaire(c, impaye || carteAFaireCommande(c, t, { etape, aRecuperer, recueApres, zoneReception })),
+    // Une carte d'argent rouge au-dessus : pas de « Rien pour l'instant » dessous, et l'envoi n'est plus le bouton plein
+    // tant que le paiement est à vérifier (regard neuf 31/12).
+    ...cartesAFaire(c, impaye || carteAFaireCommande(c, t, { etape, aRecuperer, recueApres, zoneReception }))
+      .filter((carte) => !(carte && cartesArgent(c).length && carte.classList.contains('a-faire-rien')))
+      .map((carte) => { if (carte && paiementDouteux(c)) for (const b of carte.querySelectorAll('.a-faire-actions > .primary')) b.classList.replace('primary', 'secondary'); return carte; }),
     // Fiche « en gros » (Tanguy 29/12) : la tablette en grands chiffres, les lignes utiles, le rare dans les trois points.
     ...ficheGrosCommande(c, t, relais, liv),
     // E-mail au client rejeté par Brevo ou non parti (A3) : corriger l'adresse ci-dessous efface ce bandeau.
@@ -2658,8 +2671,10 @@ function carteAFaire({ rien = false, urgent = false, titre = null, texte = null,
 // Paiement à vérifier (fraude possible) et paiement repris par la banque (functions/contestations.js) : cartes « À faire »
 // rouges, un bouton « Appeler » et un bouton qui retire la carte. Le résultat s'affiche dans la fenêtre de confirmation.
 function cartesArgent(c) {
-  const appelerClient = c.telephone ? h('a', { class: 'secondary', href: `tel:${String(c.telephone).replace(/[^\d+]/g, '')}` }, `Appeler le ${telLisible(c.telephone)}`) : null;
-  const geste = (libelle, action, message) => h('button', { type: 'button', class: 'primary', onclick: () => lancerActionCommande(async () => {
+  // Appeler d'abord (regard neuf 31/12) : le bouton plein, comme sur « Mensualité impayée ».
+  const appelerClient = c.telephone ? h('a', { class: 'primary', href: `tel:${String(c.telephone).replace(/[^\d+]/g, '')}` }, `Appeler le ${telLisible(c.telephone)}`) : null;
+  const geste = (libelle, action, message, question) => h('button', { type: 'button', class: c.telephone ? 'secondary' : 'primary', onclick: () => lancerActionCommande(async () => {
+    if (question && !await demander(question, { oui: libelle })) throw 'non';
     await patienter('Enregistrement…', () => appeler('gestionCommande', { commande: c.id, action }));
     return message;
   }) }, libelle);
@@ -2667,10 +2682,10 @@ function cartesArgent(c) {
     paiementDouteux(c) ? carteAFaire({ urgent: true, titre: c.envoyeeLe ? 'Paiement à vérifier' : 'Paiement à vérifier avant d\'envoyer la tablette',
       texte: `Pourquoi : ${c.alerteFraude.raisons.join(' ; ')}.`,
       corps: [h('p', { class: 'a-faire-texte' }, 'Appelez le client : est-ce bien lui qui a commandé, et pour qui ? Au moindre doute, annulez la commande, il est remboursé.')],
-      actions: [appelerClient, geste('C\'est vérifié', 'paiementVerifie', 'Paiement vérifié. L\'alerte est retirée.')] }) : null,
+      actions: [appelerClient, geste('C\'est vérifié', 'paiementVerifie', 'Paiement vérifié. L\'alerte est retirée.', 'C\'est bien le client qui a commandé ?\n\nOui si vous l\'avez eu au téléphone. La tablette pourra partir.')] }) : null,
     c.contestationAFaire ? carteAFaire({ urgent: true, titre: 'Paiement contesté à la banque',
       texte: `${c.contestationAFaire}.`,
-      actions: [appelerClient, h('button', { type: 'button', class: 'primary', onclick: () => lancerActionCommande(async () => {
+      actions: [appelerClient, h('button', { type: 'button', class: c.telephone ? 'secondary' : 'primary', onclick: () => lancerActionCommande(async () => {
         if (!await demander('Ce paiement est réglé ?\n\nOui si le client a payé autrement, ou si vous ne le réclamez plus. La ligne quitte « À faire ».', { oui: 'C\'est réglé' })) throw 'non';
         await patienter('Enregistrement…', () => appeler('gestionCommande', { commande: c.id, action: 'contestationReglee' }));
         return 'Paiement noté réglé.';
@@ -2902,7 +2917,7 @@ function ficheGrosCommande(c, t, relais, liv) {
 // Échanges avec la famille, du plus récent au plus ancien : ce qui s'est passé (parcours), les appels et relances
 // notés, les remarques et demandes du chat. « Joint » / « Pas de réponse » se notent ici après un appel.
 // Listes posées sur une fiche (Tanguy 30/12 « la liste est trop longue, il faut un voir plus ») : 3 lignes, puis
-// « Voir 15 de plus ».
+// « Voir 5 de plus ».
 const LIGNES_FICHE = 3;
 const ECHANGES_COURT = LIGNES_FICHE;
 // sansBoutons : la carte « À faire » (impayé) a déjà « Appeler » et « E-mail », pas deux fois.
@@ -2934,7 +2949,7 @@ function carteEchanges(c, { sansBoutons = false } = {}) {
   let remarques = [];
   let mails = null;
   let mailsEnPanne = false;
-  let combien = echangesTousVus.get(c.id) || ECHANGES_COURT; // « Voir 15 de plus » tient quand la fiche est redessinée
+  let combien = echangesTousVus.get(c.id) || ECHANGES_COURT; // « Voir 5 de plus » tient quand la fiche est redessinée
   // Écrire ou répondre à la famille, de contact@, sans quitter la fiche. Répondre garde la conversation (même fil).
   const ouvrirEcrire = (m = null) => {
     const zone = h('textarea', { rows: 7, 'aria-label': `E-mail à ${prenom}` });
@@ -4082,7 +4097,7 @@ function dessinerMouvements(corps, vue, redessiner) {
   const parPage = matchMedia('(max-width: 860px)').matches ? LIGNES_TELEPHONE : LIGNES_ORDINATEUR;
   // cle : le mois, ou « q » pour les réponses de la recherche.
   const detail = (cle, lignes) => {
-    const n = vue.suites.get(cle) || PAR_PAGE; // 15, puis 15 de plus à chaque toucher (30/12)
+    const n = vue.suites.get(cle) || PAR_PAGE; // 5, puis 5 de plus à chaque toucher (31/12)
     return h('ul', { class: 'mv-lignes' }, ...lignes.slice(0, n).map((m) => {
       const qui = client(m);
       // perdus : ils étaient déjà sortis du stock, seul l'endroit change.
@@ -6159,6 +6174,8 @@ function afficherCompta() {
 const moisOuverts = new Set();
 const blocsEnEntier = new Map();
 let chercheDepenses = '';
+let champDepenses = null; // le champ de recherche des dépenses, gardé d'un dessin à l'autre
+let barreDepenses = null;
 const sansAccents = (t) => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 function depensesParMois(deps) {
   let zone = $('l-depenses');
@@ -6181,7 +6198,7 @@ function depensesParMois(deps) {
     h('span', { class: 'gl-montant' }, euros(d.montant)),
     h('span', { class: 'gl-fleche', 'aria-hidden': 'true' }, '›'));
   const bloc = (cle, lignes, avecEtat) => {
-    // 15 lignes, puis « Voir 15 de plus » (Tanguy 30/12, même règle que toutes les listes).
+    // 5 lignes, puis « Voir 5 de plus » (Tanguy 31/12, même règle que toutes les listes).
     const n = q ? lignes.length : (blocsEnEntier.get(cle) || PAR_PAGE);
     const montrees = lignes.slice(0, n);
     const reste = lignes.length - montrees.length;
@@ -6193,17 +6210,17 @@ function depensesParMois(deps) {
   const total = liste.reduce((t, d) => t + (d.montant || 0), 0);
   const tri = filtreDepenses || q;
   const nomPeriode = $('p-choix') ? ($('p-choix').selectedOptions[0]?.textContent || '').toLowerCase() : '';
-  const champ = h('input', { type: 'search', class: 'gl-cherche', placeholder: 'Chercher un vendeur, un montant…', 'aria-label': 'Chercher une dépense', value: chercheDepenses });
-  champ.addEventListener('input', () => {
-    chercheDepenses = champ.value;
-    const pos = champ.selectionStart;
-    afficherCompta();
-    const nouveau = $('l-depenses')?.querySelector('.gl-cherche');
-    if (nouveau) { nouveau.focus(); nouveau.setSelectionRange(pos, pos); }
-  });
+  // Un seul champ, gardé d'un dessin à l'autre : au téléphone, le recréer à chaque lettre faisait perdre le clavier
+  // (regard neuf 31/12, « cdiscount » s'arrêtait à « c »).
+  if (!champDepenses) {
+    champDepenses = h('input', { type: 'search', class: 'gl-cherche', placeholder: 'Chercher un vendeur, un montant…', 'aria-label': 'Chercher une dépense' });
+    champDepenses.addEventListener('input', () => { chercheDepenses = champDepenses.value; afficherCompta(); });
+  }
+  const champ = champDepenses;
+  if (champ.value !== chercheDepenses) champ.value = chercheDepenses;
   const corps = [
     h('div', { class: 'gl-total' }, h('b', {}, euros(total)), h('span', {}, tri ? `pour ${pluriel(liste.length, 'dépense')} montrée${liste.length > 1 ? 's' : ''}` : `dépensés ${nomPeriode || 'sur la période'}`)),
-    h('div', { class: 'gl-barre' }, h('label', { class: 'gl-champ' }, h('span', { class: 'gl-loupe', 'aria-hidden': 'true' }), champ)),
+    barreDepenses || (barreDepenses = h('div', { class: 'gl-barre' }, h('label', { class: 'gl-champ' }, h('span', { class: 'gl-loupe', 'aria-hidden': 'true' }), champ))),
   ];
   const urgent = filtreDepenses ? [] : liste.filter(aTraiter);
   if (urgent.length) {
@@ -6245,7 +6262,13 @@ function depensesParMois(deps) {
   const signature = corps.map((e) => e.outerHTML).join('');
   if (zone.signature === signature && zone.childElementCount) return;
   zone.signature = signature;
-  zone.replaceChildren(...corps);
+  // La barre de recherche ne quitte jamais la page : la déplacer ferait perdre le clavier au téléphone, où la page ne
+  // peut pas rendre la main au champ toute seule (clavier.js).
+  const [total0, barre, ...suite] = corps;
+  for (const e of [...zone.children]) if (e !== barre) e.remove();
+  if (barre.parentNode !== zone) zone.append(barre);
+  zone.insertBefore(total0, barre);
+  zone.append(...suite);
 }
 
 // ---------- Dépenses « chaque mois » (Tanguy 21/12) ----------
@@ -8147,7 +8170,7 @@ async function remplirClient(email) {
     const lus = await Promise.all(payantes.map((x) => appeler('gestionCommande', { commande: x.id })));
     const lignes = lus.flatMap((r) => r.paiements).sort((a, b) => b.le - a.le);
     // Sur la fiche, en lignes (relecture à neuf 30/12 : liste qui grandit = jamais dans une petite fenêtre) :
-    // la date, puis le montant et ce que c'est ; un reçu s'ouvre d'un toucher. 15, puis « Voir 15 de plus ».
+    // la date, puis le montant et ce que c'est ; un reçu s'ouvre d'un toucher. 3, puis « Voir 5 de plus ».
     const total = lignes.filter((p) => p.statut === 'succeeded').reduce((s, p) => s + p.montant - (p.rembourse || 0), 0);
     // Gros chiffre : arrondi à l'euro (« 179,2… » coupé, relecture 30/12) ; le détail est dans les lignes.
     chiffrePaye.textContent = `${Math.round(total / 100).toLocaleString('fr-FR')} €`;
