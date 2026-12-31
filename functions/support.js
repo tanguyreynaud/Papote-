@@ -169,15 +169,18 @@ const PAGES_REFERENCE = [
   ['resilier.html', 'Page « Résilier mon abonnement » (mapapote.fr/resilier.html)'],
 ];
 
+// 5 s au plus : un site qui ne répond pas ne doit pas emporter le chat (il attendait jusqu'à 50 s, puis « indisponible »).
+const lireAdresse = (url) => fetch(url, { signal: AbortSignal.timeout(5000) });
+
 async function lirePage(adresse, page) {
-  const html = await (await fetch(adresse + '/' + page)).text();
+  const html = await (await lireAdresse(adresse + '/' + page)).text();
   const principal = html.match(/<main[\s\S]*<\/main>/i) || html.match(/<body[\s\S]*<\/body>/i);
   if (!principal || !/Papote/.test(principal[0])) throw new Error('Page illisible : ' + page);
   return sansBalises(principal[0]);
 }
 
 async function lireSite(adresse) {
-  const brut = await (await fetch(adresse + '/')).text();
+  const brut = await (await lireAdresse(adresse + '/')).text();
   // NOVA (nova.js) : le chat dit ce que montre la page, ni plus ni moins (le texte caché derrière NOVA est retiré).
   const numero = nova.numeroDuSite(brut);
   const html = nova.pageVisible(brut, numero);
@@ -226,6 +229,8 @@ async function texteDuSite() {
       logger.warn('Site vitrine illisible', adresse, e.message);
     }
   }
+  // Le texte déjà lu sert encore une minute avant un nouvel essai : chaque question n'attend pas le site.
+  if (site.texte) site.lu = Date.now() - 3600e3 + 60e3;
   return site.texte;
 }
 
@@ -327,32 +332,32 @@ async function plafondDuJour(champ) {
   return plafondQuestions(await tablettesDuParc());
 }
 
-async function quotaOk(ip, champ = 'n') {
+const quotaOk = async (ip, champ = 'n') => (await compterQuota(ip, champ)) === 'ok';
+// 'ok', 'plein' (limite du jour) ou 'panne' (compteur illisible : la même question peut passer dans un instant).
+async function compterQuota(ip, champ = 'n') {
   const plafondJour = await plafondDuJour(champ);
   const jour = jourParis();
   const visiteur = crypto.createHash('sha256').update(jour + ip).digest('hex').slice(0, 24);
   const db = base();
   const refVisiteur = db.doc(`supportQuota/${jour}/visiteurs/${visiteur}`);
   const refJour = db.doc(`supportQuota/${jour}`);
-  // Plusieurs visiteurs en même temps se disputent le compteur du jour : si la transaction
-  // échoue malgré les nouvelles tentatives de Firestore, on laisse passer plutôt que de planter.
   return db.runTransaction(async (t) => {
     const [v, j] = await Promise.all([t.get(refVisiteur), t.get(refJour)]);
     const nV = (v.get(champ) || 0) + 1;
     const nJ = (j.get(champ) || 0) + 1;
-    if (nV > QUOTAS[champ]) return false;
+    if (nV > QUOTAS[champ]) return 'plein';
     if (nJ > plafondJour) {
       if (nJ === plafondJour + 1) logger.warn(`Chat : plafond du jour atteint (${plafondJour} ${champ === 'n' ? 'questions' : champ}), le chat est fermé jusqu'à minuit.`);
       t.set(refJour, { [champ]: nJ }, { merge: true });
-      return false;
+      return 'plein';
     }
     t.set(refVisiteur, { [champ]: nV }, { merge: true });
     t.set(refJour, { [champ]: nJ, expire: new Date(Date.now() + 7 * 86400e3) }, { merge: true });
-    return true;
+    return 'ok';
   }).catch((e) => {
     // Refus plutôt qu'accord : sinon une panne du compteur ouvre le chat (et les e-mails) sans limite.
     logger.warn('Compteur de questions indisponible, question refusée', e.message);
-    return false;
+    return 'panne';
   });
 }
 
@@ -447,15 +452,18 @@ const MOTS_MOTIFS = [
   ['chargeur', /chargeur|c[âa]ble|ne charge plus|recharge/i],
   ['colis', /colis|carton|livr[ée]/i],
   ['ecran', /[ée]cran.{0,30}(fissur|cass|bris|f[êe]l)|(fissur|cass|bris)[^ ]*.{0,20}[ée]cran/i],
-  ['vol', /vol[ée]e?|perdu/i],
+  ['vol', /(?<![a-zà-ÿ])vol[ée]e?s?(?![a-zà-ÿ])|(?<![a-zà-ÿ])d[ée]rob[ée]e?(?![a-zà-ÿ])|tablette[^.?!\n]{0,30} perdue?(?![a-zà-ÿ])|(?<![a-zà-ÿ])perdue? (?:la |sa |ma |notre )?tablette/i],
   ['paiement', /pr[ée]l[èe]v|factur|rembours|paiement|pay[ée]/i],
   ['arreter', /r[ée]sili|arr[êe]ter (l'|l\u2019)?abonnement|renvoyer la tablette/i],
   ['connexion', /connecter|connexion|lien de connexion|code (de connexion|à 6)/i],
-  ['appels', /appel|sonne|visio/i],
+  ['appels', /(?<![a-zà-ÿ])(?:appel|sonne|visio)/i],
   ['photos', /photo|vid[ée]o|message.{0,20}arriv/i],
 ];
+// Ces mots parlent de nous joindre, d'un rappel ou d'un nom, pas d'un appel en panne : « rappelez-moi » ouvrait la demande
+// sur « les appels ne passent pas » (31/12).
+const PAS_UN_APPEL = /(?<![a-zà-ÿ])(?:rappel[a-zà-ÿ]*|appelez(?:[- ](?:moi|nous))?|je m[’']appelle|(?:vous|quelqu[’']un|[ée]quipe)[^.?!\n]{0,20}appel(?:er|le))(?![a-zà-ÿ])/gi;
 function devinerMotif(messages) {
-  const dits = (messages || []).filter((m) => m && m.role === 'user').map((m) => String(m.content || '')).reverse();
+  const dits = (messages || []).filter((m) => m && m.role === 'user').map((m) => String(m.content || '').replace(PAS_UN_APPEL, ' ')).reverse();
   for (const t of dits) for (const [motif, mots] of MOTS_MOTIFS) if (mots.test(t)) return motif;
   return null;
 }
@@ -464,7 +472,8 @@ function etatMain(messages) {
   let etat = '';
   for (const m of messages || []) {
     const c = String((m && m.content) || '');
-    if (m.role === 'user' && /^\((Demande|Déclaration)[^)]*envoyée[^)]*\)$/.test(c.trim())) etat = 'envoyee';
+    // Une ligne suffit : après une panne, la demande est réunie avec la question restée sans réponse (31/12).
+    if (m.role === 'user' && /^\((Demande|Déclaration)[^)\n]*envoyée[^)\n]*\)$/m.test(c.trim())) etat = 'envoyee';
     else if (m.role === 'assistant' && [PHRASE_RAPPEL, PHRASE_DECLARATION, ...PHRASES_AVANT].some((p) => c.includes(p.slice(0, 40)))) etat = 'proposee';
   }
   return etat;
@@ -677,7 +686,7 @@ function lireReponse(texte, page, declaration, etat, stockDuJour, derniereQuesti
   // Message tout prêt pour la carte « Votre remarque ou idée » (Tanguy, 23/12 : « adapter en fonction de ce que
   // l'utilisateur a écrit ») : retiré du texte dans tous les cas, gardé seulement avec le bouton remarque.
   let remarque = '';
-  texte = texte.replace(/\[REMARQUE\s*:\s*([^\]\n]*)\]/gi, (_, t) => { if (!remarque) remarque = t; return ''; });
+  texte = texte.replace(/\[REMARQUE\s*:\s*([^\]]*)\]/gi, (_, t) => { if (!remarque) remarque = t; return ''; });
   remarque = remarque.replace(/\*\*/g, '').replace(/\s+/g, ' ').trim().replace(/^[«"“]\s*|\s*[»"”]$/g, '').trim().slice(0, MAX_REMARQUE);
   // La marque ne compte que si elle termine la réponse : l'IA l'écrit parfois pour dire qu'elle ne s'applique pas.
   // La phrase de passage de main est posée ici, une seule fois : l'IA la recopiait en double, ou l'écrivait sans la marque
@@ -694,7 +703,8 @@ function lireReponse(texte, page, declaration, etat, stockDuJour, derniereQuesti
   if (etat !== 'envoyee' && PROMESSE_SANS_FORMULAIRE.test(texte)) aPhrase = true;
   // [MOTIF:nom] juste avant la marque : la demande guidée s'ouvrira sur ce sujet (Tanguy, 17/12).
   let motif = null;
-  texte = texte.replace(/\[MOTIF:([a-z]+)\]\s*/g, (t, nom) => { if (Object.prototype.hasOwnProperty.call(MOTIFS_CHAT, nom)) motif = nom; return ''; });
+  texte = texte.replace(/\[MOTIF\s*:\s*([a-z]+)\s*\]\s*/gi, (t, nom) => { nom = nom.toLowerCase(); if (Object.prototype.hasOwnProperty.call(MOTIFS_CHAT, nom)) motif = nom; return ''; });
+  texte = texte.replace(/(\[CONTACT\])[\s.]+$/, '$1'); // un point collé après la marque la faisait ignorer
   const contact = aPhrase || texte.trim().endsWith(MARQUE_CONTACT);
   let reponse = texte.split(MARQUE_CONTACT).join('').replace(/\*\*(.+?)\*\*/g, '$1').replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
   const sansRefus = reponse.replace(REFUS, '').trim();
@@ -789,6 +799,7 @@ async function inscrire(ip, d) {
   return { status: 200, corps: { ok: true } };
 }
 
+const INDISPONIBLE = 'Je suis indisponible pour le moment. Touchez « Contacter l’équipe » juste en dessous : nous vous recontacterons.';
 // Réponse toute faite (panne, limite du jour) à quelqu'un qui parle peut-être d'un danger : la première phrase, puis le 15.
 const LE_15 = 'Si quelqu’un est en danger, appelez le 15 ou le 112 tout de suite.';
 const LE_3114 = 'Le 3114 est là aussi pour en parler, jour et nuit, gratuitement.';
@@ -807,7 +818,8 @@ exports.supportChat = onRequest(
       const { status, corps } = await inscrire(ip, req.body.inscription);
       return res.status(status).json(corps);
     }
-    const messages = nettoyer(req.body && req.body.messages);
+    // Demande de rappel : elle part même sans conversation lisible (photo envoyée sans un mot, 31/12).
+    const messages = nettoyer(req.body && req.body.messages) || (req.body && req.body.contact ? [] : null);
     if (!messages) return res.status(400).json({ erreur: 'Conversation invalide' });
     const page = req.body.page === 'appli' ? 'appli' : 'site';
 
@@ -837,7 +849,10 @@ exports.supportChat = onRequest(
     // La personne parle peut-être d'un danger : ce qui se passe, puis le 15, sans inviter à attendre (Tanguy, 29/12).
     // panne : la même question peut marcher dans un instant, la bulle ajoute « Réessayer ».
     const passerLaMain = (reponse, plus) => envoyer({ reponse: avecLe15(reponse, messages), contact: true, ...(plus || {}) });
-    if (!(await quotaOk(ip))) {
+    const compteur = await compterQuota(ip);
+    // Trop de monde d'un coup ou base injoignable : ce n'est pas la limite du jour, « Réessayer » doit être là (31/12).
+    if (compteur === 'panne') return passerLaMain(INDISPONIBLE, { panne: true });
+    if (compteur !== 'ok') {
       return passerLaMain('Je ne peux plus répondre aujourd’hui. Touchez « Contacter l’équipe » juste en dessous : nous vous recontacterons.');
     }
 
@@ -895,7 +910,7 @@ exports.supportChat = onRequest(
       await require('./cle-ia').signalerCleIA(e, { source: 'le chat du site', db: base });
       // Panne d'Anthropic (surcharge, 5xx, délai) : Papote prévenu à 3 échecs dans l'heure, au plus 1 e-mail par 24 h.
       await require('./cle-ia').signalerPanneIA(e, { source: 'le chat d\'aide', db: base });
-      passerLaMain('Je suis indisponible pour le moment. Touchez « Contacter l’équipe » juste en dessous : nous vous recontacterons.', { panne: true });
+      passerLaMain(INDISPONIBLE, { panne: true });
     } finally {
       clearTimeout(minuteur);
     }
@@ -918,4 +933,4 @@ exports.chiffresSemaine = async () => {
 };
 
 
-exports._test = { CHOIX, consigneChoix, lireChoix, etatDeLaTablette, ATTENTE, avecLe15, messageRemarque, imageValide, MENTION_IMAGE, CONSIGNE_IMAGE, CONSIGNE_IMAGE_VUE, requeteChat, noterUsage, bilanIA, PRIX_IA, CONSIGNES, sansPersonne, sansBalises, QUOTAS, QUOTAS_JOUR, plafondQuestions, tablettesDuParc, QUESTIONS_BASE, QUESTIONS_MAX, nettoyer, coordonneesValides, lireReponse, ACTIONS, consigneActions, consigneMain, etatMain, PHRASE_RAPPEL, PHRASE_DECLARATION, MOTIFS_CHAT, devinerMotif, inscriptionValide, STOCK_DISPONIBLE, STOCK_EPUISE, STOCK_SUCCES, STOCK_BIENTOT, texteDuStock, actionsDuSite };
+exports._test = { texteDuSite, CHOIX, consigneChoix, lireChoix, etatDeLaTablette, ATTENTE, avecLe15, messageRemarque, imageValide, MENTION_IMAGE, CONSIGNE_IMAGE, CONSIGNE_IMAGE_VUE, requeteChat, noterUsage, bilanIA, PRIX_IA, CONSIGNES, sansPersonne, sansBalises, QUOTAS, QUOTAS_JOUR, plafondQuestions, tablettesDuParc, QUESTIONS_BASE, QUESTIONS_MAX, nettoyer, coordonneesValides, lireReponse, ACTIONS, consigneActions, consigneMain, etatMain, PHRASE_RAPPEL, PHRASE_DECLARATION, MOTIFS_CHAT, devinerMotif, inscriptionValide, STOCK_DISPONIBLE, STOCK_EPUISE, STOCK_SUCCES, STOCK_BIENTOT, texteDuStock, actionsDuSite };
