@@ -1923,6 +1923,22 @@ html .call-out.sos-countdown .call-face { display: none; }
 html .call-out.sos-countdown .sos-cancel { grid-column: 1; grid-row: 6; z-index: 1; justify-self: center; margin: 0 0 8vmin; }
 html .call-out .call-title + .call-sub:empty { display: none; }
 
+/* « Refuser » un appel qui sonne (Tanguy, 31/12 : « les boutons se ressemblent trop ») : un rond rouge à croix et son mot,
+   en haut à gauche de la carte, loin du grand bouton vert. Vidéo (#ring-refuse) et carte SIM (.call-out) : une seule règle. */
+html .call-refus {
+  grid-column: 1; grid-row: 1; z-index: 2; justify-self: start; align-self: start; margin: 2.5vmin 0 0 2.5vmin; padding: 1vmin 3vmin 1vmin 1vmin;
+  display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center;
+  border: 0; border-radius: 99vmin; background: none; color: #b91c1c; font-size: 5.6vmin; font-weight: 700;
+  font-family: 'Bricolage Grotesque', 'Atkinson Hyperlegible', sans-serif;
+}
+html .call-refus[hidden] { display: none; }
+html .call-refus .rond {
+  display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center; -webkit-justify-content: center; justify-content: center;
+  width: 12vmin; height: 12vmin; margin-right: 2.5vmin; border-radius: 50%; background: #dc2626; color: #fff;
+}
+html .call-refus .icon { width: 7vmin; height: 7vmin; margin: 0; }
+html .call-refus:active .rond, html .call-refus:disabled .rond { background: #991b1b; }
+
 /* Appel qui arrive : le même écran que quand Mamie appelle, la photo de la personne en grand à droite.
    Mamie ne se voit pas (ça la perturbait, Tanguy 26/10) : la caméra regarde quand même, en tout petit
    et invisible, pour décrocher quand elle regarde l'écran ; le cadre passe au vert quand son visage est vu. */

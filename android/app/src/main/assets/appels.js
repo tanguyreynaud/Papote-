@@ -790,7 +790,12 @@ function showRing(id, data) {
     refuseCall(id);
     noteEssai(data);
   }, Math.max(5_000, RING_MAX_MS - (heureServeur() - created)));
-  ringing = { id, data, timer, stop: null };
+  // « Refuser » mis par la famille (31/12) : le bouton est là et la caméra ne décroche pas. Un visage vu 1,2 s suffit à
+  // décrocher : elle n'aurait pas le temps de toucher « Refuser ». Fixé pour toute la sonnerie.
+  let refus = false;
+  try { refus = !!(window.Papote && window.Papote.refusPossible && window.Papote.refusPossible()); } catch (e) { /* sans le bouton */ }
+  ringing = { id, data, timer, stop: null, depuis: Date.now() };
+  $('ring-refuse').hidden = !refus;
   // « Je sonne » (ap23, 18/12) : le proche n'affiche « Ça sonne… » (et sa tonalité) qu'à ce moment-là. Sans réseau,
   // cette écriture ne part pas : le proche voit « La tablette ne répond pas » au lieu d'un faux « Ça sonne… ».
   updateDoc(doc(db, 'families', fid, 'calls', id), { sonneA: serverTimestamp() }).catch(() => {});
@@ -811,7 +816,7 @@ function showRing(id, data) {
   if (android()) android().ring(true);
   stopPresence(); // la caméra passe à la sonnerie
   showCallerFace(id, data.callerUid);
-  watchFace();
+  if (!refus) watchFace();
 }
 
 // Photo de profil de l'appelant (rond JPEG), à côté de son prénom ; sans photo, le prénom seul.
@@ -2159,6 +2164,18 @@ window.papoteNoterAppelSim = ({ sortant = false, uid = '', nom = '', repondu = f
 window.papoteAppelsRejoindre = () => { if (!fid && !forgetting) start(); };
 
 $('ring-answer').addEventListener('click', answer);
+// « Refuser » (31/12) : l'appel devient « declined », le proche lit « Ne peut pas répondre pour le moment », et l'accueil de
+// Mamie garde la carte « Julie a essayé de vous appeler ». Sans effet la première seconde : un doigt déjà parti vers un jeu
+// ou l'accueil ne refuse pas l'appel qui vient de s'afficher dessous.
+const REFUS_GARDE_MS = 1000;
+$('ring-refuse').addEventListener('click', () => {
+  if (!ringing || Date.now() - ringing.depuis < REFUS_GARDE_MS) return;
+  const { id, data } = ringing;
+  hideRing();
+  updateDoc(doc(db, 'families', fid, 'calls', id), { state: 'declined', endedAt: serverTimestamp() }).catch(() => {});
+  noteEssai(data);
+  journalVisage('Sonnerie vidéo : « Refuser » touché');
+});
 // Appel lancé par Mamie : finish ; appel d'un proche (bouton à l'écran pendant tout l'appel établi) : hangup, qui
 // écrit « ended » sur l'appel : l'app du proche l'apprend et raccroche de son côté.
 $('call-out-hangup').addEventListener('click', () => { if (active && active.finish) active.finish('ended', 'ended'); else if (active) hangup('Appel terminé'); });

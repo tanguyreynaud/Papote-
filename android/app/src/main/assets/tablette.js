@@ -3610,9 +3610,11 @@
         gsmVisageGuetter(yes); // le visage aussi a droit à un autre essai (relecture du 24/12)
       }, pris ? 5000 : 1500);
     });
-    // Plus de « Pas maintenant » (Tanguy, 20/11) : un seul bouton, Mamie ne refuse pas l'appel par erreur.
+    // Un seul bouton (Tanguy, 20/11), Mamie ne refuse pas l'appel par erreur ; sauf si la famille a mis « Refuser » (31/12).
     // Un appel qu'elle ne prend pas finit en carte « … a essayé de vous appeler ».
     callScreen.appendChild(yes);
+    if (gsm) gsm.refus = !gsm.rappel && !gsm.dessus && refusPossible();
+    if (gsm && gsm.refus) callScreen.appendChild(boutonRefuser());
     if (android() && android().ring) android().ring(true);
     // Décrocher en regardant l'écran, comme pour un appel vidéo (Tanguy, 11/12 : appel par téléphone de 22 h 23, il
     // était devant la tablette, 20 s de sonnerie, pas décroché). La sonnerie d'un appel par téléphone ne regardait
@@ -3621,6 +3623,26 @@
     // sans détecteur : le bouton, comme avant. Une ligne au journal de la tablette à la fin (« Visage (sonnerie
     // téléphone) : … »).
     gsmVisageGuetter(yes);
+  }
+  // « Refuser » un appel qui sonne (Tanguy, 31/12), mis par la famille : options.refuser. Jamais autour d'un SOS (un proche
+  // qui rappelle est la réponse au SOS) ni pour le rappel possible du 15 (gsm.rappel).
+  function refusPossible() {
+    return options.refuser === true && !sosEtat && !sosARelancer;
+  }
+  // Le même bouton que #ring-refuse (tablette.html).
+  function boutonRefuser() {
+    var non = el2('button', 'call-refus', '');
+    non.innerHTML = '<span class="rond"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" d="M6 6l12 12M18 6L6 18"/></svg></span><span>Refuser</span>';
+    var depuis = Date.now();
+    on(non, 'click', function () {
+      if (Date.now() - depuis < 1000) return; // un doigt déjà parti ailleurs ne refuse pas l'appel qui vient d'arriver
+      noterAppel('Appel de ' + (gsm ? gsm.who : 'un proche') + ' : « Refuser » touché');
+      non.disabled = true;
+      raccrochage = 0;
+      gsmHangup(); // Android refuse l'appel et le dit (« fin ») : l'écran se ferme comme pour un appel manqué
+      setTimeout(function () { non.disabled = false; }, 1500);
+    });
+    return non;
   }
   function quitterInternet() {
     noterAppel('Rappel possible du 15 : l’appel par internet est arrêté');
@@ -3729,7 +3751,7 @@
   // tablette, son visage aurait raccroché le premier sans qu'elle ait rien choisi. Le SAMU, lui, garde le visage.
   function gsmVisageGuetter(yes) {
     gsmVisageStop();
-    if (gsm && gsm.auDoigt) return;
+    if (gsm && (gsm.auDoigt || gsm.refus)) return; // « Refuser » à l'écran : c'est elle qui choisit, au doigt
     if (typeof window.papoteWatchPresence === 'function') {
       try {
         gsmVisage = window.papoteWatchPresence(function () {
@@ -4988,7 +5010,7 @@
   }
 
   // ---------- Options réglées par la famille : Écouter, Jeux ----------
-  // families/{fid}.options = { lecture, sos, meteo, rappelsAccueil, dureeAffichage, jeux, raccrocher, accueil, diaporama } ; la radio a été retirée le 07/12 (lu par Sync.java).
+  // families/{fid}.options = { lecture, sos, meteo, rappelsAccueil, dureeAffichage, jeux, raccrocher, refuser, accueil, diaporama } ; la radio a été retirée le 07/12 (lu par Sync.java).
 
   var options = {};
 
@@ -5909,6 +5931,7 @@
     closeOverlayForCall: closeOverlayForCall,
     connexionFermee: connexionFermee,
     verifCamera: verifCamera,
+    refusPossible: refusPossible,
     essaiAppel: essaiAppel,
     appelEcarte: appelEcarte,
     appelAbouti: appelAbouti,
