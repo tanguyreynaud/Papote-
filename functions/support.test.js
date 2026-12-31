@@ -109,7 +109,7 @@ test('la marque de contact ne compte que si elle termine la réponse', () => {
 // 18/11 (Tanguy) : ni prénom ni numéro de téléphone dans ce que le chat peut recopier des pages légales.
 test('le texte du site donné au chat ne contient ni prénom ni numéro de téléphone', () => {
   const { sansPersonne } = require('./support')._test;
-  const lu = sansPersonne('Papote, nom commercial de Tanguy Reynaud, 111 avenue Thiers, contact@mapapote.fr, téléphone 06 76 77 11 70 (laissez un message, nous rappelons). Tanguy répond lui-même.');
+  const lu = sansPersonne('Papote, nom commercial de Tanguy Reynaud, 111 avenue Thiers, contact@mapapote.fr, téléphone 06 12 34 56 78 (laissez un message, nous rappelons). Tanguy répond lui-même.');
   assert.ok(!/Tanguy/.test(lu), lu);
   assert.ok(!/0\d[ .]?\d{2}/.test(lu), lu);
   assert.ok(/contact@mapapote\.fr/.test(lu));
