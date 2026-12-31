@@ -525,14 +525,16 @@ function nouvelleCommande({ nom, email, telephone, code, relais, proche, formule
 // « elle devrait être arrivée au point relais » à quelqu'un qui l'a chez lui.
 // ou : « relais » (par défaut), « adresse » (colis livré chez soi) ou « main-propre » (remise par Papote) : on ne parle
 // du point relais qu'à celui qui y retire son colis (passe « qui reçoit quoi », 09/12).
-function rappelJumelage({ nom, numero, code, lien, ou = 'relais', recue = false, formule }) {
+// attend : le suivi dit que le colis est au point relais, pas encore retiré (livraison.js, colisAuRappel). Sans cette
+// information, l'e-mail ne l'affirme pas (Tanguy, 31/12).
+function rappelJumelage({ nom, numero, code, lien, ou = 'relais', recue = false, attend = false, formule }) {
   const titre = numero === 1 ? 'Votre tablette Papote vous attend' : 'Besoin d\'un coup de main avec Papote ?';
-  const arrivee = recue || ou === 'main-propre' ? '' : ou === 'adresse' ? ' Elle devrait être arrivée.' : ' Elle devrait être arrivée au point relais.';
+  const arrivee = recue || ou === 'main-propre' ? '' : ou === 'adresse' ? ' Elle devrait être arrivée.' : attend ? ' Elle vous attend au point relais.' : ' Elle arrive au point relais ou vous y attend déjà : le suivi du colis vous le dit.';
   return message(titre, [
     bonjour(nom),
     numero === 1
       ? `<b>Votre tablette n'est pas encore branchée.</b>${arrivee} Trois gestes :`
-      : '<b>Votre tablette n\'est toujours pas branchée.</b> Si quelque chose bloque, notre assistant vous aide tout de suite (lien en bas de cet e-mail). Pour rappel :',
+      : '<b>Votre tablette n\'est toujours pas branchée.</b>' + (attend && !recue ? arrivee : '') + ' Si quelque chose bloque, notre assistant vous aide tout de suite (lien en bas de cet e-mail). Pour rappel :',
     gestes(formule),
   ], { texte: 'Ouvrir l\'appli Papote', lien: lien || lienAppli(code) });
 }

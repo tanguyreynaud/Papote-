@@ -596,6 +596,7 @@ test('colis livré d\'après Sendcloud', () => {
   const { colisLivre } = require('./sendcloud');
   assert.strictEqual(colisLivre({ parcel: { status: { id: 11, message: 'Delivered' } } }), true);
   assert.strictEqual(colisLivre({ parcel: { status: { id: 12, message: 'Awaiting customer pickup' } } }), false);
+  assert.strictEqual(colisLivre({ parcel: { status: { id: 93, message: 'Shipment collected by customer' } } }), true, 'retiré au point relais');
   assert.strictEqual(colisLivre(null), false);
 });
 

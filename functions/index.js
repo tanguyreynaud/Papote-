@@ -4747,10 +4747,12 @@ async function rappelsJumelage({ messages = true } = {}) {
     if (!numero || !c.email || !messages) continue;
     // Tâche rallumée après une longue coupure : les rappels en retard ne partent pas un jour après l'autre.
     if (c.dernierRappelLe && maintenant - c.dernierRappelLe.toMillis() < 2 * JOUR_MS) continue;
+    const colis = livraison.colisAuRappel(c, maintenant);
+    if (colis === 'patienter') continue;
     try {
       await envoyerMail(c.email, mail.rappelJumelage({
         nom: c.nom, numero, code: c.code ? regles.afficherCode(c.code) : null, formule: c.formule,
-        lien: await lienDirectPayeur(c).catch(() => null), ou: livraison.ouLivree(c), recue: !!arrivee && arrivee.comment !== 'estimee',
+        lien: await lienDirectPayeur(c).catch(() => null), ou: livraison.ouLivree(c), recue: !!arrivee && arrivee.comment !== 'estimee', attend: colis === 'attend',
       }));
       await snap.ref.update({ rappels: numero, dernierRappelLe: FieldValue.serverTimestamp() });
       n += 1;
