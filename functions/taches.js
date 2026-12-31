@@ -177,6 +177,14 @@ async function lancer(taches, ms, memoire = suiviDuProcessus) {
   return bilan;
 }
 
+// Plusieurs travaux dans une même tâche : { nom: résultat de Promise.allSettled }. Chaque erreur est journalisée, puis la tâche est
+// dite ratée (une erreur cachée dans le journal n'était vue de personne).
+function toutesReussies(resultats) {
+  const ratees = Object.entries(resultats).filter(([, r]) => r.status === 'rejected');
+  for (const [nom, r] of ratees) logger.error(`Partie « ${nom} » en erreur`, r.reason);
+  if (ratees.length) throw new Error(`en erreur : ${ratees.map(([nom, r]) => `${nom} (${r.reason && r.reason.message})`).join(', ')}`);
+}
+
 // Toutes les clés dont une des tâches a besoin.
 const SECRETS = ['STRIPE_SECRET', 'SENDCLOUD_API', 'MAIL_MOT_DE_PASSE', 'ANTHROPIC_API_KEY', 'FACTURES_MOT_DE_PASSE'].map((n) => defineSecret(n));
 
@@ -202,4 +210,4 @@ function planifier(taches) {
   return f;
 }
 
-module.exports = { planifier, PLANNING, _test: { heureParis, aLancer, aRattraper, lancer, suiviEnMemoire, suiviEnBase, ESSAIS_PAR_JOUR, TOUTES_LES_HEURES } };
+module.exports = { planifier, toutesReussies, PLANNING, _test: { heureParis, aLancer, aRattraper, lancer, suiviEnMemoire, suiviEnBase, ESSAIS_PAR_JOUR, TOUTES_LES_HEURES } };

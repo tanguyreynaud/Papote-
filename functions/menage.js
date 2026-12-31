@@ -210,7 +210,13 @@ async function menage(db, auth, maintenant = Date.now()) {
   return bilan;
 }
 
-exports.menageQuotidien = () => menage(base(), require('firebase-admin').auth());
+exports.menageQuotidien = async () => {
+  const bilan = await menage(base(), require('firebase-admin').auth());
+  // Dite ratée : relancée (tout est rejouable), et la surveillance prévient si ça dure.
+  const ratees = Object.keys(bilan).filter((k) => bilan[k] === 'erreur');
+  if (ratees.length) throw new Error(`ménage, étapes en erreur : ${ratees.join(', ')}`);
+  return bilan;
+};
 exports.effacerTracesAppel = effacerTracesAppel;
 exports.vientDeFinir = vientDeFinir;
 exports._test = {

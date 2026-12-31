@@ -2825,6 +2825,21 @@ function sansEssaisEffaces({ factures, mouvements, abonnements, test, commandes 
   };
 }
 
+const stripeEnTest = () => !STRIPE_SECRET.value().startsWith('sk_live_');
+// Les mouvements qui comptent dans les livres du mois et le récap du lundi : la même règle que la page de l'admin (31/12 :
+// la clôture de l'année aurait annoncé les essais effacés comme chiffre d'affaires).
+async function mouvementsComptes(periode) {
+  const mouvements = await lireMouvements(periode);
+  if (!stripeEnTest()) return mouvements;
+  const [factures, commandes] = await Promise.all([
+    tout(stripe().invoices.list({ limit: 100 })),
+    db().collection('commandes').select().get(),
+  ]);
+  return sansEssaisEffaces({
+    factures: factures.map(versFacture), mouvements, abonnements: [], test: true, commandes: new Set(commandes.docs.map((d) => d.id)),
+  }).mouvements;
+}
+
 exports.gestionStripe = onCall({ secrets: [STRIPE_SECRET], timeoutSeconds: 120 }, async (request) => {
   verifierAdmin(request, 'gestionStripe');
   const { debut, fin } = request.data || {};
@@ -2841,7 +2856,7 @@ exports.gestionStripe = onCall({ secrets: [STRIPE_SECRET], timeoutSeconds: 120 }
   ]);
   const { factures, mouvements, abonnements } = sansEssaisEffaces({
     factures: toutesFactures.map(versFacture), mouvements: tousMouvements, abonnements: tousAbonnements,
-    test: !STRIPE_SECRET.value().startsWith('sk_live_'), commandes: new Set(commandes.docs.map((d) => d.id)),
+    test: stripeEnTest(), commandes: new Set(commandes.docs.map((d) => d.id)),
   });
 
   await lireLimitesCoupons(stripe(), abonnements);
@@ -4991,16 +5006,12 @@ const JOURS = (n) => n * JOUR;
 // Paiements reçus et remboursés depuis une date (centimes).
 async function argentDepuis(depuis) {
   const t = { encaisse: 0, rembourse: 0, paiements: 0 };
-  const mouvements = await tout(stripe().balanceTransactions.list({
-    created: { gte: Math.floor(depuis / 1000) }, limit: 100,
-  }));
-  for (const bt of mouvements) {
-    const nature = natureMouvement(bt);
+  for (const { nature, montant } of await mouvementsComptes({ gte: Math.floor(depuis / 1000) })) {
     if (nature === 'abonnement' || nature === 'tablette-non-rendue') {
-      t.encaisse += bt.amount;
+      t.encaisse += montant;
       t.paiements += 1;
     } else if (nature === 'remboursement' || nature === 'litige') {
-      t.rembourse += -bt.amount;
+      t.rembourse += -montant;
     }
   }
   return t;
@@ -5346,7 +5357,7 @@ async function enregistrerCsv(chemin, contenu) {
 // Livres d'une période [debut, fin) : fichiers dans Storage (gestion/archives/{cle}/) et pièces jointes.
 async function livresDe(debut, fin, cle) {
   const [mouvements, depensesSnap] = await Promise.all([
-    lireMouvements({ gte: Math.floor(debut / 1000), lt: Math.floor(fin / 1000) }),
+    mouvementsComptes({ gte: Math.floor(debut / 1000), lt: Math.floor(fin / 1000) }),
     db().collection('depenses')
       .where('date', '>=', Timestamp.fromMillis(debut)).where('date', '<', Timestamp.fromMillis(fin)).get(),
   ]);
@@ -5444,9 +5455,10 @@ async function cloturer(maintenant, refaire) {
     }
   }
   if (!Object.keys(mois).length) return { ok: true, mois: [] };
+  if (stripeEnTest()) resume.unshift(['Stripe est encore en mode test', ['Les recettes ci-dessous sont des essais, pas de l\'argent reçu : ne pas les déclarer.']]);
   await ref.set({ mois, ...(Object.keys(annees).length ? { annees } : {}) }, { merge: true });
 
-  const titres = resume.filter(([t]) => !t.startsWith('Année')).map(([t]) => t);
+  const titres = resume.filter(([t]) => !/^(Année|Stripe)/.test(t)).map(([t]) => t);
   let envoye = true;
   try {
     await mail.envoyer({
@@ -5919,6 +5931,7 @@ async function releverFactures() {
     if (traites.length || lus) await vusRef.set({ ids: [...vus].slice(-1000), jour, lusJour, inconnusJour });
     await client.logout();
   } catch (e) {
+    bilan.arret = e.authenticationFailed ? 'mot de passe refusé' : e.message;
     bilan.erreurs.push(`Boîte ${utilisateur} : ${e.authenticationFailed ? 'mot de passe refusé' : e.message}`);
     client.close();
   }
@@ -5942,7 +5955,11 @@ const OPTIONS_COURRIER = {
 exports.gestionCourrier = async () => {
   await rangerArticles().catch((e) => logger.error('Articles pas rangés', e.message));
   await archiverMouvements().catch((e) => logger.error('Entrées et sorties pas archivées', e.message));
-  return releverFactures();
+  const bilan = await releverFactures();
+  // Boîte illisible : tâche ratée, pour que la surveillance prévienne au bout de deux heures (les e-mails ne sont repris que
+  // pendant 4 jours).
+  if (bilan.arret) throw new Error(`boîte des factures illisible : ${bilan.arret}`);
+  return bilan;
 };
 
 // Articles entrés avant le 29/12 avec le nom du vendeur ou comptés au paquet : remis en ordre une seule fois, d'après la

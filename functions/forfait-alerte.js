@@ -148,11 +148,12 @@ async function alerteForfait(envoyerMail, { auth, estActif, pousser = require('.
   // Pause hospitalisation, deuil, tablette dans le carton du retour (alertes.famillesEnPause) : pas de « le forfait de
   // la tablette est presque épuisé » non plus (2e passe « états de transition », 09/12). Rien n'est noté : si
   // l'abonnement reprend pendant ce forfait, l'e-mail part alors.
-  const enPause = await require('./alertes').famillesEnPause(db, maintenant).catch((e) => { logger.warn('Pauses illisibles', e.message); return new Set(); });
+  const enPause = await require('./alertes').famillesEnPause(db, maintenant); // illisible : l'heure suivante réessaie, jamais envoyé à une famille en deuil
   for (const fam of familles.docs) {
     const f = fam.data();
     if (!estActif(f.abonnement) || enPause.has(fam.id)) continue;
-    const tablettes = await fam.ref.collection('members').where('role', '==', 'tablette').get();
+    const tablettes = await fam.ref.collection('members').where('role', '==', 'tablette').get()
+      .catch((e) => { logger.error(`Famille ${fam.id} : forfait non vérifié`, e.message); return { docs: [] }; });
     for (const t of require('./chez-papote').chezLaFamille(f, tablettes.docs)) {
       const tablette = t.data();
       const etat = etatForfait(tablette, f.forfaitSim, maintenant);
