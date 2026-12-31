@@ -246,6 +246,8 @@ export const persistentMultipleTabManager = () => ({});
 export const enableIndexedDbPersistence = async () => {};
 export const terminate = async () => {};
 export const clearIndexedDbPersistence = async () => {};
+export const disableNetwork = async () => {};
+export const enableNetwork = async () => {};
 export const connectFirestoreEmulator = () => {};
 
 // ---------- App, App Check ----------
@@ -254,6 +256,7 @@ const app0 = { name: '[DEFAULT]', options: { projectId: 'faux' } };
 export const initializeApp = () => app0;
 export const getApp = () => app0;
 export const getApps = () => [app0];
+export const deleteApp = async () => {};
 export const initializeAppCheck = () => ({});
 export class ReCaptchaEnterpriseProvider { constructor(k) { this.k = k; } }
 export class ReCaptchaV3Provider { constructor(k) { this.k = k; } }
@@ -272,6 +275,11 @@ function utilisateur(u) {
 const auth0 = { currentUser: utilisateur(D.user), app: app0, languageCode: 'fr' };
 const suiveurs = new Set();
 export const getAuth = () => auth0;
+// Ouverture sans réponse du serveur (28aydi, 31/12) : l'appli ouvre ses comptes elle-même.
+export const initializeAuth = () => auth0;
+export class browserPopupRedirectResolver { _initialize() { return Promise.resolve(); } }
+export const indexedDBLocalPersistence = {}, browserLocalPersistence = {}, browserSessionPersistence = {}, inMemoryPersistence = {};
+export class CustomProvider { constructor(o) { this.o = o; } }
 export function onAuthStateChanged(_a, fn) { suiveurs.add(fn); setTimeout(() => fn(auth0.currentUser), 0); return () => suiveurs.delete(fn); }
 export const onIdTokenChanged = onAuthStateChanged;
 export async function signOut() { auth0.currentUser = null; suiveurs.forEach((f) => f(null)); }
