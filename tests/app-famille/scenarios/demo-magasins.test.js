@@ -50,13 +50,6 @@ async function entrer(t, email, code) {
   if (await t.page.locator('#view-code').isVisible()) await t.page.click('#btn-code').catch(() => {});
 }
 
-// Réponse en retard, par banc.retenue : page rechargée pendant ce temps, un page.route qui attend casse le WebKit des essais.
-function enRetard(route, ms) {
-  const lent = banc.retenue();
-  setTimeout(lent.lacher, ms);
-  return lent.tenir(route);
-}
-
 test('Examinateur : ouvert dans l\'admin, connexion sans e-mail, photo vue, appel vidéo, Dépanner, Wi-Fi', { skip: ABSENTES }, async () => {
   const tanguy = await admin();
   const carte = tanguy.page.locator('#carte-demo');
@@ -136,11 +129,16 @@ test('Examinateur : ouvert dans l\'admin, connexion sans e-mail, photo vue, appe
   await t.page.locator('#call').waitFor({ state: 'hidden', timeout: 20_000 });
   await g.attendreBase(async () => (await g.liste('families/demo-magasins/calls'))[0].state === 'ended', 'appel fini');
 
+  // Les dernières écritures de l'appel parties : une page rechargée au même instant casse parfois le processus réseau du WebKit
+  // des essais (« internal error », 2 fois sur 18, WEBKIT.md).
+  await s.calme();
+  await t.page.waitForTimeout(2_000);
+
   // Appel parti avant que la tablette simulée soit prête (appli Android : la page d'appel s'ouvre en appelant) : elle décroche
   // quand même. Un vieil appel jamais raccroché ne bloque pas.
   await s.db.doc('families/demo-magasins/calls/oublie').set({ callerUid: 'demo-magasins-examinateur', callerName: 'Julie', state: 'accepted', offer: null, answer: null, endedAt: null, createdAt: s.Timestamp.fromMillis(Date.now() - 20e3) });
   await t.page.evaluate(() => localStorage.setItem('papote.demo.appel', 'oublie')); // l'appli avait été tuée en plein appel
-  await t.context.route('**/tabletteDemo', (r) => enRetard(r, 4_000));
+  await t.context.route('**/tabletteDemo', async (r) => { await new Promise((ok) => setTimeout(ok, 4_000)); await r.continue(); });
   await t.page.reload();
   await g.attendreVue(t, 'view-home', 30_000);
   await g.attendreBase(async () => (await g.lire('families/demo-magasins/calls/oublie')).state === 'ended', 'vieil appel raccroché');
@@ -229,7 +227,7 @@ test('Examinateur : ouvert dans l\'admin, connexion sans e-mail, photo vue, appe
   await s.db.doc('families/demo-magasins/members/demo-magasins-tablette').update({ lastOnline: s.Timestamp.fromMillis(Date.now() - 30 * 3600e3) }); // personne depuis la veille
   // Un autre examinateur en plein appel : chaque page joue sa tablette, celle-ci reste libre.
   await s.db.doc('families/demo-magasins/calls/un-autre').set({ callerUid: 'demo-magasins-examinateur', callerName: 'Julie', state: 'accepted', offer: null, answer: null, endedAt: null, createdAt: s.Timestamp.now() });
-  await retour.context.route('**/tabletteDemo', (r) => enRetard(r, 5_000));
+  await retour.context.route('**/tabletteDemo', async (r) => { await new Promise((ok) => setTimeout(ok, 5_000)); await r.continue(); });
   await entrer(retour, email, code);
   await g.attendreVue(retour, 'view-home', 30_000);
   for (let i = 0; i < 12; i++) {
