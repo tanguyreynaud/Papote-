@@ -581,6 +581,8 @@
   function setCaption(p) {
     var quand = dayLabel(p.createdAt);
     signWithFace($('frame-caption'), p, p.authorName + (quand ? ', ' + quand.replace(/ /g, ' ') : ''));
+    var cap = $('frame-caption');
+    cap.classList.toggle('court', cap.textContent.length <= 24);
   }
 
   // Sans photo : un QR code pour que la famille rejoigne Papote depuis son téléphone.
@@ -725,6 +727,8 @@
     var caption = legende(p.text);
     $('photo-text').textContent = caption;
     show($('photo-text'), !!caption);
+    var qui = $('photo-who').textContent;
+    $('photo-who').parentNode.classList.toggle('court', qui.length <= 24 && caption.length <= 40);
     // En boucle : les flèches marchent toujours (sauf s'il n'y a qu'une photo).
     if (slides.length < 2) { $('photo-prev').setAttribute('disabled', ''); $('photo-next').setAttribute('disabled', ''); }
     else { $('photo-prev').removeAttribute('disabled'); $('photo-next').removeAttribute('disabled'); }

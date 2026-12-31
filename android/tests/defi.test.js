@@ -291,6 +291,21 @@ async function manche(b, { juste = true, parAide = false, nom, derniere } = {}) 
     const x = (await etat(b)).ex; assert.ok(!x.e.fait && x.e.pose.length < cible.length, d.id + ' : à l’envers');
     while (await b.page.evaluate(() => document.querySelector('.df-case.plein'))) await clic(b, '.df-case.plein', 0);
   }
+  // « Enlever » : sans effet tant que rien n'est posé, puis reprend ce qui a été posé en dernier.
+  if (await b.page.evaluate(() => !!document.querySelector('.df-oter'))) {
+    const pose = async () => (await etat(b)).ex.e.pose.slice();
+    await clic(b, '.df-oter'); assert.deepStrictEqual(await pose(), [], d.id + ' : rien à enlever');
+    // Des pièces qui ne font pas déjà le compte ; ailleurs, deux tuiles tant qu'il reste une case vide.
+    const place = d.id === 'appoint' ? 0 : await b.page.evaluate(() => document.querySelectorAll('.df-case').length || 3);
+    const l = d.id === 'appoint' ? [d.pieces.findIndex((v) => v !== d.prix)] : place > 2 ? [0, 1] : [0];
+    for (const k of l) await clic(b, d.id === 'appoint' ? '.df-bourse .df-sou' : '.df-tuile:not(.pris)', d.id === 'appoint' ? k : 0);
+    const mis = await pose();
+    if (mis.length && !(await etat(b)).ex.e.fait) {
+      assert.ok(!(await b.page.evaluate(() => document.querySelector('.df-oter').classList.contains('vide'))));
+      await clic(b, '.df-oter'); assert.deepStrictEqual(await pose(), mis.slice(0, -1), d.id + ' : la dernière s’en va');
+      while ((await pose()).length) await clic(b, '.df-oter');
+    }
+  } else assert.ok(!['appoint', 'lettres', 'phrase', 'croises', 'dates', 'duos', 'file'].includes(d.id), d.id + ' : « Enlever » manque');
   const milieu = async () => { if (nom) await capture(b, nom + '-3'); };
   if (parAide && !d.choix && d.id !== 'main') {
     for (let i = 0; i < 40 && !(await etat(b)).ex.e.fait; i++) { await clic(b, '.lz-aide'); await b.avancer(1000); }

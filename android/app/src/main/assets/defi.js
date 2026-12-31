@@ -100,6 +100,8 @@
     C.titre(defi.date);
     var page = el('div', 'df-jour'), n = defi.fini ? (finis % MORCEAUX || MORCEAUX) : finis % MORCEAUX, k = defi.fini ? Math.floor((finis - 1) / MORCEAUX) : enCours();
     var cadre = tableau(k, n);
+    // Rien de découvert encore : le cadre vide dit ce qu'il est (Tanguy, 31/12).
+    if (!n) cadre.firstChild.appendChild(el('p', 'df-cache', '<b>Un tableau caché</b>Chaque défi fini en montre un morceau'));
     C.on(cadre, 'click', mesTableaux);
     page.appendChild(cadre);
     var liste = el('div', 'df-liste'), suite = suivant();
@@ -189,6 +191,16 @@
   }
   function aide(texte, fn) { if (!e.fait) C.bas(C.bouton(texte, 'lz-aide', function () { if (tropTot()) C.signe(this); else fn(this); })); }
 
+  // « Enlever » : ce qui a été posé en dernier s'en va (Tanguy, 31/12). Toucher ce qui est posé le reprend aussi, mais rien
+  // ne le disait. Toujours là, pour que les autres boutons ne bougent pas ; pâle tant que rien n'est posé.
+  function oter(redessine) {
+    if (e.fait) return;
+    C.bas(C.bouton('Enlever', 'df-oter' + (e.pose.length ? '' : ' vide'), function () {
+      if (tropTot() || !e.pose.length || e.fait) { C.signe(this); return; }
+      e.pose.pop(); redessine();
+    }));
+  }
+
   function apres() {
     if (faits() < PAR_JOUR) { ouvrirExercice(suivant()); return; }
     if (!defi.fini) { defi.fini = true; finis++; defi.neuf = true; }
@@ -273,6 +285,7 @@
       C.on(b, 'click', function () { poser(l, cible, k); });
       bas.appendChild(b);
     });
+    oter(surPlace);
     aide('Aide-moi', function () {
       // Garde le début juste, ajoute la suite.
       var b = bonDebut(l, cible);
@@ -374,9 +387,10 @@
       var c = el('div', 'df-comptoir' + (e.fait ? ' bon' : ''));
       c.appendChild(el('div', 'df-prix', '<span>' + d.quoi + '</span><b>' + X.euros(d.prix) + '</b>'));
       c.appendChild(rangee('df-plateau', e.pose));
-      if (d.compte || e.fait) c.appendChild(el('div', 'df-somme', (e.fait ? COCHE : '') + X.euros(somme)));
+      if (d.compte || e.fait) c.appendChild(el('div', 'df-somme', '<i>Posé</i>' + (e.fait ? COCHE : '') + X.euros(somme)));
       page.appendChild(c);
       page.appendChild(rangee('df-bourse', d.pieces.map(function (v, i) { return i; })));
+      oter(compter);
       aide('Aide-moi', function () {
         // Retire une pièce de trop, sinon en pose une bonne.
         for (var i = e.pose.length - 1; i >= 0; i--) if (d.solution.indexOf(e.pose[i]) < 0) { e.pose.splice(i, 1); compter(); return; }
@@ -486,6 +500,7 @@
         for (var i = 1; i < d.mots.length; i++) { var n = (e.ici + i) % d.mots.length; if (e.trouve.indexOf(n) < 0) { e.ici = n; break; } }
         surPlace();
       }
+      oter(surPlace);
       aide('Aide-moi', function () {
         e.pose = e.pose.slice(0, juste());
         for (var k = 0; k < m.lettres.length; k++) if (m.lettres[k] === m.mot.charAt(vides[e.pose.length]) && e.pose.indexOf(k) < 0 && (k >= m.mot.length || vides.indexOf(k) >= 0)) { mettre(k); return; }
