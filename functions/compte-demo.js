@@ -25,6 +25,7 @@ const UID_TABLETTE = 'demo-magasins-tablette';
 const DOCUMENT = 'reglages/compte-demo';
 const REMISE_MS = 20 * 3600 * 1000;
 const VERROU_MS = 2 * 60e3;
+const SEUL_MS = 10 * 60e3; // tablette simulée muette depuis : plus aucun examinateur n'a l'appli ouverte
 const HEURE = 3600e3;
 const JOUR = 24 * HEURE;
 
@@ -66,6 +67,11 @@ const ANNIVERSAIRE = { name: 'Léo', day: 2, month: 11, year: 2018, createdBy: '
 // Ce qu'un responsable peut régler et que la famille inventée n'a pas : remis comme au départ.
 const REGLAGES = ['alertePasVueJours', 'forfaitSim', 'meteoVille', 'sansRaccrocher', 'sonAppel', 'sonArrivee', 'sosOrdre', 'textSize', 'volumeAppel'];
 
+const fiche = (p, code, arrivee, email) => ({
+  uid: p.uid, name: p.name, role: 'famille', status: 'active', code, joinedAt: arrivee, genre: p.genre,
+  telephone: p.telephone, telephoneVerifieLe: arrivee, face: image(p.face), ...(p.uid === UID ? { email } : {}),
+});
+
 /** Pose la famille, ou la remet à neuf. Les fiches des membres ne sont jamais effacées puis recréées : l'appli ouverte de
  *  l'examinateur croirait qu'il a été retiré de la famille. */
 async function remettre({ db, email, maintenant = Date.now(), codeNeuf = false }) {
@@ -99,12 +105,7 @@ async function remettre({ db, email, maintenant = Date.now(), codeNeuf = false }
       if (!(gardes[c] || []).includes(d.id) && !recents.includes(d.id)) await db.recursiveDelete(d);
     }
   }
-  for (const p of PROCHES) {
-    await famille.collection('members').doc(p.uid).set({
-      uid: p.uid, name: p.name, role: 'famille', status: 'active', code, joinedAt: arrivee, genre: p.genre,
-      telephone: p.telephone, telephoneVerifieLe: arrivee, face: image(p.face), ...(p.uid === UID ? { email } : {}),
-    });
-  }
+  for (const p of PROCHES) await famille.collection('members').doc(p.uid).set(fiche(p, code, arrivee, email));
   const vue = new Date(maintenant);
   await famille.collection('members').doc(UID_TABLETTE).set({
     uid: UID_TABLETTE, name: 'Mamie Jeanne', role: 'tablette', canCall: true, callable: true, joinedAt: arrivee, telephone: null,
@@ -143,13 +144,28 @@ async function assurerCompte(auth, email) {
   }
 }
 
-/** À chaque connexion par le code fixe : le compte, et sa famille si elle manque (effacée par erreur). Sans elle, l'appli
- *  montrerait « Rejoindre une famille » et ne demanderait jamais la remise à neuf (tabletteDemo). */
-async function assurerEntree({ db, auth, email }) {
+/** À chaque connexion par le code fixe : le compte, et sa famille telle qu'un examinateur doit la trouver.
+ *  Manquante (effacée, compte supprimé) : refaite, sinon l'appli montrerait « Rejoindre une famille ». Personne d'autre dans
+ *  la démonstration (la tablette simulée bat chaque minute tant qu'une appli est ouverte) : à neuf aussi, l'examinateur
+ *  d'avant a pu retirer des proches, changer les réglages ou effacer les photos. Quelqu'un d'autre l'utilise : on ne lui
+ *  change rien, sauf si les deux proches sont partis, car « Signaler » et « Masquer » (exigés par les deux magasins)
+ *  n'auraient plus personne à montrer. */
+async function assurerEntree({ db, auth, email, maintenant = Date.now(), logger = console }) {
   await assurerCompte(auth, email);
   const famille = db.doc(`families/${FID}`);
-  const [f, moi] = await Promise.all([famille.get(), famille.collection('members').doc(UID).get()]);
-  if (!f.exists || !moi.exists) await remettre({ db, email });
+  const membre = (uid) => famille.collection('members').doc(uid);
+  const [f, moi, tablette, ...proches] = await Promise.all([famille, ...[UID, UID_TABLETTE, THOMAS.uid, ANNE.uid].map(membre)].map((r) => r.get()));
+  if (!f.exists || !moi.exists) { await remettre({ db, email }); return; }
+  try {
+    if (!tablette.exists || maintenant - (ms(tablette.get('lastOnline')) || 0) > SEUL_MS) {
+      await remettre({ db, email, maintenant });
+      await db.doc(DOCUMENT).update({ remisLe: new Date(maintenant) });
+    } else if (!proches.some((p) => p.exists)) {
+      for (const p of [THOMAS, ANNE]) await membre(p.uid).set(fiche(p, f.get('code'), new Date(maintenant - 40 * JOUR), email));
+    }
+  } catch (e) {
+    logger.error('Famille de démonstration : pas remise à neuf à la connexion', e); // il entre quand même
+  }
 }
 
 /** Ouvre l'accès : { email, code }, montrés une seule fois. Rouvrir remplace les deux (les anciens ne marchent plus). */

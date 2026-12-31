@@ -88,6 +88,28 @@ test('ouvrir, se connecter, remettre à neuf, rouvrir, fermer', async () => {
   assert.strictEqual(uidDu(await entrer(email, code)), demo.UID);
   assert.strictEqual((await posts()).size, 6);
   assert.ok(await existe(`families/${demo.FID}/members/${demo.UID}`));
+  // L'examinateur d'avant a retiré les deux proches et effacé des photos : le suivant, qui entre quand personne n'y est
+  // plus, retrouve tout. Si l'autre est encore là, seuls les proches reviennent (« Signaler » a besoin de quelqu'un).
+  const M = `families/${demo.FID}/members`;
+  const vider = async () => {
+    for (const p of ['thomas', 'anne']) await s.db.doc(`${M}/demo-magasins-${p}`).delete();
+    await s.db.doc(`families/${demo.FID}/posts/demo-photo-1`).delete();
+    await s.calme();
+  };
+  await vider();
+  await s.db.doc(`${M}/${demo.UID_TABLETTE}`).update({ lastOnline: new Date() });
+  await entrer(email, code);
+  assert.ok(await existe(`${M}/demo-magasins-thomas`) && await existe(`${M}/demo-magasins-anne`), 'proches revenus');
+  assert.strictEqual((await posts()).size, 5, 'rien d\'autre ne change pour l\'examinateur en cours');
+  await s.db.doc(`${M}/demo-magasins-thomas`).delete();
+  await entrer(email, code);
+  assert.strictEqual(await existe(`${M}/demo-magasins-thomas`), false, 'un seul proche retiré : son geste tient');
+  await vider();
+  await s.db.doc(`${M}/${demo.UID_TABLETTE}`).update({ lastOnline: new Date(Date.now() - 11 * 60e3) });
+  await entrer(email, code);
+  await s.calme();
+  assert.ok(await existe(`${M}/demo-magasins-thomas`) && await existe(`${M}/demo-magasins-anne`));
+  assert.strictEqual((await posts()).size, 6);
   // Remise à neuf : ce qui est envoyé après son départ reste.
   await s.db.doc(`families/${demo.FID}/posts/pendant`).set({ type: 'message', text: 'à l\'instant', authorUid: demo.UID, authorName: 'Julie', createdAt: new Date() });
   await demo.remettre({ db: s.db, email, maintenant: Date.now() - 60e3 });

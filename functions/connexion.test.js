@@ -304,6 +304,8 @@ test('code à 6 chiffres : compte de démonstration des examinateurs Apple/Googl
   // Sa famille est en place : la connexion n'a rien à réparer.
   b.db.docs.set('families/demo-magasins', {});
   b.db.docs.set('families/demo-magasins/members/demo-magasins-examinateur', {});
+  b.db.docs.set('families/demo-magasins/members/demo-magasins-tablette', { lastOnline: { toMillis: () => Date.now() } });
+  b.db.docs.set('families/demo-magasins/members/demo-magasins-thomas', {});
   b.db.docs.set('reglages/compte-demo', { email: 'examen.abcdefgh23@mapapote.fr', h: connexion.empreinte('examen.abcdefgh23@mapapote.fr', '246810') });
   // Demandé depuis Android ou un navigateur (sans « code: true ») : la page reçoit quand même « code », pour le taper.
   assert.deepStrictEqual(await b.appeler({ email: 'examen.abcdefgh23@mapapote.fr', retour: RETOUR }), { ok: true, code: true });
