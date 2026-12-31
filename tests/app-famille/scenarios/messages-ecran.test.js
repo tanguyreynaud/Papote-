@@ -81,3 +81,90 @@ test('Message commencé, appli rouverte : le texte repris se lit en entier dans 
   await g.attendreVue(julie, 'view-messages');
   await p.waitForFunction(() => { const c = document.getElementById('message-text'); return c.value && c.clientHeight >= c.scrollHeight - 4 && c.clientHeight > 60; }, null, { timeout: 5000 });
 });
+
+// 2e passe du 31/12.
+test('Un message tout prêt n\'efface pas ce qui est en train d\'être écrit ; réseau lent : le message suivant part sans attendre', async () => {
+  const julie = await banc.telephone('Julie');
+  const { fid } = await g.familleInstallee(julie, { email: 'julie.prets@exemple.fr', prenom: 'Julie' });
+  banc.tolerer(julie, /ERR_|net::|WebChannel|Could not reach|mis en attente/);
+  const p = julie.page;
+  await g.ouvrirTuile(julie, 'messages');
+  await p.fill('#message-text', 'On arrive dimanche');
+  await p.locator('.quick-msg', { hasText: 'Je pense à toi' }).click();
+  await p.locator('#messages li.msg', { hasText: 'Je pense à toi' }).waitFor();
+  assert.strictEqual(await p.inputValue('#message-text'), 'On arrive dimanche');
+  // Serveur lent : aucune réponse pour l'instant.
+  let lent = true;
+  const retenues = [];
+  await julie.context.route(/\/google\.firestore\.v1\.Firestore\/Write/, (route) => { if (lent) retenues.push(route); else route.fallback(); });
+  await p.click('#btn-message');
+  await p.fill('#message-text', 'Avec le dessert');
+  await p.click('#btn-message', { timeout: 3000 });
+  assert.strictEqual(await p.inputValue('#message-text'), '');
+  lent = false;
+  for (const r of retenues) r.fallback().catch(() => {});
+  await g.attendreBase(async () => (await ecrits(fid)).length === 3, 'les trois messages partis', 60_000);
+  assert.deepStrictEqual((await ecrits(fid)).map((m) => m.text).sort(), ['Avec le dessert', 'Je pense à toi', 'On arrive dimanche']);
+});
+
+test('Deux fois le même message, le second sans réseau : il reste dans la liste, et lire plus haut ne ramène pas en bas', async () => {
+  const julie = await banc.telephone('Julie');
+  const { fid } = await g.familleInstallee(julie, { email: 'julie.double@exemple.fr', prenom: 'Julie' });
+  banc.tolerer(julie, /ERR_|net::|WebChannel|Could not reach|mis en attente/);
+  const { db, Timestamp } = banc.s;
+  for (let i = 0; i < 14; i++) {
+    await db.doc(`families/${fid}/posts/vieux${i}`).set({ type: 'message', text: `Vieux message ${i}`, authorUid: 'u-paul', authorName: 'Paul',
+      createdAt: Timestamp.fromMillis(Date.now() - (20 - i) * 60_000), seenAt: null, hearts: 0 });
+  }
+  const p = julie.page;
+  await g.ouvrirTuile(julie, 'messages');
+  await p.locator('#messages li.msg', { hasText: 'Vieux message 13' }).waitFor();
+  await p.fill('#message-text', 'Gros bisous');
+  await p.click('#btn-message');
+  await g.attendreBase(async () => (await ecrits(fid)).length === 15, 'premier parti');
+  await p.locator('#messages li.en-route').waitFor({ state: 'detached' });
+  await g.reseau(julie, true);
+  await p.fill('#message-text', 'Gros bisous');
+  await p.click('#btn-message');
+  await p.locator('#messages li.en-route .bubble-del').waitFor();
+  await p.waitForTimeout(600);
+  await p.evaluate(() => window.scrollTo(0, 250));
+  await p.waitForTimeout(300);
+  await p.locator('#messages li.msg', { hasText: 'Vieux message 5' }).evaluate((li) => li.setAttribute('data-essai', '1'));
+  await g.appuiLong(julie, '[data-essai]', 800);
+  await p.locator('.reac-barre').waitFor();
+  const avant = await p.evaluate(() => window.scrollY); // le geste a pu amener la carte à l'écran
+  await p.locator('.reac-barre').getByRole('button', { name: 'Réagir ❤️' }).click();
+  await p.locator('#messages li.msg .shot-reac', { hasText: 'Vous' }).waitFor();
+  await p.waitForTimeout(500);
+  const apres = await p.evaluate(() => window.scrollY);
+  // Le bandeau « Pas de connexion » (64 px) peut arriver entre les deux mesures ; le bas de la liste est à plus de 800 px.
+  assert.ok(Math.abs(apres - avant) < 120, `la liste n'a pas bougé (${avant} → ${apres})`);
+  assert.strictEqual(await p.locator('#messages li.en-route').count(), 1, 'le message en attente est toujours là');
+  await g.reseau(julie, false);
+  await p.evaluate(() => window.dispatchEvent(new Event('online')));
+  await g.attendreBase(async () => (await ecrits(fid)).length === 16, 'second parti', 60_000);
+});
+
+test('Appui long sur une carte tout en haut : les emojis et « Copier / Supprimer » ne se couvrent pas', async () => {
+  const julie = await banc.telephone('Julie', { largeur: 320, hauteur: 568 });
+  const { fid } = await g.familleInstallee(julie, { email: 'julie.menu@exemple.fr', prenom: 'Julie' });
+  const { db, Timestamp } = banc.s;
+  for (let i = 0; i < 8; i++) {
+    await db.doc(`families/${fid}/posts/m${i}`).set({ type: 'message', text: `Message ${i}\ndeuxième ligne\ntroisième ligne`, authorUid: 'u-paul', authorName: 'Paul',
+      createdAt: Timestamp.fromMillis(Date.now() - (20 - i) * 60_000), seenAt: null, hearts: 0 });
+  }
+  const p = julie.page;
+  await g.ouvrirTuile(julie, 'messages');
+  const carte = p.locator('#messages li.msg', { hasText: 'Message 3' });
+  await carte.waitFor();
+  await p.waitForTimeout(400);
+  await carte.evaluate((li) => { li.setAttribute('data-essai', '1'); window.scrollBy(0, li.getBoundingClientRect().top - 30); });
+  await p.waitForTimeout(300);
+  await g.appuiLong(julie, '[data-essai]', 800);
+  await p.locator('.reac-menu').waitFor();
+  await p.waitForTimeout(400);
+  const [a, b] = await p.evaluate(() => ['.reac-barre', '.reac-menu'].map((s) => { const r = document.querySelector(s).getBoundingClientRect(); return { haut: r.top, bas: r.bottom }; }));
+  assert.ok(a.bas <= b.haut || b.bas <= a.haut, `emojis ${JSON.stringify(a)}, menu ${JSON.stringify(b)}`);
+  assert.ok(b.bas <= 568 && a.haut >= 0, 'tout est dans l\'écran');
+});
