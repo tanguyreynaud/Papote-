@@ -347,7 +347,7 @@ function etapeGroupee(cle, titre, texte, parties, options = {}) {
 function cinqEtapes(parties) {
   const p = Object.fromEntries(parties.map((x) => [x.cle, x]));
   return [
-    etapeGroupee('g-tablette', 'La tablette', 'Prenez une tablette installée, avec son numéro T-… collé dessus.', [p.mode, p.tablette]),
+    etapeGroupee('g-tablette', 'La tablette', () => (surPc() || typeof window.__lecteurTablette === 'function' ? 'Branchez la tablette au PC avec son câble.' : 'Prenez une tablette installée, avec son numéro T-… collé dessus.'), [p.mode, p.tablette]),
     etapeGroupee('g-sim', 'La carte SIM', 'Mettez la carte dans la tablette, puis testez-la.', [p.sim, p['sim-installer'], p.operateur]),
     // Sans famille préparée (commande offerte) : seulement « Éteindre la tablette ».
     // En main propre, rien à éteindre : seulement « Relier à la famille ».
@@ -544,8 +544,8 @@ function etapesEnvoi(c, { stock = [], sims = [], accessoires: tous = [] }) {
           if (!t) return { stop: ['Tablette pas encore installée', `N° de série ${d.serie} inconnu : installez d'abord Papote dessus (« J'installe une tablette »).`] };
           const nomT2 = t.ref || t.numero || 'Cette tablette';
           if (!dispo.includes(t)) {
-            const pourquoi = t.commande && t.commande !== c.id ? 'est réservée pour une autre commande'
-              : ['envoyee', 'chez-client', 'en-retour'].includes(t.etat) || t.fid ? 'est chez un client'
+            const pourquoi = ['envoyee', 'chez-client', 'en-retour'].includes(t.etat) || t.fid ? 'est chez un client'
+              : t.commande && t.commande !== c.id ? 'est réservée pour une autre commande'
                 : pasInstallee(t) || !t.ref ? 'n\'est pas encore installée' : 'ne peut pas partir (voir sa fiche)';
             return { stop: [`${nomT2} ${pourquoi}.`, 'Prenez une autre tablette.'] };
           }
