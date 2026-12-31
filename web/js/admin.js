@@ -5,6 +5,7 @@
 import './retour.js';
 import './clavier.js';
 import { pasInstallee } from './colis.js';
+import { surPc, lireTablette } from './installer-pc.js';
 import { habillerLesListes } from './listes.js';
 import { rangerTableau } from './tableaux.js';
 import { garderLesNomsEntiers } from './ui.js';
@@ -400,6 +401,8 @@ function etapesEnvoi(c, { stock = [], sims = [], accessoires: tous = [] }) {
   const enMain = (e) => e.mode === 'main';
   // Dernier verdict du serveur sur la carte SIM (« Installer la carte SIM »), relu par l'étape.
   let simVerdict = null;
+  // « Branchez la tablette » : ce qui empêche la tablette branchée de partir (null = rien).
+  let lecture = null;
   // Passe « erreurs de manip » (04/12) : avant, un échec ici affichait une fenêtre puis l'étape passait quand même
   // pour faite. La commande était « envoyée » mais la tablette restait « Préparée » et ses accessoires en stock, sans
   // aucun bouton pour réessayer. Maintenant l'étape reste ouverte avec le message, et un nouvel appui ne refait que
@@ -444,7 +447,9 @@ function etapesEnvoi(c, { stock = [], sims = [], accessoires: tous = [] }) {
         // Passe « moins de touchers » (24/12) : la plus petite tablette T-… libre est déjà choisie (on prend la pile
         // dans l'ordre), et une carte SIM libre du bon réseau aussi. On change seulement si on en prend une autre.
         const numT = (t) => Number(String(t.ref).replace(/\D/g, '')) || 9999;
-        if (!e.tablette && dispo.length) e.tablette = [...dispo].sort((a, b) => numT(a) - numT(b))[0].id;
+        // « Branchez la tablette » (Tanguy 31/12) : sur le PC, c'est la tablette branchée qui décide, rien n'est choisi d'avance.
+        const parCable = surPc() || typeof window.__lecteurTablette === 'function';
+        if (!parCable && !e.tablette && dispo.length) e.tablette = [...dispo].sort((a, b) => numT(a) - numT(b))[0].id;
         const choix = creer('select', { ariaLabel: 'Tablette' });
         choix.append(option('', dispo.length ? 'Choisir la tablette…' : 'Aucune tablette préparée', !e.tablette),
           ...dispo.map((t) => option(t.id, [t.ref, t.numero, t.modele, t.sim ? `SIM ${t.sim}` : null].filter(Boolean).join(' · '), t.id === e.tablette)));
@@ -464,6 +469,7 @@ function etapesEnvoi(c, { stock = [], sims = [], accessoires: tous = [] }) {
           const bon = libres.find((l) => l.statut === 'active' && !l.tablette && duBonReseau(l)) || libres.find((l) => l.statut === 'stock' && duBonReseau(l));
           if (bon) { e.sim = bon.id; const o = [...choixSim.options].find((x) => x.value === bon.id); if (o) o.selected = true; }
         }
+        if (parCable && !e.tablette) e.sim = null;
         const conseilP = creer('p', { className: 'small' });
         const majChoix = () => {
           e.tablette = choix.value || null;
@@ -491,10 +497,121 @@ function etapesEnvoi(c, { stock = [], sims = [], accessoires: tous = [] }) {
         };
         choix.addEventListener('change', majChoix);
         choixSim.addEventListener('change', majChoix);
-        zone.append(choix, choixSim, conseilP, alerte);
+        const aLaMainZone = creer('div', { className: 'pc-main-zone' });
+        aLaMainZone.append(choix, choixSim, conseilP, alerte);
+        zone.append(aLaMainZone);
         majChoix();
+        lecture = null;
+        if (!parCable) return;
+        // « Branchez la tablette » : la tablette et sa carte SIM reconnues par le câble (n° de série, ICCID).
+        const carte = creer('div', { role: 'status' });
+        const main = creer('button', { type: 'button', className: 'link pc-a-la-main' }, 'Choisir à la main');
+        zone.prepend(carte);
+        zone.append(main);
+        let aLaMain = false;
+        const reservee = !e.simReconnue && tablette(e);
+        let vu = '';
+        const montrer = () => { aLaMainZone.hidden = !aLaMain; main.hidden = aLaMain; };
+        main.addEventListener('click', () => { aLaMain = true; e.simReconnue = null; lecture = null; carte.replaceChildren(); montrer(); maj(); });
+        const attente = (titre, sous) => {
+          const b = creer('div', { className: 'pc-branchez' });
+          const t = creer('div');
+          t.append(creer('strong', {}, titre), creer('span', {}, sous));
+          b.append(creer('span', { className: 'pc-branchez-prise', ariaHidden: 'true' }, '🔌'), t);
+          return b;
+        };
+        const stop = (titre, sous) => {
+          const b = creer('div', { className: 'pc-branchez-stop' });
+          const t = creer('div');
+          t.append(creer('strong', {}, titre), creer('span', {}, sous));
+          b.append(creer('b', { ariaHidden: 'true' }, '!'), t);
+          return b;
+        };
+        const ATTENTES = {
+          aucune: ['On attend la tablette…', 'Elle est reconnue toute seule, avec sa carte SIM.'],
+          autoriser: ['Touchez « Autoriser » sur la tablette', 'Elle demande si ce PC peut lui parler.'],
+          plusieurs: ['Plusieurs tablettes branchées', 'N\'en laissez qu\'une.'],
+          adb: ['Le PC n\'est pas prêt', 'Refaites « Préparer ce PC », ou choisissez à la main.'],
+          pc: ['Le PC ne répond pas', 'Choisissez à la main, ou ouvrez « J\'installe une tablette » une fois.'],
+        };
+        carte.replaceChildren(reservee ? attente(`On attend ${reservee.ref || 'la tablette'}…`, 'Réservée pour ce client : branchez-la, elle est reconnue avec sa carte SIM.') : attente(...ATTENTES.aucune));
+        montrer();
+        const fin4 = (x) => `…${String(x).slice(-4)}`;
+        const chiffres = (x) => String(x || '').replace(/\D/g, '');
+        const memeCarte = (a, b) => { const x = chiffres(a); const y = chiffres(b); return x.length >= 15 && y.length >= 15 && (x.startsWith(y) || y.startsWith(x)); };
+        const reconnue = (d) => {
+          const t = stock.find((x) => d.serie && (x.serieAndroid === d.serie || x.numero === d.serie));
+          if (!t) return { stop: ['Tablette pas encore installée', `N° de série ${d.serie} inconnu : installez d'abord Papote dessus (« J'installe une tablette »).`] };
+          const nomT2 = t.ref || t.numero || 'Cette tablette';
+          if (!dispo.includes(t)) {
+            const pourquoi = t.commande && t.commande !== c.id ? 'est réservée pour une autre commande'
+              : ['envoyee', 'chez-client', 'en-retour'].includes(t.etat) || t.fid ? 'est chez un client'
+                : pasInstallee(t) || !t.ref ? 'n\'est pas encore installée' : 'ne peut pas partir (voir sa fiche)';
+            return { stop: [`${nomT2} ${pourquoi}.`, 'Prenez une autre tablette.'] };
+          }
+          if (!internet) {
+            if (d.carte) return { stop: [`${nomT2} a une carte SIM.`, 'Ce client a la tablette sur sa box : retirez la carte, puis rebranchez.'] };
+            return { t };
+          }
+          // La carte à mettre, si ce n'est pas la bonne : une déjà payée d'abord (comme le choix à la main).
+          const duBon = (l) => !conseil || reseauDeCarte(l.operateur) === conseil;
+          const libres2 = sims.filter((l) => !l.tablette && ['stock', 'active'].includes(l.statut) && duBon(l));
+          const aMettre = libres2.find((l) => l.statut === 'active') || libres2[0];
+          const conseilMettre = aMettre ? `mettez la carte ${aMettre.iccid ? fin4(aMettre.iccid) : simTexte(aMettre)}${aMettre.statut === 'active' ? ' (déjà payée)' : ''}, puis rebranchez.` : 'aucune carte libre : ajoutez-en dans « Cartes SIM ».';
+          if (!d.carte) return { stop: [`Pas de carte SIM dans ${nomT2}.`, `${conseil ? `Ce client a besoin d'une carte ${conseil} : ` : ''}${conseilMettre}`] };
+          if (!d.iccid) {
+            // Carte dedans mais illisible (rare) : celle notée sur la tablette, sinon à choisir à la main.
+            const notee = sims.find((l) => l.id === t.simId);
+            if (notee) return { t, l: notee, illisible: true };
+            return { stop: [`Carte SIM de ${nomT2} illisible.`, 'Choisissez-la à la main.'] };
+          }
+          const l = sims.find((x) => x.iccid && memeCarte(x.iccid, d.iccid));
+          if (!l) return { stop: [`Carte ${fin4(d.iccid)} inconnue.`, 'Ajoutez-la dans « Cartes SIM » avec son ICCID, puis rebranchez.'] };
+          if (l.statut === 'resiliee') return { stop: [`La carte ${fin4(d.iccid)} est résiliée.`, conseilMettre.charAt(0).toUpperCase() + conseilMettre.slice(1)] };
+          if (l.tablette && l.tablette !== t.id) {
+            const autre = stock.find((x) => x.id === l.tablette);
+            return { stop: [`La carte ${fin4(d.iccid)} est notée dans ${autre ? autre.ref || autre.numero : 'une autre tablette'}.`, 'Remettez-la à sa place, ou corrigez sa fiche.'] };
+          }
+          if (conseil && l.operateur && reseauDeCarte(l.operateur) !== conseil) {
+            return { stop: [`${nomT2} a une carte ${l.operateur}.`, `Ce client a besoin d'une carte ${conseil} : ${conseilMettre}`] };
+          }
+          return { t, l };
+        };
+        const arreter = lireTablette(zone, (d) => {
+          const cle = JSON.stringify(d);
+          if (aLaMain || cle === vu) return;
+          vu = cle;
+          if (d.erreur) {
+            if ((e.simReconnue || reservee) && d.erreur === 'aucune') return; // débranchée une fois reconnue, ou réservée : on garde
+            carte.replaceChildren(attente(...(ATTENTES[d.erreur] || ATTENTES.aucune)));
+            if (!e.simReconnue && !reservee) { e.tablette = null; e.sim = null; }
+            lecture = null;
+            maj();
+            return;
+          }
+          const r = reconnue(d);
+          if (r.stop) {
+            lecture = r.stop[0];
+            e.tablette = null; e.sim = null; e.simReconnue = null;
+            carte.replaceChildren(stop(...r.stop));
+            maj();
+            return;
+          }
+          lecture = null;
+          e.tablette = r.t.id;
+          e.sim = r.l ? r.l.id : null;
+          // Étape « La carte SIM » faite toute seule si tout y est déjà (Tanguy 31/12) : la carte est la bonne.
+          e.simReconnue = r.l && !r.illisible ? r.l.id : null;
+          choix.value = e.tablette;
+          const sous = r.l ? [`Carte SIM ${r.l.iccid ? fin4(r.l.iccid) : simTexte(r.l)} dedans`, r.l.operateur, r.l.statut === 'active' ? 'déjà payée' : null].filter(Boolean).join(', ') + (d.pin ? '. Code PIN : la tablette le retire à l\'étape suivante.' : '.')
+            : 'Sans carte SIM, sur la box du client.';
+          carte.replaceChildren(carteFaite(`${r.t.ref || r.t.numero} reconnue`, sous));
+          maj();
+        });
+        void arreter;
       },
-      pret: (e) => !!tablette(e) && !!tablette(e).ref && (internet ? (!!tablette(e).simId || !!e.sim) : !tablette(e).simId),
+      pret: (e) => !lecture && !!tablette(e) && !!tablette(e).ref && (internet ? (!!tablette(e).simId || !!e.sim) : !tablette(e).simId),
+      pourquoi: () => (lecture ? 'Branchez la bonne tablette, avec la bonne carte SIM.' : 'Branchez la tablette, ou choisissez-la à la main.'),
       async valider(e) {
         // La tablette est réservée pour cette commande (et libère celle choisie avant, s'il y en avait une).
         const avant = stock.find((t) => t.commande === c.id && t.id !== e.tablette);
@@ -568,6 +685,8 @@ function etapesEnvoi(c, { stock = [], sims = [], accessoires: tous = [] }) {
       contenu(zone, e, maj) {
         simVerdict = null;
         const nomT = nom(e) || 'la tablette';
+        const auto = !!e.simReconnue && e.simReconnue === (simDe(e) || {}).id;
+        let avance = false;
         const tester = creer('button', { type: 'button', className: 'primary' }, 'Tester la carte');
         const pin = creer('button', { type: 'button', className: 'secondary' }, 'Retirer le code PIN sur la tablette');
         const boutons = creer('div', { className: 'pc-sim-boutons' });
@@ -695,6 +814,15 @@ function etapesEnvoi(c, { stock = [], sims = [], accessoires: tous = [] }) {
           message.classList.toggle('ok', !!v.ok);
           message.classList.toggle('attente', !!v.attente);
           maj();
+          // Carte reconnue par le câble et test réussi : l'étape se coche toute seule (Tanguy 31/12), une fois, si tout
+          // le reste y est déjà (ligne notée, blocages faits). Sinon « C'est fait » reste à toucher.
+          if (auto && reussi && !avance) {
+            avance = true;
+            setTimeout(() => {
+              const b = zone.closest('dialog')?.querySelector('.pc-suivant');
+              if (affichee() && b && !b.disabled) b.click();
+            }, 1200);
+          }
         };
         // Relue toutes les 3 s tant que l'étape est affichée (fiche du stock, par le serveur).
         let lecture = false;
@@ -746,7 +874,11 @@ function etapesEnvoi(c, { stock = [], sims = [], accessoires: tous = [] }) {
         pin.addEventListener('click', () => ordonner('simPin', pin));
         afficher({ verdict: {} });
         message.hidden = true;
-        relire();
+        // Carte reconnue par le câble à l'étape 1 : le test part tout seul, sans toucher « Tester la carte ».
+        relire().then(() => {
+          const ligneNotee = parties.find((x) => x.cle === 'sim').pret(e);
+          if (auto && ligneNotee && affichee() && !(simVerdict && (simVerdict.ok || simVerdict.attente))) ordonner('simTest', tester);
+        });
       },
       pret: () => !!(simVerdict && simVerdict.ok),
       // Dit sous « C'est fait » éteint (tests du 30/11 : personne ne savait pourquoi il restait gris).
