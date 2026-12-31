@@ -53,8 +53,16 @@ async function revoquer(deps, params) {
   const trouve = await db.collection('stock').where('serieAndroid', '==', p.serie).limit(1).get();
   const doc = trouve.docs[0];
   if (!doc) return { ok: false, erreur: `Aucune tablette du stock avec le n° de série ${p.serie}.` };
-  const fiche = doc.data();
+  const fiche = { ...doc.data() };
+  // Fiche qui a déjà oublié le compte de la tablette (sortie de sa famille par un autre geste) : sa clé App Check le connaît.
+  // Sans lui, seule la clé partait : la tablette, privée de toute lecture, gardait sa famille à l'écran pour toujours.
+  if (!fiche.tabletUid) {
+    const cle = (await db.collection('clesTablettes').where('serie', '==', p.serie).get()).docs.find((c) => c.get('tabletUid'));
+    if (cle) fiche.tabletUid = cle.get('tabletUid');
+  }
   const plan = planRevocation(fiche, p);
+  // Lu avant d'effacer sa fiche, envoyé après : elle suit l'ordre tout de suite, au lieu d'attendre son prochain tour.
+  const reveil = plan.ordre && deps.preparerReveil ? await deps.preparerReveil(plan.fid).catch(() => null) : null;
   const fait = { ordre: null, membres: 0, codes: 0, desactives: [], revoques: [], cles: 0, erreurs: [] };
 
   if (plan.ordre) {
@@ -93,6 +101,7 @@ async function revoquer(deps, params) {
     maj.historique = deps.ajouterHistorique({ le: deps.maintenant(), etat: 'perdue', par: deps.qui || 'admin', motif: 'volée ou perdue (révocation)' });
   }
   await doc.ref.update(maj);
+  if (reveil) await reveil().catch(() => null);
   return { ok: true, ...fait, attente: plan.ordre && !p.couperTout
     ? 'Le compte de la tablette et sa clé App Check seront coupés dès qu\'elle aura exécuté l\'ordre (ou à la main dans la console).'
     : null };
@@ -160,6 +169,19 @@ function apresOrdre(avant, apres) {
   return ['done', 'failed'].includes(apres.state) ? apres.target : null;
 }
 
+// L'ordre est suivi (ou refusé) : noté sur la fiche du stock, pour que l'admin montre si la tablette s'est vraiment
+// verrouillée, et sa carte SIM n'a plus à rester active pour elle (sims/{id}.attendVerrou, gestion.js).
+async function noterSuite(db, chemin, ordre, maintenant) {
+  const fiches = await db.collection('stock').where('revocation.ordre', '==', chemin).get();
+  for (const f of fiches.docs) {
+    await f.ref.update({ 'revocation.suivi': ordre.state, 'revocation.suiviLe': maintenant });
+    if (ordre.state !== 'done') continue;
+    const cartes = await db.collection('sims').where('attendVerrou.tablette', '==', f.ref.id).get();
+    for (const c of cartes.docs) await c.ref.update({ attendVerrou: null });
+  }
+  return fiches.docs.length;
+}
+
 // Petits documents rangés sous la fiche d'une tablette sortie de sa famille (jeton de réveil, un relevé de carte SIM par
 // jour) : Firestore ne les efface pas avec la fiche. Par lots : le plus gros, trois ans de relevés, en fait trois.
 const PAR_LOT = 400;
@@ -178,4 +200,4 @@ async function effacerSousFiche(db, fid, uid) {
   return n;
 }
 
-module.exports = { verifierParams, planRevocation, revoquer, apresOrdre, retirerCles, fermerCodes, tabletteSortie, effacerSousFiche };
+module.exports = { verifierParams, planRevocation, revoquer, apresOrdre, retirerCles, fermerCodes, tabletteSortie, effacerSousFiche, noterSuite };

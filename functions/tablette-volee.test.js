@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert');
-const { verifierParams, planRevocation, revoquer, apresOrdre, retirerCles } = require('./tablette-volee');
+const { verifierParams, planRevocation, revoquer, apresOrdre, retirerCles, noterSuite } = require('./tablette-volee');
 
 // Fausse base Firestore : juste ce que revoquer() utilise.
 function fausseBase(docs) {
@@ -238,4 +238,40 @@ test('sortie d\'une tablette : seulement la suppression d\'une fiche de rôle «
   assert.strictEqual(tabletteSortie({ role: 'tablette' }, { role: 'tablette', lastOnline: 1 }), false); // battement
   assert.strictEqual(tabletteSortie(null, { role: 'tablette' }), false); // entrée
   assert.strictEqual(tabletteSortie(null, null), false);
+});
+
+// 31/12, 4e passe : la vie d'une tablette perdue, rejouée de bout en bout.
+test('réveil : jetons lus avant de sortir la tablette de sa famille, envoyé une fois tout coupé', async () => {
+  const docs = parc();
+  const vu = [];
+  await revoquer({ ...deps(fausseBase(docs), fauxAuth()), preparerReveil: async (fid) => {
+    vu.push(['lu', fid, 'families/f1/members/tab' in docs]);
+    return async () => { vu.push(['envoyé', 'families/f1/members/tab' in docs]); };
+  } }, { serie: 'BV123456' });
+  assert.deepStrictEqual(vu, [['lu', 'f1', true], ['envoyé', false]]);
+});
+
+test('fiche qui a déjà oublié sa famille : le compte est retrouvé par sa clé et désactivé avec elle', async () => {
+  const docs = parc();
+  Object.assign(docs['stock/T-007'], { etat: 'perdue', fid: null, tabletUid: null, callsUid: null });
+  const auth = fauxAuth();
+  const r = await revoquer(deps(fausseBase(docs), auth), { serie: 'BV123456' });
+  assert.strictEqual(r.ordre, null);
+  assert.deepStrictEqual(auth.desactives, ['tab']);
+  assert.strictEqual(docs['clesTablettes/abc'], undefined);
+});
+
+test('ordre suivi : noté sur la fiche, sa carte SIM n\'attend plus ; refusé, elle attend encore', async () => {
+  for (const [state, attend] of [['done', null], ['failed', { tablette: 'T-007' }]]) {
+    const docs = parc();
+    const db = fausseBase(docs);
+    const r = await revoquer(deps(db, fauxAuth()), { serie: 'BV123456' });
+    docs['sims/s1'] = { attendVerrou: { tablette: 'T-007' } };
+    const where = (chemin, valeur) => Object.keys(docs).filter((k) => chemin.split('.').reduce((o, c) => o && o[c], docs[k]) === valeur);
+    const maj = [];
+    await noterSuite({ collection: (nom) => ({ where: (c, _, v) => ({ get: async () => ({ docs: where(c, v).filter((k) => k.startsWith(`${nom}/`))
+      .map((k) => ({ ref: { id: k.split('/')[1], update: async (x) => maj.push([k, x]) } })) }) }) }) }, r.ordre, { state }, 5);
+    assert.deepStrictEqual(maj[0], ['stock/T-007', { 'revocation.suivi': state, 'revocation.suiviLe': 5 }]);
+    assert.deepStrictEqual(maj.slice(1), attend ? [] : [['sims/s1', { attendVerrou: null }]]);
+  }
 });

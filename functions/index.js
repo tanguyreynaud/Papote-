@@ -4897,7 +4897,7 @@ exports.tabletteVolee = onCall({ maxInstances: 1 }, async (request) => {
   const r = await tabletteVolee.revoquer({
     db, auth: admin.auth(), qui: request.auth.uid, maintenant: () => Date.now(),
     supprimerChamp: () => FieldValue.delete(), ajouterHistorique: (x) => FieldValue.arrayUnion(x),
-    horodatage: () => FieldValue.serverTimestamp(),
+    horodatage: () => FieldValue.serverTimestamp(), preparerReveil: (fid) => require('./reveil').preparerReveil(db, fid),
   }, request.data || {});
   if (!r.ok) throw new HttpsError('failed-precondition', r.erreur);
   logger.warn(`Tablette ${request.data.serie} révoquée par ${request.auth.uid} : ${JSON.stringify(r)}`);
@@ -4951,6 +4951,7 @@ exports.tabletteVoleeSuite = onDocumentUpdated(
     if (!uid) return;
     await admin.auth().updateUser(uid, { disabled: true }).catch((e) => logger.error(`Révocation ${uid} : ${e.message}`));
     await tabletteVolee.retirerCles(db, event.data.after.get('serie'));
+    await tabletteVolee.noterSuite(db, event.data.after.ref.path, event.data.after.data(), Date.now());
   });
 
 // Stock de tablettes, commandes, factures et comptabilité (page web/gestion.html, admin).
