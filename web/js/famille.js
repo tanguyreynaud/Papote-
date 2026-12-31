@@ -14302,6 +14302,8 @@ document.querySelectorAll('[data-action=logout]').forEach((btn) => btn.addEventL
       // entrée dans l'appli l'attend (enterApp).
       await forgetThisPhone(fids, uid, 800);
       await logOut();
+      // Appli Android : notifications affichées et nom de la personne dans « Partager » s'effacent aussi (absent des versions d'avant).
+      try { window.PapoteAndroid?.deconnexion?.(); } catch (e) { /* rien */ }
       myFamilies = [];
       // Tout ce qui est propre au compte est oublié sur ce téléphone : « Vos informations », famille, copie locale de la base.
       oublierCompte();
