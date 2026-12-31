@@ -231,7 +231,7 @@ test('main propre notée par Papote, puis la famille passe quand même par Mondi
   assert.ok((await commande(id)).restitution.mainPropreLe);
   // L'appli de la famille ne parle jamais de main propre : seulement Mondial Relay.
   const fin = await s.appeler('finDeContrat', { fid }, paul);
-  assert.deepStrictEqual(Object.keys(fin.restitution).sort(), ['avant', 'etiquette', 'qr', 'statut']);
+  assert.deepStrictEqual(Object.keys(fin.restitution).sort(), ['avant', 'bon', 'etiquette', 'qr', 'statut']);
   assert.strictEqual(fin.mainPropre, undefined);
   assert.strictEqual(fin.adresse, true);
   // Paul n'a pas attendu Tanguy : il crée le QR code et dépose le colis.

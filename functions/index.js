@@ -281,10 +281,13 @@ async function retoursAttendus(fid) {
 }
 const tabletteARendre = async (fid) => (await retoursAttendus(fid)).length > 0;
 
+// Colis de retour de la commande : le QR code, le bon à imprimer, ou les deux (Tanguy, 29/12).
+const colisDeRetour = (c) => ['retour', 'retourAutre'].map((k) => ((c.etiquettes || {})[k] || {}).colis).filter(Boolean);
+
 // Un colis de retour de cette famille est-il déjà déposé chez Mondial Relay ? Sendcloud illisible : on refuse
 // pour le moment (« réessayez »), plutôt que de faire payer une reprise d'une tablette peut-être en route.
 async function colisRetourParti(fid) {
-  const colis = (await retoursAttendus(fid)).map((d) => d.get('etiquettes.retour.colis')).filter(Boolean);
+  const colis = (await retoursAttendus(fid)).flatMap((d) => colisDeRetour(d.data()));
   if (!colis.length) return false;
   const api = sendcloud.client(SENDCLOUD_API.value());
   for (const id of colis) {
@@ -1593,17 +1596,17 @@ exports.annulerResiliation = onCall({ secrets: [STRIPE_SECRET, MAIL_MOT_DE_PASSE
   }
   // Retour demandé avant la date d'arrêt, repris par Papote (Tanguy, 02/11) : le QR de retour pas encore déposé
   // est annulé (remboursé par Sendcloud), puis le retour lui-même, après Stripe.
-  const e = r && commande.etiquettes && commande.etiquettes.retour;
-  if (e && e.colis) {
+  const retours = r ? [(commande.etiquettes || {}).retour, (commande.etiquettes || {}).retourAutre].filter((e) => e && e.colis) : [];
+  if (retours.length) {
     const api = sendcloud.client(SENDCLOUD_API.value());
-    const s = await api.suivi(e.colis);
-    if (!sendcloud.nonDepose(s.statut)) {
+    const suivis = await Promise.all(retours.map((e) => api.suivi(e.colis)));
+    if (!suivis.every((s) => sendcloud.nonDepose(s.statut))) {
       throw new HttpsError('failed-precondition', 'Le colis de retour est déjà déposé : la tablette revient, l\'abonnement ne peut plus être repris.');
     }
-    await api.annuler(e.colis);
+    for (const e of retours) await api.annuler(e.colis);
     await ref.update({
-      'etiquettes.retour': FieldValue.delete(),
-      'etiquettes.annulees': FieldValue.arrayUnion({ ...e, sens: 'retour', annuleeLe: Date.now(), par: 'reprise de l\'abonnement par Papote' }),
+      'etiquettes.retour': FieldValue.delete(), 'etiquettes.retourAutre': FieldValue.delete(), 'restitution.autre': FieldValue.delete(),
+      'etiquettes.annulees': FieldValue.arrayUnion(...retours.map((e) => ({ ...e, sens: 'retour', annuleeLe: Date.now(), par: 'reprise de l\'abonnement par Papote' }))),
       'restitution.etiquette': FieldValue.delete(), 'restitution.qr': FieldValue.delete(), 'restitution.etiquetteLe': FieldValue.delete(),
     });
   }
@@ -2080,6 +2083,14 @@ async function prochainPendantPause(c) {
 }
 
 // Ce que l'appli affiche dans Abonnement : annulation possible, tablette à rendre, remboursement.
+// Ce que la famille a déjà demandé : { qr, bon }, l'un, l'autre ou les deux (Tanguy, 29/12).
+function retourPret(r) {
+  const prets = [r, r.autre].filter((x) => x && x.etiquette);
+  const avecQr = prets.find((x) => x.qr);
+  const papier = prets.find((x) => !x.qr);
+  return { qr: avecQr ? avecQr.qr : null, bon: papier ? papier.etiquette : null };
+}
+
 exports.finDeContrat = onCall({ secrets: [STRIPE_SECRET] }, async (request) => {
   const { id, snap } = await commandeDeLaFamille((request.data || {}).fid, request);
   const c = snap.data();
@@ -2098,7 +2109,7 @@ exports.finDeContrat = onCall({ secrets: [STRIPE_SECRET] }, async (request) => {
       statut: 'reste-du', resteDu: Math.max(0, (r.montant || 0) - (r.retenue || 0)),
       manquants: (r.manquants || []).map((m) => regles.NOMS_MATERIEL[m] || m),
     } : r ? {
-      statut: r.statut, avant: ms(r.avant), etiquette: r.etiquette || null, qr: r.qr || null,
+      statut: r.statut, avant: ms(r.avant), etiquette: r.etiquette || null, qr: r.qr || null, ...retourPret(r),
       // Matériel non rendu prélevé : remboursé si la tablette revient ou si l'abonnement reprend (A5, A6).
       ...(r.statut === 'facturee' ? { preleve: regles.penaliteRestitution(c) } : {}),
     } : null,
@@ -2120,13 +2131,16 @@ exports.finDeContrat = onCall({ secrets: [STRIPE_SECRET] }, async (request) => {
 // « Je renvoie la tablette » : le QR code de retour (sans impression) n'est créé qu'au moment où la famille
 // est prête à déposer le colis, pour ne pas payer d'étiquette pour une tablette jamais rendue (Tanguy, 28/10).
 // Déjà créé : on renvoie le même. L'e-mail avec le QR code part avec commandeModifiee (suiviRetour).
-// { fid, adresse? } : adresse { rue, cp, ville } donnée dans l'appli quand la commande n'en a pas d'utilisable
+// forme : 'qr' ou 'bon' (à imprimer), au choix de la famille (Tanguy, 29/12 : « ou un bon de retour imprimé, pas qu'un QR
+// code, ça peut perdre les gens »), et les deux s'il veut. Sans forme (ancienne appli) : ce qui existe, sinon le QR code.
+// { fid, adresse?, forme? } : adresse { rue, cp, ville } donnée dans l'appli quand la commande n'en a pas d'utilisable
 // (tablette remise en main propre, jumelée sans livraison…) : Mondial Relay reste toujours possible (Tanguy, 31/10).
 // La main propre n'est jamais proposée à la famille : seul Papote la note, dans l'admin (gestionCommande).
 exports.renvoyerTablette = onCall({ secrets: [SENDCLOUD_API, MAIL_MOT_DE_PASSE], timeoutSeconds: 120 }, async (request) => {
   const { id, ref, snap } = await commandeDeLaFamille((request.data || {}).fid, request);
   const c = snap.data();
   const { adresse } = request.data || {};
+  const forme = ['qr', 'bon'].includes((request.data || {}).forme) ? request.data.forme : null;
   const nouvelleAdresse = adresse == null ? null : adresseDonnee(adresse);
   let r = c.restitution;
   // Arrêt prévu, retour avant la date d'arrêt : le retour commence maintenant, avec la même date limite
@@ -2139,7 +2153,10 @@ exports.renvoyerTablette = onCall({ secrets: [SENDCLOUD_API, MAIL_MOT_DE_PASSE],
   // Matériel non rendu déjà prélevé (« facturee ») : le QR code reste possible, les 200 € sont remboursés à réception
   // (Tanguy, 12/11, A6 ; tabletteRendue).
   if (!chezLeProche(r)) throw new HttpsError('failed-precondition', "Il n'y a pas de tablette à nous renvoyer.");
-  if (r.etiquette) return { etiquette: r.etiquette, qr: r.qr || null };
+  // Un lien collé à la main par Papote (sans colis Sendcloud) : c'est lui, rien de plus à créer.
+  const colis = ((c.etiquettes || {}).retour || {}).colis;
+  const pret = !r.etiquette ? null : !colis || !forme ? r : [r, r.autre].find((x) => x && x.etiquette && forme === (x.qr ? 'qr' : 'bon'));
+  if (pret) return { etiquette: pret.etiquette, qr: pret.qr || null };
   if (nouvelleAdresse) await ref.update({ retourAdresse: nouvelleAdresse });
   else if (!sendcloud.adresseRetour(c)) {
     throw new HttpsError('failed-precondition', 'Indiquez votre adresse : Mondial Relay en a besoin pour créer le QR code de retour.', { adresse: true });
@@ -2148,21 +2165,23 @@ exports.renvoyerTablette = onCall({ secrets: [SENDCLOUD_API, MAIL_MOT_DE_PASSE],
   const maintenant = Date.now();
   await db.runTransaction(async (tx) => {
     const demande = (await tx.get(ref)).get('restitution.qrDemandeLe');
-    if (demande && maintenant - demande < 2 * 60e3) throw new HttpsError('already-exists', 'Le QR code est en cours de création, un instant.');
+    if (demande && maintenant - demande < 2 * 60e3) throw new HttpsError('already-exists', forme === 'bon' ? 'Le bon de retour est en cours de création, un instant.' : 'Le QR code est en cours de création, un instant.');
     tx.update(ref, { 'restitution.qrDemandeLe': maintenant });
   });
   try {
-    const e = await gestion.etiquetteRetourClient(id, request.auth.token.email || request.auth.uid);
+    const e = await gestion.etiquetteRetourClient(id, request.auth.token.email || request.auth.uid, { bon: forme === 'bon' });
+    await ref.update({ 'restitution.qrDemandeLe': FieldValue.delete() });
     return { etiquette: e.url, qr: e.qr || null };
   } catch (e) {
     await ref.update({ 'restitution.qrDemandeLe': FieldValue.delete() });
+    if (e instanceof HttpsError && /déjà déposé/.test(e.message)) throw e;
     // Adresse de Papote ou du client manquante, panne Sendcloud : Papote le voit dans les journaux.
-    logger.error(`Commande ${id} : QR code de retour non créé`, e.message);
+    logger.error(`Commande ${id} : ${forme === 'bon' ? 'bon' : 'QR code'} de retour non créé`, e.message);
     // Adresse refusée par Mondial Relay : la famille peut en redonner une.
     if (/pas d'adresse/.test(e.message)) {
       throw new HttpsError('failed-precondition', 'Indiquez votre adresse : Mondial Relay en a besoin pour créer le QR code de retour.', { adresse: true });
     }
-    throw new HttpsError('internal', "Le QR code n'a pas pu être créé. Réessayez dans un instant, ou écrivez-nous à contact@mapapote.fr : nous vous l'envoyons.");
+    throw new HttpsError('internal', `${forme === 'bon' ? 'Le bon de retour' : 'Le QR code'} n'a pas pu être créé. Réessayez dans un instant, ou écrivez-nous à contact@mapapote.fr : nous vous l'envoyons.`);
   }
 });
 
@@ -3711,16 +3730,16 @@ async function restitutions() {
     }
     // Colis de retour déjà déposé au point relais (QR scanné) : la tablette est en route, rien n'est prélevé ;
     // « Matériel reçu » clôt le retour à son arrivée. Suivi illisible : on réessaie la nuit suivante.
-    const colis = snap.get('etiquettes.retour.colis');
-    if (colis) {
-      let statut;
+    const colis = colisDeRetour(snap.data());
+    if (colis.length) {
+      let suivis;
       try {
-        ({ statut } = await sendcloud.client(SENDCLOUD_API.value()).suivi(colis));
+        suivis = await Promise.all(colis.map((x) => sendcloud.client(SENDCLOUD_API.value()).suivi(x)));
       } catch (e) {
         logger.warn(`Commande ${snap.id} : suivi du colis de retour illisible, prélèvement remis à demain`, e.message);
         continue;
       }
-      if (!sendcloud.nonDepose(statut)) {
+      if (!suivis.every((s) => sendcloud.nonDepose(s.statut))) {
         if (!r.enRouteLe) await snap.ref.update({ 'restitution.enRouteLe': FieldValue.serverTimestamp() });
         logger.info(`Commande ${snap.id} : délai dépassé mais colis de retour déposé, rien prélevé.`);
         continue;
@@ -4446,10 +4465,15 @@ async function suiviRetour(event, rAvant, r, c) {
     await avisResiliation(id, c, retractation);
   }
 
-  if (r.etiquette && r.etiquette !== rAvant.etiquette && c.email) {
+  // Un e-mail par retour : le premier, puis le second si la famille veut le QR code ET le bon. Le second devenu le retour
+  // de la commande une fois déposé (gestion.js, retoursDoubles) : déjà envoyé.
+  const autreAvant = (rAvant.autre || {}).etiquette;
+  const nouveau = r.etiquette && r.etiquette !== rAvant.etiquette && r.etiquette !== autreAvant ? r
+    : r.autre && r.autre.etiquette !== autreAvant ? r.autre : null;
+  if (nouveau && c.email) {
     try {
       await envoyerMail(c.email, mail.etiquetteRetour({
-        compte: carteAttendue.compteDe(c), nom: c.nom, formule: c.formule, lien: r.qr || r.etiquette, qr: !!r.qr, avant: r.avant ? r.avant.toMillis() : null,
+        compte: carteAttendue.compteDe(c), nom: c.nom, formule: c.formule, lien: nouveau.qr || nouveau.etiquette, qr: !!nouveau.qr, demande: !!r.parFamille || nouveau === r.autre, avant: r.avant ? r.avant.toMillis() : null,
         fin: finDeContrat, retractation, montant: regles.penaliteRestitution(c),
         preleve: r.statut === 'facturee' ? regles.penaliteRestitution(c) : null, deces: finDeContrat && c.motif === 'deces',
       }));

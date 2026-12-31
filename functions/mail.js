@@ -1010,9 +1010,9 @@ function sepaRefuse({ nom, email, papote, commande, installee = false }) {
 // Sur la box (formule « wifi ») : pas de carte SIM.
 const cartonEtape = (formule) => `Mettez la tablette${formule === 'wifi' ? '' : ' (sa carte SIM reste dedans)'}, son support, son chargeur et son câble dans un carton. Inutile d'effacer la tablette : nous nous en chargeons.`;
 const etapesRetourQr = (formule) => [
-  'Dans l\'appli Papote : Réglages, « Mon profil », Abonnement, « Je renvoie la tablette ». Un QR code de retour s\'affiche : le retour est offert.',
+  'Dans l\'appli Papote : Réglages, « Mon profil », Abonnement, « Je renvoie la tablette ». Affichez le QR code, ou imprimez le bon de retour : le retour est offert.',
   cartonEtape(formule),
-  'Déposez le colis dans un point relais Mondial Relay en montrant le QR code. Rien à payer, rien à imprimer.',
+  'Déposez le colis dans un point relais Mondial Relay en montrant le QR code, ou avec le bon de retour collé dessus. Rien à payer.',
 ];
 const APPLI_RETOUR = { texte: 'Ouvrir l\'appli Papote', lien: LIEN_ABONNEMENT };
 // Colis revenu avec la tablette mais incomplet. Sur la box (formule « wifi »), pas de carte SIM.
@@ -1210,9 +1210,10 @@ const numeroDuPayeur = (code) => (code
 // panne : tablette en panne à renvoyer d'abord, la nouvelle part à sa réception (A9).
 // deces : arrêt après un décès (2e passe « états de transition », 09/12) : comme retourTablette, pas de « merci de
 // votre confiance » ni de « Date limite » sèche.
+// demande : bon à imprimer demandé par la famille dans l'appli.
 // cassee : tablette cassée déjà remplacée (remplacement.raison « casse ») : c'est l'ancienne tablette qui revient, pas
 // « l'élément à remplacer » avec « Gardez la tablette : elle continue de fonctionner » (4e relecture, 10/12).
-function etiquetteRetour({ nom, formule, lien, qr, avant, fin, retractation, montant, preleve = null, panne = false, deces = false, cassee = false, compte = {} }) {
+function etiquetteRetour({ nom, formule, lien, qr, avant, fin, retractation, montant, preleve = null, panne = false, deces = false, cassee = false, compte = {}, demande = false }) {
   const rembourse = fin && preleve
     ? `Dès que la tablette nous parvient, nous vous remboursons les <b>${euros(preleve)}</b> prélevés pour le matériel non rendu.`
     : fin && retractation != null && retractation > 0
@@ -1225,9 +1226,24 @@ function etiquetteRetour({ nom, formule, lien, qr, avant, fin, retractation, mon
         cartonEtape(formule),
         'Déposez le colis dans un point relais Mondial Relay en montrant ce QR code sur votre téléphone.',
       ] },
+      'Vous préférez un papier ? Au même endroit de l\'appli, touchez « Imprimer le bon de retour ».',
       avant && !preleve ? { encadre: deces ? `Vous avez jusqu'au <b>${dateEnClair(avant)}</b>. ${RETOUR_DECES}`
         : `Date limite : <b>${dateEnClair(avant)}</b>.${rembourse ? ` ${rembourse}` : ''}` } : (rembourse || null),
     ], { texte: 'Afficher le QR code', lien });
+  }
+  if (demande) {
+    // La famille l'a demandé dans l'appli : pas de nouveau « Votre abonnement est terminé ».
+    return message('Votre bon de retour à imprimer', [
+      bonjour(nom),
+      '<b>Voici le bon de retour : le retour est offert, rien à payer.</b>',
+      { etapes: [
+        cartonEtape(formule),
+        'Imprimez le bon de retour avec le bouton ci-dessous et collez-le sur le carton.',
+        'Déposez le colis dans un point relais Mondial Relay.',
+      ] },
+      avant && !preleve ? { encadre: deces ? `Vous avez jusqu'au <b>${dateEnClair(avant)}</b>. ${RETOUR_DECES}`
+        : `Date limite : <b>${dateEnClair(avant)}</b>.${rembourse ? ` ${rembourse}` : ''}` } : (rembourse || null),
+    ], { texte: 'Imprimer le bon de retour', lien });
   }
   return message(fin ? 'Comment nous rendre la tablette Papote' : 'Votre bon de retour Papote', [
     bonjour(nom),
@@ -1389,7 +1405,7 @@ function miseEnDemeure({ nom, montant, impaye }) {
       ['Somme due', `${euros(montant)}${impaye ? ', et les mois d\'abonnement restés impayés' : ''}`],
     ] },
     `Malgré nos e-mails, la tablette Papote prêtée ne nous a pas été rendue, et le prélèvement de <b>${euros(montant)}</b> pour le matériel a été refusé par votre banque.`,
-    { encadre: `Nous vous mettons en demeure, <b>sous 8 jours</b> à compter de cet e-mail :<br>• soit de nous renvoyer la tablette : dans l'appli Papote, Réglages, « Mon profil », Abonnement, « Je renvoie la tablette » (QR code prépayé, rien à imprimer) ;<br>• soit de régler <b>${euros(montant)}</b>${impaye ? ', ainsi que les mois d\'abonnement restés impayés' : ''}.` },
+    { encadre: `Nous vous mettons en demeure, <b>sous 8 jours</b> à compter de cet e-mail :<br>• soit de nous renvoyer la tablette : dans l'appli Papote, Réglages, « Mon profil », Abonnement, « Je renvoie la tablette » (retour offert, avec un QR code ou un bon à imprimer) ;<br>• soit de régler <b>${euros(montant)}</b>${impaye ? ', ainsi que les mois d\'abonnement restés impayés' : ''}.` },
     'Sans retour ni règlement dans ce délai, nous engagerons le recouvrement de ces sommes.',
     'Si le colis est déjà en route ou si vous pensez qu\'il y a une erreur, répondez à cet e-mail : nous regardons tout de suite.',
     'Pour régler : touchez le bouton ci-dessous (appli Papote, partie Abonnement), puis « Factures et résiliation » et « Changer de moyen de paiement ». Répondez ensuite à cet e-mail : nous refaisons le prélèvement.',

@@ -3975,21 +3975,60 @@ async function synchroniserStock(bilan) {
 // colis. Un QR ou une étiquette pas déposé au bout de 30 jours est annulé, donc remboursé par Sendcloud
 // (dans les 42 jours) ; le client pourra en redemander un.
 const RETOUR_NON_DEPOSE_JOURS = 30;
+// Famille qui a le QR code ET le bon à imprimer (Tanguy, 29/12) : le colis part avec un seul des deux. Celui qui est
+// déposé devient le retour de la commande (etiquettes.retour : tout le reste ne suit que lui), l'autre est annulé.
+// Tablette revenue ou gardée : le second est annulé aussi.
+async function retoursDoubles(bilan) {
+  const doubles = await db().collection('commandes').where('etiquettes.retourAutre.le', '>', 0).get();
+  if (doubles.empty) return;
+  const api = sendcloud.client(SENDCLOUD_API.value());
+  for (const snap of doubles.docs) {
+    const { retour, retourAutre } = snap.get('etiquettes');
+    try {
+      const depose = async (e) => !!(e && e.colis) && !sendcloud.nonDepose((await api.suivi(e.colis)).statut);
+      const parLeSecond = !(await depose(retour)) && await depose(retourAutre);
+      const attendue = ['attendue', 'echec', 'facturee'].includes(snap.get('restitution.statut')) && !snap.get('restitution.recueLe');
+      if (!parLeSecond && attendue && retour && !(await depose(retour))) continue; // rien de déposé : les deux servent encore
+      const inutile = parLeSecond ? retour : retourAutre;
+      await snap.ref.update({
+        'etiquettes.retourAutre': FieldValue.delete(),
+        ...(parLeSecond ? { 'etiquettes.retour': retourAutre } : {}),
+        ...(inutile ? { 'etiquettes.annulees': FieldValue.arrayUnion({ ...inutile, sens: 'retour', annuleeLe: Date.now(), par: 'automatique : la famille avait le QR code et le bon' }) } : {}),
+        ...(snap.get('restitution') ? { 'restitution.autre': FieldValue.delete() } : {}),
+        ...(parLeSecond && attendue ? { 'restitution.etiquette': retourAutre.url, 'restitution.qr': retourAutre.qr || null } : {}),
+      });
+      if (inutile) await annulerOuNoter(api, snap.id, inutile.colis);
+    } catch (err) {
+      bilan.erreurs.push(`QR code et bon de retour de ${snap.get('nom') || snap.id} : ${err.message}`);
+    }
+  }
+}
+
+// Colis à annuler chez Sendcloud ; en panne à ce moment, réessayé chaque nuit (etiquettesOubliees).
+async function annulerOuNoter(api, commande, colis) {
+  await api.annuler(colis).catch((e) => {
+    logger.warn(`Commande ${commande} : étiquette de retour pas encore annulée`, e.message);
+    return etiquettesAAnnuler().set({ colis: { [colis]: { commande, le: Date.now() } } }, { merge: true });
+  });
+}
+
 async function retoursNonDeposes(bilan, maintenant) {
   const attendues = await db().collection('commandes').where('restitution.statut', 'in', ['attendue', 'echec']).get();
   const vieux = attendues.docs.filter((d) => d.get('etiquettes.retour.colis')
-    && maintenant - (d.get('etiquettes.retour.le') || maintenant) >= RETOUR_NON_DEPOSE_JOURS * 864e5);
+    && maintenant - Math.max(d.get('etiquettes.retour.le') || maintenant, d.get('etiquettes.retourAutre.le') || 0) >= RETOUR_NON_DEPOSE_JOURS * 864e5);
   if (!vieux.length) return;
   const api = sendcloud.client(SENDCLOUD_API.value());
   for (const snap of vieux) {
-    const e = snap.get('etiquettes.retour');
+    const tous = [snap.get('etiquettes.retour'), snap.get('etiquettes.retourAutre')].filter((e) => e && e.colis);
     try {
-      const s = await api.suivi(e.colis);
-      if (!sendcloud.nonDepose(s.statut)) continue;
-      await api.annuler(e.colis);
+      const suivis = await Promise.all(tous.map((e) => api.suivi(e.colis)));
+      if (!suivis.every((s) => sendcloud.nonDepose(s.statut))) continue;
+      for (const e of tous) await api.annuler(e.colis);
       await snap.ref.update({
         'etiquettes.retour': FieldValue.delete(),
-        'etiquettes.annulees': FieldValue.arrayUnion({ ...e, sens: 'retour', annuleeLe: maintenant, par: 'automatique : pas déposé en 30 jours' }),
+        'etiquettes.retourAutre': FieldValue.delete(),
+        'restitution.autre': FieldValue.delete(),
+        'etiquettes.annulees': FieldValue.arrayUnion(...tous.map((e) => ({ ...e, sens: 'retour', annuleeLe: maintenant, par: 'automatique : pas déposé en 30 jours' }))),
         'restitution.etiquette': FieldValue.delete(),
         'restitution.qr': FieldValue.delete(),
         'restitution.etiquetteLe': FieldValue.delete(),
@@ -4076,6 +4115,7 @@ async function rapprocherStripe(bilan, maintenant) {
 }
 
 exports.retoursNonDeposes = retoursNonDeposes; // pour le parcours simulé (automatiser touche aussi Stripe)
+exports.retoursDoubles = retoursDoubles;
 
 async function automatiser(qui) {
   const maintenant = Date.now();
@@ -4089,6 +4129,7 @@ async function automatiser(qui) {
   await facturerPenalites(maintenant - FENETRE, bilan);
   await avoirsRemboursements(maintenant - FENETRE, bilan);
   await rapprocherStripe(bilan, maintenant).catch((e) => bilan.erreurs.push(`Contrôle Stripe : ${e.message}`));
+  await retoursDoubles(bilan).catch((e) => bilan.erreurs.push(`Retours en double : ${e.message}`));
   await retoursNonDeposes(bilan, maintenant).catch((e) => bilan.erreurs.push(`Étiquettes de retour : ${e.message}`));
   await etiquettesOubliees(bilan).catch((e) => bilan.erreurs.push(`Étiquettes jamais servies : ${e.message}`));
   await colisLivres(bilan).catch((e) => bilan.erreurs.push(`Suivi des colis : ${e.message}`));
@@ -4312,7 +4353,9 @@ async function etiquetteRemplacement(ref, c, qui, reglagesSnap) {
 
 // Crée l'étiquette Mondial Relay chez Sendcloud. Erreur à montrer telle quelle : HttpsError ; panne Sendcloud : Error.
 // sansImpression : retour par QR code à montrer au point relais (demandé par le client dans l'appli).
-async function creerEtiquette(commande, sens, qui, { sansImpression = false } = {}) {
+// parFamille : demandée dans l'appli (l'e-mail le dit autrement). autre : le second retour de la famille (bon à imprimer à
+// côté du QR code, ou l'inverse), rangé à part (etiquettes.retourAutre, restitution.autre) : les deux marchent.
+async function creerEtiquette(commande, sens, qui, { sansImpression = false, autre = false, parFamille = false } = {}) {
   const ref = db().doc(`commandes/${commande}`);
   const [snap, reglagesSnap] = await Promise.all([ref.get(), db().doc('gestion/reglages').get()]);
   if (!snap.exists) throw new HttpsError('not-found', 'Commande introuvable.');
@@ -4325,7 +4368,7 @@ async function creerEtiquette(commande, sens, qui, { sansImpression = false } = 
   const refus = statuts.refusEtiquette(c, sens, { remplacee });
   if (refus) throw new HttpsError('failed-precondition', refus);
   // Une étiquette payée existe déjà (double clic, vieil onglet) : pas une deuxième. Annuler l'ancienne pour refaire.
-  const doublon = statuts.refusEtiquetteEnDouble(c, sens, Date.now());
+  const doublon = autre ? '' : statuts.refusEtiquetteEnDouble(c, sens, Date.now());
   if (doublon) throw new HttpsError('already-exists', doublon);
   if (sens === 'aller') {
     // Pas d'étiquette d'envoi pour une tablette sans carte SIM avec numéro (Tanguy, 8/11).
@@ -4366,15 +4409,18 @@ async function creerEtiquette(commande, sens, qui, { sansImpression = false } = 
   ]);
   // N° et lien de suivi du retour, pour le suivre depuis l'admin et l'avis de résiliation.
   const suivi = await api.suivi(r.colis).catch(() => ({}));
-  const maj = { 'etiquettes.retour': { colis: r.colis, url, qr, le: Date.now(), par: qui,
+  const maj = { [autre ? 'etiquettes.retourAutre' : 'etiquettes.retour']: { colis: r.colis, url, qr, le: Date.now(), par: qui,
     suivi: suivi.suivi || null, lienSuivi: suivi.lien || null, etape: suivi.etape || null } };
   // Matériel non rendu déjà prélevé (« facturee ») : le retour reste possible (Tanguy, 12/11, A6), remboursé à réception.
   const attendue = c.restitution && ['attendue', 'echec', 'facturee'].includes(c.restitution.statut);
-  if (attendue) {
+  if (autre) {
+    maj['restitution.autre'] = { etiquette: url, qr };
+  } else if (attendue) {
     // Fin de contrat : l'e-mail au client part avec commandeModifiee, comme une étiquette collée à la main.
     maj['restitution.etiquette'] = url;
     maj['restitution.qr'] = qr;
     maj['restitution.etiquetteLe'] = FieldValue.serverTimestamp();
+    maj['restitution.parFamille'] = parFamille;
   }
   await ref.update(maj);
   if (!attendue && c.email) {
@@ -4389,11 +4435,25 @@ async function creerEtiquette(commande, sens, qui, { sansImpression = false } = 
   return { ok: true, url, qr, envoyee: !!c.email };
 }
 
-// « Je renvoie la tablette » dans l'appli (index.js, renvoyerTablette) : QR code de retour sans impression.
 exports.preleverMateriel = preleverMateriel;
 exports.paiementDejaPasse = paiementDejaPasse;
 exports.refusNet = refusNet;
-exports.etiquetteRetourClient = (commande, qui) => creerEtiquette(commande, 'retour', qui, { sansImpression: true });
+// « Je renvoie la tablette » dans l'appli (index.js, renvoyerTablette) : QR code à montrer, ou bon à imprimer, chacun créé
+// quand la famille le demande. Elle peut avoir les deux (Tanguy, 29/12) : celui qui ne sert pas est annulé la nuit
+// (retoursDoubles), donc remboursé par Sendcloud.
+exports.etiquetteRetourClient = async (commande, qui, { bon = false } = {}) => {
+  const c = (await db().doc(`commandes/${commande}`).get()).data() || {};
+  const { retour: e, retourAutre } = c.etiquettes || {};
+  // Seulement le retour montré à la famille : une autre étiquette en cours est refusée par creerEtiquette, comme avant.
+  const montre = !!(e && e.colis && e.url === (c.restitution || {}).etiquette);
+  if (montre) {
+    const deja = [e, retourAutre].find((x) => x && x.colis && bon === !x.qr);
+    if (deja) return { ok: true, url: deja.url, qr: deja.qr || null }; // deux personnes en même temps : pas un de plus
+    const suivi = await sendcloud.client(SENDCLOUD_API.value()).suivi(e.colis);
+    if (!sendcloud.nonDepose(suivi.statut)) throw new HttpsError('failed-precondition', 'Votre colis est déjà déposé : il n\'y a plus rien à faire.');
+  }
+  return creerEtiquette(commande, 'retour', qui, { sansImpression: !bon, autre: montre, parFamille: true });
+};
 
 // { commande, sens: 'aller' | 'retour' } : crée l'étiquette Mondial Relay chez Sendcloud.
 // Aller : renvoie le n° de suivi pour le formulaire d'envoi. Retour : le client la reçoit par e-mail.
