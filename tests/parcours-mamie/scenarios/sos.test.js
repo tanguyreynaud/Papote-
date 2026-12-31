@@ -93,7 +93,7 @@ test('SOS appuyé plusieurs fois (carte SIM) : un seul SMS en 10 min, même tabl
   await sosPart(2);
   assert.strictEqual((await mamie.appels('sendSms')).length, 1, 'pas de deuxième SMS');
   assert.strictEqual((await appelsTel())[1].args[0], numero, 'Julie rappelée');
-  assert.match(await mamie.texte('.call-out'), /reçu votre SOS par SMS/);
+  assert.match(await mamie.texte('.call-out'), /Votre SOS est parti par SMS/);
   await julieDecrocheEtRaccroche(numero);
 
   // Tablette éteinte et rallumée (coupure de courant) : l'heure du dernier SMS est gardée.
