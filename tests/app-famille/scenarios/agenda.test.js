@@ -592,6 +592,17 @@ test('Rappel : neuf à chaque ajout, fin trop tôt, deux proches en même temps,
   await p.waitForTimeout(550);
   await g.repondre(julie, 'OK');
 
+  // Un rendez-vous confirmé puis repoussé sonne à sa nouvelle heure (tablette 2.99.155) : rien à dire.
+  await ref.update({ kind: 'rdv' });
+  await gouttes.filter({ hasText: /Rendez-vous/i }).waitFor();
+  await gouttes.locator('.reminder-title').click();
+  await p.locator('#sheet-reminder').waitFor({ state: 'visible' });
+  await p.fill('#rem-time', '21:00');
+  await p.click('#btn-reminder');
+  await gouttes.filter({ hasText: 'à 21 h' }).waitFor();
+  await p.waitForTimeout(900);
+  assert.strictEqual(await p.locator('.dialog', { hasText: 'déjà confirmé' }).count(), 0);
+
   // Appli rouverte le lendemain, sans rien de neuf dans la base : la confirmation d'hier n'est plus « aujourd'hui ».
   await p.clock.setFixedTime(new Date(midi + 86_400_000));
   await p.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
