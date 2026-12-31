@@ -542,6 +542,7 @@ function creer({ db, client, maintenant = () => Date.now(), signalerCle = requir
   return async (request) => {
     if (!request.auth) throw new HttpsError('unauthenticated', 'Connectez-vous.');
     if (!request.auth.token || request.auth.token.admin !== true) throw new HttpsError('permission-denied', 'Réservé à l\'administrateur.');
+    await require('./droits-admin').exigerFiche(request, 'iaAdmin', db(), HttpsError); // retirée de l'admin : plus rien
     const question = nettoyerQuestion(request.data && request.data.question);
     if (question.length < 3) throw new HttpsError('invalid-argument', 'Écrivez votre question.');
     const historique = nettoyerHistorique(request.data && request.data.historique);

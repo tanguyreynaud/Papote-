@@ -284,7 +284,7 @@ function brancher(deps) {
     const envois = attente.map(async (a) => {
       const email = a.email.toLowerCase();
       await db.doc(`families/${fid}/invitations/${email}`).set({
-        email, fid, familyName: fam.name, invitedBy: p.claimedName || null, createdAt: FieldValue.serverTimestamp(),
+        email, fid, familyName: fam.name, invitedBy: p.claimedName || null, par: uid, createdAt: FieldValue.serverTimestamp(),
       });
       await envoyerMail(email, mail.invitation({ prenom: p.claimedName, tablette: nom, lien, email }));
     });

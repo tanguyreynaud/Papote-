@@ -107,7 +107,9 @@ const quotaEnvois = onDocumentCreated(
     logger.warn('Trop d\'envois : envoi effacé', { fid: event.params.fid, type: post.type, nombre });
     const chemins = fichiersDeLEnvoi(post, event.params.fid);
     const bucket = admin.storage().bucket(BUCKET_STORAGE);
-    await Promise.all([...chemins].map((c) => bucket.file(c).delete({ ignoreNotFound: true })));
+    // Seulement ses propres fichiers : un envoi en trop peut nommer la photo d'un autre proche (menage-fichiers.js, effacer).
+    const { effacer } = require('./menage-fichiers');
+    await Promise.all([...chemins].map((c) => effacer(bucket.file(c), post).catch((e) => logger.warn(`Fichier ${c} non effacé`, e.message))));
     await base().recursiveDelete(event.data.ref);
   });
 

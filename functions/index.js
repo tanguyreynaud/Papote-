@@ -538,6 +538,8 @@ exports.inviterParEmail = onCall({ secrets: [MAIL_MOT_DE_PASSE], maxInstances: 2
     }
     limites.forEach((l, i) => tx.set(l, { jour, n: nombres[i] + 1 }));
   });
+  // Qui invite : s'il est retiré de la famille, ses invitations pas encore acceptées partent avec lui (retrait-proche.js).
+  await db.doc(`families/${fid}/invitations/${email}`).update({ par: uid }).catch((e) => logger.warn('Invitation : auteur non noté', e.message));
   // Compte de démonstration des magasins, partagé avec des inconnus : l'invitation se voit dans l'appli, aucun e-mail ne part.
   if (fid === compteDemo.FID) return { ok: true };
   // Cette personne attend déjà à la porte (venue par le code famille) : l'inviter, c'est l'accepter. Elle entre, et reçoit
@@ -3233,6 +3235,8 @@ async function noterPanier(sessionId, { email, accord, formule, relais, query })
   if (!accord) return;
   const ref = db.doc(`contacts/${cleContact(email)}`);
   const snap = await ref.get();
+  // Rien n'est payé ni prouvé à ce moment : quelqu'un qui s'est désinscrit le reste (listeAttente, plus bas).
+  if (snap.exists && (snap.get('desinscritLe') || snap.get('desinscritAvant'))) return;
   await ref.set({
     email, consentement: true, source: 'commande', desinscritLe: FieldValue.delete(),
     ...(snap.exists && snap.get('jeton') ? {} : { jeton: require('node:crypto').randomBytes(16).toString('hex') }),
@@ -3329,13 +3333,16 @@ exports.listeAttente = onRequest({ cors: [/mapapote\.fr$/, /papote\.web\.app$/],
   const ref = db.doc(`contacts/${cleContact(email)}`);
   const snap = await ref.get();
   const jeton = (snap.exists && snap.get('jeton')) || require('node:crypto').randomBytes(16).toString('hex');
+  const desinscrit = snap.exists && (!!snap.get('desinscritLe') || snap.get('desinscritAvant') === true);
   const garde = snap.exists && snap.get('listeAttente') === true && snap.get('listeAttenteLe') && !snap.get('lancementEnvoyeLe') && !snap.get('desinscritLe');
   await ref.set({
-    email, desinscritLe: FieldValue.delete(),
+    email, desinscritLe: FieldValue.delete(), ...(desinscrit ? { desinscritAvant: true } : {}),
     // Nouvelles acceptées : oui si la case est cochée ; sinon on ne retire pas un accord déjà donné ailleurs.
-    ...(d.accord === true ? { consentement: true } : snap.exists ? {} : { consentement: false }),
-    ...(prenom ? { prenom } : {}),
-    ...(telephone ? { telephone } : {}),
+    // Personne ne prouve son adresse ici : remplie par un autre, la page ne redonne pas l'accord de quelqu'un qui s'est
+    // désinscrit, et ne remplace ni son prénom ni son numéro (passe sécurité 31/12).
+    ...(d.accord === true && !desinscrit ? { consentement: true } : snap.exists ? {} : { consentement: false }),
+    ...(prenom && !(snap.exists && snap.get('prenom')) ? { prenom } : {}),
+    ...(telephone && !(snap.exists && snap.get('telephone')) ? { telephone } : {}),
     ...(snap.exists ? {} : { source: 'liste-attente', creeLe: FieldValue.serverTimestamp() }),
     // La place dans la file (liste-attente.js) : se réinscrire avant d'avoir été prévenu ne la fait pas perdre.
     listeAttente: true, ...(garde ? {} : { listeAttenteLe: FieldValue.serverTimestamp() }), lancementEchecs: FieldValue.delete(),
@@ -3426,6 +3433,7 @@ const attente = require('./liste-attente').brancher({
 // Un nom à part, jamais une option de lancementListeAttente : une page plus récente que le serveur enverrait tout.
 exports.gestionListeAttente = onCall(async (request) => {
   verifierAdmin(request, 'gestionListeAttente');
+  await verifierFiche(request, 'gestionListeAttente');
   const { action = 'lire' } = request.data || {};
   if (!['lire', 'arreter', 'reprendre'].includes(action)) throw new HttpsError('invalid-argument', 'Action inconnue.');
   if (action !== 'lire') await attente.arreter(action === 'arreter', request.auth.token.email || request.auth.uid);
@@ -3436,6 +3444,7 @@ exports.gestionListeAttente = onCall(async (request) => {
 // tout de suite, avec les mêmes règles. Sans accord pour les nouvelles aussi : c'est le service demandé (30/11).
 exports.lancementListeAttente = onCall({ secrets: [MAIL_MOT_DE_PASSE], timeoutSeconds: 540 }, async (request) => {
   verifierAdmin(request, 'lancementListeAttente');
+  await verifierFiche(request, 'lancementListeAttente');
   if (request.data && request.data.test === true) {
     const email = request.auth.token.email;
     if (!email) throw new HttpsError('failed-precondition', 'Compte sans e-mail.');
@@ -3698,6 +3707,7 @@ exports.compter = onRequest({ cors: true, maxInstances: 2 }, async (req, res) =>
 // Page « Statistiques » de l'admin : les N derniers jours (7 à 365), avec le tunnel et la provenance.
 exports.gestionStatistiques = onCall({ maxInstances: 2 }, async (request) => {
   droitsAdmin.exigerDroit(request, 'gestionStatistiques', HttpsError);
+  await verifierFiche(request, 'gestionStatistiques');
   const jours = Math.min(365, Math.max(1, Math.round(Number((request.data || {}).jours) || 30)));
   const debut = statistiques.jourDeParis(Date.now() - (jours - 1) * 86400000);
   const snap = await db.collection('statistiques').where(FieldPath.documentId(), '>=', debut).get();
@@ -4033,6 +4043,8 @@ const preleverMateriel = (...args) => gestion.preleverMateriel(...args);
 function verifierAdmin(request, fonction) {
   droitsAdmin.exigerDroit(request, fonction, HttpsError);
 }
+// Personne retirée de l'admin, badge encore valable une heure : sa fiche est relue (gestion.js, verifierFiche).
+const verifierFiche = (request, fonction) => droitsAdmin.exigerFiche(request, fonction, db, HttpsError);
 
 // Prélèvement des éléments manquants déjà passé chez Stripe pour cette commande, et pas remboursé (sinon null).
 async function manquantsPreleves(id) {
@@ -4179,6 +4191,7 @@ exports.tabletteRendue = onCall({ secrets: [STRIPE_SECRET, MAIL_MOT_DE_PASSE] },
 // Lien de l'étiquette de retour prépayée (Mondial Relay, Sendcloud...) : envoyé au client par commandeModifiee.
 exports.etiquetteRetour = onCall(async (request) => {
   verifierAdmin(request, 'etiquetteRetour');
+  await verifierFiche(request, 'etiquetteRetour');
   const { commande, lien } = request.data || {};
   if (typeof commande !== 'string' || !commande) throw new HttpsError('invalid-argument', 'Commande manquante.');
   if (typeof lien !== 'string' || !/^https:\/\/\S{4,500}$/.test(lien.trim())) {
@@ -4383,6 +4396,11 @@ exports.procheRetire = onDocumentDeletedWithAuthContext(
       await require('./retrait-proche').oublierInvitation({ db, fid: event.params.fid, fiche, le: Date.parse(event.time) || Date.now() });
     } catch (e) {
       logger.error(`Famille ${event.params.fid} : invitation de ${event.params.uid} non effacée`, e.message);
+    }
+    try {
+      await require('./retrait-proche').oublierSesInvitations({ db, fid: event.params.fid, uid: event.params.uid, fiche, auteur: event.authId, le: Date.parse(event.time) || Date.now() });
+    } catch (e) {
+      logger.error(`Famille ${event.params.fid} : invitations faites par ${event.params.uid} non effacées`, e.message);
     }
     try {
       await require('./retrait-proche').surSuppression({
@@ -4875,6 +4893,7 @@ exports.gestionDeclarations = declaration.gestionDeclarations;
 const tabletteVolee = require('./tablette-volee');
 exports.tabletteVolee = onCall({ maxInstances: 1 }, async (request) => {
   droitsAdmin.exigerDroit(request, 'tabletteVolee', HttpsError);
+  await verifierFiche(request, 'tabletteVolee');
   const r = await tabletteVolee.revoquer({
     db, auth: admin.auth(), qui: request.auth.uid, maintenant: () => Date.now(),
     supprimerChamp: () => FieldValue.delete(), ajouterHistorique: (x) => FieldValue.arrayUnion(x),
@@ -4901,6 +4920,7 @@ exports.sosJeMenOccupe = onCall({ region: 'europe-west1', maxInstances: 5 }, asy
 const compteDemo = require('./compte-demo');
 exports.gestionDemo = onCall({ maxInstances: 1, timeoutSeconds: 120 }, async (request) => {
   droitsAdmin.exigerDroit(request, 'gestionDemo', HttpsError);
+  await verifierFiche(request, 'gestionDemo');
   return compteDemo.gestion({
     db, auth: admin.auth(), HttpsError, logger, effacerFamille: (d) => require('./gestion').effacerFamille(d),
   }, request);
@@ -5068,7 +5088,7 @@ exports.nommerFamille = onCall({ secrets: [MAIL_MOT_DE_PASSE], maxInstances: 2 }
 exports.finirInstallation = onCall({ secrets: [MAIL_MOT_DE_PASSE], maxInstances: 2 }, installation.finirInstallation);
 // Installation d'une tablette par QR code (provisionnement Android), sans PC (installation-qr.js).
 const installationQr = require('./installation-qr').brancher({ db: base.db, logger, verifierAdmin: (request) => gestion.verifierAdmin(request, 'installationQr') });
-exports.jetonInstallation = onCall({ maxInstances: 2 }, installationQr.jetonInstallation);
+exports.jetonInstallation = onCall({ maxInstances: 2 }, async (request) => { await verifierFiche(request, 'installationQr'); return installationQr.jetonInstallation(request); });
 // Sans compte ni App Check : la tablette vient d'être remise à zéro ; le jeton (32 caractères, 24 h) est la preuve.
 exports.inscrireTablette = onCall({ maxInstances: 2 }, installationQr.inscrireTablette);
 // PC d'installation reliés depuis l'admin, sans la clé d'administration (postes.js, 28/12). posteTablette : sans compte ni App
@@ -5080,6 +5100,7 @@ const postes = require('./postes').brancher({
 });
 exports.gestionPoste = onCall({ maxInstances: 2 }, async (request) => {
   verifierAdmin(request, 'gestionPoste');
+  await verifierFiche(request, 'gestionPoste');
   return postes.gestionPoste(request);
 });
 exports.posteTablette = onCall({ maxInstances: 2 }, postes.posteTablette);
