@@ -39,8 +39,8 @@ main { width: 100%; max-width: 36rem; min-width: 0; display: grid; grid-template
 img { width: 3.5rem; height: 3.5rem; }
 h1 { margin: 0; font: 800 clamp(2rem, 6vw, 2.8rem)/1.1 "Bricolage Grotesque", "Bricolage repli", "Bricolage repli A", "Segoe UI", system-ui, sans-serif; text-wrap: balance; }
 p { margin: 0; color: var(--muted); }
-/* La camionnette Papote emporte le colis (Tanguy, 31/12) ; la place est gardée d'avance. */
-.camion { overflow: hidden; border-radius: 20px; background: #dbe4ff; aspect-ratio: 576 / 240; }
+/* La commande reçue, la tablette mise dans son colis (Tanguy, 31/12) ; la place est gardée d'avance. */
+.dessin { overflow: hidden; border-radius: 20px; background: #dbe4ff; aspect-ratio: 576 / 240; }
 /* Les trois étapes dans une carte, chacune avec son numéro ; le bouton de l'appli est dans la première (Tanguy, 31/12). */
 ol { list-style: none; margin: 0; padding: 1.1rem 1.25rem; display: grid; gap: 1rem; background: #fff; border: 1px solid var(--line); border-radius: 20px; }
 ol li { display: grid; grid-template-columns: 2rem minmax(0, 1fr); gap: .8rem; }
@@ -109,7 +109,7 @@ main a:not([class]), footer a:not([class]), .rassure a { font-weight: 700; }
     <a class="top" href="./"><img src="icon.svg?v=271e067f" alt="">Papote</a>
     <a class="retour" href="./"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg>Accueil</a>
   </div>
-  <div class="camion ecran" data-camion="route"></div>
+  <div class="dessin ecran" data-dessin="recue"></div>
   <h1 id="titre">Merci, votre commande est enregistrée.</h1>
   <p class="ecran" id="maintenant">Un e-mail de confirmation vous arrive : tout de suite par carte, sous quelques jours par prélèvement bancaire.</p>
   <ol>
@@ -263,7 +263,7 @@ main a:not([class]), footer a:not([class]), .rassure a { font-weight: 700; }
   })();
 </script>
 <script src="filet.js"></script>
-<script src="camionnette.js" defer></script>
+<script src="dessins.js" defer></script>
 <script src="chat-support.js" defer></script>
 </body>
 </html>
