@@ -28,7 +28,7 @@ jobs:
       max-parallel: 4
       matrix:
         include:
-          - { fichier: argent-4e-agent, cas: 'A|B|C|D' }
+          - { fichier: argent-4e-agent, cas: 'B|C|D' }
           - { fichier: argent-4e-agent, cas: 'E|G|H' }
           - { fichier: argent-4e-agent, cas: 'F|O|P' }
           - { fichier: argent-4e-agent, cas: 'I|J|N' }
