@@ -128,6 +128,27 @@ test('« Payer à la place » pendant un retard : la page dit la somme, le nouve
   assert.ok(!sujets(autre.email).includes('Votre paiement Papote n\'est pas passé'));
 });
 
+test('payeur changé dans l\'admin : le lien « Régler » de ses e-mails est neuf, le précédent ne sert plus', async () => {
+  const f = await arreteePourImpaye('Ines');
+  const l = lienRegler(s.boite.find((m) => m.a === f.qui.email && /^Papote s'arrête le /.test(m.sujet)));
+  assert.strictEqual((await s.requete('regler', { query: l })).statut, 303);
+  const autre = await s.compte('Paul', 'paul.regler@exemple.fr');
+  await a.rejoindre(autre, f.fid);
+  await s.appeler('gestionChangerPayeur', { fid: f.fid, uid: autre.uid }, a.TANGUY);
+  const r = await s.requete('regler', { query: l });
+  assert.strictEqual(r.statut, 404);
+  assert.match(r.texte, /Ce lien ne marche pas/);
+  // Le nouveau payeur reçoit un lien à lui, qui reste le même ensuite.
+  const { lienPour } = require('../regler');
+  const ref = s.db.doc(`commandes/${f.id}`);
+  const neuf = lienRegler({ texte: await lienPour(ref) });
+  assert.notStrictEqual(neuf.j, l.j);
+  assert.strictEqual((await s.requete('regler', { query: neuf })).statut, 303);
+  // Son nom corrigé, même adresse : le lien déjà reçu marche encore.
+  await s.appeler('gestionChangerPayeur', { fid: f.fid, uid: autre.uid, nom: 'Paul Martin' }, a.TANGUY);
+  assert.strictEqual((await s.requete('regler', { query: neuf })).statut, 303);
+});
+
 test('un autre mois devient dû pendant que la page est ouverte : seule la somme annoncée est prise, un e-mail dit le reste', async () => {
   const f = await abonnee('Iris');
   s.avancer(30);

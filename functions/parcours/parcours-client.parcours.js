@@ -194,24 +194,60 @@ test('commande, famille préparée au paiement, envoi, la tablette entre seule d
   assert.strictEqual((await s.appeler('finDeContrat', { fid }, paul)).restitution.qr, qr.qr);
   assert.ok(mailsA(paul.email).some((m) => /QR code/.test(m)), 'QR code envoyé par e-mail');
 
+  // Paul veut aussi un papier (Tanguy, 29/12) : le bon s'ajoute au QR code, les deux marchent.
+  const retours = () => [...s.sendcloud.colis.values()];
+  // Sendcloud en panne : le QR code reste.
+  s.sendcloud.panne = true;
+  await assert.rejects(s.appeler('renvoyerTablette', { fid, forme: 'bon' }, paul), /Le bon de retour n'a pas pu être créé/);
+  s.sendcloud.panne = false;
+  assert.ok(s.erreurs.every((e) => /bon de retour non créé/.test(e)), JSON.stringify(s.erreurs));
+  s.erreurs.length = 0;
+  const [bon, bis] = await Promise.all([1, 2].map(() => s.appeler('renvoyerTablette', { fid, forme: 'bon' }, paul).catch((e) => e)));
+  const recu = bon.etiquette ? bon : bis;
+  assert.ok(recu.etiquette && recu.qr === null, 'un bon à imprimer, sans QR code');
+  await s.calme();
+  assert.deepStrictEqual(retours().map((x) => [x.livraison, x.annule]), [['drop_off_labelless', false], ['drop_off_point', false]], 'deux appuis : un seul bon, le QR code marche toujours');
+  assert.deepStrictEqual(await s.appeler('renvoyerTablette', { fid, forme: 'bon' }, paul), recu, 'le même bon');
+  assert.strictEqual((await s.appeler('renvoyerTablette', { fid, forme: 'qr' }, paul)).qr, qr.qr, 'le même QR code');
+  assert.strictEqual((await s.appeler('renvoyerTablette', { fid }, paul)).qr, qr.qr, 'ancienne appli, sans forme : ce qui existe');
+  const { restitution } = await s.appeler('finDeContrat', { fid }, paul);
+  assert.deepStrictEqual([restitution.qr, restitution.bon], [qr.qr, recu.etiquette], 'l\'appli a les deux');
+  assert.strictEqual(mailsA(paul.email).filter((m) => /bon de retour à imprimer/i.test(m)).length, 1, 'bon envoyé par e-mail, une fois');
+
   // Pas déposé en 30 jours : la nuit, le QR est annulé (remboursé par Sendcloud) et Paul peut en redemander un.
   const nuit = async () => {
     const bilan = { erreurs: [] };
+    await require('../gestion').retoursDoubles(bilan);
     await require('../gestion').retoursNonDeposes(bilan, Date.now());
     assert.deepStrictEqual(bilan.erreurs, []);
   };
   s.avancer(29);
   await nuit();
-  assert.strictEqual([...s.sendcloud.colis.values()][0].annule, false, 'pas avant 30 jours');
+  assert.deepStrictEqual(retours().map((x) => x.annule), [false, false], 'pas avant 30 jours');
   s.avancer(2);
   await nuit();
   await s.calme();
-  assert.strictEqual([...s.sendcloud.colis.values()][0].annule, true, 'QR pas déposé annulé');
+  assert.deepStrictEqual(retours().map((x) => x.annule), [true, true], 'pas déposés : annulés');
   c = await commande(id);
   assert.strictEqual(c.restitution.qr, undefined);
   assert.strictEqual(c.etiquettes.retour, undefined);
+  assert.strictEqual(c.etiquettes.retourAutre, undefined);
+  assert.strictEqual(c.restitution.autre, undefined);
   const qr2 = await s.appeler('renvoyerTablette', { fid }, paul);
   assert.notStrictEqual(qr2.qr, qr.qr, 'nouveau QR code');
+
+  // Les deux de nouveau, et le colis part avec le bon : il devient le retour suivi, le QR code est annulé, sans e-mail de plus.
+  const bon2 = await s.appeler('renvoyerTablette', { fid, forme: 'bon' }, paul);
+  await s.calme();
+  const nbMails = mailsA(paul.email).length;
+  retours()[3].statut = 3;
+  await nuit();
+  await s.calme();
+  c = await commande(id);
+  assert.deepStrictEqual(retours().slice(2).map((x) => x.annule), [true, false]);
+  assert.deepStrictEqual([c.etiquettes.retour.url, c.etiquettes.retourAutre, c.restitution.etiquette, c.restitution.qr, c.restitution.autre], [bon2.etiquette, undefined, bon2.etiquette, null, undefined]);
+  assert.strictEqual(mailsA(paul.email).length, nbMails, 'aucun e-mail de plus');
+  await assert.rejects(s.appeler('renvoyerTablette', { fid, forme: 'qr' }, paul), /déjà déposé/);
 
   // 8. La tablette revient complète : les 60 € sont remboursés.
   await s.appeler('tabletteRendue', { commande: id }, a.TANGUY);

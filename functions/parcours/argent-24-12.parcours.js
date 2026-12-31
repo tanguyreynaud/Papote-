@@ -195,7 +195,7 @@ test('« Matériel reçu » retouché après une carte refusée : seul le reste 
   assert.deepStrictEqual(rembourses(), []);
   const c = await commande(id);
   assert.deepStrictEqual([c.restitution.statut, c.restitution.erreur, c.remboursement.statut, c.remboursement.montant], ['rendue', undefined, 'fait', 0]);
-  assert.match(corpsMail(paul.email, /bien reçu votre colis/), /60\s€ sont retirés de votre remboursement\. Le reste \(90\s€\) a été prélevé/);
+  assert.match(corpsMail(paul.email, /bien reçu votre colis/), /60\s€ sont retirés de votre remboursement\. Le prélèvement du reste \(90\s€\) est lancé/);
 });
 
 test('Tablette retrouvée après la carte refusée : les 60 € gardés sont rendus, moins ce qui manque vraiment', async () => {
