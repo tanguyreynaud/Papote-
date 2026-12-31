@@ -88,7 +88,7 @@ function gestionDonnees(o = {}) {
   const sims = [
     // S1 : la carte de Mamie comme notée avant le 08/12 (Sosh 1 Go mensuel, mais fiche « En jours (pass) », sans Go ni
     // jour, une facture rangée le 24/10) : la page la montre en forfait mensuel qui repart le 13 (jour d'activation).
-    { id: 'S1', operateur: 'Sosh', numero: '07 45 12 34 56', iccid: '8933150000000001', statut: 'active', prix: 299, periode: 'jours', dureeForfait: 30, renouvellementAuto: true, finForfait: 'bloque', activation: il(13), derniereRecharge: il(2), tablette: 'T-001', depense: 'D-S1', horsForfaitBloque: true, horsForfaitBloqueLe: il(24), horsForfaitBloquePar: 'tanguy@exemple.fr' },
+    { id: 'S1', operateur: 'Sosh', numero: '07 45 12 34 56', iccid: '8933150000004821', statut: 'active', prix: 299, periode: 'jours', dureeForfait: 30, renouvellementAuto: true, finForfait: 'bloque', activation: il(13), derniereRecharge: il(2), tablette: 'T-001', depense: 'D-S1', horsForfaitBloque: true, horsForfaitBloqueLe: il(24), horsForfaitBloquePar: 'tanguy@exemple.fr' },
     { id: 'S2', operateur: 'Lyca', numero: '07 45 98 76 54', iccid: '8933150000000002', statut: 'active', prix: 499, go: 1, periode: 'jours', dureeForfait: 30, activation: il(28), prochaineRecharge: il(-2), tablette: 'T-004', depense: 'D-S2', horsForfaitBloque: true, horsForfaitBloqueLe: il(24), horsForfaitBloquePar: 'tanguy@exemple.fr' },
     { id: 'S3', operateur: 'NRJ Mobile', numero: '06 98 76 54 32', iccid: '8933010000000003', statut: 'active', prix: 299, prixApres: 799, finPromo: il(-12), go: 2, renouvellementAuto: true, activation: il(30), tablette: 'T-005' },
     // horsForfaitBloque : case « Hors-forfait bloqué chez l'opérateur » (19/11), cochée sur S1, S2 et S9 seulement,
@@ -352,6 +352,25 @@ function donneesRemplaceeEnRetour() {
   const g = gestionDonnees({});
   return donnees({ donnees: { ...g, stock: [...g.stock,
     { id: 'T-014', ref: 'T-014', numero: 'BV60P-0014', modele: 'Blackview Tab 60 Pro', etat: 'en-retour', remplaceePour: 'CMD-GH78', prixAchat: 12999, acheteeLe: il(120), creeLe: il(120) }] } });
+}
+
+// Carte dont le numéro gravé n'est pas noté : la tablette qui l'a le lit déjà (31/12).
+function donneesSimSansIccid() {
+  const g = gestionDonnees({});
+  return donnees({ donnees: { ...g,
+    sims: g.sims.map((l) => (l.id === 'S4' ? { ...l, iccid: null } : l)),
+    stock: g.stock.map((t) => (t.id === 'T-006' ? { ...t, iccid: '8933150000007390' } : t)) } });
+}
+
+// 3e semaine rejouée (31/12) : colis de retour perdu par le transporteur, remplaçante perdue en route.
+function donneesRetourPerdu() {
+  const g = gestionDonnees({});
+  return donnees({ donnees: { ...g, commandes: g.commandes.map((c) => (c.id === 'CMD-RS45' ? { ...c, etiquettes: { retour: { suivi: '77778888', colis: 1 } } } : c)) } });
+}
+function donneesRemplacanteEnRoute() {
+  const g = gestionDonnees({});
+  return donnees({ donnees: { ...g, commandes: g.commandes.map((c) => (c.id === 'CMD-GH78'
+    ? { ...c, remplacement: { kit: 'T-001', nouvelle: 'T-002', raison: 'casse', envoiLe: il(23), renvoyeeLe: il(22), enRoute: true } } : c)) } });
 }
 
 // Commande à envoyer dont la préparation est déjà entamée (étape où reprendre, étapes faites).
@@ -697,6 +716,8 @@ const SCENES = [
   } },
   { groupe: 'Commandes', titre: 'Accueil : à faire, tablette à récupérer en main propre', page: '#accueil', tailles: ['pc'], plein: true, donnees: () => donnees({ donnees: retourEnMain() }) },
   // Casse au retour (functions/casse.js, 21/12) : la case de « Matériel reçu », « Facturer la casse », puis chaque état.
+  { groupe: 'Casse au retour', titre: 'Matériel reçu : colis de retour perdu par le transporteur', page: '#commande/CMD-RS45', tailles: ['pc', 'tel'], plein: true, donnees: () => donneesRetourPerdu(), faire: async (page) => { await page.click('#dc-corps button:has-text("Matériel reçu"):visible'); await page.locator('.zone-remplacement:visible input[value="tablette"]').check(); await page.locator('.zone-remplacement:visible input[value="perdu-en-route"]').check(); } },
+  { groupe: 'Commandes', titre: 'Commande : remplaçante perdue en route (accueil)', page: '#accueil', tailles: ['pc', 'tel'], plein: true, donnees: () => donneesRemplacanteEnRoute() },
   { groupe: 'Casse au retour', titre: 'Matériel reçu : case « Revenu abîmé »', page: '#commande/CMD-RS45', tailles: ['pc', 'tel'], plein: true, donnees: () => donnees(), faire: toucher('#dc-corps button:has-text("Matériel reçu"):visible') },
   { groupe: 'Casse au retour', titre: 'Commande rendue : « Facturer la casse »', page: '#commande/CMD-RB10', tailles: ['pc', 'tel'], plein: true, donnees: () => donnees({ donnees: avecCasse(null), fonctions: fonctionsCasse }) },
   { groupe: 'Casse au retour', titre: 'Facturer la casse : cas et photo', page: '#commande/CMD-RB10', tailles: ['pc', 'tel'], plein: true, donnees: () => donnees({ donnees: avecCasse(null), fonctions: fonctionsCasse }),
@@ -789,6 +810,7 @@ const SCENES = [
   { groupe: 'Stock', titre: 'Carte SIM Sosh : internet coupé quand le Go est épuisé', page: '#sim/S9', tailles: ['pc', 'tel'], plein: true, note: 'Forfait mensuel qui repart tout seul (08/12) ; identifiant client = adresse qui a reçu le mail.', donnees: () => donnees() },
   { groupe: 'Stock', titre: 'Carte SIM Lyca : renouvellement automatique, carte bancaire qui expire', page: '#sim/S4', tailles: ['pc', 'tel'], plein: true, donnees: () => donnees() },
   { groupe: 'Stock', titre: 'Carte SIM : promo qui finit dans 12 jours, renouvellement automatique', page: '#sim/S3', tailles: ['pc'], plein: true, donnees: () => donnees() },
+  { groupe: 'Stock', titre: 'Carte SIM : numéro gravé pas noté, lu par la tablette', page: '#sim/S4', tailles: ['pc', 'tel'], plein: true, donnees: () => donneesSimSansIccid() },
   { groupe: 'Stock', titre: 'Carte SIM suspendue', page: '#sim/S5', tailles: ['pc'], plein: true, donnees: () => donnees() },
   { groupe: 'Stock', titre: 'Carte SIM en stock, à activer', page: '#sim/S6', tailles: ['pc'], plein: true, donnees: () => donnees() },
   { groupe: 'Stock', titre: 'Tablette remplacée, en retour sans commande', page: '#tablette/T-014', tailles: ['pc', 'tel'], plein: true, donnees: () => donneesRemplaceeEnRetour() },
