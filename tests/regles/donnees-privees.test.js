@@ -51,7 +51,7 @@ const INTRUS = {
 };
 
 // ---------- Les écritures d'un membre (bien formées : acceptées pour un membre, voir le témoin) ----------
-const envoi = (uid) => ({ type: 'message', text: 'Coucou', authorUid: uid, authorName: uid, createdAt: serverTimestamp(), seenAt: null, hearts: 0, image: null });
+const envoi = (uid) => ({ type: 'message', text: 'Coucou', authorUid: uid, authorName: 'X', createdAt: serverTimestamp(), seenAt: null, hearts: 0, image: null });
 const rappel = (uid) => ({ title: 'Médecin', kind: 'rdv', time: '10:00', repeat: 'once', date: '2026-12-20', createdBy: uid, auteur: uid, createdAt: serverTimestamp() });
 const anniversaire = (uid) => ({ name: 'Léa', day: 1, month: 2, year: null, createdBy: uid, auteur: uid, createdAt: serverTimestamp() });
 // callerName : le prénom des fiches posées plus bas (leur uid), sinon les règles diraient non pour cette seule raison.
@@ -156,7 +156,7 @@ async function poser() {
 }
 // Paul, responsable désigné et membre actif (avant son retrait).
 const poserPaul = () => env.withSecurityRulesDisabled((ctx) => setDoc(doc(ctx.firestore(), `families/${FID}/members/paul`), {
-  name: 'paul', role: 'famille', code: CODE, uid: 'paul', email: 'paul@exemple.fr', status: 'active',
+  name: 'Paul', role: 'famille', code: CODE, uid: 'paul', email: 'paul@exemple.fr', status: 'active',
 }));
 
 // Refus attendu, avec le nom de ce qui a été tenté si jamais ça passe.
@@ -435,26 +435,4 @@ test('dans la famille : le jeton du téléphone et le mot de passe du wifi reste
   await refuse(updateDoc(doc(lea, `${f}/members/lea`), { canCall: true }), 'Léa se donne le droit d\'appeler');
   await refuse(setDoc(doc(lea, `${f}/posts/usurpe`), envoi('julie')), 'Léa envoie au nom de Julie');
   await refuse(setDoc(doc(lea, `${f}/calls/usurpe`), appel('julie')), 'Léa appelle au nom de Julie');
-});
-
-// ---------- 6. Message de Papote à toutes les familles (30/12, functions/annonces.js) ----------
-
-test('message à toutes les familles : lu par tout proche connecté, écrit par personne ; le suivi des envois reste au serveur', async () => {
-  await env.withSecurityRulesDisabled(async (ctx) => {
-    await setDoc(doc(ctx.firestore(), 'config/annonce'), { id: 'a1', titre: 'Panne', texte: 'x', le: 1, jusqua: 2 });
-    await setDoc(doc(ctx.firestore(), 'annonces/a1'), { titre: 'Panne', par: 'tanguy@exemple.fr' });
-    await setDoc(doc(ctx.firestore(), 'annonces/a1/envois/e1'), { etat: 'parti' });
-  });
-  const julie = env.authenticatedContext('julie', GOOGLE('julie')).firestore();
-  const tanguy = env.authenticatedContext('tanguy', { ...GOOGLE('tanguy'), admin: true }).firestore();
-  await accepte(getDoc(doc(julie, 'config/annonce')), 'Julie lit le message');
-  await refuse(getDoc(doc(env.unauthenticatedContext().firestore(), 'config/annonce')), 'sans compte');
-  for (const [nom, db] of [['Julie', julie], ['admin depuis une appli', tanguy]]) {
-    await refuse(setDoc(doc(db, 'config/annonce'), { titre: 'Faux' }), `${nom} : écrire à toutes les familles`);
-    await refuse(deleteDoc(doc(db, 'config/annonce')), `${nom} : retirer le message`);
-    await refuse(getDoc(doc(db, 'annonces/a1')), `${nom} : lire qui a envoyé`);
-    await refuse(getDocs(collection(db, 'annonces')), `${nom} : lister`);
-    await refuse(getDocs(collection(db, 'annonces/a1/envois')), `${nom} : lister les envois`);
-    await refuse(setDoc(doc(db, 'annonces/a2'), { titre: 'Faux', etat: 'encours' }), `${nom} : créer un envoi`);
-  }
 });

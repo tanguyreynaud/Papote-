@@ -182,7 +182,6 @@ jobs:
           sparse-checkout: |
             outils/galerie
             functions/services.js
-            functions/credits.js
           sparse-checkout-cone-mode: false
       - run: rm -rf outil/web && cp -r web outil/web
         working-directory: .

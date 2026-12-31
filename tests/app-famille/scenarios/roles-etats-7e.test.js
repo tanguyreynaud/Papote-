@@ -44,7 +44,8 @@ test('Mon profil après un arrêt : formules refusées dites, tablette à renvoy
   await paul.page.locator('#abo-details', { hasText: 'Arrêté par Papote' }).waitFor();
   assert.match(await paul.page.locator('#abo-details').innerText(), RENVOYER);
 
-  // Julie touche une formule : le serveur refuse et le dit.
+  // Julie rouvre la proposition (repliée sous un bouton, Tanguy, 31/12), puis touche une formule : le serveur refuse et le dit.
+  await julie.page.click('#btn-reprendre-abo');
   const formule = julie.page.locator('#abo-formules .abo-formule').first();
   await formule.waitFor();
   await formule.click();

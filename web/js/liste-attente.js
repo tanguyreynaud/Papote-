@@ -18,12 +18,12 @@ const court = (ms) => new Date(ms).toLocaleDateString('fr-FR', { ...PARIS, day: 
 const quand = (ms) => new Date(ms).toLocaleDateString('fr-FR', { ...PARIS, weekday: 'long', day: 'numeric', month: 'long' }).replace(/(^| )1 /, '$11er ');
 const heure = (ms) => Number(new Date(ms).toLocaleTimeString('en-GB', { ...PARIS, hour: '2-digit' }).slice(0, 2));
 const numero = (t) => t.replace(/\D/g, '').replace(/(\d\d)(?=\d)/g, '$1 ');
-const MONTREES = 5; // 5, puis « Voir 5 de plus » (Tanguy 31/12 : 4 ou 5 lignes au plus)
+const MONTREES = 3;
 
 let etat = null;
 let luLe = 0;
 let enCours = false;
-const enEntier = new Map(); // bloc → combien de lignes montrées (3, puis 15 de plus, 30/12)
+const enEntier = new Set();
 let prevenusOuverts = false;
 
 // L'état en une phrase : [couleur, texte].
@@ -47,10 +47,9 @@ function ligne(p) {
 }
 
 function bloc(cle, personnes) {
-  const n = personnes.length <= MONTREES + 1 ? personnes.length : (enEntier.get(cle) || MONTREES);
-  const reste = personnes.length - n;
-  return h('div', { class: 'at-bloc' }, personnes.slice(0, n).map(ligne),
-    reste > 0 ? h('button', { type: 'button', class: 'at-plus', onclick: () => { enEntier.set(cle, n + MONTREES); dessiner(); } }, `Voir ${Math.min(MONTREES, reste)} de plus`) : null);
+  const tout = enEntier.has(cle) || personnes.length <= MONTREES + 1;
+  return h('div', { class: 'at-bloc' }, (tout ? personnes : personnes.slice(0, MONTREES)).map(ligne),
+    tout ? null : h('button', { type: 'button', class: 'at-plus', onclick: () => { enEntier.add(cle); dessiner(); } }, `Voir les ${personnes.length - MONTREES} autres`));
 }
 
 function dessiner() {

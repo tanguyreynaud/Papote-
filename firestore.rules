@@ -39,30 +39,6 @@ service cloud.firestore {
         && get(memberPath(fid)).data.get('status', 'active') != 'pending';
     }
 
-    // Le prénom écrit sur un envoi, une réaction ou un appel est celui de sa fiche : un proche fâché ne signe pas « Julie »
-    // sur la tablette (passe sécurité 31/12). La tablette, elle, signe du nom de la personne.
-    function prenomDeSaFiche(fid, nom) {
-      return get(memberPath(fid)).data.get('role', '') == 'tablette' || nom == get(memberPath(fid)).data.name;
-    }
-
-    // Images d'un envoi : un fichier de Storage, ou un petit aperçu écrit dans le document ; jamais l'adresse d'un autre
-    // site, qui verrait le téléphone de chaque proche l'ouvrir (31/12).
-    function fichierStorage(u) {
-      return u == null || (u is string && u.size() <= 1000 && u.matches('https://firebasestorage[.]googleapis[.]com/.*'));
-    }
-    function apercuPermis(t) {
-      return t == null || (t is string && t.matches('(data:.*)?'));
-    }
-    // Les trois adresses d'une photo, vérifiées d'un coup : la base refuse une écriture au-delà de 1 000 calculs.
-    function photoPermise(l, i) {
-      return l.size() <= i || (l[i].get('imageUrl', '') + ' ' + l[i].get('legerUrl', '') + ' ' + l[i].get('thumb', ''))
-        .matches('(https://firebasestorage[.]googleapis[.]com/[^ ]*)? (https://firebasestorage[.]googleapis[.]com/[^ ]*)? (data:[^ ]*)?');
-    }
-    function photosPermises(l) {
-      return l is list && l.size() <= 5
-        && photoPermise(l, 0) && photoPermise(l, 1) && photoPermise(l, 2) && photoPermise(l, 3) && photoPermise(l, 4);
-    }
-
     // Connexion Google ou lien e-mail (pas un compte anonyme), adresse vérifiée.
     // Réaction d'un proche (ap11) : seule sa case change ; ôtée, ou { e, nom, le } avec un emoji court, son prénom et
     // l'heure du serveur. 60 réactions au plus par envoi.
@@ -276,6 +252,15 @@ service cloud.firestore {
         && s.fin in ['', 'repondu', 'arrete', 'pris']
         && s.uid is string && s.uid.size() <= 128
         && s.nom is string && s.nom.size() <= 40;
+    }
+    // SOS jamais parti (internet coupé), signalé par la tablette au retour d'internet (Sync.signalerSosRetard ; le serveur
+    // prévient la famille, functions/sos-retard.js) : { debut (ms), sur (l'horloge était juste), envoi (ms) }.
+    function sosRetardOk(s) {
+      return s is map
+        && s.keys().hasAll(['debut', 'sur', 'envoi']) && s.keys().hasOnly(['debut', 'sur', 'envoi'])
+        && s.debut is int && s.debut > 0
+        && s.envoi is int && s.envoi > 0
+        && s.sur is bool;
     }
     function isFamilyAdmin(fid) {
       let fam = get(familyPath(fid)).data;
@@ -858,6 +843,12 @@ service cloud.firestore {
           && resource.data.get('role', '') == 'tablette'
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['sos'])
           && sosTabletteOk(request.resource.data.sos);
+        // Un SOS jamais parti : pareil, sosRetard seul.
+        allow update: if signedIn()
+          && uid == request.auth.uid
+          && resource.data.get('role', '') == 'tablette'
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['sosRetard'])
+          && sosRetardOk(request.resource.data.sosRetard);
         // Photo de la personne qui a la tablette : choisie par un responsable dans l'app.
         allow update: if isFamilyAdmin(fid)
           && resource.data.role == 'tablette'
@@ -908,41 +899,33 @@ service cloud.firestore {
         // d'origine). Une personne « Stock » ou « Compta » n'a pas à pouvoir les ouvrir (relecture du 21/12).
         allow read: if adminEspace('exploitation');
         allow update: if adminResponsable();
-        // d : l'envoi écrit. Lu une fois (« request.resource.data » à chaque ligne approchait la limite de 1 000 expressions
-        // par écriture : au-delà, la base refuse tout, 31/12).
-        function envoiPermis(d) {
-          return d.keys().hasOnly(['type', 'text', 'image', 'thumb', 'hasMedia', 'audio', 'duration', 'chunks', 'mime', 'replyTo', 'authorUid', 'authorName', 'createdAt', 'seenAt', 'hearts', 'imageUrl', 'videoUrl', 'storagePath', 'photos', 'audioUrl', 'garder', 'legerUrl', 'legerPath'])
-          && (!('garder' in d) || d.garder == false)
+        allow create: if isMember(fid) && abonnementOk(fid)
+          && request.resource.data.keys().hasOnly(['type', 'text', 'image', 'thumb', 'hasMedia', 'audio', 'duration', 'chunks', 'mime', 'replyTo', 'authorUid', 'authorName', 'createdAt', 'seenAt', 'hearts', 'imageUrl', 'videoUrl', 'storagePath', 'photos', 'audioUrl', 'garder', 'legerUrl', 'legerPath'])
+          && (!('garder' in request.resource.data) || request.resource.data.garder == false)
           // Réponse vocale de la tablette : adresse du fichier son dans Storage.
-          && fichierStorage(d.get('audioUrl', null))
+          && (!('audioUrl' in request.resource.data) || (request.resource.data.audioUrl is string && request.resource.data.audioUrl.size() <= 1000 && request.resource.data.audioUrl.matches('https://firebasestorage[.]googleapis[.]com/.*')))
           // Adresses des photos et vidéos : seulement des fichiers Storage (jamais « javascript: »).
-          && fichierStorage(d.get('imageUrl', null))
+          && (!('imageUrl' in request.resource.data) || request.resource.data.imageUrl == null || (request.resource.data.imageUrl is string && request.resource.data.imageUrl.size() <= 1000 && request.resource.data.imageUrl.matches('https://firebasestorage[.]googleapis[.]com/.*')))
           // Copie légère de la photo pour la tablette sur carte SIM (1 280 px, ap42, 19/12) : un fichier Storage aussi.
-          && fichierStorage(d.get('legerUrl', null))
-          && (!('legerPath' in d) || (d.legerPath is string && d.legerPath.size() <= 300))
-          && fichierStorage(d.get('videoUrl', null))
+          && (!('legerUrl' in request.resource.data) || (request.resource.data.legerUrl is string && request.resource.data.legerUrl.size() <= 1000 && request.resource.data.legerUrl.matches('https://firebasestorage[.]googleapis[.]com/.*')))
+          && (!('legerPath' in request.resource.data) || (request.resource.data.legerPath is string && request.resource.data.legerPath.size() <= 300))
+          && (!('videoUrl' in request.resource.data) || request.resource.data.videoUrl == null || (request.resource.data.videoUrl is string && request.resource.data.videoUrl.size() <= 1000 && request.resource.data.videoUrl.matches('https://firebasestorage[.]googleapis[.]com/.*')))
           // Plusieurs photos dans un envoi : 5 au plus.
-          && (!('photos' in d) || photosPermises(d.photos))
-          && apercuPermis(d.get('thumb', null))
-          && apercuPermis(d.image)
-          && d.authorUid == request.auth.uid
-          && prenomDeSaFiche(fid, d.authorName)
-          // Daté par le serveur : un envoi daté de l'an prochain restait le premier chez Mamie.
-          && d.createdAt == request.time
-          && d.type in ['photo', 'message', 'voice', 'video', 'reply']
-          && (!('audio' in d) || d.audio == null || d.audio is string)
-          && d.text is string
-          && d.text.size() <= 2000
+          && (!('photos' in request.resource.data) || (request.resource.data.photos is list && request.resource.data.photos.size() <= 5))
+          && request.resource.data.authorUid == request.auth.uid
+          && request.resource.data.type in ['photo', 'message', 'voice', 'video', 'reply']
+          && (!('audio' in request.resource.data) || request.resource.data.audio == null || request.resource.data.audio is string)
+          && request.resource.data.text is string
+          && request.resource.data.text.size() <= 2000
           // Légende d'une photo ou d'une vidéo : 60 caractères au plus (5 lignes sur la tablette).
-          && (!(d.type in ['photo', 'video']) || d.text.size() <= 60)
-          && d.seenAt == null
-          && d.hearts == 0
+          && (!(request.resource.data.type in ['photo', 'video']) || request.resource.data.text.size() <= 60)
+          && (request.resource.data.image == null || request.resource.data.image is string)
+          && request.resource.data.seenAt == null
+          && request.resource.data.hearts == 0
           // Message écrit (A12, 12/11) : daté par le serveur (le compteur ne compte que les envois du moment), et
           // refusé quand la famille a atteint ses 50 messages du jour (jusqu'à minuit, heure de Paris).
-          && (d.type != 'message'
-            || limiteOuverte(fid, 'bloqueJusqua'));
-        }
-        allow create: if isMember(fid) && abonnementOk(fid) && envoiPermis(request.resource.data);
+          && (request.resource.data.type != 'message'
+            || (request.resource.data.createdAt == request.time && limiteOuverte(fid, 'bloqueJusqua')));
         // La tablette marque « vu » et envoie des bisous.
         // « Vu » et bisou : seule la tablette les pose (Sync.markSeen, heure du serveur), jamais un proche : sinon un proche
         // pouvait faire croire que Mamie a vu un envoi et couper l'alerte « pas vue » (relecture sécurité 23/12).
@@ -959,9 +942,7 @@ service cloud.firestore {
         allow update: if isMember(fid)
           && resource.data.type in ['photo', 'video', 'message']
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['reactions'])
-          && reactionPermise(resource.data.get('reactions', {}), request.resource.data.get('reactions', {}))
-          && (!(request.auth.uid in request.resource.data.get('reactions', {}))
-            || prenomDeSaFiche(fid, request.resource.data.reactions[request.auth.uid].nom));
+          && reactionPermise(resource.data.get('reactions', {}), request.resource.data.get('reactions', {}));
         // Un responsable de la famille, ou l'auteur de l'envoi : personne d'autre (Tanguy 12/11, règles 2, R4).
         // Le nettoyage des plus anciennes photos et vidéos (quota gratuit) se fait depuis le téléphone d'un responsable.
         // L'auteur doit encore être membre : retiré de la famille, un proche n'efface plus ses anciens envois (il ne
@@ -1201,7 +1182,8 @@ service cloud.firestore {
           && request.resource.data.keys().hasOnly(['callerUid', 'callerName', 'calleeUid', 'calleeName', 'state', 'offer', 'answer', 'createdAt', 'endedAt'])
           && request.resource.data.callerUid == request.auth.uid
           // Le prénom affiché chez Mamie est celui de la fiche. La tablette, elle, appelle sous le nom de la personne.
-          && prenomDeSaFiche(fid, request.resource.data.callerName)
+          && (get(memberPath(fid)).data.get('role', '') == 'tablette'
+            || request.resource.data.callerName == get(memberPath(fid)).data.name)
           && request.resource.data.state == 'ringing'
           && (!(request.resource.data.get('calleeName', null) in ['SOS', 'SOS 2'])
             || get(memberPath(fid)).data.get('role', '') == 'tablette');

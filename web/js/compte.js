@@ -338,7 +338,8 @@ export async function acceptInvitation(invitation, name) {
       uid: user.uid, email, status: 'active',
     });
     tx.delete(doc(db, 'families', invitation.fid, 'invitations', email));
-  }, { repere: fiche });
+    // Une simple demande encore en attente n'est pas une entrée : l'échec est dit, au lieu d'ouvrir une famille fermée.
+  }, { repere: fiche, fait: (d) => d.exists() && d.data().status !== 'pending' });
 }
 
 // ---------- Côté responsable ----------

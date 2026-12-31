@@ -49,7 +49,8 @@ async function verifierLargeur(t, ecran) {
 const visible = (t, selecteur) => t.page.locator(selecteur).filter({ visible: true });
 
 /** Touche le bouton « OK », « Supprimer »… d'une fenêtre de l'app (ui.js). */
-async function repondre(t, libelle, { fait: titre = null } = {}) {
+// `suite` : ce bouton ouvre une autre fenêtre (une deuxième question), que l'essai attend lui-même.
+async function repondre(t, libelle, { fait: titre = null, suite = false } = {}) {
   const bouton = t.page.locator('.dialog-back:not(.closing) .dialog button', { hasText: libelle }).first();
   await bouton.waitFor();
   // La fenêtre ignore un toucher à moins de 0,5 s et 40 px de celui qui l'a ouverte (double appui, ui.js DOUBLE_MS) :
@@ -58,6 +59,7 @@ async function repondre(t, libelle, { fait: titre = null } = {}) {
   // précédent (noté par le banc, NOTER_TOUCHERS). S'il ne fait rien, l'essai reste rouge.
   await t.page.waitForFunction(() => performance.now() - (window.__dernierToucher ?? -Infinity) >= 520, null, { timeout: 2000 });
   await bouton.click();
+  if (suite) return;
   if (titre) { await fait(t, titre); return; }
   // Fermée, ou l'action est en route dans la fenêtre, ou sa réponse y est (29/12).
   await t.page.waitForFunction(() => {
@@ -80,6 +82,9 @@ async function rate(t, motif) {
 async function fait(t, titre) {
   await t.page.locator('.dialog-back:not(.closing) .dialog-fait .dialog-title', { hasText: titre }).waitFor({ timeout: 15_000 });
   assert.strictEqual(await t.page.locator('.dialog-back:not(.closing) .dialog-fait button:visible:not(.dialog-croix)').count(), 1, 'un seul bouton');
+  // La fenêtre ignore un toucher dans la demi-seconde où elle change (ui.js, nouveauxDepuis) : le code part maintenant tout
+  // seul, sans toucher juste avant (31/12). Comme une main : on lit, puis on touche.
+  await t.page.waitForTimeout(550);
   await repondre(t, 'OK');
 }
 
@@ -411,8 +416,7 @@ async function etapeCode(t, mode = 'taper', avant = null) {
   if (venue !== 'etape') return false;
   if (mode === 'plus-tard') {
     // « Je le ferai plus tard » ne vient qu'après un code faux ou un renvoi (29/12).
-    await t.page.fill('#moi-code', '000000');
-    await t.page.click('#moi-code-valider');
+    await t.page.fill('#moi-code', '000000'); // part tout seul au 6e chiffre (31/12)
     await t.page.click('#moi-code-plus-tard');
   } else {
     const tel = await t.page.locator('#moi-tel-numero').innerText();
@@ -424,8 +428,7 @@ async function etapeCode(t, mode = 'taper', avant = null) {
       if (!code && await t.page.locator('#view-moi-tel').isHidden()) return false;
       if (!code && Date.now() - debut > 15_000) throw new Error(`Base : SMS vers ${tel}`);
     }
-    await t.page.fill('#moi-code', code);
-    await t.page.click('#moi-code-valider');
+    await t.page.fill('#moi-code', code); // part tout seul au 6e chiffre (31/12)
   }
   await vue.waitFor({ state: 'hidden', timeout: 20_000 }).catch(async (e) => {
     throw new Error(`Étape du code restée ouverte : « ${await t.page.locator('#moi-code-error').innerText().catch(() => '')} »`);
@@ -633,13 +636,11 @@ async function verifierNumero(t, fid, email) {
   await fenetre.waitFor({ timeout: 5_000 }).catch(() => {});
   if (await fenetre.count()) {
     await t.page.fill('#fen-code', code);
-    await fenetre.locator('button', { hasText: 'Valider' }).click();
     await fait(t, 'Numéro vérifié');
   } else {
     // Carte « Tapez le code reçu par SMS » de l'accueil : son toucher rouvre la fenêtre du code (23/12).
     await ouvrirCarte(t, '#tel-encart');
     await t.page.fill('#fen-code', code);
-    await fenetre.locator('button', { hasText: 'Valider' }).click();
     await fait(t, 'Numéro vérifié');
   }
   await attendreBase(async () => !!(await lire(`families/${fid}/members/${membre.id}`)).telephoneVerifieLe, 'numéro vérifié');
@@ -649,7 +650,7 @@ async function verifierNumero(t, fid, email) {
 
 /**
  * Fenêtre « Tapez le code reçu par SMS » ouverte (après Profil ou la tuile « Appeler ») : le code du SMS simulé est
- * tapé, puis « Valider » ; attend le numéro confirmé sur la fiche.
+ * tapé et part tout seul ; attend le numéro confirmé sur la fiche.
  */
 async function taperCodeFenetre(t, fid, uid) {
   const depuis = performance.timeOrigin + performance.now() - 5_000; // heure vraie (voir etapeCode)
@@ -657,8 +658,7 @@ async function taperCodeFenetre(t, fid, uid) {
   await fenetre.waitFor();
   const m = await attendreBase(async () => { const x = await lire(`families/${fid}/members/${uid}`); return x.telephoneAVerifier && x; }, 'numéro à vérifier');
   const code = await codeEnvoye(m.telephoneAVerifier, depuis);
-  await t.page.fill('#fen-code', code);
-  await fenetre.locator('button', { hasText: 'Valider' }).click();
+  await t.page.fill('#fen-code', code); // part tout seul au 6e chiffre (31/12)
   await fait(t, 'Numéro vérifié');
   await attendreBase(async () => { const x = await lire(`families/${fid}/members/${uid}`); return !!x.telephone && !x.telephoneAVerifier; }, 'numéro confirmé');
 }

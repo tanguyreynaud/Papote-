@@ -248,7 +248,7 @@ test('E-mail d\'invitation : le bouton connecte et fait entrer une seule fois ; 
   await g.toucherLeLien(autre.page, lien);
   await g.attendreVue(autre, 'view-login');
   banc.tolerer(autre, /FirebaseError|auth\/|status of 400|INVALID_OOB_CODE|EXPIRED/i);
-  assert.strictEqual(await autre.page.locator('#login-error').innerText(), "Ce lien a déjà servi ou est trop ancien (chaque lien ne marche qu'une fois). Touchez « Recevoir le lien » : un nouveau part tout de suite.");
+  assert.strictEqual(await autre.page.locator('#login-error').innerText(), "Ce lien ne marche plus. Touchez « Recevoir le lien » pour en recevoir un nouveau.");
   assert.strictEqual(await autre.page.locator('#login-phrase').innerText(), 'Julie vous invite dans la famille de Mamie Emma.');
   assert.strictEqual(await autre.page.inputValue('#login-email'), 'lea@exemple.fr', 'le nouveau lien ne peut partir qu\'à l\'adresse invitée');
   assert.strictEqual(new URL(autre.page.url()).search, '');
@@ -367,4 +367,20 @@ test('Invitation : les photos de la famille dans l\'enveloppe pour l\'adresse in
   await g.attendreVue(max, 'view-join');
   await max.page.locator('#view-join .pp-tirage').first().waitFor();
   assert.ok((await images(max, 'view-join')).every((x) => x.startsWith('/scenes/')), 'rien de la famille sur un simple lien');
+});
+
+test('Invité par e-mail, sans autre famille : « Plus tard » puis la flèche ramènent à l\'invitation', async () => {
+  const julie = await banc.telephone('Julie');
+  await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie', nom: 'Mamie Emma' });
+  const fid = await julie.page.evaluate(() => localStorage.getItem('papote.fid'));
+  await banc.s.db.doc(`families/${fid}/invitations/lea@exemple.fr`).set({ email: 'lea@exemple.fr', fid, familyName: 'Mamie Emma', invitedBy: 'Julie', createdAt: banc.s.Timestamp.now() });
+  const lea = await banc.telephone('Lea');
+  await g.inscrire(lea, 'lea@exemple.fr', 'Léa');
+  await g.attendreVue(lea, 'view-invited');
+  await lea.page.click('#btn-skip-invites');
+  await g.attendreVue(lea, 'view-join');
+  await lea.page.click('#btn-join-back');
+  await g.attendreVue(lea, 'view-invited');
+  await lea.page.click('#invited-rejoindre');
+  await g.attendreVue(lea, 'view-home');
 });

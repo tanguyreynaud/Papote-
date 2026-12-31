@@ -96,13 +96,28 @@ test('Accueil : proche sans numéro : « Appeler » ouvre la fenêtre du numéro
   assert.match(await fenetre.locator('button', { hasText: 'Renvoyer' }).innerText(), /^Renvoyer \(\d+ s\)$/);
   assert.strictEqual(await fenetre.locator('button', { hasText: 'Plus tard' }).count(), 0);
   const code = await g.codeEnvoye('0611223344');
-  await julie.page.fill('#fen-code', '000000' === code ? '111111' : '000000');
-  await fenetre.locator('button', { hasText: 'Valider' }).click();
+  await julie.page.fill('#fen-code', '000000' === code ? '111111' : '000000'); // part tout seul au 6e chiffre
   await julie.page.locator('#fen-code + .error:not([hidden])').waitFor();
   await julie.page.fill('#fen-code', code);
-  await fenetre.locator('button', { hasText: 'Valider' }).click();
   await g.fait(julie, 'Numéro vérifié');
   await julie.page.waitForFunction(() => document.querySelector('#tile-phone').getAttribute('href') === 'tel:0698765432');
   assert.strictEqual((await fiche.ref.get()).get('telephone'), '06 11 22 33 44');
   assert.ok(await julie.page.locator('#tile-phone .tile-note').isHidden());
+});
+
+test('Accueil sans réseau : pas de « Mise à jour… » sous « Pas de connexion », la pastille passe au gris', async () => {
+  const julie = await banc.telephone('Julie');
+  const { fid, tab } = await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie' });
+  const fiche = banc.s.db.doc(`families/${fid}/members/${tab.tabletUid}`);
+  // Dernier signe d'il y a quatre heures : au-delà de ce que tolère l'accueil, jour et nuit.
+  await fiche.update({ battery: { level: 60, charging: true }, lastOnline: banc.s.Timestamp.fromMillis(Date.now() - 4 * 3600_000) });
+  await julie.page.locator('#activity', { hasText: 'La tablette ne répond plus' }).waitFor();
+  assert.ok(await julie.page.locator('#tablet-chip.off').isVisible());
+  await g.reseau(julie, true);
+  await julie.page.locator('#hors-ligne-bandeau').waitFor({ state: 'visible' });
+  // La copie du téléphone n'est plus confirmée par le serveur : on ne sait pas, on ne le dit pas deux fois.
+  await julie.page.locator('#tablet-chip.pas-sure').waitFor({ timeout: 60_000 });
+  assert.ok(await julie.page.locator('#activity').isHidden());
+  await g.reseau(julie, false);
+  await julie.page.locator('#activity', { hasText: 'La tablette ne répond plus' }).waitFor({ timeout: 30_000 });
 });

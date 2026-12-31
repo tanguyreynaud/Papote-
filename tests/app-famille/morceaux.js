@@ -33,12 +33,13 @@ const MORCEAUX = [
     'alerte-pas-vue.test.js', 'badges.test.js', 'chat-aller.test.js', 'clavier-bas.test.js',
     'debordement.test.js', 'installation.test.js', 'largeur.test.js', 'mauvais-jours.test.js',
     'mes-informations.test.js', 'retour-balayage.test.js', 'wifi.test.js',
-    'changer-famille-propre.test.js', // 31/12 (rien de commencé ne passe d'une famille à l'autre)
     'admin-panne-annulee.test.js', // 10/12 (lot v)
     'appels-sim-cloche.test.js', // 18/12 (appels SIM dans la cloche)
     'visionneuse-total.test.js', // 18/12 (vrai total de la visionneuse)
     'mise-a-jour.test.js', // 19/12 (mise à jour toute seule au retour à l'écran, ~30 s)
     'bucket-oublie.test.js', // 19/12 (réglage gardé sans bucket : relu)
+    'appel-coupe.test.js', // 31/12 (appel coupé : « Rappeler » ; pas de réseau)
+    'messages-ecran.test.js', 'photos-envoi-clair.test.js', // 31/12 (une passe par écran)
     'appel-sombre.test.js', // 25/12 (écrans d'appel en mode sombre)
   ],
   [
@@ -52,6 +53,7 @@ const MORCEAUX = [
     'admin-materiel-retouche.test.js', // 24/12 (« Matériel reçu » retouché après une carte refusée)
   ],
   [
+    'videos-ecran.test.js', // 31/12 (une passe par écran)
     'sos-fin.test.js', 'messages-preuve.test.js', 'autorisations.test.js', 'boite-noire.test.js', 'premier-contact.test.js',
     'resiliation-responsables.test.js', 'resiliation.test.js',
     'photos-multiples.test.js', 'renvoi.test.js', 'reseau-parcours.test.js', 'boite-noire-touchers.test.js',
@@ -107,13 +109,14 @@ const MORCEAUX = [
   // les derniers de chaque morceau y passent.
   [
     'sos.test.js',
+    'listes-reessayer.test.js', // 31/12 (cinq lignes par liste, « Réessayer » partout)
+    'reseau-muet.test.js', // 31/12 (3e passe : pas chargé n'est jamais dit vide, chaque « Réessayer » en vrai)
     'visionneuse-bout.test.js',
-    'acces.test.js', 'noms-entiers.test.js',
+    'acces.test.js',
     'badge-stockage.test.js',
     'vie-client.test.js', 'offre-box.test.js',
-    'notifs-historique.test.js',
+    'notifs-historique.test.js', 'cloche-passe.test.js',
     'suite-defilement.test.js',
-    'lancement-sans-reseau.test.js', // 26/12 (ouverte sans internet, VPN allumé, ~2 min)
     'premiere-visite.test.js',
     'arrivee-pause.test.js', // 30/12 (arrivée dans une famille en pause ; tablette sortie de la famille)
     'vieux-safari.test.js',
@@ -124,10 +127,9 @@ const MORCEAUX = [
     'messages-surs.test.js',
     'admin-racheter.test.js', // 28/12 (« Racheter » sur chaque article du stock)
     'admin-commande-en-retard.test.js', // 29/12 (« Commande … toujours pas reçue »)
-    'perdue-volee.test.js', 'admin-rentabilite.test.js', 'admin-taches.test.js', 'prevenir-familles.test.js', // 29/12 (tablette perdue ou volée, 200 €)
+    'perdue-volee.test.js', 'admin-rentabilite.test.js', // 29/12 (tablette perdue ou volée, 200 €)
     'code-promo-gratuit.test.js', // 30/12 (code promo tout gratuit dans l'appli)
     'admin-paiement-verifier.test.js', // 30/12 (paiement à vérifier avant l'envoi)
-    'admin-paiement-conteste.test.js', // 30/12 (paiement contesté à la banque)
   ],
 ];
 

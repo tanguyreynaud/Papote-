@@ -73,7 +73,8 @@ test('« Voir les plus anciennes » : tout l\'historique, dans l\'ordre, sans to
   // Sans réseau, arrivé en bas : un mot, la liste reste, le bouton aussi (un seul essai, pas en boucle).
   await g.reseau(julie, true);
   await p.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
-  await g.toast(julie, 'Pas de connexion');
+  await g.toast(julie, 'Les plus anciennes n\'ont pas pu être chargées');
+  assert.strictEqual(await p.locator('#notifs-plus').innerText(), 'Réessayer');
   await photo(julie, 'apres-bas-de-liste');
   assert.strictEqual((await lignes(julie)).length, 50);
   assert.strictEqual(await p.locator('#notifs-plus').isEnabled(), true);

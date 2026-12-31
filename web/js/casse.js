@@ -216,13 +216,11 @@ const GESTES = {
 
 // Bloc « Casse » de la page commande, ou null. fini(texte) : annonce en haut de la page, puis relecture.
 export function blocCasse(c, fini) {
-  // Colis reçu mais élément manquant pas payé (24/12) : la casse se facture aussi.
-  const rendue = c.restitution && (c.restitution.statut === 'rendue' || (c.restitution.statut === 'echec' && c.restitution.recueLe));
+  const rendue = c.restitution && c.restitution.statut === 'rendue';
   const k = c.casse;
   if (c.offerte || (!rendue && !k)) return null;
   const nouvelle = !k || k.statut === 'annulee';
-  // Code promo à 100 % pour toujours : rien n'est jamais facturé, comme une commande offerte.
-  if (nouvelle && (!rendue || c.materielOffert)) return null;
+  if (nouvelle && !rendue) return null;
   const carte = h('div', { class: 'card bloc-casse no-print' });
   if (nouvelle) {
     const ouvrir = h('button', { type: 'button', class: 'secondary small-btn' }, 'Facturer la casse');

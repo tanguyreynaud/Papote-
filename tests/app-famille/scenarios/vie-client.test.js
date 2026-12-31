@@ -127,7 +127,7 @@ test('annuler dans les 30 jours : « Garder Papote » à côté, puis « Je renv
   assert.deepStrictEqual((await fenetre.getByRole('button').allInnerTexts()).filter((x) => x.trim()).sort(), ['Annuler ma commande', 'Garder Papote', 'Mamie Emma nous a quittés']);
   await capture(marie, 'annuler-la-commande');
   await g.repondre(marie, 'Annuler ma commande');
-  await p.locator('.dialog-back:not(.closing)', { hasText: 'imprimez le bon de retour' }).waitFor({ timeout: 15_000 });
+  await p.locator('.dialog-back:not(.closing)', { hasText: 'Je renvoie la tablette' }).waitFor({ timeout: 15_000 });
   await capture(marie, 'commande-annulee');
   await g.repondre(marie, 'OK');
   await g.attendreVue(marie, 'view-profile');

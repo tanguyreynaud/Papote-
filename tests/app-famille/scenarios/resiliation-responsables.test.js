@@ -74,7 +74,7 @@ test('Un responsable qui ne paie pas voit et utilise « Résilier l\'abonnement 
   const versStripe = [];
   paul.page.on('request', (r) => { if (r.url().startsWith('https://billing.stripe.test/')) versStripe.push(r.url()); });
   await paul.page.click('#btn-portail-page');
-  assert.match(await g.texteFenetre(paul), /Julie paie l'abonnement : seule cette personne peut ouvrir la page de paiement.*« Payer à la place »/);
+  assert.match(await g.texteFenetre(paul), /Julie paie l'abonnement\.\s+Seule cette personne peut ouvrir la page de paiement.*« Payer à la place »/);
   await g.repondre(paul, 'OK');
   assert.strictEqual(g.nbAppels('portailClient'), 0, 'aucune demande au serveur');
   assert.deepStrictEqual(versStripe, [], 'aucune page Stripe');

@@ -50,7 +50,6 @@ const ESPACE_LIEN = { commande: 'exploitation', client: 'exploitation', clients:
   tablette: 'stock', stock: 'stock', sim: 'stock', accessoire: 'stock', inventaire: 'stock', envois: 'stock', colis: 'stock', depense: 'compta', compta: 'compta', services: 'compta', service: 'compta', nouveau: 'compta' };
 export function tachePermise(lien, sorte, texte = '') {
   if (droits.responsable) return true;
-  if (/^#clients\/prevenir/.test(lien)) return false; // écrit à toutes les familles : responsables seulement
   if (sorte === 'envoi' || /^#envois/.test(lien) || /\b(colis|étiquette|à envoyer)\b/i.test(texte)) return aEspace('stock');
   const espace = ESPACE_LIEN[(String(lien || '').match(/^#([a-z]+)/) || [])[1]];
   return espace ? aEspace(espace) : false; // « Fonctionnement » : réglages, tâches de la nuit, service d'envoi

@@ -13,8 +13,8 @@ test('prix du mois : 19,90 € sur la box, 29,90 € avec la carte SIM ou sans f
 });
 
 test('carte « Abonnement » : le libellé suit la formule', () => {
-  assert.equal(libelleFormule('wifi'), 'Sur la box de la maison, 19,90 € par mois');
-  assert.equal(libelleFormule('sim'), 'Tout compris, 29,90 € par mois');
+  assert.equal(libelleFormule('wifi'), '19,90 € par mois, sur la box');
+  assert.equal(libelleFormule('sim'), '29,90 € par mois, tout compris');
 });
 
 test('« Reprendre » : la question annonce le prix de la formule de la famille', () => {

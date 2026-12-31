@@ -6,10 +6,8 @@ import './retour.js';
 import './clavier.js';
 import { pasInstallee } from './colis.js';
 import { habillerLesListes } from './listes.js';
-import { rangerTableau } from './tableaux.js';
-import { garderLesNomsEntiers } from './ui.js';
 import { reseauConseille, BLOCAGES_SIM, blocagesFaits, CASE_HORS_FORFAIT, horsForfaitBloque } from './sim.js';
-import { demander, saisir, prevenir, menuPoints, patienter, annoncer, boutonCharge, ligneModifiable, faitEnGras, proposerAnnuler, modifierCarte } from './dialogue.js';
+import { demander, saisir, prevenir, menuPoints, patienter, annoncer, boutonCharge, ligneModifiable, faitEnGras, proposerAnnuler } from './dialogue.js';
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-app.js';
 import {
   getAuth, GoogleAuthProvider, signInWithPopup, signInWithCustomToken, onAuthStateChanged, signOut,
@@ -36,7 +34,6 @@ import { blocImpaye, estImpaye } from './impaye.js';
 const noterGeste = (fid, geste, extra = {}) => appeler('gestionHistorique', { fid, geste, ...extra }).catch(() => null);
 
 // Listes, dates et mois au style Papote, comme dans l'app (listes.js).
-garderLesNomsEntiers();
 habillerLesListes();
 
 // Version en ligne, écrite à la publication : « Version du 02/11 à 21 h 05 · d1e42b0 » (rien si absente).
@@ -126,10 +123,7 @@ $('btn-signout').addEventListener('click', async () => {
   if (!$('btn-notif-couper').hidden) {
     await Promise.race([import('./notif-admin.js').then((n) => n.couperNotif(appeler)), new Promise((ok) => setTimeout(ok, 4000))]).catch(() => {});
   }
-  await signOut(auth);
-  // Rien des clients ne reste en mémoire ni dans la page cachée, même si une relecture était en route.
-  try { sessionStorage.removeItem('papote-admin-donnees'); } catch (e) { /* privé */ }
-  location.reload();
+  signOut(auth);
 });
 // Plus de bouton « Actualiser » : les données se relisent après chaque action, quand on revient sur l'onglet après
 // plus de 15 secondes ailleurs, et toutes les 2 minutes quand la page est à l'écran (gestion.js), sans rien montrer.
@@ -1609,13 +1603,11 @@ function carteFamille(f) {
     el('span', `badge ${s.cls === 'on' ? 'ok' : s.cls === 'off' ? 'ko' : 'neutre'}`, s.label),
     el('span', `badge ${['impaye', 'suspendu'].includes(abo) ? 'ko' : ['actif', 'offert'].includes(abo) ? 'info' : 'neutre'}`, `Abonnement : ${(ABONNEMENT_FAMILLE[abo] || 'Aucun').toLowerCase()}`),
     el('span', 'espace'), place);
-  // Ce qu'on regarde d'abord, en grand (fiche en gros, 30/12) : la tablette sert-elle, la famille envoie-t-elle.
-  const chiffre = (valeur, texte) => { const t = el('div', 'fg-chiffre'); t.append(el('b', null, String(valeur)), el('span', null, texte)); return t; };
-  const tuiles = el('div', 'fg-chiffres');
-  // « il y a 7 h » : « 7 h » en grand, « depuis… » dessous (le chiffre tient sur un téléphone).
-  const depuis = (texte, quoi) => (/^il y a /.test(texte) ? [texte.replace(/^il y a /, ''), `depuis ${quoi}`] : texte === 'jamais' ? ['—', `aucun ${quoi.replace(/^le dernier /, '')}`] : [texte, quoi]);
-  tuiles.append(chiffre(...depuis(f.hasTablet ? ago(f.active) : '–', 'le dernier usage')), chiffre(...depuis(ago(f.lastPost), 'le dernier envoi')),
-    chiffre(f.people ?? '–', f.people === 1 ? 'proche' : 'proches'));
+  // Ce qu'on regarde d'abord : la tablette sert-elle, la famille envoie-t-elle.
+  const tuile = (valeur, texte) => { const t = el('div', 'stat'); t.append(el('span', null, String(valeur)), el('p', null, texte)); return t; };
+  const tuiles = el('div', 'tuiles');
+  tuiles.append(tuile(f.hasTablet ? ago(f.active) : '–', 'tablette utilisée'), tuile(ago(f.lastPost), 'dernier envoi'),
+    tuile(f.people ?? '–', 'proches'), tuile(f.posts ?? '–', 'photos et messages'));
   // Impayé (30/11) : dit sous le nom, avec qui appeler. « Arrêter l'abonnement » se fait sur la commande.
   const placeImpaye = el('div');
   placeImpaye.hidden = true;
@@ -1629,14 +1621,14 @@ function carteFamille(f) {
       const bloc = blocImpaye({ statut: abo, graceJusqua: g.graceJusqua, suspenduLe: g.suspenduLe || (abo === 'suspendu' ? g.majLe : null), resiliationLe: g.resiliationLe,
         payeur: c.nom, telephone: c.telephone, email: c.email,
         stripe: c.stripeCustomerId ? `https://dashboard.stripe.com/customers/${encodeURIComponent(c.stripeCustomerId)}` : null });
-      // Page de l'admin, dans le même onglet : un bouton qui va à la commande, pas un lien d'alerte (regard neuf 31/12).
-      if (c.id) bloc.querySelector('.boutons-impaye')?.append(Object.assign(document.createElement('button'), { type: 'button', className: 'secondary small-btn', textContent: 'Ouvrir la commande', onclick: () => { location.hash = `#commande/${encodeURIComponent(c.id)}`; } }));
+      if (c.id) bloc.querySelector('.boutons-impaye')?.append(lienOnglet(`#commande/${encodeURIComponent(c.id)}`, 'Ouvrir la commande', 'secondary small-btn'));
       placeImpaye.replaceChildren(bloc);
       placeImpaye.hidden = false;
     });
+  const dl = el('dl', 'fiche kv');
   // Le nom se corrige au crayon, comme sur les pages tablette et carte SIM.
   // Le nom se voit chez tous les proches : un « Changer » avant, « Annuler » après (Tanguy 09/12).
-  const ligneNom = ligneModifiable('Nom', f.name, { valeur: f.name,
+  dl.append(...ligneModifiable('Nom', f.name, { valeur: f.name,
     confirmer: (v) => `Renommer la famille « ${f.name} » en « ${String(v).trim()} » ?\n\nLe nouveau nom s'affiche chez tous ses proches.`,
     enregistrer: async (v) => {
     const nom = v.trim();
@@ -1656,14 +1648,15 @@ function carteFamille(f) {
       prevenir(`Ce n'est pas enregistré.\n\n${messageErreur(err)}`);
       return false;
     }
-  } });
-  const infos = [
+  } }));
+  for (const [k, v] of [
     ['Code de la famille', f.code ? `${f.code.slice(0, 4)}-${f.code.slice(4)}` : '–'],
     ['Version de Papote', f.version || '–'],
-    ['Créée le', toDate(f.createdAt) ? toDate(f.createdAt).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' }).replace(/(^| )1 /, '$11er ') : '–'],
-  ];
+    ['Créée', toDate(f.createdAt) ? toDate(f.createdAt).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' }) : '–'],
+  ]) dl.append(el('dt', null, k), el('dd', null, v));
   // Luminosité : touchée, la ligne ouvre la liste de 40 à 100 %. La tablette la prend tout de suite (rev).
   const lumActuelle = Number.isInteger(f.luminosite) && f.luminosite >= 40 && f.luminosite <= 100 ? f.luminosite : null;
+  const placeLum = dl.querySelectorAll('dt')[3] || null;
   const ligneLum = ligneModifiable('Luminosité de jour', luminositeTexte(f.luminosite), {
     valeur: String(lumActuelle ?? 70),
     titreListe: 'Luminosité de la tablette le jour',
@@ -1688,21 +1681,8 @@ function carteFamille(f) {
         return false;
       }
     } });
-  infos.push(['Luminosité de jour', luminositeTexte(f.luminosite)], ['Photos et messages', String(f.posts ?? '–')]);
-  const dl = el('div', 'fg-lignes');
-  for (const [k, v] of infos.filter(([, x]) => x && x !== '–')) {
-    const l = el('div', 'fg-ligne');
-    l.append(el('span', 'fg-libelle', k), el('b', 'fg-valeur', v));
-    dl.append(l);
-  }
-  const boutons = el('div', 'fg-boutons no-print');
-  const modifier = el('button', 'secondary fg-bouton', 'Modifier');
-  modifier.type = 'button';
-  modifier.dataset.modifierFamille = '';
-  modifier.addEventListener('click', () => modifierCarte(`Modifier ${f.name}`, [ligneNom[1], ligneLum[1]]));
-  boutons.append(modifier);
-  // Commande, client et tablette (remplis par gestion.js, remplirLiensFamille) juste sous les chiffres.
-  tete.append(titre, placeImpaye, tuiles, ...($('famille-liens') ? [$('famille-liens')] : []), dl, boutons);
+  if (placeLum) dl.insertBefore(ligneLum[0], placeLum), dl.insertBefore(ligneLum[1], placeLum); else dl.append(...ligneLum);
+  tete.append(titre, placeImpaye, tuiles, dl);
 
   // Membres affichés d'office, avec les demandes « veut rejoindre » en tête.
   const membres = el('li', 'card');
@@ -1832,7 +1812,6 @@ function render() {
     : `<tr><td class="vide premier" colspan="${tete.length}"><strong>Aucune famille pour l'instant.</strong></td></tr>`;
   table.classList.toggle('sans-ligne', !families.length);
   table.replaceChildren(thead, tbody);
-  rangerTableau(table);
   ficheFamille = familleDeLAdresse();
   const ouverte = families.find((f) => f.id === ficheFamille);
   $('familles-liste').hidden = !!ouverte;

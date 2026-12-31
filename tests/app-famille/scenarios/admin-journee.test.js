@@ -266,12 +266,7 @@ test('admin, l\'après-midi : abonnement fini, la tablette revient complète («
 
   const t = await ouvrirAdmin('ordinateur');
   const p = t.page;
-  // « À faire » : la ligne ouvre la tablette, son bouton mène à la commande où se coche le retour. 5 lignes au plus
-  // (Tanguy 31/12) : « Tout », puis « Voir les autres ».
-  await aFaire(t);
-  if (await p.locator('#filtres-taches:visible').count()) await p.locator('#filtres-taches button', { hasText: 'Tout' }).click();
-  const suite = p.locator('#a-faire .voir-plus button');
-  if (await suite.count()) await suite.click();
+  // « À faire » : la ligne ouvre la tablette, son bouton mène à la commande où se coche le retour.
   assert.match(await aFaire(t), /Tablette T-\d+ à récupérer chez Paul Martin/);
   await p.locator('#a-faire a', { hasText: 'à récupérer' }).click();
   await p.getByRole('button', { name: /Tablette revenue/ }).click();

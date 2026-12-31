@@ -227,6 +227,7 @@ test('Invitation par e-mail : « Inviter cette personne ? » avant l\'envoi, « 
     await renvoyer();
   }
   assert.match(await g.texteFenetre(julie), /Renvoyer l’e-mail d’invitation \?/);
+  assert.ok((await g.texteFenetre(julie)).includes(adresse), 'la fenêtre dit à qui part l\'e-mail');
   await g.repondre(julie, 'Annuler');
   assert.strictEqual(g.dernierMail(adresse), premier, 'rien n\'est parti');
   await renvoyer();

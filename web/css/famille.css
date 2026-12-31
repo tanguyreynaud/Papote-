@@ -1985,10 +1985,8 @@ a { text-decoration: none; }
 @keyframes sq-respire { 50% { opacity: .45; } }
 #view-abonnement .abo-sortie { margin-left: 4px; }
 #view-abonnement .abo-sortie-info { margin: 18px 4px 0; }
-/* Le QR code de retour (Tanguy, 29/12) : dans sa fenêtre, aussi large qu'elle, sur fond blanc pour le scanner du point relais. */
-.dialog-qr-retour { text-align: center; }
-.dialog-qr-retour .dialog-ecran { display: block; width: min(100%, 48vh); margin: 0 auto 12px; background: #fff; border-radius: 12px; }
-.dialog-qr-retour > p { margin-bottom: 14px; font-size: 16px; }
+.retour-qr { margin: 4px 0 8px; text-align: center; }
+.retour-qr img { display: block; width: 100%; max-width: 320px; margin: 0 auto 8px; background: #fff; border-radius: 8px; }
 
 /* Accessibilité (30/10) : un lien dans une phrase se voit autrement que par sa couleur. */
 .activity a, .card p a { text-decoration: underline; text-underline-offset: 3px; }
@@ -2308,6 +2306,7 @@ details.card.rg > p:last-child { margin-bottom: 16px; }
 .empty.vide { padding: 18vh 32px 0; }
 .empty.vide[hidden] { display: none; }
 .vide-icone { display: inline-flex; align-items: center; justify-content: center; width: 76px; height: 76px; margin-bottom: 16px; border-radius: 24px; color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, transparent); }
+.vide-icone[hidden] { display: none; }
 .vide-icone svg { width: 36px; height: 36px; }
 .empty.vide p { margin: 0; font-size: 16px; }
 /* Premier chargement lent : seulement l'icône et « Chargement… », pas « Touchez + ». */
@@ -2627,8 +2626,7 @@ details.card.rg > p:last-child { margin-bottom: 16px; }
    tiennent ; sinon celui qui renonce (« Annuler ») cède de la place au mot long (« Rendre responsable »). */
 .dialog-buttons:not(.stack) { grid-auto-columns: minmax(max-content, 1fr); }
 .dialog-buttons:not(.stack) button { white-space: nowrap; }
-.sans-coupure, mot-entier { white-space: nowrap; }
-@media (max-width: 300px) { mot-entier { white-space: normal; } }
+.sans-coupure { white-space: nowrap; }
 /* Le bouton qui a la main : le même anneau indigo partout (avant, l'anneau noir du navigateur sur les fenêtres
    ouvertes sans toucher : « Voulez-vous quitter ? », « Abonnement activé »). */
 .sheet-head h2:focus { outline: none; }
@@ -2646,11 +2644,11 @@ button:focus-visible, a:focus-visible, summary:focus-visible, select:focus-visib
 .sheet[hidden] .sheet-body { transform: translateY(40px); opacity: 0; }
 details.rg[open] > :not(summary), .faq details[open] > :not(summary) { animation: fade-in .2s ease-out; }
 /* Onglets Rappels / Anniversaires : la liste de l'onglet choisi arrive en fondu, pas d'un coup (balayage fluide, 22/12). */
-#view-agenda :is(#reminders, #reminders-empty, #add-reminder, #anniv-soi-vide, #birthdays, #birthdays-empty, #add-birthday):not([hidden]) { animation: fade-in .18s ease-out; }
+#view-agenda :is(#reminders, #reminders-empty, #agenda-rate, #add-reminder, #anniv-soi-vide, #birthdays, #birthdays-empty, #add-birthday):not([hidden]) { animation: fade-in .18s ease-out; }
 @media (prefers-reduced-motion: reduce) {
   .toast, .sheet, .sheet-body { transition: none; }
   details.rg[open] > :not(summary), .faq details[open] > :not(summary) { animation: none; }
-  #view-agenda :is(#reminders, #reminders-empty, #add-reminder, #anniv-soi-vide, #birthdays, #birthdays-empty, #add-birthday) { animation: none; }
+  #view-agenda :is(#reminders, #reminders-empty, #agenda-rate, #add-reminder, #anniv-soi-vide, #birthdays, #birthdays-empty, #add-birthday) { animation: none; }
 }
 
 /* Lot 1 validé par Tanguy le 23/11 : croix des petits menus, date des envois sur une ligne */
@@ -2876,7 +2874,8 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 .tiles.serre .tile { min-width: 0; flex-direction: column; align-items: flex-start; justify-content: flex-start; gap: 6px; overflow-wrap: anywhere; }
 .tiles.serre .tile-icon { width: 34px; height: 34px; padding: 5px; border-radius: 11px; }
 /* Barre du bas et choix en haut des Réglages : parts égales, le mot ne pousse plus rien hors de l'écran. */
-@media (max-width: 300px) { :root .nav-item { min-width: 0; overflow-wrap: anywhere; } }
+/* Affichage agrandi (page de 277 px) : « Réglages » se coupait en « Réglage / s » (relevé le 24/12). */
+@media (max-width: 300px) { :root .nav-item { min-width: 0; overflow-wrap: anywhere; padding-inline: 0; font-size: min(13.5px, 4.7vw); } }
 /* « La tablette / La famille / Mon profil » : côte à côte tant qu'ils tiennent, sinon l'un sous l'autre (ils se chevauchaient). */
 @media (max-width: 300px) { :root .segmented { flex-wrap: wrap; } }
 @media (max-width: 300px) { :root .seg { flex: 1 1 auto; } }
@@ -3158,7 +3157,7 @@ body:has(#call:not([hidden])) #hors-ligne-bandeau { display: none; }
 
 /* Abonnement arrêté : ce qui part vers la tablette reste à sa place, grisé ; le toucher dit pourquoi (ARRETE_GRIS dans
    famille.js, Tanguy, 09/12). */
-body.abo-arrete :is([data-page="invite"], #btn-invite-famille, #photo-nudge, #tile-phone, #tile-call, .fab[data-add], #add-reminder, #add-birthday,
+body.abo-arrete :is([data-page="invite"], #btn-invite-famille, #photo-nudge, #tile-phone, #tile-call, .fab[data-add], #add-reminder, #add-birthday, #anniv-soi-ajouter,
   #birthdays [data-anniv="personne"] .member-more, #form-message .quick-msg, #form-message .chat-field, #btn-message, #group-tablet .rg, #group-tablet label.rg-ligne, .ordre-appel-btn) {
   opacity: .5; filter: grayscale(1); box-shadow: none;
 }
@@ -3350,6 +3349,14 @@ body.abo-arrete #message-text { pointer-events: none; }
   #view-home > .tiles.souple:not(.serre).cases-hautes > .tile { padding: 10px 14px; border-radius: 22px; font-size: 18px; }
   #view-home > .tiles.souple:not(.serre).cases-hautes .tile-icon { width: 44px; height: 44px; padding: 7px; border-radius: 14px; }
 }
+/* Affichage agrandi (page de 277 px) : « Appel vidéo » sur deux lignes sortait de sa case (31/12) ; la case grandit. */
+@media (max-height: 960px) and (max-width: 300px) {
+  #view-home > .tiles.souple:not(.serre) { flex: 1 0 auto; min-height: 360px; max-height: none; grid-auto-rows: minmax(min-content, 1fr); }
+  #view-home > .tiles.souple:not(.serre) > .tile > span { line-height: 1.2; }
+  /* Le grand dessin d'emblée (celui de .cases-hautes) : posé après la mesure, il changeait la hauteur et la remesure. */
+  #view-home > .tiles.souple:not(.serre) > .tile { padding: 10px 14px; border-radius: 22px; font-size: 18px; }
+  #view-home > .tiles.souple:not(.serre) .tile-icon { width: 44px; height: 44px; padding: 7px; border-radius: 14px; }
+}
 
 /* Accueil avec une alerte ou une carte « à faire » (Tanguy, 09/12 : « ça ressemble un peu à rien que ça s'emboîte
    autant »). Sous 380 px de large, les cases ne s'écrasent plus en lignes (« Appel vidéo » passait sur deux lignes,
@@ -3425,12 +3432,6 @@ body.abo-arrete #message-text { pointer-events: none; }
 #invite-email-card[hidden] + .invite-ou { display: none; }
 /* « Mise à jour de l'état de la tablette… » : point bleu, écriture normale. Le vert reste à « tout va bien ». */
 .activity.attente::before { background: var(--accent); }
-/* Message de Papote à toutes les familles (annonce.js) : un message long défile dans sa fenêtre. */
-.annonce-fenetre { max-height: 88vh; max-height: 88dvh; overflow-y: auto; }
-.annonce-fenetre p { white-space: pre-line; overflow-wrap: anywhere; }
-.annonce-fenetre .annonce-sos, .annonce-fenetre .annonce-date { text-align: center; }
-.annonce-fenetre .annonce-sos { margin: 4px 0 14px; font-weight: 700; }
-.annonce-fenetre .annonce-date { margin: 6px 0 18px; font-size: 14px; color: var(--muted); }
 /* Anniversaire : Jour, Mois et Année à la même hauteur (l'Année, champ texte, dépassait de 2 px ; Tanguy, 11/12). */
 :root .bday-date > label > :is(input, .liste-papote) { box-sizing: border-box; height: 52px; min-height: 0; }
 
@@ -3890,24 +3891,6 @@ body:not(.admin-body) :is(input, textarea)::placeholder { color: var(--exemple);
   .dialog-menu-croix:not(.dialog-menu-boutons) .dialog-buttons.stack .secondary { gap: 10px; padding-left: 9px; padding-right: 9px; font-size: 16px; }
 }
 
-/* ---------- Pas de vide inutile dans les fenêtres (Tanguy, 29/12) ---------- */
-/* Un lien en bas de fenêtre (« Fermer », « Chercher à nouveau »…) garde ses 44 px à toucher, mais sa marge invisible ne
-   s'ajoute plus à celle de la fenêtre. */
-body:not(.admin-body) .dialog-buttons.stack > .link:last-child { margin-bottom: -10px; }
-#post-retirer, #btn-wifi-scan { margin-bottom: -12px; }
-/* Dernier texte ou dernière ligne d'une feuille : la marge de la feuille suffit. */
-#wifi-scan-info { margin: 0 0 8px; }
-#wifi-scan-info:empty { display: none; }
-#sheet-zip .sheet-body > .zip-mois:has(+ #zip-tout[hidden]) { margin-bottom: 0; }
-#video-hint { margin-bottom: 0; }
-#post-status { margin: 10px 0 0; }
-/* La date d'un anniversaire n'est pas plus loin du champ du dessus que les autres lignes. */
-.bday-date label { margin-top: 4px; }
-/* Fenêtre sans dessin ni titre : la question se met à la hauteur de la croix, comme un titre (suite du 10/12). */
-body:not(.admin-body) .dialog:has(> .dialog-croix.ajoutee):has(> .dialog-msg):not(:has(> .dialog-icone)):not(:has(> .dialog-title:not(:empty))) { padding-top: 24px; }
-body:not(.admin-body) .dialog:has(> .dialog-croix.ajoutee):not(:has(> .dialog-icone)) > .dialog-msg > .dialog-q { box-sizing: border-box; padding: 0 28px; }
-body:not(.admin-body) .dialog:has(> .dialog-croix.ajoutee):not(:has(> .dialog-icone)) > .dialog-msg.seul { padding: 0 28px; }
-
 /* « Supprimer votre compte ? » : la case pour emporter aussi ses envois. */
 .case-effacer { display: flex; align-items: center; gap: 12px; margin: 4px 0 18px; padding: 13px 14px; border: 1.5px solid var(--line); border-radius: 16px; text-align: left; cursor: pointer; }
 .case-effacer input { flex: none; width: 24px; height: 24px; margin: 0; accent-color: var(--danger); }
@@ -4111,3 +4094,234 @@ body.abo-pause #view-home > #abo-banner:not([hidden]) { flex: 1 0 auto; }
 .famille-coche { flex: none; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; color: #fff; background: var(--accent-fond); }
 .dialog-familles .famille-carte .famille-coche svg { width: 17px; height: 17px; color: #fff; stroke: #fff; stroke-width: 3; }
 @media (prefers-reduced-motion: reduce) { .famille-photo img { animation: none; } .famille-etat { transition: none; } }
+
+/* ---------- 2e passe de l'appli (Tanguy, 31/12) ---------- */
+/* Cinq lignes, puis « Voir les N autres » : la même pastille sous chaque liste. */
+.voir-autres { display: flex; align-items: center; justify-content: center; width: fit-content; min-height: 46px; margin: 4px auto 16px; padding: 0 24px; border-radius: 999px; color: var(--accent); animation: fade-in .2s ease-out; }
+.voir-autres[hidden] { display: none; }
+.factures + .voir-autres { margin: 12px auto 4px; }
+.reminder.anniv-ligne { align-items: center; }
+.reminder.anniv-ligne .reminder-ill { margin-top: 0; }
+.anniv-bientot { color: var(--accent); font-weight: 600; }
+/* « Réessayer », sous ce qui n'a pas pu se charger. */
+.reessayer { min-height: 46px; }
+.empty.vide > .reessayer { padding: 0 28px; }
+.empty.vide > .reessayer { margin-top: 14px; }
+.empty.vide.charge.rate .vide-icone { animation: none; }
+#factures-reessayer { margin-top: 12px; }
+.factures li > .reessayer { flex: none; min-height: 44px; padding: 0 18px; }
+#logs-info > .reessayer, #meteo-error > .reessayer { display: block; margin-top: 10px; padding: 0 24px; }
+.qr:has(> .reessayer) { display: grid; align-content: center; justify-items: center; gap: 8px; text-align: center; }
+.qr > .reessayer { padding: 0 14px; font-size: 15px; }
+.viewer-rate { display: block; font-size: 16px; font-weight: 400; color: var(--muted); }
+.viewer-caption > .reessayer { display: block; margin: 10px 0 4px; padding: 0 24px; }
+.fin-ratee p { margin: 0 0 12px; }
+/* Abonnement : une information par ligne. */
+.abo-ligne { display: block; }
+.abo-ligne + .abo-ligne { margin-top: 2px; }
+#abo-choices { margin-top: 14px; }
+.abo-coches { list-style: none; margin: 0 0 14px; padding: 0; display: grid; gap: 8px; }
+.abo-coches li { position: relative; padding-left: 30px; font-size: 17px; line-height: 1.3; }
+.abo-coches li::before { content: ""; position: absolute; left: 6px; top: .15em; width: 6px; height: 12px; border: solid var(--c-call); border-width: 0 3px 3px 0; transform: rotate(45deg); }
+/* Famille complète : la carte seule, sans e-mail ni lien. */
+.invite-full { text-align: center; padding: 22px 20px; }
+.invite-full h2 { margin: 0 0 6px; font-size: 20px; }
+.invite-full p { margin: 0 0 18px; color: var(--muted); }
+.famille-complete :is(#invite-email-card, .invite-ou, .invite-lien) { display: none; }
+/* Aide : la flèche tourne dès le toucher, pendant que la réponse se replie. */
+.faq details { transition: padding-bottom .2s ease-out; }
+.faq details.se-replie { padding-bottom: 0; }
+.faq details.se-replie > summary::after { transform: rotate(45deg); margin-top: -6px; }
+@media (prefers-reduced-motion: reduce) { .voir-autres { animation: none; } }
+
+/* ---------- Accueil, passe du 31/12 ---------- */
+/* Deux familles, nom long : « · Changer ▾ » suit le dernier mot, il ne part plus seul au bord droit de l'écran. */
+.family-switch { display: block; }
+.family-switch[hidden] { display: none; }
+.family-switch::after { content: " · Changer ▾"; }
+/* « Envoyer une photo » : la phrase tient serrée, sur des lignes égales, même avec un nom long. */
+.photo-cta > span:last-child { line-height: 1.35; text-wrap: balance; }
+/* Une alerte qui passe sur deux lignes ne laisse plus un mot seul (« 50 / min »). */
+.activity:is(.une-ligne, .calme) { text-wrap: balance; }
+/* « Lucas veut nous rejoindre » ne touche plus la photo ; sur un écran très étroit, « Accepter ou refuser » non plus. */
+@media (min-width: 346px) { #badges-liste > .join-card.af { padding-right: 132px; } }
+@media (max-width: 345px) { #badges-liste > .join-card.af { padding-right: 98px; } #badges-liste > .join-card.af .small { padding-right: 8px; } }
+/* Pas de connexion : le bandeau prend sa place en haut, l'accueil se mettait à défiler dans le vide. */
+body:has(#hors-ligne-bandeau:not([hidden])) #view-home:not([hidden]):has(> .tiles.souple:not(.serre)) { min-height: calc(100dvh - 64px); }
+
+/* ---------- Accueil, 2e passe du 31/12 ---------- */
+/* Tablette hors ligne, ou état pas encore reçu : prise et batterie datent d'avant, elles ne restent plus en vert ni en noir. */
+.tablet-chip:is(.off, .pas-sure) .chip-part { color: var(--muted); }
+.tablet-chip.off .chip-part:first-child { color: var(--danger); }
+/* Android étroit (360) : « Appel vidéo » tient sur une ligne à côté de son icône, comme les autres. */
+@media (min-width: 341px) and (max-width: 374px) {
+  #view-home > .tiles.tiles.souple:not(.serre, .cases-hautes) > .tile { gap: 7px; padding-inline: 8px; letter-spacing: -.02em; }
+  #view-home > .tiles.tiles.souple:not(.serre, .cases-hautes) > .tile > .tile-icon { width: 38px; height: 38px; }
+}
+/* Abonnement arrêté : les deux tuiles d'appel étaient estompées en entier, texte compris (la règle qui devait l'éviter perdait
+   contre la liste, plus précise). Seule l'icône s'estompe, comme voulu ; le texte se lit en clair et en sombre. */
+body.abo-arrete #view-home .tiles :is(#tile-phone, #tile-call) { opacity: 1; }
+body.abo-arrete #view-home .tiles :is(#tile-phone, #tile-call) :is(span, small) { color: var(--grise); }
+
+/* Rappels et anniversaires : « 15 h 30 », « 86 ans » d'un seul tenant (31/12). */
+.reminder .insecable { white-space: nowrap; }
+
+/* ---------- La famille, Mon profil, Abonnement, passe du 31/12 ---------- */
+/* Ce qui ne va pas dans un champ ne touche plus le champ. */
+:is(#form-my-tel, #form-my-name) input + .error { margin-top: 8px; }
+/* « avant le 7 novembre 2026 » reste ensemble, « e-mail » ne se coupe plus. */
+.abo-retour-title { text-wrap: balance; }
+.insecable { white-space: nowrap; }
+/* Écran très étroit ou affichage agrandi : « Modifier » passe sous un nom long, la flèche reste à côté du titre. */
+@media (max-width: 345px) {
+  #my-name-card > .setting-head { flex-wrap: wrap; }
+  #my-name-card > .setting-head > .rg-qui-tete { flex: 1 1 calc(100% - 100px); }
+  #my-name-card > .setting-head > .setting-modify { margin-left: auto; }
+  :root #view-abonnement .page-head { flex-wrap: nowrap; }
+  #numero-mamie { flex-wrap: wrap; }
+  #numero-mamie > .member-name { flex: 1 1 calc(100% - 60px); }
+  #numero-mamie > .numero-mamie-btn { margin-left: auto; }
+}
+
+/* ---------- Réglages « La tablette », passe du 31/12 ---------- */
+/* Mode sombre : « Heure en grand » et « Proches à appeler » étaient écrits en blanc sur leur carte blanche. */
+.ac-texte strong { color: #24212f; }
+/* « Hors ligne, vue hier à 8 h » sur deux lignes : le point reste devant la première. */
+#tablette-etat { align-items: baseline; }
+#tablette-etat::before { position: relative; top: -1px; }
+.qualite-visio-aide { color: var(--muted); }
+/* Petit téléphone : trois choix l'un sous l'autre comme ailleurs, le texte ne touche plus le bord. */
+:root .choice-ligne.qualite-visio:not(.choice-deux) { grid-template-columns: minmax(0, 1fr); }
+:root .choice-ligne.qualite-visio:not(.choice-deux) label { padding: 10px 16px; font-size: 16px; }
+/* « L'écran s'éteint à » sur deux lignes : les deux heures restent à la même hauteur. */
+#sleep-hours { align-items: end; }
+/* Petit téléphone : une bande blanche vide cachait le bas de la fenêtre (« Annuler » et « Enregistrer » coupés en deux). */
+:root .dialog.dialog-reglage > .dialog-buttons:empty { display: none; }
+/* « Enregistrer vos changements ? » : la fenêtre descend jusqu'au bout, les boutons ne collent plus au bord. */
+.dialog-reglage .setting-actions { scroll-margin-bottom: 18px; }
+/* Écran court : « Enregistrer » reste sous les yeux dans les volumes et les sonneries, comme dans les autres fenêtres.
+   Pas quand quelque chose s'écrit juste au-dessus (« Enregistrer vos changements ? », enregistrement raté). */
+@media (max-height: 700px) and (min-height: 480px) {
+  .dialog-reglage :is(#form-volume, #form-sons):not(.quitter):not(:has(> .reglage-rate:not([hidden]))) .setting-actions { position: sticky; bottom: -18px; z-index: 1; margin-bottom: -18px; padding: 10px 0 18px; background: var(--surface); }
+}
+
+/* ---------- Écrans d'appel et fenêtres SOS, passe du 31/12 ---------- */
+/* Appel sans image, micro coupé : « Votre micro est coupé » se posait sur « Raccrocher ». Il prend sa place dans la
+   grille, entre l'état et les boutons (couché : sous les boutons). */
+.call.audio .call-micro-etat { position: static; grid-column: 1; grid-row: 6; align-self: start; margin: 14px 0; transform: none; background: var(--appel-nom); color: var(--appel-fond); }
+@media (orientation: landscape) { .call.audio .call-micro-etat { grid-column: 2; grid-row: 7; } }
+/* Le rond du micro sur le fond crème : blanc sur crème une fois coupé, on ne le voyait plus. */
+.call.audio .call-micro { color: var(--appel-initiale); background: var(--appel-rond); border: 0; backdrop-filter: none; -webkit-backdrop-filter: none; }
+.call.audio .call-micro[aria-pressed="true"] { color: var(--appel-fond); background: var(--appel-nom); }
+/* Petit téléphone (320 px) : « Répondre » passait sous « Refuser », et sortait de l'écran avec un nom long. Côte à côte,
+   et si tout ne tient vraiment pas, l'écran défile. */
+.incoming, .call.sonne, .call.audio { overflow-y: auto; }
+@media (max-width: 345px) {
+  .incoming-actions { gap: 10px; }
+  .round-btn { flex-basis: 116px; min-width: min-content; min-height: 68px; padding: 0 8px; gap: 7px; font-size: 18px; }
+  .round-btn svg { width: 24px; height: 24px; }
+}
+@media (max-height: 600px) and (orientation: portrait) {
+  .incoming, .call.sonne, .call.audio { --photo: min(60vw, calc(var(--H) * .3), 300px); }
+}
+/* Affichage agrandi : le micro montait au-dessus de « Raccrocher », sur le visage. Raccrocher en rond, comme couché. */
+@media (max-width: 300px) {
+  .call:not(.sonne):not(.audio) .call-hangup { width: 60px; height: 60px; padding: 0; border-radius: 50%; }
+  .call:not(.sonne):not(.audio) .call-hangup span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+}
+/* Appel ouvert depuis la notification : la place de la photo et du nom est gardée, « Connexion… » ne saute plus. */
+.call.audio .call-face:empty { display: grid; background: none; box-shadow: none; }
+.call.audio .call-name:empty { min-height: 1.1em; }
+/* « Toujours là ? » par-dessus « Déjà 10 min d'appel » : une seule fenêtre visible à la fois. */
+body:has(.dialog-back:not(.closing):not(.sous-appel)) .call-forfait { visibility: hidden; }
+.dialog.dialog-sos:has(> .dialog-title) > p { text-wrap: balance; }
+
+/* Cloche, passe du 31/12 : un long message ne prend plus toute la page (en entier une fois touché). Affichage agrandi
+   ou très petit écran : l'heure passe sous le texte, qui n'avait plus que deux ou trois mots par ligne. */
+.notif:is(.n-message, .n-photo, .n-video) .notif-body p:first-child { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden; }
+@media (max-width: 339px) {
+  .notif-body { flex-direction: column; align-items: stretch; gap: 2px; }
+  .notif-body p:first-child { flex: none; }
+}
+
+/* ---------- Messages, passe du 31/12 ---------- */
+/* Ce qui reste à écrire (« 25 ») : au-dessus du bouton rond, plus à cheval sur les messages tout prêts. */
+#message-count { top: auto; bottom: 56px; right: -58px; width: 50px; text-align: center; font-variant-numeric: tabular-nums; }
+/* « Écrire à Mamie Marie… » : sur une ligne, plus une deuxième ligne coupée en deux. */
+@media (min-width: 301px) { #message-text:placeholder-shown { white-space: nowrap; } }
+/* Messages tout prêts : ils défilent d'un bord à l'autre de l'écran, plus coupés net avant le bord. */
+.quick-messages { margin-inline: -12px; padding-inline: 12px; scroll-padding-inline: 12px; flex-basis: calc(100% + 24px); }
+/* Long message en cours d'écriture : le dernier message reste entier au-dessus de la zone (sa hauteur : famille.js). */
+#view-messages { padding-bottom: calc(max(160px, var(--msg-barre, 0px) + 28px) + env(safe-area-inset-bottom)); }
+/* Plus de « ! » seul à la dernière ligne. */
+.msg-texte { text-wrap: pretty; }
+/* Petit téléphone : le « + » des réactions sortait de l'écran. */
+@media (max-width: 348px) {
+  .reac-voile:has(> .msg) :is(.reac-barre .reac-emoji, .reac-plus) { width: calc((100vw - 46px) / 8); font-size: min(25px, 7vw); }
+  .reac-voile:has(> .msg) .reac-grille { grid-template-columns: repeat(6, calc((100vw - 46px) / 6)); }
+  .reac-voile:has(> .msg) .reac-grille .reac-emoji { width: auto; }
+}
+
+/* ---------- Photos et « Envoyer une photo », passe du 31/12 ---------- */
+/* Capture d'écran, photo toute en hauteur : jamais plus haute que l'écran dans le fil (comme un envoi de plusieurs photos). */
+.shot > .shot-frame img { max-height: 75vh; object-fit: contain; background: var(--bg); }
+/* « Vu ✓ » sans corbeille à côté : pas collé au bord de la carte. */
+.shot-meta .read-badge:last-child { margin-right: 8px; }
+/* Petit écran : la corbeille reste en haut à droite, « Envoyé, pas vu » passe dessous, sous le prénom. */
+@media (max-width: 349px) {
+  :root .shot-meta { row-gap: 4px; }
+  :root .shot-meta .del { order: 1; }
+  :root .shot-meta .read-badge { order: 2; margin-left: 48px; margin-right: 60px; }
+}
+/* Photo pas encore partie : la ligne « 1 envoi en attente » suffit. */
+#photos-empty.photo-attend { display: none; }
+/* Envoi parti : ce qui ne répond plus ne se propose plus (croix des photos, Oui / Non, « Annuler »), sans que la fenêtre bouge. */
+.busy .preview button { display: none; }
+.busy .garder-choix { opacity: .5; pointer-events: none; }
+.busy .post-retirer { visibility: hidden; }
+#sheet-post .send-progress { margin: 0 0 -6px; }
+/* Appui long sur un écran étroit : les 7 émojis et « + » tiennent tous, le dernier sortait de l'écran. */
+@media (max-width: 349px) {
+  :is(.reac-barre > .reac-emoji, .reac-barre > .reac-plus) { width: calc((100vw - 48px) / 8); font-size: 22px; }
+  .reac-grille { grid-template-columns: repeat(6, minmax(0, 44px)); max-width: calc(100vw - 16px); }
+  .reac-grille .reac-emoji { width: 100%; }
+}
+
+/* ---------- Vidéos, passe du 31/12 ---------- */
+/* Vidéo debout prête à partir : « Envoyer » et « Annuler » se voient sans défiler, c'est l'image qui se serre. */
+@media (max-width: 519px), (min-height: 561px) {
+  html:not(.clavier-ouvert) #sheet-post :is(.video-cadre video, .prep-cadre img) { max-height: min(46vh, max(120px, calc(92vh - 436px))); }
+  @supports (height: 1dvh) { html:not(.clavier-ouvert) #sheet-post :is(.video-cadre video, .prep-cadre img) { max-height: min(46dvh, max(120px, calc(92dvh - 436px))); } }
+}
+/* Petit écran, image étroite : « Plein écran » va au coin du cadre, il passait sous le bouton de lecture. */
+@media (max-width: 519px) and (max-height: 690px) { .video-boite:not(:fullscreen) { position: static; } }
+/* Pendant « Envoi… », « Annuler » ne répondait pas : il s'efface, sa place reste. */
+.busy #post-retirer { visibility: hidden; }
+/* Téléphone couché : la barre du haut de la fenêtre poussait tout sous la vidéo. */
+@media (orientation: landscape) and (max-height: 560px) and (min-width: 520px) {
+  .sheet-body:has(> .video-review:not([hidden]))::before { display: none; }
+  #sheet-post .prep-cadre img { max-height: max(90px, calc(92vh - 250px)); }
+  #sheet-post .prep-cadre { min-height: 90px; }
+  /* Vidéo en grand : l'image à gauche sur toute la hauteur, le reste à droite. */
+  .viewer.est-video { grid-template-columns: minmax(0, 1fr) minmax(250px, 36%); grid-template-rows: auto auto minmax(0, 1fr) auto auto; }
+  .viewer.est-video > * { grid-column: 2; }
+  .viewer.est-video > :is(#viewer-img, [data-v="viewer-img"]), .viewer.est-video .viewer-image { grid-column: 1; grid-row: 1 / -1; }
+  .viewer.est-video .viewer-barre { grid-column: 2; grid-row: 2; }
+  .viewer.est-video > .viewer-caption { grid-row: 3; overflow-y: auto; }
+  .viewer.est-video > .viewer-etat { grid-row: 4; }
+  .viewer.est-video > .viewer-actions { grid-row: 5; flex-wrap: nowrap; gap: 8px; }
+  .viewer.est-video .viewer-btn { flex: 1 1 0; min-width: 0; padding: 0 8px; }
+  .viewer.est-video .viewer-btn > svg { display: none; }
+  .viewer.est-video .viewer-close { font-size: 0; gap: 0; padding: 0 11px; }
+}
+/* Vidéo qui tarde (réseau lent) : une roue à la place du bouton de lecture. */
+.viewer-image.attend::after {
+  content: ""; position: absolute; left: 50%; top: 50%; width: 44px; height: 44px; margin: -26px 0 0 -26px;
+  border: 4px solid rgba(255, 255, 255, .45); border-top-color: #fff; border-radius: 50%; filter: drop-shadow(0 1px 4px rgba(0, 0, 0, .55));
+  pointer-events: none; animation: spin .8s linear infinite, fade-in .3s .5s ease-out backwards;
+}
+/* Nom long : une ligne, comme en grand (il en prenait quatre). */
+#videos .shot-qui strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Abonnement arrêté : le bouton gris ne laisse plus voir le texte dessous, et rien n'invite à le toucher. */
+body.abo-arrete #view-videos > .fab.fab-texte[data-add] { opacity: 1; filter: none; background: #6b6670; color: #fff; }
+body.abo-arrete #videos-empty:not(.charge) > p:not(.vide-titre) { display: none; }

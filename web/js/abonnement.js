@@ -123,10 +123,10 @@ export function finDeContrat(fid) {
   return call('finDeContrat', { fid });
 }
 
-/** « Je renvoie la tablette » : le retour créé à la demande : { etiquette, qr }. forme : 'qr' (à montrer) ou 'bon' (à imprimer) ; on peut avoir les deux. */
+/** « Je renvoie la tablette » : le QR code de retour (sans impression), créé à la demande : { etiquette, qr }. */
 // adresse { rue, cp, ville } : quand la commande n'en a pas d'utilisable.
-export function renvoyerTablette(fid, adresse = null, forme = 'qr') {
-  return call('renvoyerTablette', { fid, forme, ...(adresse ? { adresse } : {}) });
+export function renvoyerTablette(fid, adresse = null) {
+  return call('renvoyerTablette', { fid, ...(adresse ? { adresse } : {}) });
 }
 
 /** Annuler la commande (30 jours après la réception) : l'abonnement s'arrête tout de suite, tout est remboursé. */

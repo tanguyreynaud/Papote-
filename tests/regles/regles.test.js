@@ -51,7 +51,7 @@ const fiche = (uid, extra = {}) => ({
   name: 'Paul', role: 'famille', code: CODE, uid, email: `${uid}@exemple.fr`, joinedAt: serverTimestamp(), ...extra,
 });
 const envoi = (uid, extra = {}) => ({
-  type: 'photo', text: '', authorUid: uid, authorName: uid === 'julie' ? 'Julie' : 'Paul', createdAt: serverTimestamp(), seenAt: null, hearts: 0,
+  type: 'photo', text: '', authorUid: uid, authorName: 'Julie', createdAt: serverTimestamp(), seenAt: null, hearts: 0,
   image: null, imageUrl: 'https://firebasestorage.googleapis.com/v0/b/papote/o/a.jpg', storagePath: `families/${FID}/media/a.jpg`, ...extra,
 });
 
@@ -608,6 +608,21 @@ test('appels SOS : seule la tablette en crée ; un proche ne relance pas un SOS 
   // Un appel ordinaire fini peut toujours être remis à sonner comme avant (rien d'autre ne change).
   await assertSucceeds(updateDoc(doc(proche('julie'), `families/${FID}/calls/s5`), { state: 'ended' }));
   await assertSucceeds(updateDoc(doc(proche('julie'), `families/${FID}/calls/s5`), { state: 'ringing' }));
+});
+
+test('SOS jamais parti (members/{uid}.sosRetard) : la tablette seule, sur sa fiche, forme fixe', async () => {
+  await famille();
+  const retard = (extra = {}) => ({ debut: Date.now() - 60e3, sur: true, envoi: Date.now(), ...extra });
+  const tab = doc(tablette('tab'), `families/${FID}/members/tab`);
+  await assertSucceeds(updateDoc(tab, { sosRetard: retard() }));
+  await assertSucceeds(updateDoc(tab, { sosRetard: retard({ sur: false }) }));
+  await assertFails(updateDoc(tab, { sosRetard: retard({ debut: 0 }) }));
+  await assertFails(updateDoc(tab, { sosRetard: retard({ envoi: 'x' }) }));
+  await assertFails(updateDoc(tab, { sosRetard: retard({ sur: 'oui' }) }));
+  await assertFails(updateDoc(tab, { sosRetard: retard({ nom: 'x' }) }));
+  await assertFails(updateDoc(tab, { sosRetard: retard(), role: 'famille' }));
+  await assertFails(updateDoc(doc(proche('julie'), `families/${FID}/members/tab`), { sosRetard: retard() }));
+  await assertFails(updateDoc(doc(proche('julie'), `families/${FID}/members/julie`), { sosRetard: retard() }));
 });
 
 test('SOS sur la fiche de la tablette (members/{uid}.sos) : la tablette seule, sur sa fiche, forme fixe ; sosPris jamais écrit par une appli', async () => {
