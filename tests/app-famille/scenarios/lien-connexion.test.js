@@ -334,6 +334,9 @@ test('appli installée sur iPhone : « Recevoir un nouveau code » annule l\'anc
   await iphoneInstalle(lea);
   const ancien = await codeDemande(lea, 'lea.deux@exemple.fr');
   const avant = mailsA('lea.deux@exemple.fr').length;
+  // Un nouveau code par minute au plus, comme le lien et le SMS (31/12) : la minute est passée d'un coup ici.
+  assert.match(await lea.page.locator('#code-renvoyer').innerText(), /^Renvoyer \(\d+ s\)$/);
+  await lea.page.evaluate(() => localStorage.removeItem('papote.lienEnvoye'));
   await lea.page.click('#code-renvoyer');
   await g.toast(lea, 'Nouveau code envoyé');
   await attendre(() => mailsA('lea.deux@exemple.fr').length > avant);

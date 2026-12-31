@@ -163,6 +163,10 @@ export function codeAttendu() {
 export function oublierCode() {
   try { localStorage.removeItem(EMAIL_KEY); localStorage.removeItem(`${EMAIL_KEY}.code`); } catch (e) { /* rien */ }
 }
+/** Revenu taper le code déjà envoyé à cette adresse. */
+export function attendreCode(email) {
+  try { localStorage.setItem(EMAIL_KEY, email); localStorage.setItem(`${EMAIL_KEY}.code`, '1'); } catch (e) { /* rien */ }
+}
 /** Termine la connexion avec le code reçu par e-mail (fonction connexionParCode). */
 export async function completeCode(email, code) {
   const { data } = await httpsCallable(getFunctions(getApp(), 'europe-west1'), 'connexionParCode')({ email, code });

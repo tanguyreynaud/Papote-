@@ -308,7 +308,7 @@ test('Lien d\'invitation ouvert dans un navigateur, bouton de l\'e-mail ouvert d
   await g.attendreVue(chrome, 'view-pending');
   assert.strictEqual(await chrome.page.evaluate(() => window.__chargements), 0, 'pas d\'écran de chargement entre « Rejoindre » et « Demande envoyée »');
   assert.strictEqual(await chrome.page.locator('#view-pending .spinner').count(), 0, 'pas de roue qui tourne sans fin');
-  assert.match(await chrome.page.locator('#view-pending').innerText(), /Il\s*n'y\s*a\s*plus\s*qu'à\s*patienter[\s\S]*Un responsable de la famille doit vous accepter/);
+  assert.match(await chrome.page.locator('#view-pending').innerText(), /Il\s*n'y\s*a\s*plus\s*qu'à\s*patienter[\s\S]*Un responsable de la famille de Mamie Emma doit vous accepter/);
   // Une seule sortie, discrète : ni « Supprimer mon compte » ni « Se déconnecter » ici (Tanguy, 14/12).
   assert.strictEqual(await chrome.page.locator('#view-pending button').count(), 1);
   assert.strictEqual(await codeGarde(chrome), null);
