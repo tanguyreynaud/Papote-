@@ -11,7 +11,7 @@ function fausseBase() {
   const snap = (chemin) => ({ exists: docs.has(chemin), get: (c) => (docs.get(chemin) || {})[c] });
   return {
     docs,
-    doc: (chemin) => ({ chemin, set: async (d) => { docs.set(chemin, d); } }),
+    doc: (chemin) => ({ chemin, get: async () => snap(chemin), set: async (d) => { docs.set(chemin, d); } }),
     runTransaction: async (f) => {
       const ecritures = [];
       const r = await f({
@@ -202,6 +202,7 @@ function bancCode() {
   const auth = {
     getUserByEmail: async (e) => { if (!comptes.has(e)) throw Object.assign(new Error('absent'), { code: 'auth/user-not-found' }); return comptes.get(e); },
     createUser: async (c) => { const u = { uid: `u${comptes.size + 1}`, ...c }; comptes.set(c.email, u); return u; },
+    getUser: async (uid) => { const u = [...comptes.values()].find((x) => x.uid === uid); if (!u) throw Object.assign(new Error('absent'), { code: 'auth/user-not-found' }); return u; },
     updateUser: async (uid, c) => { for (const u of comptes.values()) if (u.uid === uid) Object.assign(u, c); },
     revokeRefreshTokens: async (uid) => { fermes.push(uid); },
     createCustomToken: async (uid) => `jeton-${uid}`,
@@ -296,15 +297,22 @@ test('code à 6 chiffres : un compte ouvert d\'avance par un autre à cette adre
 test('code à 6 chiffres : compte de démonstration des examinateurs Apple/Google (reglages/compte-demo), et lui seul', async () => {
   const b = bancCode();
   // Absent : un code inventé ne connecte personne.
-  await assert.rejects(b.entrer({ email: 'demo@mapapote.fr', code: '246810' }), (e) => e.code === 'not-found');
-  b.db.docs.set('reglages/compte-demo', { email: 'demo@mapapote.fr', h: connexion.empreinte('demo@mapapote.fr', '246810') });
+  await assert.rejects(b.entrer({ email: 'examen.abcdefgh23@mapapote.fr', code: '246810' }), (e) => e.code === 'not-found');
+  b.db.docs.set('reglages/compte-demo', { email: 'examen.abcdefgh23@mapapote.fr', h: connexion.empreinte('examen.abcdefgh23@mapapote.fr', '246810') });
   // Demandé depuis Android ou un navigateur (sans « code: true ») : la page reçoit quand même « code », pour le taper.
-  assert.deepStrictEqual(await b.appeler({ email: 'demo@mapapote.fr', retour: RETOUR }), { ok: true, code: true });
-  assert.deepStrictEqual(await b.entrer({ email: 'demo@mapapote.fr', code: '246 810' }), { jeton: 'jeton-u1' });
+  assert.deepStrictEqual(await b.appeler({ email: 'examen.abcdefgh23@mapapote.fr', retour: RETOUR }), { ok: true, code: true });
+  // Aucun e-mail (l'adresse n'a pas de boîte), et pas de limite de 3 par heure : plusieurs examens se suivent.
+  for (let i = 0; i < 6; i++) await b.appeler({ email: 'examen.abcdefgh23@mapapote.fr', retour: RETOUR }, `203.0.113.${i}`);
+  assert.strictEqual(b.envois.length, 0);
+  assert.deepStrictEqual(await b.entrer({ email: 'examen.abcdefgh23@mapapote.fr', code: '246 810' }), { jeton: 'jeton-demo-magasins-examinateur' });
   // Réutilisable (les examinateurs se reconnectent), mais pas pour une autre adresse ni avec un autre code.
-  assert.deepStrictEqual(await b.entrer({ email: 'demo@mapapote.fr', code: '246810' }), { jeton: 'jeton-u1' });
+  assert.deepStrictEqual(await b.entrer({ email: 'examen.abcdefgh23@mapapote.fr', code: '246810' }), { jeton: 'jeton-demo-magasins-examinateur' });
   await assert.rejects(b.entrer({ email: 'julie@exemple.fr', code: '246810' }), (e) => e.code === 'not-found');
-  await assert.rejects(b.entrer({ email: 'demo@mapapote.fr', code: '111111' }), (e) => e.code === 'permission-denied');
+  await assert.rejects(b.entrer({ email: 'examen.abcdefgh23@mapapote.fr', code: '111111' }), (e) => e.code === 'permission-denied');
+  // Réglage écrit par erreur avec l'adresse d'une vraie personne : le code fixe n'ouvre pas son compte.
+  b.comptes.set('paul@exemple.fr', { uid: 'paul', email: 'paul@exemple.fr', emailVerified: true });
+  b.db.docs.set('reglages/compte-demo', { email: 'paul@exemple.fr', h: connexion.empreinte('paul@exemple.fr', '246810') });
+  await assert.rejects(b.entrer({ email: 'paul@exemple.fr', code: '246810' }), (e) => e.code === 'not-found');
 });
 
 test('le lien de connexion passe sur app.mapapote.fr, en français (Outlook, 07/12)', () => {

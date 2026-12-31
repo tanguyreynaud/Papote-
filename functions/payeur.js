@@ -124,8 +124,10 @@ async function changer({ db, stripe, fid, uid, nom = null, qui = 'admin', demand
     if (suivie) {
       avant = { email: commande.get('email') || null, nom: commande.get('nom') || null, ...(code ? { code: commande.get('code') || null } : {}) };
       tx.update(commande.ref, {
-        // Le lien « Régler » des e-mails de l'ancien payeur ne sert plus : sa carte redeviendrait celle de l'abonnement.
-        email, ...(nom ? { nom } : {}), ...(code ? { code, jetonRegler: FieldValue.delete() } : {}),
+        email, ...(nom ? { nom } : {}),
+        // Nouvelle adresse : nouveau numéro, et le lien « Régler » des e-mails (regler.js) repart à neuf :
+        // sinon la carte de l'ancien payeur redeviendrait celle de l'abonnement.
+        ...(code ? { code, jetonRegler: FieldValue.delete() } : {}),
         payeurs: FieldValue.arrayUnion({ le: Date.now(), par: qui, avant, apres: { email, nom: nom || avant.nom } }),
       });
       if (demanderCarte && stripe && abo.stripeSubscriptionId && abo.stripeCustomerId && ['actif', 'impaye', 'suspendu'].includes(abo.statut) && ancien) {

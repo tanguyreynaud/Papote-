@@ -36,6 +36,7 @@ async function lire({ client, simpleParser, email, maintenant = Date.now(), max 
   const adresse = String(email || '').trim().toLowerCase();
   if (!adresse || !adresse.includes('@')) return [];
   const liste = await client.list();
+  const indesirables = new Set(liste.filter((b) => b.specialUse === '\\Junk').map((b) => b.path));
   const dossiers = ['INBOX', ...liste.filter((b) => ['\\Sent', '\\Junk'].includes(b.specialUse)).map((b) => b.path)];
   const depuis = new Date(maintenant - JOURS * 86400000);
   const vus = new Set();
@@ -63,6 +64,8 @@ async function lire({ client, simpleParser, email, maintenant = Date.now(), max 
           id,
           le: m.date ? m.date.getTime() : null,
           sens: de.includes(adresse) ? 'recu' : 'envoye',
+          // Classé indésirable : peut-être quelqu'un qui imite l'adresse du client. La fiche le dit.
+          ...(indesirables.has(dossier) ? { indesirable: true } : {}),
           sujet: String(m.subject || '(sans objet)').slice(0, 200),
           texte: texteSansCitation(m.text || String(m.html || '').replace(/<br\s*\/?>/gi, '\n').replace(/<[^>]+>/g, ' ')),
           references: [].concat(m.references || []).slice(-10),

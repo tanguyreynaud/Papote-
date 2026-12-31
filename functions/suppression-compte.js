@@ -21,6 +21,7 @@
 //   - un responsable ne part pas tant que l'abonnement de la famille n'est pas résilié, même s'il ne paie pas (Tanguy, 05/12) ;
 //   - jamais pour une tablette (son compte ne s'efface que par l'admin).
 
+const { UID: UID_DEMO } = require('./compte-demo');
 const { FieldValue } = require('firebase-admin/firestore');
 const { STRIPE_VIVANTS } = require('./abonnement');
 const { responsablesInscrits } = require('./responsables');
@@ -134,9 +135,9 @@ async function supprimer({ db, auth, uid, email, effacerEnvois = false, logger =
   }
   // Compte de démonstration des examinateurs Apple et Google (reglages/compte-demo, connexion.js) : jamais effacé,
   // sinon l'examen suivant trouverait un compte sans famille. La page le dit ; un vrai compte se supprime vraiment.
-  if (adresse) {
+  if (adresse || uid === UID_DEMO) {
     const demo = await db.doc('reglages/compte-demo').get();
-    if (demo.exists && minuscules(demo.get('email')) === adresse) {
+    if (demo.exists && (uid === UID_DEMO || minuscules(demo.get('email')) === adresse)) {
       return { refus: 'Ce compte de démonstration n\'est pas supprimé, pour que l\'examen puisse continuer. Avec votre propre adresse e-mail, « Supprimer mon compte » efface vraiment le compte.' };
     }
   }

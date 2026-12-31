@@ -10,8 +10,10 @@
 // interne/credits       { sms: { solde, luLe, auto, seuilAuto, sousSeuilLe, rateLe, cause, jours: { 'AAAA-MM-JJ': envois } },
 //                         claude: { note, noteLe, totalAuNote, finLe }, alertes: { [nom]: { le, bas } } }   note en dollars
 // interne/creditClaude  { total, jours: { 'AAAA-MM-JJ': n }, dernierLe }   en millionièmes de dollar, jamais remis à zéro
-const { FieldValue } = require('firebase-admin/firestore');
-const { logger } = require('firebase-functions/v2');
+// Modules de Firebase chargés seulement au moment d'écrire : la galerie de l'admin (balayages.yml) prend services.js et ce
+// fichier seuls, sans eux.
+const increment = (n) => require('firebase-admin/firestore').FieldValue.increment(n);
+const alerter = (...a) => require('firebase-functions/v2').logger.warn(...a);
 
 const DOCUMENT = 'interne/credits';
 const DOCUMENT_CLAUDE = 'interne/creditClaude';
@@ -35,9 +37,9 @@ async function compter(db, usage, maintenant = Date.now()) {
   if (!usage) return;
   const cout = Math.round(Object.entries(PRIX).reduce((s, [k, prix]) => s + nombre(usage[k]) * prix, 0));
   try {
-    await db.doc(DOCUMENT_CLAUDE).set({ total: FieldValue.increment(cout), jours: { [jourDe(maintenant)]: FieldValue.increment(cout) }, dernierLe: maintenant }, { merge: true });
+    await db.doc(DOCUMENT_CLAUDE).set({ total: increment(cout), jours: { [jourDe(maintenant)]: increment(cout) }, dernierLe: maintenant }, { merge: true });
   } catch (e) {
-    logger.warn('Crédit Claude : réponse pas comptée', e && e.message);
+    alerter('Crédit Claude : réponse pas comptée', e && e.message);
   }
 }
 
@@ -141,6 +143,7 @@ function messages(nom, x) {
 
 // lireSms : rend { solde, auto, seuilAuto } ou lève une erreur ; null hors ligne. prevenir lève une erreur si l'e-mail ne
 // part pas : l'état d'avant est alors remis, et le message repart à l'heure suivante.
+// Rend { partis: [titres], etat } ; etat, la même chose que lire(), évite au bilan de relire les deux documents.
 async function verifier(db, { lireSms = null, prevenir, maintenant = Date.now() }) {
   const ref = db.doc(DOCUMENT);
   const refClaude = db.doc(DOCUMENT_CLAUDE);
@@ -190,7 +193,8 @@ async function verifier(db, { lireSms = null, prevenir, maintenant = Date.now() 
     const { claude = null } = (await tx.get(ref)).data() || {};
     tx.set(ref, { ...(claude ? { claude } : {}), sms, alertes: a });
   });
-  await ecrire(alertes);
+  // Rien lu, rien à dire : rien à écrire.
+  if (lireSms || aDire.length || JSON.stringify(alertes) !== JSON.stringify(avant)) await ecrire(alertes);
   if (Object.keys(depense.jours || {}).length > 40) {
     await refClaude.update({ jours: elaguer(depense.jours, maintenant) }).catch(() => {});
   }
@@ -210,7 +214,7 @@ async function verifier(db, { lireSms = null, prevenir, maintenant = Date.now() 
     await refEpuise.set({ alerteLe: null }, { merge: true });
   }
   if (rate) throw rate;
-  return aDire.map((m) => m.titre);
+  return { partis: aDire.map((m) => m.titre), etat: { 'ovh-sms': xs, anthropic: xc } };
 }
 
 // La ligne « Crédits » de la carte « État de Papote » (surveillance.js).

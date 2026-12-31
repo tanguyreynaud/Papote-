@@ -371,6 +371,7 @@ const DECLENCHEURS = [
   { chemin: 'families/{fid}/birthdays/{bid}', ecriture: ['voixAnniversaire'] },
   { chemin: 'families/{fid}/calls/{cid}', creation: ['appelsSonnerie'], modification: ['appelsManques'] },
   { chemin: 'commandes/{id}', modification: ['commandeModifiee'] },
+  { chemin: 'stock/{id}', modification: ['stockRelie'] },
   { chemin: 'pairings/{code}', creation: ['jumelageAutomatique'], modification: ['gestionJumelage', 'simInstallation'] },
 ];
 
@@ -419,7 +420,7 @@ const ecoutes = [];
 function ecouter() {
   const requetes = [
     db.collection('families'), db.collectionGroup('members'), db.collectionGroup('posts'),
-    db.collectionGroup('reminders'), db.collectionGroup('calls'), db.collectionGroup('private'), db.collection('commandes'), db.collection('pairings'),
+    db.collectionGroup('reminders'), db.collectionGroup('calls'), db.collectionGroup('private'), db.collection('commandes'), db.collection('pairings'), db.collection('stock'),
   ];
   return Promise.all(requetes.map((q) => new Promise((pret, rate) => {
     const connus = new Map();
