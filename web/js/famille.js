@@ -485,6 +485,7 @@ function show(view, barre = false) {
   // Un réglage resté ouvert sur la page quittée est refermé : on le retrouve fermé en revenant (Tanguy, 07/12).
   if (change) document.querySelectorAll('.setting.editing').forEach((c) => { if (!$(view).contains(c)) closeSetting(c); });
   for (const id of VIEWS) $(id).hidden = id !== view;
+  if (view !== 'loading') window.__papoteOuverte = true; // l'appli a démarré : lu par la page (écran « Pas de connexion »)
   dessinerPas(view);
   if (view === 'view-home' && change) { dessinerCases?.(); entrerAuCalme($(view)); } else entrer($(view), change && !memeHaut);
   // Écran de démarrage revu (changement de famille…) : « On y est presque… » repart de zéro après 4 s.
@@ -13803,6 +13804,13 @@ function nouvelleFamille() {
   $('message-text').value = ''; // gardé sous sa famille (garderBrouillonMessage) ; sans updateCount, qui l'effacerait
   $('message-text').style.height = 'auto';
   $('message-count').textContent = '';
+  // Les listes gardaient la conversation, les photos et les rappels de l'autre famille jusqu'à la première réponse pour
+  // celle-ci : visible sur un réseau lent ou sans réseau.
+  dernieresPhotos = [];
+  dernieresVideos = [];
+  for (const id of ['messages', 'photos', 'videos', 'reminders', 'birthdays', 'notifs']) $(id).replaceChildren();
+  for (const id of ['messages', 'photos', 'videos', 'reminders', 'birthdays', 'notifs']) $(`${id}-empty`).hidden = true;
+  $('btn-photos-zip').hidden = true;
   return true;
 }
 function stopSession() {

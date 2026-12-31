@@ -63,6 +63,34 @@ test('Message envoyé sans réseau à Papi Jean : sa bulle « En attente » n\'a
   assert.doesNotMatch(await paul.page.locator('#messages').innerText(), /Secret pour Papi/);
 });
 
+test('Sans réseau, passé chez Mamie Emma : ni la conversation, ni les photos, ni les rappels de Papi Jean', async () => {
+  const { paul, jean } = await deuxFamilles();
+  banc.tolerer(paul, RESEAU);
+  const quand = s.FieldValue.serverTimestamp();
+  await s.db.collection(`families/${jean}/posts`).add({ type: 'message', text: 'Conversation de Papi', authorUid: 'x', authorName: 'Luc', createdAt: quand, seenAt: null });
+  await s.db.collection(`families/${jean}/reminders`).add({ title: 'Cachet de Papi', kind: 'autre', repeat: 'daily', time: '09:00', days: [], avanceMin: 15, finLe: null, createdBy: 'Luc', createdAt: quand, lastAck: null });
+  const page = async (nom) => { await g.ouvrirTuile(paul, nom); };
+  await page('messages');
+  await paul.page.locator('#messages', { hasText: 'Conversation de Papi' }).waitFor();
+  await g.retourAccueil(paul);
+  await page('photos');
+  await paul.page.locator('#photos li').first().waitFor();
+  await g.retourAccueil(paul);
+  await page('agenda');
+  await paul.page.locator('#reminders', { hasText: 'Cachet de Papi' }).waitFor();
+  await g.retourAccueil(paul);
+  await g.reseau(paul, true);
+  await changer(paul, 'Mamie Emma');
+  await page('messages');
+  assert.doesNotMatch(await paul.page.locator('#messages').innerText(), /Papi/);
+  await g.retourAccueil(paul);
+  await page('photos');
+  assert.doesNotMatch(await paul.page.locator('#photos').innerText(), /Paul/);
+  await g.retourAccueil(paul);
+  await page('agenda');
+  assert.doesNotMatch(await paul.page.locator('#reminders').innerText(), /Papi/);
+});
+
 test('Photo pour Papi Jean encore en route quand on passe chez Mamie Emma : « envoyée à Papi Jean », et elle est chez lui', async () => {
   const { paul, emma, jean } = await deuxFamilles();
   const st = banc.hote('FIREBASE_STORAGE_EMULATOR_HOST');

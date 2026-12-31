@@ -1889,7 +1889,9 @@
       if (!navigator.onLine) ouvrir();
       // Toujours sur l'écran de chargement après 8 s : souvent un réseau qui ne répond pas.
       setTimeout(async () => {
-        if (document.getElementById('loading').hidden) { try { sessionStorage.removeItem('papote.reessais'); } catch (e) { /* rien */ } return; }
+        // __papoteOuverte : déjà ouverte une fois, le chargement est celui d'un changement de famille (31/12 : fait sans réseau à
+        // cet instant, « Pas de connexion internet » restait par-dessus la famille ouverte, jusqu'au retour du réseau).
+        if (document.getElementById('loading').hidden || window.__papoteOuverte) { try { sessionStorage.removeItem('papote.reessais'); } catch (e) { /* rien */ } return; }
         if (window.__papoteTropAncien) return; // « trop ancien » est déjà dit : pas d'écran « pas de connexion » par-dessus
         if (!(await connecte())) ouvrir();
       }, 8000);
