@@ -79,3 +79,24 @@ test('correction refusée : quelqu\'un lit vraiment l\'ancienne adresse et est d
   await s.calme();
   await assert.rejects(corriger(id, BONNE), /annulée/);
 });
+
+test('proche venu par le code, puis invité par e-mail pendant qu\'il attend : il entre, au lieu de rester à la porte', async () => {
+  const { abonnement: id } = await a.commanderEtPayer({ email: BONNE });
+  const { fid } = await commande(id);
+  const paul = await s.compte('Paul', BONNE);
+  await a.entrerParInvitation(paul, fid);
+  const lea = await s.compte('Léa', 'lea@exemple.fr');
+  const fiche = s.db.doc(`families/${fid}/members/${lea.uid}`);
+  await fiche.set({
+    name: 'Léa', role: 'famille', code: (await s.lire(`families/${fid}`)).code, uid: lea.uid, email: lea.email,
+    status: 'pending', joinedAt: s.FieldValue.serverTimestamp(),
+  });
+  await s.calme();
+  await s.db.doc(`families/${fid}/invitations/${lea.email}`).set({ email: lea.email, fid, familyName: 'Mamie', invitedBy: 'Paul', createdAt: s.FieldValue.serverTimestamp() });
+  assert.deepStrictEqual(await s.appeler('inviterParEmail', { fid, email: 'Lea@exemple.fr' }, paul), { ok: true, acceptee: true });
+  await s.calme();
+  assert.strictEqual((await fiche.get()).get('status'), 'active');
+  assert.ok(!(await invitation(fid, lea.email)));
+  assert.strictEqual(mailsA(lea.email).length, 1, JSON.stringify(mailsA(lea.email)));
+  assert.ok(!mailsA(lea.email).some((m) => /invite/i.test(m)), mailsA(lea.email)[0]);
+});
