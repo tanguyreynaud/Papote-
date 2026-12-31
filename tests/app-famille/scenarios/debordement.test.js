@@ -71,7 +71,7 @@ test('Textes longs : nom de la tablette, prénoms, e-mails, Wi-Fi, communes pass
   await g.ouvrirTuile(julie, 'settings');
   await julie.page.click('#family-name-card .setting-modify');
   await julie.page.fill('#family-name', NOM_TABLETTE);
-  await julie.page.click('#family-name-card .setting-edit button[type=submit]');
+  await julie.page.click('[data-reglage="family-name-card"] button[type=submit]');
   await g.toast(julie, 'Nom enregistré');
   await debordements(julie, 'Réglages, La tablette');
   await g.panneau(julie, 'famille');
@@ -85,7 +85,7 @@ test('Textes longs : nom de la tablette, prénoms, e-mails, Wi-Fi, communes pass
   const choix = julie.page.locator('#meteo-villes .ville-choix', { hasText: 'Saint-Germain-au-Mont-d\'Or' });
   await choix.waitFor();
   await debordements(julie, 'Météo, deux communes');
-  await julie.page.click('#meteo-card .setting-edit button[type=submit]');
+  await julie.page.click('[data-reglage="meteo-card"] button[type=submit]');
   await julie.page.locator('#meteo-error', { hasText: 'Touchez la ville dans la liste.' }).waitFor();
   await julie.page.fill('#meteo-ville', '51290');
   const longue = julie.page.locator('#meteo-villes .ville-choix', { hasText: COMMUNE_LONGUE });
@@ -95,7 +95,7 @@ test('Textes longs : nom de la tablette, prénoms, e-mails, Wi-Fi, communes pass
   await debordements(julie, 'Météo, liste, commune longue');
   await longue.click();
   await debordements(julie, 'Météo, commune longue');
-  await julie.page.click('#meteo-card .setting-edit button[type=submit]');
+  await julie.page.click('[data-reglage="meteo-card"] button[type=submit]');
   await g.toast(julie, 'Ville envoyée à la tablette');
   assert.strictEqual((await g.lire(`families/${fid}`)).meteoVille.nom, COMMUNE_LONGUE);
   await julie.page.locator('#meteo-current', { hasText: COMMUNE_LONGUE }).waitFor();
@@ -128,7 +128,7 @@ test('Textes longs : nom de la tablette, prénoms, e-mails, Wi-Fi, communes pass
   await g.attendreVue(julie, 'view-invite');
   await julie.page.fill('#invite-email', `invitee.${EMAIL_LONG}`);
   await julie.page.click('#form-invite button[type=submit]');
-  await g.repondre(julie, 'Inviter'); // « Inviter cette personne ? »
+  await g.repondre(julie, 'Inviter', { fait: 'Invitation envoyée' }); // « Inviter cette personne ? »
   await julie.page.locator('#invitations-sent li', { hasText: 'invitee.' }).waitFor();
   await debordements(julie, 'Inviter');
   await julie.page.click('#view-invite .back');
@@ -174,7 +174,8 @@ async function installerCache(t) {
       await new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok)));
       const b = bouton.getBoundingClientRect();
       const ici = `défilé de ${Math.round(scrollY)} px`;
-      if (getComputedStyle(bouton).position !== 'static') out.add(`bouton ${getComputedStyle(bouton).position}`);
+      // « relative » sans décalage : dans la page aussi (sa petite image s'y place, 29/12).
+      if (!['static', 'relative'].includes(getComputedStyle(bouton).position)) out.add(`bouton ${getComputedStyle(bouton).position}`);
       // Une ligne de la page, pas une pastille posée : la largeur des tuiles.
       const tuiles = document.querySelector('#view-home .tiles').getBoundingClientRect();
       if (Math.abs(b.left - tuiles.left) > 1 || Math.abs(b.right - tuiles.right) > 1) out.add(`bouton pas de la largeur des tuiles (${Math.round(b.left)}-${Math.round(b.right)} / ${Math.round(tuiles.left)}-${Math.round(tuiles.right)})`);

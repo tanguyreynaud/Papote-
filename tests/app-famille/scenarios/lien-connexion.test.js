@@ -29,7 +29,7 @@ test('double appui sur « Recevoir le lien » : un seul e-mail, en français, et
   await julie.page.fill('#login-email', 'julie@exemple.fr');
   await julie.page.locator('#btn-email').dblclick();
   await julie.page.locator('#email-sent').waitFor({ state: 'visible' });
-  assert.match(await julie.page.locator('#email-sent').innerText(), /Regardez vos e-mails[\s\S]*parti à\s+julie@exemple\.fr/);
+  assert.match(await julie.page.locator('#view-login').innerText(), /Regardez\s*vos\s*e.mails[\s\S]*parti à\s+julie@exemple\.fr/);
   await s.calme();
   assert.strictEqual(appelsLien().length, 1, 'une seule demande');
   // L'adresse voyage dans le lien : plus de « Confirmez votre adresse » sur un autre téléphone (Tanguy, 03/12).
@@ -178,7 +178,7 @@ test('lien ouvert dans un autre navigateur que celui qui l\'a demandé (Mail ouv
   const robot = await banc.telephone('Robot de la messagerie');
   await robot.page.goto(lien);
   await robot.page.locator('#link-direct').waitFor({ state: 'visible' });
-  assert.match(await robot.page.locator('#link-direct').innerText(), /Entrer dans Papote[\s\S]*nina@exemple\.fr/);
+  assert.match(await robot.page.locator('#link-direct').innerText(), /Entrer\s*dans\s*Papote[\s\S]*nina@exemple\.fr/);
   assert.ok(await robot.page.locator('#link-confirmer').isHidden(), 'aucune adresse à retaper');
   assert.deepStrictEqual(await robot.page.locator('#form-link-email button:visible').allInnerTexts(), ['Se connecter']);
   await g.verifierLargeur(robot, 'Entrer dans Papote');
@@ -261,7 +261,7 @@ test('appli installée sur iPhone, secours sans code : le lien se colle ; un mau
   });
   await safari.page.goto(lien);
   await g.attendreVue(safari, 'view-link-email');
-  assert.match(await safari.page.locator('#form-link-email').innerText(), /Encore une étape/);
+  assert.match(await safari.page.locator('#form-link-email').innerText(), /Encore\s*une\s*étape/);
   assert.ok(await safari.page.locator('#link-email').isHidden(), 'pas d\'adresse à retaper');
   // Une seule chose à faire, un seul bouton (Tanguy, 03/12).
   assert.deepStrictEqual(await safari.page.locator('#form-link-email button:visible').allInnerTexts(), ['Copier le lien']);
@@ -303,8 +303,8 @@ test('appli installée sur iPhone : le code à 6 chiffres sur sa page ; mauvais 
   assert.doesNotMatch(mail.texte, /oobCode|mot de passe|lea\.code@exemple\.fr/);
   assert.strictEqual((await g.codesEmail('lea.code@exemple.fr')).length, 0, 'aucun lien fabriqué');
   // La page : l'adresse, le champ, un seul bouton plein.
-  assert.match(await lea.page.locator('#view-code').innerText(), /Entrez votre code\s+Envoyé à lea\.code@exemple\.fr\. Pensez aux courriers indésirables\./);
-  assert.deepStrictEqual(await lea.page.locator('#view-code button.primary:visible').allInnerTexts(), ['Entrer']);
+  assert.match(await lea.page.locator('#view-code').innerText(), /Votre\s*code\s+[\s\S]*lea\.code@exemple\.fr/);
+  assert.deepStrictEqual(await lea.page.locator('#view-code button.primary:visible').allInnerTexts(), ['Valider']);
   await g.verifierLargeur(lea);
   // « Entrer » sans rien, puis un mauvais code : un mot sous le champ, on peut retaper.
   await lea.page.click('#btn-code');
@@ -312,7 +312,7 @@ test('appli installée sur iPhone : le code à 6 chiffres sur sa page ; mauvais 
   const faux = code === '111111' ? '222222' : '111111';
   await lea.page.locator('#login-code').pressSequentially(faux);
   await attendre(async () => /pas le bon code/.test(await lea.page.locator('#code-error').innerText()));
-  assert.strictEqual(await erreurCode(lea), 'Ce n\'est pas le bon code. Vérifiez les 6 chiffres.');
+  assert.strictEqual(await erreurCode(lea), 'Ce n\'est pas le bon code');
   banc.tolerer(lea, /FirebaseError|permission-denied|status of 403/i);
   assert.strictEqual(await lea.page.inputValue('#login-code'), '', 'le champ est vidé pour retaper');
   // L'iPhone a fermé l'appli pendant qu'on lisait l'e-mail : rouverte, c'est encore la page du code.
@@ -321,7 +321,7 @@ test('appli installée sur iPhone : le code à 6 chiffres sur sa page ; mauvais 
   assert.match(await lea.page.locator('#code-envoye').innerText(), /lea\.code@exemple\.fr/);
   // Les chiffres se rangent en « 123 456 » ; le 6e valide tout seul.
   await lea.page.locator('#login-code').pressSequentially(code.slice(0, 5));
-  assert.strictEqual(await lea.page.inputValue('#login-code'), `${code.slice(0, 3)} ${code.slice(3, 5)}`);
+  assert.strictEqual(await lea.page.inputValue('#login-code'), code.slice(0, 5));
   await lea.page.locator('#login-code').pressSequentially(code.slice(5));
   await g.attendreVue(lea, 'view-moi');
   // Connectée pour de bon : l'appli rouverte ne redemande rien.
@@ -340,12 +340,12 @@ test('appli installée sur iPhone : « Recevoir un nouveau code » annule l\'anc
   const nouveau = g.codeRecu('lea.deux@exemple.fr');
   if (ancien !== nouveau) {
     await lea.page.locator('#login-code').pressSequentially(ancien);
-    assert.strictEqual(await erreurCode(lea), 'Ce n\'est pas le bon code. Vérifiez les 6 chiffres.');
+    assert.strictEqual(await erreurCode(lea), 'Ce n\'est pas le bon code');
     banc.tolerer(lea, /FirebaseError|permission-denied|status of 403/i);
   }
   // « Retour », en haut de la page (Tanguy, 03/12 : à la place de « Changer d'adresse ») : la connexion, sans code
   // attendu ; rouverte, l'appli ne revient pas sur la page du code.
-  assert.strictEqual((await lea.page.locator('#code-retour').innerText()).trim(), 'Retour');
+  assert.strictEqual(await lea.page.locator('#code-retour').getAttribute('aria-label'), 'Retour');
   assert.doesNotMatch(await lea.page.locator('#view-code').innerText(), /Changer d'adresse/);
   await lea.page.click('#code-retour');
   await g.attendreVue(lea, 'view-login');
@@ -421,7 +421,7 @@ test('serveur lent : la roue tourne sur « Recevoir le lien », puis « Regardez
   assert.strictEqual(await p.locator('#btn-email').evaluate((b) => getComputedStyle(b).opacity), '1', 'le bouton ne pâlit pas');
   await p.locator('#email-sent').waitFor({ state: 'visible' });
   assert.ok(await p.locator('#login-choix').isHidden(), 'le formulaire laisse la place');
-  assert.match(await p.locator('#email-sent').innerText(), /Regardez vos e-mails\s+Le lien de connexion est parti à\s+zoe@exemple\.fr\s+Ouvrez l'e-mail sur ce téléphone, puis touchez son bouton\.\s+Rien reçu \? Regardez dans les courriers indésirables\./);
+  assert.match(await p.locator('#view-login').innerText(), /Regardez\s*vos\s*e.mails\s+Le lien de connexion est parti à\s+zoe@exemple\.fr\.\s+Rien reçu \? Regardez dans les courriers indésirables\./);
   // « Renvoyer le lien » : d'abord 60 s d'attente, dites sur le bouton (Tanguy, 17/12), même après un rechargement.
   assert.match(await p.locator('#email-renvoyer').innerText(), /^Renvoyer dans (60|59) s$/);
   assert.ok(await p.locator('#email-renvoyer').isDisabled());

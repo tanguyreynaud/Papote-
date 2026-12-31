@@ -89,7 +89,8 @@ function vignette(chemin, i) {
   const bouton = h('button', { type: 'button', class: 'decl-photo', 'aria-label': `Ouvrir la photo ${i + 1}` }, h('span', { class: 'muted small' }, 'Photo…'));
   const montrer = (url) => {
     bouton.replaceChildren(h('img', { src: url, alt: `Photo ${i + 1}` }));
-    bouton.onclick = () => window.open(url, '_blank', 'noopener');
+    // Ouverte dans l'admin (visionneuse), plus dans un autre onglet (29/12).
+    bouton.onclick = () => import('./visionneuse.js').then((v) => v.voirDocument({ nom: `Photo ${i + 1}`, url }));
   };
   if (photosLues.has(chemin)) montrer(photosLues.get(chemin));
   else {
@@ -301,6 +302,22 @@ function carte(d) {
       ...d.conversation.map((m) => h('p', {}, h('b', {}, m.role === 'user' ? 'Client : ' : 'Assistant : '), m.content))) : null,
     h('div', { class: 'actions no-print' }, bouton,
       a.email ? h('button', { type: 'button', class: 'secondary', onclick: () => { location.href = `mailto:${a.email}?subject=${encodeURIComponent(`Votre demande : ${d.libelle || ''}`)}`; } }, 'Répondre par e-mail') : null));
+}
+
+// Commande, tablette perdue ou volée : la dernière demande de la famille à ce sujet, avec ses photos (dépôt de plainte),
+// là où l'on choisit « perdue » ou « volée ». Relue à chaque ouverture.
+export function blocPlainte(fid) {
+  const bloc = h('div', { class: 'small decl-plainte' }, h('p', { class: 'muted' }, 'Demandes de la famille…'));
+  appeler('gestionDeclarations', { action: 'lister' }).then((r) => {
+    const recues = (r.declarations || []).filter((d) => d.motif === 'vol' && d.fid === fid).sort((x, y) => (y.creeLe || 0) - (x.creeLe || 0));
+    const d = recues.find((x) => (x.photos || []).length) || recues[0];
+    if (!d) return bloc.replaceChildren(h('p', { class: 'muted' }, 'Aucun dépôt de plainte envoyé depuis l\u2019appli.'));
+    const photos = d.photos || [];
+    bloc.replaceChildren(
+      h('p', {}, h('b', {}, `Demande du ${quand(d.creeLe)} : `), ((d.reponses || [])[0] || {}).reponse || d.libelle || '', photos.length ? '' : ' (aucune photo)'),
+      ...(photos.length ? [h('div', { class: 'decl-photos' }, ...photos.map((p, i) => vignette(p.chemin, i)))] : []));
+  }).catch((e) => bloc.replaceChildren(h('p', { class: 'erreur' }, messageErreur(e))));
+  return bloc;
 }
 
 function dessiner() {

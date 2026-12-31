@@ -9,6 +9,8 @@
 //
 // Donnée : families/{fid}/posts/{pid}.reactions = { <uid>: { e: '❤️', nom: 'Julie', le: <heure du serveur> } }.
 // Chacun n'écrit que sa propre case (firestore.rules). La tablette ne lit pas ce champ.
+// Le cœur touché par Mamie sur la tablette (posts/{pid}.hearts, posé avec seenAt) se montre comme une réaction de plus,
+// en premier : « ❤️ Mamie Jeanne et vous » (Tanguy, 29/12). Les autres la voient aussi ; personne ne peut la retirer d'ici.
 
 import { db, doc, updateDoc, serverTimestamp, deleteField } from './firebase.js';
 import { dialog, garderOuverte, fermerFenetre } from './ui.js';
@@ -18,20 +20,28 @@ export const COEUR = '❤️'; // le double toucher (« J'adore », Tanguy 27/12
 export const AUTRES = ['😍', '🥰', '😘', '🤗', '👏', '💪', '🎉', '🥳', '😊', '😁', '🤣', '😅',
   '😉', '😎', '🤩', '😇', '🙌', '✨', '🌸', '☀️', '🎂', '🐶', '😱'];
 
-/** Les réactions d'un envoi, de la plus ancienne à la plus récente : [{ uid, e, nom, le }]. */
-export function listeReactions(post) {
+export const MAMIE = '__mamie__';
+
+/** Les réactions d'un envoi, de la plus ancienne à la plus récente : [{ uid, e, nom, le }]. mamie : son nom, pour y mettre
+ * d'abord son cœur. */
+export function listeReactions(post, mamie = '') {
   const r = post && post.reactions && typeof post.reactions === 'object' ? post.reactions : {};
   const ms = (t) => (t && typeof t.toMillis === 'function' ? t.toMillis() : t instanceof Date ? t.getTime() : 0);
-  return Object.entries(r)
+  const liste = Object.entries(r)
     .filter(([, x]) => x && typeof x.e === 'string' && x.e)
     .map(([uid, x]) => ({ uid, e: x.e, nom: typeof x.nom === 'string' ? x.nom : '', le: ms(x.le) }))
     .sort((a, b) => a.le - b.le);
+  if (mamie && post && post.hearts > 0) liste.unshift({ uid: MAMIE, e: COEUR, nom: mamie, le: ms(post.seenAt) });
+  return liste;
 }
 
-/** « Julie », « Vous et Julie », « Julie, Paul et 2 autres ». */
+// Mamie d'abord, puis moi, puis les autres dans l'ordre.
+const rang = (x, moi) => (x.uid === MAMIE ? 0 : x.uid === moi ? 1 : 2);
+
+/** « Julie », « Vous et Julie », « Mamie Jeanne et vous », « Julie, Paul et 2 autres ». */
 export function nomsReactions(liste, moi) {
-  const noms = [...liste].sort((a, b) => (a.uid === moi ? -1 : b.uid === moi ? 1 : 0))
-    .map((x) => (x.uid === moi ? 'Vous' : x.nom || 'Un proche'));
+  const noms = [...liste].sort((a, b) => rang(a, moi) - rang(b, moi))
+    .map((x, i) => (x.uid === moi ? (i ? 'vous' : 'Vous') : x.nom || 'Un proche'));
   if (noms.length <= 2) return noms.join(' et ');
   const reste = noms.length - 2;
   return `${noms[0]}, ${noms[1]} et ${reste} autre${reste > 1 ? 's' : ''}`;
@@ -68,27 +78,12 @@ export function doubleToucher(e, cle, { simple, double }) {
   attente = moi;
 }
 
-/** Le grand cœur qui apparaît un instant au milieu de l'image (ou du message), par-dessus tout, sans rien bloquer. */
-export function montrerCoeur(el) {
-  const r = el.getBoundingClientRect();
-  const milieu = (debut, fin, max) => (Math.max(0, debut) + Math.min(max, fin)) / 2; // de la partie visible
-  const coeur = document.createElement('span');
-  coeur.className = 'coeur-double';
-  coeur.textContent = COEUR;
-  coeur.setAttribute('aria-hidden', 'true');
-  coeur.style.left = `${milieu(r.left, r.right, innerWidth)}px`;
-  coeur.style.top = `${milieu(r.top, r.bottom, innerHeight)}px`;
-  document.querySelector('.coeur-double')?.remove();
-  (document.fullscreenElement || document.body).append(coeur);
-  setTimeout(() => coeur.remove(), 900);
-}
-
 /**
  * La ligne sous l'image : les emojis (le nombre quand il y en a plusieurs du même), puis les prénoms. Vide (null)
  * sans réaction. surToucher : la liste de qui a mis quoi.
  */
-export function ligneReactions(post, moi, surToucher) {
-  const liste = listeReactions(post);
+export function ligneReactions(post, moi, surToucher, mamie = '') {
+  const liste = listeReactions(post, mamie);
   if (!liste.length) return null;
   const ligne = document.createElement('button');
   ligne.type = 'button';
@@ -115,11 +110,11 @@ export function ligneReactions(post, moi, surToucher) {
 
 /**
  * Qui a mis quoi (Tanguy 21/12 : « la popup peut s'améliorer ») : une ligne par proche, sa photo (ou son initiale),
- * son prénom, son emoji en grand à droite ; la mienne en premier, avec « Retirer » en petit dessous. Rend 'retirer'
+ * son prénom, son emoji en grand à droite ; Mamie puis moi en premier, avec « Retirer » en petit dessous. Rend 'retirer'
  * si je retire la mienne. visage(uid) : l'adresse de sa photo, ou rien.
  */
-export function fenetreQuiAReagi(post, moi, visage = () => '') {
-  const liste = listeReactions(post).sort((a, b) => (a.uid === moi ? -1 : b.uid === moi ? 1 : 0));
+export function fenetreQuiAReagi(post, moi, visage = () => '', mamie = '') {
+  const liste = listeReactions(post, mamie).sort((a, b) => rang(a, moi) - rang(b, moi));
   let choix = false;
   const corps = document.createElement('ul');
   corps.className = 'reac-liste';

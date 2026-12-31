@@ -1,9 +1,9 @@
 // « Stocks et envois » de Papote Admin (23/12, maquettes validées par Tanguy) : deux gros boutons, « J'ai reçu un
 // colis » et « J'envoie un colis », faits pour le téléphone, une question par écran.
 //   #colis                 les deux boutons
-//   #colis/recu            tablettes, cartes SIM, câbles… quelle(s) commande(s) dans ce carton ? Photo du papier du colis, ou à la main, ou « Je ne sais pas »
+//   #colis/recu[/achat]    tablettes, cartes SIM, câbles… quelle(s) commande(s) dans ce carton ? Photo du papier du colis, ou à la main, ou « Je ne sais pas »
 //   #colis/commande        commande absente de la liste : sa facture ou son mail, obligatoire
-//   #colis/probleme[/achat] pas arrivé ou abîmé : quelle commande ? puis quoi, combien, et le message pour le vendeur
+//   #colis/probleme[/achat[/pas-arrive]] pas arrivé ou abîmé : quelle commande ? puis quoi, combien, et le message pour le vendeur
 //   #colis/boites/T-005,…  les numéros à écrire sur les étiquettes à coller (gardés dans l'adresse : page rechargée, rien de perdu)
 //   #colis/envoi[/id]      quelle famille ? puis quelle tablette ? puis les étapes de « Préparer l'envoi »
 // Recevoir une boîte et l'installer sont deux choses séparées : seul le numéro écrit sur la boîte fait le lien, avec
@@ -52,6 +52,26 @@ export function commandesAttendues({ stock, depenses, sims = [], accessoires = [
   }
   return [...groupes.values()].sort((a, b) => (a.le || 0) - (b.le || 0));
 }
+
+// Commandes toujours pas reçues (Tanguy, 29/12) : 2 jours après la date de livraison annoncée par le vendeur, 10 jours après
+// l'achat quand on ne la connaît pas, ou à la fin des 7 jours d'« Attendre encore ». Une ligne par commande dans « À faire ».
+// Un problème déjà signalé a sa propre ligne. Une boîte « En stock » sans numéro est arrivée : elle ne compte pas.
+const JOURS_APRES_LIVRAISON = 2;
+const JOURS_APRES_ACHAT = 10;
+export function commandesEnRetard(d, maintenant = Date.now()) {
+  return commandesAttendues({ ...d, stock: d.stock.filter((t) => t.etat === 'commandee') }).flatMap((g) => {
+    const achat = d.depenses.find((x) => x.id === g.cle) || null;
+    if (achat && problemesOuverts([achat]).length) return [];
+    const le = g.le || Math.min(...(d.sims || []).filter((l) => g.produits.some((p) => p.genre === 'sim' && p.ids.includes(l.id))).map((l) => l.creeLe || Infinity));
+    const prevue = achat && achat.livraisonPrevue;
+    const limite = Math.max(prevue ? prevue + JOURS_APRES_LIVRAISON * 864e5 : le + JOURS_APRES_ACHAT * 864e5, (achat && achat.attendreJusqua) || 0);
+    return maintenant > limite ? [{ ...g, le, prevue, achat }] : [];
+  });
+}
+// « Cdiscount (Blackview Official Store) » : le nom court suffit dans un titre.
+const vendeurCourt = (v) => String(v).replace(/\s*\(.*?\)/g, '').trim() || v;
+export const titreRetard = (g) => `Commande ${vendeurCourt(g.vendeur)} du ${dateCourte(g.le)} toujours pas reçue`;
+export const detailRetard = (g) => [g.produits.map((p) => `${p.max} × ${p.nom}`).join(', '), g.prevue ? `livraison prévue le ${dateCourte(g.prevue)}` : null].filter(Boolean).join(', ');
 
 // Lettres et chiffres qui se confondent sur une étiquette (O et 0, G et 6…) comptent pour les mêmes.
 const JUMEAUX = { O: '0', Q: '0', I: '1', L: '1', Z: '2', S: '5', G: '6', B: '8' };
@@ -161,6 +181,19 @@ export function creerPageColis(zone, { h: element, etatCommande, lirePhoto, join
   let lecture = null; // ce que la photo du papier a donné
   let cle = null; // ce colis-ci : un nouvel essai après une coupure ne crée pas les boîtes deux fois
   let vueAvant = null;
+
+  // Arrivé par « J'ai reçu » ou « Pas arrivé » (ligne « À faire ») : sa commande est déjà cochée, une seule fois.
+  let demandee = null;
+  const preparer = (d, vue, cleGroupe, suite) => {
+    const ici = `${vue}/${cleGroupe}/${suite || ''}`;
+    if (demandee === ici) return;
+    const g = commandesAttendues(d).find((x) => x.cle === cleGroupe);
+    if (!g) return;
+    demandee = ici;
+    const tout = Object.fromEntries(g.produits.map((p) => [p.cle, p.max]));
+    if (vue === 'recu') { choix.set(g.cle, tout); lecture = null; }
+    else if (suite === 'pas-arrive') signalement = { achat: g.cle, cle: crypto.randomUUID(), manquant: tout, abime: {} };
+  };
 
   const dessin = (nom) => {
     const s = h('span', { class: 'colis-dessin', 'aria-hidden': 'true' });
@@ -474,7 +507,9 @@ export function creerPageColis(zone, { h: element, etatCommande, lirePhoto, join
   }
 
   function dessiner(d) {
-    const [, vue, reste] = location.hash.slice(1).split('/');
+    const [, vue, reste, suite] = location.hash.slice(1).split('/');
+    if (reste && ['recu', 'probleme'].includes(vue)) preparer(d, vue, decodeURIComponent(reste), suite);
+    else demandee = null;
     const refs = decodeURIComponent(reste || '').split(',').filter((r) => /^T-\d{1,5}$/.test(r));
     const contenu = vue === 'recu' ? reception(d) : vue === 'commande' ? commande(d)  : vue === 'probleme' ? probleme(d, reste ? decodeURIComponent(reste) : null)
       : vue === 'boites' && refs.length ? boites(d, refs)

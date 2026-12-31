@@ -23,7 +23,7 @@ const CHAMPS = {
   name: 'Nom', proche: 'Proche', admins: 'Responsables', createdBy: 'Propriétaire',
   // Achat, accessoire, réglages
   date: 'Date', montant: 'Montant', tva: 'dont TVA', categorie: 'Catégorie', verifiee: 'Vérifiée', quantite: 'En stock', seuil: 'Alerte sous', lien: 'Page d\'achat', lienTablette: 'Page d\'achat des tablettes', lienSim: 'Page d\'achat des cartes SIM',
-  parEnvoi: 'Dans un colis', parColis: 'Par colis', rayon: 'Rayon', attendus: 'Commandés', problemes: 'Problèmes', retour: 'Au retour', masquees: 'Alertes masquées',
+  parEnvoi: 'Dans un colis', parColis: 'Par colis', colle: 'Reste collé sur la tablette', rayon: 'Catégorie', attendus: 'Commandés', problemes: 'Problèmes', attendreJusqua: 'Rappel de livraison', livraisonPrevue: 'Livraison prévue', retour: 'Au retour', masquees: 'Alertes masquées',
 };
 
 // Le geste : « fonction/action » (ou « fonction ») → phrase.
@@ -32,7 +32,7 @@ const GESTES = {
   'gestionStock/modifier': 'Tablette modifiée', 'gestionStock/ajouter': 'Tablette ajoutée', 'gestionStock/recue': 'Tablette reçue', 'gestionStock/supprimer': 'Tablette supprimée',
   'gestionStock/remplacer': 'Élément du kit remplacé', 'gestionStock/detacherAchat': 'Achat détaché', 'gestionStock/simOrdre': 'Ordre envoyé à la tablette',
   'gestionStock/simNumero': 'Numéro d\'essai noté',
-  'gestionCommande/rembourserMois': 'Un mois remboursé', 'gestionCommande/plusDeTemps': 'Plus de temps pour rendre le matériel',
+  'gestionCommande/rembourserMois': 'Un mois remboursé', 'gestionCommande/rembourserPanne': 'Jours de panne remboursés', 'gestionCommande/panneNon': 'Jours de panne pas remboursés', 'gestionCommande/plusDeTemps': 'Plus de temps pour rendre le matériel',
   'gestionCommande/retourEnMain': 'Façon de rendre le matériel changée', 'gestionCommande/couvertureVue': 'Couverture 4G notée',
   gestionAnnulerCommande: 'Commande annulée', gestionEtiquette: 'Étiquette créée', gestionAnnulerEtiquette: 'Étiquette annulée',
   gestionRenvoyerCode: 'Code renvoyé au client', gestionCommandeOfferte: 'Commande offerte créée',
@@ -42,7 +42,7 @@ const GESTES = {
   tabletteEnvoyee: 'Colis déposé ou tablette remise', tabletteRendue: 'Matériel reçu', resilierAbonnement: 'Abonnement arrêté', annulerResiliation: 'Abonnement repris',
   pauseHospitalisation: 'Hospitalisation notée', retracter: 'Commande annulée (rétractation)',
   'gestionAccessoire/ajouter': 'Accessoire ajouté', 'gestionAccessoire/modifier': 'Accessoire modifié', 'gestionAccessoire/entree': 'Livraison ajoutée au stock',
-  'gestionAccessoire/inventaire': 'Inventaire fait', 'gestionAccessoire/mouvement': 'Entrée ou sortie notée', 'gestionAccessoire/oublier': 'Commande plus attendue', 'gestionParcours/colis': 'Colis reçu', 'gestionParcours/probleme': 'Problème signalé', 'gestionParcours/fini': 'Problème réglé',
+  'gestionAccessoire/inventaire': 'Inventaire fait', 'gestionAccessoire/mouvement': 'Entrée ou sortie notée', 'gestionAccessoire/oublier': 'Commande plus attendue', 'gestionParcours/colis': 'Colis reçu', 'gestionParcours/probleme': 'Problème signalé', 'gestionParcours/attendre': 'Livraison attendue 7 jours de plus', 'gestionParcours/fini': 'Problème réglé',
   'gestionAccessoire/supprimer': 'Accessoire supprimé',
   gestionChangerPayeur: 'Payeur changé', 'gestionCartePayeur/renvoyer': 'Demande de carte renvoyée au payeur', 'gestionCartePayeur/deja': 'Carte du payeur : c\'est déjà la sienne',
   'gestionDepense/ajouter': 'Achat ajouté', 'gestionDepense/modifier': 'Achat modifié', 'gestionDepense/verifier': 'Achat vérifié',

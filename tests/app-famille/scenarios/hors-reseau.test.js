@@ -148,16 +148,16 @@ test('Réglage enregistré sans réseau (volumes) : « Réessayer » est propos�
   await g.ouvrirTuile(julie, 'settings');
   await julie.page.locator('#volume-card').scrollIntoViewIfNeeded();
   await julie.page.click('#volume-card .setting-head');
-  await julie.page.locator('#volume-card.editing').waitFor();
+  await julie.page.locator('.dialog-reglage').waitFor();
   await julie.page.locator('#volume').evaluate((el) => { el.value = '40'; el.dispatchEvent(new Event('input', { bubbles: true })); });
   await g.reseau(julie, true);
-  await julie.page.click('#volume-card .setting-edit button[type=submit]');
+  await fenetre(julie).locator('button', { hasText: 'Enregistrer' }).click();
   let vu = '';
   try {
-    await fenetre(julie).filter({ hasText: /Réessayer|connexion/i }).waitFor({ timeout: 5_000 });
+    await fenetre(julie).filter({ hasText: /Pas enregistré/ }).waitFor({ timeout: 5_000 });
     vu = await g.texteFenetre(julie);
   } catch (e) { /* rien */ }
-  const bouton = await julie.page.locator('#volume-card .setting-edit button[type=submit]').isDisabled().catch(() => null);
+  const bouton = await fenetre(julie).locator('button', { hasText: 'Enregistrer' }).isDisabled().catch(() => null);
   assert.match(vu, /Réessayer|connexion/i, `5 s sans réseau : aucune fenêtre, bouton « Enregistrer » grisé = ${bouton}`);
 });
 

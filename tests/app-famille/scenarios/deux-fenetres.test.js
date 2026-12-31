@@ -42,7 +42,7 @@ test('Appli endormie en arrière-plan, Papote ouvert dans un autre onglet : au r
   banc.tolerer(julie, /Failed to obtain primary lease/);
 });
 
-test('Base locale morte en cours de route : la page se recharge une fois toute seule et retrouve l\'accueil', async () => {
+test('Base locale morte en cours de route : la page se recharge une fois toute seule et reste sur la même page', async () => {
   const julie = await banc.telephone('Julie');
   await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie' });
   await g.ouvrirTuile(julie, 'photos');
@@ -50,7 +50,7 @@ test('Base locale morte en cours de route : la page se recharge une fois toute s
   await julie.page.evaluate(() => { window.__avant = true; });
   await julie.page.evaluate(() => { setTimeout(() => { throw new Error('FIRESTORE (12.19.0) INTERNAL ASSERTION FAILED: Unexpected state (essai)'); }, 0); });
   await julie.page.waitForFunction(() => !window.__avant, null, { timeout: 15_000 });
-  await g.attendreVue(julie, 'view-home', 30_000);
+  await g.attendreVue(julie, 'view-photos', 30_000); // la même page (29/12), pas l'accueil
   // Jamais en boucle : la même erreur dans la minute ne recharge plus.
   await julie.page.evaluate(() => { window.__avant = true; setTimeout(() => { throw new Error('FIRESTORE (12.19.0) INTERNAL ASSERTION FAILED: Unexpected state (essai)'); }, 0); });
   await julie.page.waitForTimeout(2_000);

@@ -38,8 +38,7 @@ test('Proche invité par e-mail : de l\'e-mail à la première photo envoyée, t
   await g.attendreVue(julie, 'view-invite');
   await julie.page.fill('#invite-email', 'paul@exemple.fr');
   await julie.page.click('#form-invite button[type=submit]');
-  await g.repondre(julie, 'Inviter');
-  await g.toast(julie, 'Invitation envoyée à');
+  await g.repondre(julie, 'Inviter', { fait: 'Invitation envoyée' });
   // Le bouton de l'e-mail d'invitation est un lien de connexion directe (Tanguy, 03/12) : plus de « Recevoir le lien »
   // ni de 2e e-mail à aller chercher.
   const codes = await g.codesEmail('paul@exemple.fr');
@@ -56,15 +55,23 @@ test('Proche invité par e-mail : de l\'e-mail à la première photo envoyée, t
   await c.etape('E-mail d\'invitation ouvert, bouton touché : connecté', 2);
   // 4. Vos informations.
   await p.click('#moi-prenom'); await p.keyboard.type('Paul');
-  await p.click('#moi-tel'); await p.keyboard.type('0611223344');
   await p.click('#form-moi .genre-btn[data-genre="homme"]');
-  await c.etape('Vos informations : prénom, numéro, « Je suis »');
-  // La photo : « Ajouter ma photo », puis la galerie du téléphone (choisir, valider : 2 touchers hors de l'appli).
+  await g.moiSuite(paul);
+  await c.etape('Vos informations : prénom, « Je suis »');
+  // La photo : « Ajouter ma photo », « Galerie », puis la galerie du téléphone (choisir, valider : 2 touchers hors de l'appli).
+  await g.moiSuite(paul);
   const choix = p.waitForEvent('filechooser');
-  await p.locator('#form-moi .moi-rond').click();
+  await p.locator('.dialog-back:not(.closing) .dialog button', { hasText: 'Galerie' }).click();
   await (await choix).setFiles(await g.photo({ largeur: 800, hauteur: 800, texte: 'Paul' }));
   await p.locator('#moi-photo').waitFor({ state: 'visible' });
+  await g.moiSuite(paul);
   await c.etape('Vos informations : ma photo', 2);
+  await p.click('#moi-tel'); await p.keyboard.type('0611223344');
+  await g.moiSuite(paul);
+  // Étape « Votre code » (17/12) : le code reçu par SMS, puis « Valider ».
+  await g.etapeCode(paul);
+  await c.etape('Vos informations : numéro, code tapé, Valider');
+  await g.moiPage(paul, 'anniv');
   const listes = p.locator('#form-moi button.liste-papote:visible');
   for (const [k, texte] of [[0, '12'], [1, 'mai'], [2, '1985']]) {
     // Le clavier encore ouvert (on vient de taper le numéro) se referme quand on touche « Jour » : la liste reste.
@@ -79,16 +86,13 @@ test('Proche invité par e-mail : de l\'e-mail à la première photo envoyée, t
   await c.etape('Vos informations : anniversaire (jour, mois, année)');
   // « Continuer » : il a déjà touché « Rejoindre la famille » dans l'e-mail, pas de 2e « Rejoindre ».
   await p.click('#form-moi button[type=submit]');
-  // Étape « Confirmez votre numéro » (17/12) : le code reçu par SMS, puis « Valider ».
-  await g.etapeCode(paul);
-  await c.etape('Confirmez votre numéro : code tapé, Valider');
   await g.attendreVue(paul, 'view-home');
   await c.etape('Continuer : dans la famille');
   await g.attendreBase(async () => !(await g.liste(`families/${fid}/invitations`)).length, 'invitation utilisée, effacée');
-  // Le petit guide : « Passer » (ou 3 fois « Suivant »).
-  await p.locator('.guide-back button', { hasText: 'Passer' }).click();
-  await p.locator('.guide-back').waitFor({ state: 'detached' });
-  await c.etape('Petit guide : « Passer »');
+  // Le petit guide, une seule page (30/12) : « Plus tard ».
+  await p.click('#premier-tard');
+  await p.locator('#sheet-post').waitFor({ state: 'hidden' });
+  await c.etape('Petit guide : « Plus tard »');
   // La première photo : « Envoyer une photo », la galerie (choisir, valider : 2 touchers hors de l'appli), « Envoyer ».
   await p.click('#photo-nudge');
   await p.locator('#sheet-post').waitFor({ state: 'visible' });
@@ -110,7 +114,8 @@ test('Proche invité par e-mail : de l\'e-mail à la première photo envoyée, t
   // entrer dans la famille) ; 22 le 14/12 (« Se connecter » touché sur la page du lien : les messageries qui ouvrent
   // chaque lien pour le vérifier l'useraient sinon, essai réel de Tanguy). Un chemin plus long doit être une décision,
   // pas un accident. 23 le 17/12 : « Valider » du code SMS (étape « Confirmez votre numéro », Tanguy).
-  assert.ok(total <= 23, `le premier contact s'est allongé : ${total} touchers (23 au plus)`);
+  // 28 le 30/12 : une question par page dans « Vos informations » (Tanguy, 29/12), donc un « Continuer » par page.
+  assert.ok(total <= 28, `le premier contact s'est allongé : ${total} touchers (28 au plus)`);
   // La cloche du nouveau : sa propre arrivée seulement, pas « Julie a rejoint la famille » (elle était là avant lui ;
   // Tanguy, 04/12).
   await p.waitForTimeout(3000); // le petit message « Envoyé » parti

@@ -57,8 +57,7 @@ test('« Voir les plus anciennes » : tout l\'historique, dans l\'ordre, sans to
   await remplir(`families/${fid}/calls`, Array.from({ length: 40 }, (_, i) => ({
     id: `appel${i}`, data: { state: 'missed', callerUid: tab.tabletUid, callerName: 'Mamie Emma', calleeUid: 'paul', calleeName: `Paul${i}`, createdAt: le(3 + i * 24), endedAt: le(3 + i * 24) },
   })));
-  await p.reload();
-  await g.attendreVue(julie, 'view-home');
+  await g.rechargerAccueil(julie);
   await p.waitForFunction(() => document.querySelectorAll('#notifs li').length === 50, null, { timeout: 15_000 });
   const badge = await p.locator('#nav-badge').innerText().catch(() => '');
 
@@ -113,7 +112,6 @@ test('« Voir les plus anciennes » : tout l\'historique, dans l\'ordre, sans to
   assert.strictEqual(await cachee(julie, 'nav-badge'), true, `badge vide après lecture (${badge} avant)`);
 
   // Rouverte : comme au départ.
-  await p.reload();
-  await g.attendreVue(julie, 'view-home');
+  await g.rechargerAccueil(julie);
   await p.waitForFunction(() => document.querySelectorAll('#notifs li').length === 50, null, { timeout: 15_000 });
 });

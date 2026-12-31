@@ -168,7 +168,7 @@ async function remplirEtape(t, { tablette, lue = tablette.ref }) {
 async function commandePrete() {
   await s.db.doc('gestion/reglages').set({ expediteur: { nom: 'Papote', adresse: '1 rue de test', cp: '07000', ville: 'Privas' } }, { merge: true });
   const tablette = await a.tablettePreparee();
-  await s.appeler('gestionSim', { action: 'ajouter', champs: { statut: 'stock', operateur: 'Sosh', iccid: '8933010000000000011' } }, a.TANGUY);
+  await s.appeler('gestionSim', { action: 'ajouter', champs: { statut: 'stock', operateur: 'Bouygues', iccid: '8933010000000000011' } }, a.TANGUY);
   const { abonnement: id } = await a.commanderEtPayer({ email: 'claire@exemple.fr', nom: 'Claire Dupont', carte: true });
   return { tablette, id };
 }
@@ -273,7 +273,7 @@ test('admin, l\'après-midi : abonnement fini, la tablette revient complète («
   await p.waitForURL(new RegExp(`#commande/${id}$`), { waitUntil: 'commit' }); // pas « load » : WebKit le retarde parfois de 30 s
   await p.getByRole('button', { name: 'Matériel reçu' }).click();
   const zone = p.locator('.zone-remplacement:not([hidden])');
-  assert.match(await zone.innerText(), /la tablette \(130 €\)/);
+  assert.match(await zone.innerText(), /la tablette \(150 €\)/);
   assert.match(await zone.innerText(), /le chargeur \(5 €\)[\s\S]*le câble \(5 €\)/);
   assert.match(await zone.innerText(), /la carte SIM \(10 €\)/, 'carte SIM non rendue : 10 € (Tanguy, 09/12)');
   assert.doesNotMatch(await zone.innerText(), /enceinte/i, 'plus d\'enceinte (Tanguy, 27/11)');
@@ -496,7 +496,9 @@ test('admin : « problème au dernier relevé de factures@ » ouvre Dépenses su
     return r.top >= 0 && r.bottom <= window.innerHeight;
   }, null, { timeout: 5_000 });
   // Liste des dépenses : la plus récente d'abord.
-  const lignes = await p.locator('#t-achats tbody tr').allInnerTexts();
+  // Sur ordinateur, la liste en gros rangée par mois (29/12) ; ouverte en entier pour lire l'ordre.
+  for (const plus of await p.locator('#l-depenses .gl-plus').all()) await plus.click().catch(() => {});
+  const lignes = await p.locator('#l-depenses .gl-ligne:not(.gl-plus)').allInnerTexts();
   const ordre = ['Dépense la plus récente', 'Dépense du milieu', 'Dépense la plus vieille'].map((x) => lignes.findIndex((l) => l.includes(x)));
   assert.ok(ordre.every((i) => i >= 0), `les trois dépenses sont listées : ${lignes.join(' | ')}`);
   assert.deepStrictEqual([...ordre].sort((a, b) => a - b), ordre, `plus récente en haut : ${lignes.join(' | ')}`);
