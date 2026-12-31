@@ -5968,6 +5968,7 @@ $('btn-share').addEventListener('click', async () => {
 // Aussi sous « Se déconnecter » sur les pages d'avant la famille (Vos informations, Rejoindre, Demande envoyée) : un
 // compte sans famille doit pouvoir se supprimer (Apple 5.1.1(v), relecture du 05/12).
 let suppressionEnCours = false;
+let retraitEnAttente = null; // famille dont la fiche est partie pendant la suppression du compte
 // Ce que le téléphone sait déjà (la famille ouverte) et qui empêche de supprimer le compte : mêmes règles et mêmes
 // phrases que le serveur (functions/suppression-compte.js, refus). Le bouton est alors grisé dès le départ et le
 // toucher dit pourquoi, tout de suite (Tanguy, 09/12 : avant, le bouton avait l'air normal, puis Papote repassait
@@ -6016,6 +6017,10 @@ async function supprimerMonCompte() {
     await demanderSuppression(!!session?.fid || myFamilies.length > 0, effacerCompte);
   } finally {
     suppressionEnCours = false;
+    // Pas supprimé, alors que sa fiche est partie entre-temps : le retrait se dit maintenant.
+    const fid = retraitEnAttente;
+    retraitEnAttente = null;
+    if (fid && session?.fid === fid) verifierRetrait(fid, 'suppression pas finie');
   }
 }
 async function effacerCompte(effacerEnvois) {
@@ -6048,7 +6053,21 @@ async function effacerCompte(effacerEnvois) {
 }
 $('btn-supprimer-compte').addEventListener('click', supprimerMonCompte);
 // « Vos données » : une page à part, « Supprimer mon compte » tout en bas (Tanguy, 23/12).
-$('btn-donnees').addEventListener('click', () => { if ($('view-donnees').hidden) openPage('donnees'); });
+$('btn-donnees').addEventListener('click', () => { majAccordIa(); if ($('view-donnees').hidden) openPage('donnees'); });
+// Accord donné à l'IA dans le chat d'aide de l'appli iPhone (vitrine/chat-support.js) : il se retire ici. Le chat relit
+// cette clé avant chaque question et redemande.
+const CLE_ACCORD_IA = 'papote-ia-accord';
+function majAccordIa() {
+  let oui = false;
+  try { oui = localStorage.getItem(CLE_ACCORD_IA) === '1'; } catch (e) { /* rien */ }
+  $('btn-ia-accord').hidden = !oui;
+}
+majAccordIa();
+$('btn-ia-accord').addEventListener('click', async () => {
+  if (!await askConfirm('Retirer votre accord ? Vos questions ne partiront plus à l\'IA. Le chat d\'aide vous redemandera avant la prochaine.', 'Retirer')) return;
+  try { localStorage.removeItem(CLE_ACCORD_IA); } catch (e) { /* rien */ }
+  majAccordIa();
+});
 $('btn-donnees-aide').addEventListener('click', () => ouvrirOnglet('support'));
 document.querySelectorAll('[data-action=supprimer-compte]').forEach((btn) => btn.addEventListener('click', supprimerMonCompte));
 
@@ -7281,7 +7300,9 @@ $('tile-call').addEventListener('click', async () => {
         // L'écran crème reste jusqu'à la première image de Mamie (voir « playing » plus bas) : pas d'écran noir.
         // « Reconnexion… » s'écrit par-dessus la dernière image, sans revenir à l'écran crème.
         if (state !== 'connected' && state !== 'reconnecting' && !$('call').classList.contains('audio')) $('call').classList.add('sonne');
-        setCallStatus((CALL_MESSAGES[state] || CALL_MESSAGES.connected)());
+        // Décroché, première image pas encore là (réseau lent) : on le dit, au lieu d'un écran sans un mot.
+        const sansImage = state === 'connected' && $('call').classList.contains('sonne') && !$('call').classList.contains('audio');
+        setCallStatus(sansImage ? 'L\'image arrive…' : (CALL_MESSAGES[state] || CALL_MESSAGES.connected)());
         if (state === 'ringing') startTonalite(); else stopTonalite();
         // Appel sans image (forfait presque épuisé) : aucune image de Mamie n'arrivera, le bouton micro et
         // « Toujours là ? » partent dès que l'appel est établi (relecture lot 5).
@@ -10605,7 +10626,12 @@ function ligneReseau(r, actuel) {
         // Refusé : on peut corriger le mot de passe et réessayer ; réussi : le mot de passe tapé est effacé.
         if (input) input.value = '';
         form.querySelector('button[type=submit]').disabled = ev.detail.ok;
-        if (!ev.detail.ok) input?.focus();
+        if (!ev.detail.ok) { input?.focus(); return; }
+        // Réussi : la liste montre le nouveau réseau (avant, l'ancien restait « Connectée » lui aussi).
+        if (li.isConnected && form.isConnected) {
+          statut.querySelectorAll('strong, br').forEach((x) => x.remove()); // « Connectée » est déjà sur la ligne
+          poserReseaux(r.ssid).append(statut);
+        }
       }, { once: true });
       try {
         await connecter(r, input?.value || '', statut);
@@ -10643,6 +10669,14 @@ function ligneReseau(r, actuel) {
   return li;
 }
 
+// La liste, réseau actuel en premier. Rend la ligne du réseau actuel.
+let reseauxVus = [];
+function poserReseaux(actuel) {
+  reseauxVus.sort((x, y) => (y.ssid === actuel) - (x.ssid === actuel) || (y.signal || 0) - (x.signal || 0));
+  $('wifi-list').replaceChildren(...reseauxVus.map((r) => ligneReseau(r, r.ssid === actuel)));
+  return $('wifi-list').firstElementChild;
+}
+
 let stopScan = null;
 async function chercherReseaux() {
   const info = $('wifi-scan-info');
@@ -10661,14 +10695,13 @@ async function chercherReseaux() {
     for (const r of cmd.reseaux || []) {
       if (r?.ssid && (!vus.has(r.ssid) || (r.signal || 0) > (vus.get(r.ssid).signal || 0))) vus.set(r.ssid, r);
     }
-    const actuel = wifiCourant();
     const reseaux = [...vus.values()]
-      .map((r) => ({ ...r, security: ['wpa2', 'wpa3', 'open'].includes(r.security) ? r.security : 'wpa2' }))
-      .sort((x, y) => (y.ssid === actuel) - (x.ssid === actuel) || (y.signal || 0) - (x.signal || 0));
+      .map((r) => ({ ...r, security: ['wpa2', 'wpa3', 'open'].includes(r.security) ? r.security : 'wpa2' }));
     if (cmd.state !== 'done') { info.textContent = ''; rateScan('La tablette n\'a pas pu chercher les réseaux', 'Réessayez dans un instant.'); return; }
     if (!reseaux.length) { info.textContent = 'Aucun réseau trouvé autour de la tablette.'; return; }
     info.textContent = 'Réseaux autour de la tablette';
-    $('wifi-list').replaceChildren(...reseaux.map((r) => ligneReseau(r, r.ssid === actuel)));
+    reseauxVus = reseaux;
+    poserReseaux(wifiCourant());
   };
   // La recherche elle-même prend quelques secondes sur la tablette : une réponse arrivée juste après les 15 s est encore montrée.
   const r = await ordreTablette('wifiScan', { tardifMs: TARDIF_MS, arret: (stop) => { stopScan = stop; }, suite: montrer });
@@ -12692,6 +12725,9 @@ let quitteEnCours = false;
 async function quitterFamilleRetire(fid) {
   if (quitteEnCours || session?.fid !== fid) return;
   if (departVoulu === fid) { await finirDepart(fid); return; }
+  // « Supprimer mon compte » efface la fiche avant le compte : la fenêtre de suppression dit déjà ce qui se passe. Avant
+  // (31/12), « Vous ne faites plus partie de la famille… si c'est une erreur » s'ouvrait par-dessus, à presque chaque fois.
+  if (suppressionEnCours) { retraitEnAttente = fid; return; }
   quitteEnCours = true;
   const nom = session.family?.name || '';
   stopSession();
@@ -13833,7 +13869,7 @@ function viderEcransFamille() {
 // retiré). Les clés sont effacées ici aussi, pour que rien ne reste même si la bulle n'est pas chargée (hors ligne).
 function oublierChat() {
   try { window.papoteChat?.oublier?.(); } catch (e) { /* bulle pas chargée */ }
-  for (const cle of ['papote-support', 'papote-support-suite', 'papote-support-contact', 'papote-support-brouillon']) {
+  for (const cle of ['papote-support', 'papote-support-suite', 'papote-support-contact', 'papote-support-brouillon', 'papote-ia-accord']) {
     try { localStorage.removeItem(cle); } catch (e) { /* rien */ }
     try { sessionStorage.removeItem(cle); } catch (e) { /* rien */ }
   }

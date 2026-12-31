@@ -118,3 +118,20 @@ test('Supprimer mon compte : possible aussi sans famille (page « Rejoindre une 
   await g.fait(leo, 'Votre compte est supprimé');
   await assert.rejects(banc.admin.auth().getUser(avant), (e) => e.code === 'auth/user-not-found');
 });
+
+// Accord donné à l'IA dans le chat d'aide : il se retire dans « Vos données » (Apple, 5.1.1(ii)). Sans accord, rien ne s'affiche.
+test('Vos données : retirer son accord pour l\'IA du chat d\'aide', async () => {
+  const julie = await banc.telephone('Julie');
+  await g.familleInstallee(julie, { email: 'julie.ia@exemple.fr', prenom: 'Julie' });
+  await g.ouvrirProfil(julie);
+  await julie.page.click('#btn-donnees');
+  await julie.page.locator('#btn-supprimer-compte').waitFor();
+  assert.ok(await julie.page.locator('#btn-ia-accord').isHidden(), 'pas d\'accord : pas de ligne');
+  await julie.page.goBack();
+  await julie.page.evaluate(() => localStorage.setItem('papote-ia-accord', '1'));
+  await julie.page.click('#btn-donnees');
+  await julie.page.click('#btn-ia-accord');
+  await g.repondre(julie, 'Retirer');
+  await julie.page.locator('#btn-ia-accord').waitFor({ state: 'hidden' });
+  assert.strictEqual(await julie.page.evaluate(() => localStorage.getItem('papote-ia-accord')), null);
+});

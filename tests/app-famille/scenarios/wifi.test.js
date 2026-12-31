@@ -105,9 +105,12 @@ test('Wifi depuis l\'appli : mot de passe à part et effacé, vrai résultat (re
   });
   assert.strictEqual(secret.password, 'bon-mot-de-passe');
   const ok = ligne('Freebox-Jardin').locator('.wifi-statut.ok');
-  await ok.locator('strong', { hasText: 'Connectée' }).waitFor();
+  await ok.waitFor();
   assert.match(await ok.innerText(), /reste enregistré/);
-  assert.ok(!(await ligne('Freebox-Jardin').locator('button[type=submit]').isEnabled()), 'pas de second envoi');
+  // La liste suit (31/12) : le nouveau réseau en premier, seul « Connectée », sans champ ni bouton pour un second envoi.
+  assert.deepStrictEqual((await julie.page.locator('#wifi-list .wifi-state').allInnerTexts()).filter(Boolean), ['Connectée']);
+  assert.match(await julie.page.locator('#wifi-list .wifi-item').first().innerText(), /Freebox-Jardin/);
+  assert.strictEqual(await ligne('Freebox-Jardin').locator('button[type=submit]').count(), 0, 'pas de second envoi');
   await g.attendreBase(async () => (await g.liste(`families/${fid}/commands`)).length === 0, 'plus aucun ordre gardé');
 });
 

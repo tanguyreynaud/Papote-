@@ -7,6 +7,7 @@ const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('node:fs');
 const path = require('node:path');
+const { setTimeout: attendre } = require('node:timers/promises'); // le banc accélère setTimeout
 const banc = require('../banc');
 const g = require('../gestes');
 
@@ -94,9 +95,17 @@ test('Examinateur : ouvert dans l\'admin, connexion sans e-mail, photo vue, appe
   await g.retourAccueil(t);
 
   // Un appel vidéo : ça sonne, la tablette décroche, l'image arrive. Raccroché, tout s'arrête.
+  await t.page.evaluate(() => {
+    window.__mots = [];
+    const e = document.getElementById('call-status');
+    new MutationObserver(() => window.__mots.push(e.hidden ? '' : e.textContent)).observe(e, { childList: true, attributes: true });
+  });
   await t.page.click('#tile-call');
   await g.repondre(t, 'Appeler');
   await t.page.waitForFunction(() => { const v = document.getElementById('call-remote'); return v && v.videoWidth > 0 && v.currentTime > 1; }, null, { timeout: 30_000 });
+  // Décroché, image pas encore là : l'écran le dit ; la phrase part avec l'image.
+  assert.ok((await t.page.evaluate(() => window.__mots)).includes('L\'image arrive…'), 'attente de l\'image dite');
+  assert.ok(!/L'image arrive/.test(await t.page.locator('#call-status').innerText()), 'phrase partie avec l\'image');
   await g.voitEtEntend(t, { idVideo: 'call-remote', idSon: 'call-remote' }).catch((e) => { if (!/le son reçu/.test(e.message)) throw e; }); // la tablette simulée est muette
   await t.page.waitForTimeout(3_000);
   await capture(t, 'app-appel');
@@ -142,6 +151,11 @@ test('Examinateur : ouvert dans l\'admin, connexion sans e-mail, photo vue, appe
   await t.page.locator('#sheet-wifi input.mdp-wifi:visible').fill('un mot de passe');
   await t.page.locator('#sheet-wifi button[type=submit]:visible').click();
   await g.attendreBase(async () => (await g.lire('families/demo-magasins/members/demo-magasins-tablette')).wifi.ssid === 'Salon', 'Wi-Fi changé');
+  // La liste montre le nouveau réseau, et lui seul, « Connectée ».
+  await t.page.locator('#sheet-wifi #wifi-list li').first().filter({ hasText: 'Salon' }).filter({ hasText: 'Connectée' }).waitFor();
+  const reseaux = await t.page.locator('#sheet-wifi #wifi-list .wifi-state').allInnerTexts();
+  assert.strictEqual(reseaux.filter((x) => /Connectée/.test(x)).length, 1, 'un seul réseau « Connectée »');
+  await capture(t, 'app-wifi');
 
   await t.page.keyboard.press('Escape');
   await g.fermerAppli(t); // rouverte, pas rechargée : un rechargement rend la page où l'on était
@@ -167,8 +181,16 @@ test('Examinateur : ouvert dans l\'admin, connexion sans e-mail, photo vue, appe
   await t.page.click('#btn-supprimer-compte');
   await t.page.locator('.dialog button', { hasText: 'Supprimer' }).last().waitFor();
   await capture(t, 'app-supprimer');
+  // Réponse lente : la fiche part avant la réponse. Pas de « Vous ne faites plus partie de la famille » par-dessus.
+  await t.context.route('**/supprimerMonCompte', async (r) => { const rep = await r.fetch(); await attendre(4_000); await r.fulfill({ response: rep }); });
+  await t.page.evaluate(() => {
+    window.__retire = false;
+    setInterval(() => { if (/ne faites plus partie/.test(document.body.innerText)) window.__retire = true; }, 50);
+  });
   await t.page.locator('.dialog button', { hasText: 'Supprimer' }).last().click();
   await t.page.locator('.dialog', { hasText: 'Votre compte est supprimé' }).waitFor({ timeout: 40_000 });
+  assert.strictEqual(await t.page.evaluate(() => window.__retire), false, 'pas de « Vous ne faites plus partie de la famille »');
+  await t.context.unroute('**/supprimerMonCompte');
   await capture(t, 'app-supprimer-fait');
   await assert.rejects(banc.admin.auth().getUser('demo-magasins-examinateur'), /no user record/i);
   assert.strictEqual((await s.db.doc('families/demo-magasins/members/demo-magasins-examinateur').get()).exists, false);

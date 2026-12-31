@@ -52,14 +52,30 @@ function appCheckDeLaPage() {
 const appelGarde = () => { try { return localStorage.getItem(APPEL_CLE); } catch (e) { return null; } };
 const garderAppel = (id) => { try { localStorage.setItem(APPEL_CLE, id); } catch (e) { /* rien */ } };
 
-async function enDataUrl(adresse) {
-  const image = await (await fetch(adresse)).blob();
-  return new Promise((ok, non) => {
-    const l = new FileReader();
-    l.onload = () => ok(l.result);
-    l.onerror = () => non(l.error);
-    l.readAsDataURL(image);
-  });
+// « Voir l'écran de la tablette » : l'accueil, à l'heure et à la date du moment (l'appli dit « Photo prise à … » dessous).
+async function ecranDuMoment() {
+  const photo = new Image();
+  photo.src = 'demo/ecran.jpg';
+  await photo.decode();
+  const toile = document.createElement('canvas');
+  [toile.width, toile.height] = [1280, 800];
+  const c = toile.getContext('2d');
+  c.drawImage(photo, 0, 0);
+  c.fillStyle = '#fdfaf5';
+  c.fillRect(20, 205, 535, 255);
+  const maintenant = new Date(heureServeur());
+  const dire = (options) => maintenant.toLocaleString('fr-FR', { timeZone: 'Europe/Paris', ...options });
+  const jour = dire({ weekday: 'long', day: 'numeric', month: 'long' }).replace(/ 1 /, ' 1er ');
+  const titre = getComputedStyle(document.querySelector('h1')).fontFamily;
+  const texte = getComputedStyle(document.body).fontFamily;
+  c.textAlign = 'center';
+  c.fillStyle = '#231f2e';
+  c.font = `800 180px ${titre}`;
+  c.fillText(dire({ hour: '2-digit', minute: '2-digit' }), 283, 352, 500);
+  c.fillStyle = '#514b5f';
+  c.font = `700 50px ${texte}`;
+  c.fillText(jour[0].toUpperCase() + jour.slice(1), 283, 443, 510);
+  return toile.toDataURL('image/jpeg', 0.85);
 }
 
 /** Démarre la tablette de la famille `fid`. Rend de quoi l'arrêter (déconnexion). */
@@ -161,7 +177,7 @@ function jouer(db, fid, uid, arrets) {
   // Demandes de Dépanner, des Volumes et du Wi-Fi.
   const ordres = {
     status: async (dire) => dire('done', { result: `Batterie 100 % (en charge), Wi-Fi « ${wifi} ». Version ${VERSION}` }),
-    ecran: async (dire) => dire('done', { result: 'ok', image: await enDataUrl('demo/ecran.jpg') }),
+    ecran: async (dire) => dire('done', { result: 'ok', image: await ecranDuMoment() }),
     restart: async (dire) => { await dire('running'); await attendre(6_000); battre(); await dire('done', { result: 'La tablette a redémarré, revenue en 38 s.' }); },
     son: async (dire) => { await dire('running'); await attendre(3_000); await dire('done'); },
     camera: async (dire) => {

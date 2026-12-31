@@ -1541,6 +1541,7 @@ body:not(.on-support) .ps-bouton, body:not(.on-support):not(.chat-libre) .ps-pan
 /* Résultat du changement de wifi (A36) : calme, jamais rouge ; vert seulement en texte quand c'est connecté. */
 .wifi-statut { margin: 0; padding: 10px 12px; border-radius: 10px; background: var(--bg); color: var(--text); font-size: 15px; line-height: 1.4; }
 .wifi-statut[hidden] { display: none; }
+#wifi-list li > .wifi-statut { margin: 0 14px 14px; }
 .wifi-statut.attente { color: var(--muted); }
 .wifi-statut.ok strong { color: var(--ok); }
 .wifi-join .error { margin: 0; }
