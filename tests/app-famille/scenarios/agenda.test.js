@@ -113,7 +113,7 @@ test('Rappels : ajout, erreurs, modification, pause, confirmation par la tablett
   await menu(coiffeur, 'Mettre en pause');
   await g.repondre(julie, '1 semaine', { suite: true });
   await julie.page.locator('.dialog-back:not(.closing) .dialog', { hasText: /Ce rappel est prévu .*, pendant la pause\. Il ne sonnera jamais/ }).waitFor();
-  if (process.env.PAPOTE_CAPTURES) await julie.page.screenshot({ path: `${process.env.PAPOTE_CAPTURES}/pause-jamais.png` });
+  if (process.env.PAPOTE_CAPTURES) { await julie.page.waitForTimeout(550); await julie.page.screenshot({ path: `${process.env.PAPOTE_CAPTURES}/pause-jamais.png` }); }
   await julie.page.waitForTimeout(550);
   await g.repondre(julie, 'Annuler');
   assert.strictEqual(await coiffeur.locator('.pause-note').count(), 0, 'pas mis en pause');
