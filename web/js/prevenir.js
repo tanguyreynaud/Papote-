@@ -68,7 +68,7 @@ const panne = () => (etat.enCours ? etat.enCours : etat.messages[0]?.sorte ? eta
 const parleDe = (cle) => (cle === 'repare' ? panne()?.id : cle === 'actuel' ? etat.enCours?.id : null) || null;
 
 function choisirModele(cle) {
-  if (modele) brouillons[modele] = { titre: form.titre.value, texte: form.texte.value, pour: form.pour, courriel: form.courriel, de: form.de };
+  if (modele) brouillons[modele] = { titre: form.titre.value, texte: form.texte.value, pour: form.pour, courriel: form.courriel, de: form.de, sorte: form.sorteActuelle };
   let b = brouillons[cle];
   if (b && b.de !== parleDe(cle)) b = null;
   if (!b) {
@@ -76,7 +76,7 @@ function choisirModele(cle) {
     const [titre, texte] = cle === 'actuel' ? [vu.titre, vu.texte] : (cle === 'repare' && REPARES[panne()?.sorte]) || MODELES.find((m) => m[0] === cle).slice(2);
     // Réparé ou corrigé : dit aux mêmes. Une correction n'envoie pas de 2e e-mail, sauf si le 1er n'est pas arrivé partout.
     const mails = cle === 'actuel' ? etat.messages.find((m) => m.id === vu.id) : null;
-    b = { titre, texte, de: parleDe(cle), pour: (cle === 'actuel' && vu.pour) || (cle === 'repare' && panne()?.pour) || 'tous', courriel: cle !== 'actuel' || Boolean(mails?.courriel && mails.envoyes < mails.prevus) };
+    b = { titre, texte, de: parleDe(cle), sorte: cle === 'actuel' ? vu.sorte : null, pour: (cle === 'actuel' && vu.pour) || (cle === 'repare' && panne()?.pour) || 'tous', courriel: cle !== 'actuel' || Boolean(mails?.courriel && mails.envoyes < mails.prevus) };
   }
   modele = cle;
   form.titre.value = b.titre;
@@ -84,6 +84,7 @@ function choisirModele(cle) {
   form.pour = b.pour;
   form.courriel = b.courriel;
   form.de = b.de;
+  form.sorteActuelle = b.sorte;
   form.erreur.textContent = '';
 }
 
