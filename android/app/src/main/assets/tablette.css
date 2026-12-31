@@ -2551,3 +2551,32 @@ html .overlay.papier.wide #overlay-actions .ln-btn.coeur, html .overlay.papier.w
 }
 html .overlay.papier .ln-sign.coeur { color: #be123c; }
 .ln-sign.coeur svg { width: 1em; height: 1em; vertical-align: -.14em; }
+/* ---------- Passe beauté (Tanguy, 25/12 : « T'as pas fait de passe sur l'UI ? ») ----------
+   Accueil, envois, photos, appels : mêmes boutons et mêmes marges partout. Aucun texte ni comportement ne change. */
+/* Les chiffres viennent de la police de l'heure : le zéro barré d'Atkinson (« 11hØØ », « 1ØhØ5 ») faisait ordinateur. */
+@font-face { font-family: 'Atkinson Hyperlegible'; font-weight: 400; src: url(fonts/bricolage.ttf); unicode-range: U+30-39; }
+@font-face { font-family: 'Atkinson Hyperlegible'; font-weight: 700; src: url(fonts/bricolage.ttf); unicode-range: U+30-39; }
+/* « Accueil » : la même pastille ronde dans les photos, « Qui voulez-vous appeler ? » et Loisirs. */
+html .photos .ln-btn.photo-home, html .call-out.picker .call-back { border-radius: 99vmin; }
+html .sans-connexion .sc-fermer { border-radius: 99vmin; }
+/* « Raccrocher », « Décrocher » : de l'air entre le bouton et le bord de la carte (il la touchait presque). */
+html .call-out .call-hangup, html .call-ring .call-btn.answer, html .call-out .call-btn.answer { padding: 0 7.5vmin; }
+/* « Appeler » et « Loisirs » ensemble : ils ne touchent plus le bord de l'écran ni la photo. */
+html .home-left .home-actions.avec-radio .big-btn, html .home-left .home-actions.avec-radio .radio-btn { padding: 0 3vmin !important; font-size: 5vmin; }
+html .home-left .home-actions.avec-radio .big-btn .icon, html .home-left .home-actions.avec-radio .radio-btn .icon { width: 4.8vmin; height: 4.8vmin; margin-right: 1.3vmin !important; }
+/* Message : le haut-parleur et « OK » au milieu de la carte. Une règle des photos très hautes (09/12) les avait
+   repoussés à gauche, sous le visage. */
+html .overlay.papier.seul:not(.wide) #overlay-actions { width: calc(100vw - 6vmin); }
+/* « Regarder », « Écouter » : au milieu de la carte (décalé vers le bord droit avant). */
+html .overlay.papier.wide .ln-playzone { right: 3vmin; }
+/* Rappel au texte long : la carte ne touche plus le haut de l'écran. */
+html .overlay.reminder .ln-text.size-m { font-size: calc(7.4vmin * var(--ts, 1)); }
+/* AU CHOIX DE TANGUY (25/12) : photos, vidéos et visages aux coins arrondis, comme les cartes à côté (coins carrés et
+   cadre indigo choisis le 02/11). L'appel en cours garde son contour vert. */
+html .call-out:not(.picker) .call-face, html .call-ring .caller-face { border: 0; border-radius: 3vmin; overflow: hidden; }
+html .call-out.state-connected .call-face { box-shadow: 0 0 0 .9vmin #16a34a; }
+html .overlay.papier .ln-media img { border-radius: 3vmin; }
+/* Message écrit : « Écouter » en toutes lettres, comme sur les rappels (Tanguy, 31/12). Le haut-parleur seul reste à côté
+   des photos, où la carte est étroite. */
+html .overlay.papier.seul:not(.wide) #overlay-actions .ln-btn.listen { width: auto; padding: 0 6vmin; border-radius: 99vmin; }
+html .overlay.papier.seul:not(.wide) #overlay-actions .ln-btn.listen span { display: inline; font-size: 6vmin; }
