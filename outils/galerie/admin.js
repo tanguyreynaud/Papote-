@@ -625,6 +625,7 @@ const SCENES = [
   { groupe: 'Commandes', titre: 'Commande en route, colis revenu jamais retiré : « Colis revenu (jamais retiré) »', page: '#commande/CMD-RX31', tailles: ['pc'], donnees: () => donnees(), faire: toucher('[aria-label^="Actions pour la commande"]') },
   { groupe: 'Commandes', titre: 'Commande en service', page: '#commande/CMD-GH78', tailles: ['pc', 'tel'], plein: true, donnees: () => donnees() },
   { groupe: 'Commandes', titre: 'Commande en service, paiement en retard', page: '#commande/CMD-IM90', tailles: ['pc'], plein: true, donnees: () => donnees() },
+  { groupe: 'Accueil', titre: 'Accueil : l’argent en premier (paiement contesté, paiement à vérifier)', page: '#accueil', tailles: ['pc'], plein: true, donnees: () => donnees({ donnees: argentAFaire() }) },
   { groupe: 'Commandes', titre: 'Commande : paiement contesté à la banque', page: '#commande/CMD-GH78', tailles: ['pc', 'tel'], plein: true, donnees: () => donnees({ donnees: argentAFaire() }) },
   { groupe: 'Commandes', titre: 'Commande : paiement à vérifier avant l’envoi', page: '#commande/CMD-AB12', tailles: ['pc', 'tel'], plein: true, donnees: () => donnees({ donnees: argentAFaire() }) },
   { groupe: 'Commandes', titre: 'Commande résiliée, tablette à récupérer', page: '#commande/CMD-RS45', tailles: ['pc'], plein: true, donnees: () => donnees() },
