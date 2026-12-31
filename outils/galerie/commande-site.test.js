@@ -1391,6 +1391,135 @@ test('Petit téléphone : le prix des deux offres reste dans son cadre ; le num�
   await ctx.close();
 });
 
+// 2e passe du 31/12 : ce qui change pendant que le réseau répond lentement.
+const json = (corps) => ({ contentType: 'application/json', headers: CORS, body: JSON.stringify(corps) });
+const attends = (ms) => new Promise((ok) => setTimeout(ok, ms));
+const COMMANDER_TOUT = { padr: 'Brousse', pinsee: '63056' };
+test('Réseau lent : ville changée pendant la vérification, la réponse de la première ne compte plus (écran, commande, page rechargée)', async () => {
+  const { ctx, page, appels, erreurs } = await ouvrir('commande.html', { commander: 'attend' });
+  let lyonRendue;
+  const lyon = new Promise((ok) => { lyonRendue = ok; });
+  await page.route('**/couverture?**', async (r) => {
+    const deLyon = new URL(r.request().url()).searchParams.get('insee') === '69123';
+    if (deLyon) await attends(900);
+    await r.fulfill(json({ part: 1, eligible: true })).catch(() => {});
+    if (deLyon) lyonRendue();
+  });
+  await page.fill('#adresse', 'lyon');
+  await page.locator('#suggestions .point').first().click();
+  await page.fill('#adresse', 'brousse');
+  assert.ok(!(await visible(page, '#verification')), '« Vérification… » de la ville effacée');
+  await lyon; await attends(150);
+  assert.ok(!(await visible(page, '#verdict')), 'verdict de Lyon affiché sous « brousse »');
+  await page.fill('#adresse', 'lyon');
+  await page.locator('#suggestions .point').first().click();
+  await page.fill('#adresse', 'brousse');
+  await page.locator('#suggestions .point').nth(1).click();
+  await page.locator('#verdict.oui').waitFor();
+  await attends(1100);
+  await page.fill('#proche-nom', 'Mamie');
+  await page.locator('#points .point:not(.fantome)').first().click();
+  await page.fill('#destinataire', 'Marie Dupont');
+  await page.fill('#email', 'marie@exemple.fr');
+  await page.reload();
+  assert.strictEqual(await page.inputValue('#adresse'), 'Brousse');
+  await payer(page);
+  await page.waitForFunction(() => document.getElementById('payer').classList.contains('attend'));
+  await attends(200);
+  const q = new URL(appels[0]).searchParams;
+  for (const [k, v] of Object.entries(COMMANDER_TOUT)) assert.strictEqual(q.get(k), v);
+  assert.deepStrictEqual(erreurs, []);
+  await ctx.close();
+});
+test('Réseau lent : la réponse de la 4G ne vole pas le curseur à celui qui écrit déjà ailleurs', async () => {
+  const { ctx, page } = await ouvrir('commande.html', { taille: { width: 1280, height: 800, mobile: false } });
+  await page.route('**/couverture?**', async (r) => { await attends(700); await r.fulfill(json({ part: 1, eligible: true })); });
+  await page.fill('#adresse', 'lyon');
+  await page.locator('#suggestions .point').first().click();
+  await page.click('#email');
+  await page.keyboard.type('marie.dupont@exemple.fr', { delay: 60 });
+  await page.locator('#verdict.oui').waitFor();
+  assert.strictEqual(await page.inputValue('#email'), 'marie.dupont@exemple.fr');
+  assert.strictEqual(await page.inputValue('#proche-nom'), '');
+  await ctx.close();
+});
+test('4G qui ne répond pas : la barre dit de toucher « Réessayer » ; page rechargée, la ville est toujours là et revérifiée', async () => {
+  const { ctx, page } = await ouvrir('commande.html');
+  let panne = true;
+  await page.route('**/couverture?**', (r) => (panne ? r.abort() : r.fulfill(json({ part: 1, eligible: true }))));
+  await page.fill('#adresse', 'lyon');
+  await page.locator('#suggestions .point').first().click();
+  await page.locator('#verdict .reessayer').waitFor();
+  await page.fill('#proche-nom', 'Mamie');
+  await barreDit(page, /Touchez « Réessayer »/);
+  panne = false;
+  await page.reload();
+  await page.locator('#verdict.oui').waitFor();
+  assert.strictEqual(await page.inputValue('#adresse'), 'Lyon');
+  await ctx.close();
+});
+test('Recherche de la ville : « Recherche… » quand elle tarde, « Réessayer » en panne, et la liste ne se rouvre pas après le choix', async () => {
+  const { ctx, page } = await ouvrir('commande.html');
+  let mode = 'lent';
+  await page.route(/data\.geopf\.fr|geo\.api\.gouv\.fr/, async (r) => {
+    if (mode === 'panne') return r.abort();
+    if (mode === 'lent') await attends(1800);
+    return /geopf/.test(r.request().url()) ? r.fallback() : r.abort();
+  });
+  await page.fill('#adresse', 'lyon');
+  await page.locator('#verification').waitFor();
+  assert.strictEqual(await page.locator('#verification').innerText(), 'Recherche…');
+  await page.locator('#suggestions .point').first().waitFor();
+  assert.ok(!(await visible(page, '#verification')));
+  await page.fill('#adresse', 'lyon ');
+  await attends(400); // la nouvelle recherche est partie, l'ancienne liste est encore là
+  await page.locator('#suggestions .point').first().click();
+  await page.locator('#verdict.oui').waitFor();
+  await attends(1900);
+  assert.ok(!(await visible(page, '#suggestions')), 'liste rouverte après le choix');
+  mode = 'panne';
+  await page.fill('#adresse', 'privas');
+  await page.locator('#verdict .reessayer').waitFor();
+  mode = 'ok';
+  await page.locator('#verdict .reessayer').click();
+  await page.locator('#suggestions .point').first().waitFor();
+  assert.ok(!(await visible(page, '#verdict')));
+  await ctx.close();
+});
+test('Points relais : celui déjà choisi reste affiché si la recherche suivante ne trouve rien ; l\'ancien code n\'est plus montré sous le nouveau', async () => {
+  const { ctx, page } = await ouvrir('commande.html');
+  await remplir(page);
+  await page.route(/geo\.api\.gouv\.fr/, async (r) => { await attends(800); return r.fallback(); });
+  await page.fill('#cp', '63490');
+  assert.strictEqual(await page.locator('#points .point:not(.fantome)').count(), 0);
+  await page.fill('#cp', '6349'); // effacé pendant l'attente
+  assert.ok(!(await visible(page, '#points')));
+  assert.ok(await visible(page, '#choisi'));
+  await page.route(/servicepoints\.sendcloud\.sc/, (r) => r.fulfill(json([])));
+  await page.fill('#cp', '69001');
+  await page.locator('#erreur-carte').waitFor();
+  assert.match(await page.locator('#choisi').innerText(), /Tabac Le Carnot/);
+  await ctx.close();
+});
+test('« Autour de moi » : le refus s\'efface dès le code postal tapé ; la position trouvée retire le choix de ville et reste au rechargement', async () => {
+  const { ctx, page } = await ouvrir('commande.html');
+  await page.route(/geocodage\/reverse/, (r) => r.fulfill(json({ features: [{ properties: { postcode: '69002' } }] })));
+  await page.evaluate(() => { navigator.geolocation.getCurrentPosition = (oui, non) => non({ code: 1 }); });
+  await page.click('#autour');
+  await page.locator('#erreur-position').waitFor();
+  await page.fill('#cp', '63490');
+  await page.locator('#ville-champ').waitFor();
+  assert.ok(!(await visible(page, '#erreur-position')));
+  await page.evaluate(() => { navigator.geolocation.getCurrentPosition = (oui) => oui({ coords: { latitude: 45.75, longitude: 4.83 } }); });
+  await page.click('#autour');
+  await pointsLa(page);
+  await page.waitForFunction(() => document.getElementById('cp').value === '69002');
+  assert.ok(!(await visible(page, '#ville-champ')));
+  await page.reload();
+  assert.strictEqual(await page.inputValue('#cp'), '69002');
+  await ctx.close();
+});
+
 // Tanguy, 31/12 : aucun petit texte d'explication dans le formulaire. Deux avaient été retirés le matin, d'autres oubliés.
 test('Petits textes : aucun dans le formulaire, sauf celui de la pièce d\'identité', () => {
   const html = require('node:fs').readFileSync(require('node:path').join(__dirname, '../../vitrine/commande.html'), 'utf8');
