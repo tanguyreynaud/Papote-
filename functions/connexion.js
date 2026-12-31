@@ -28,9 +28,10 @@ const crypto = require('node:crypto');
 const { HttpsError } = require('firebase-functions/v2/https');
 const { Timestamp } = require('firebase-admin/firestore');
 const sessions = require('./sessions');
-const { estAdresseDemo, UID: UID_DEMO, assurerCompte } = require('./compte-demo');
+const { estAdresseDemo, UID: UID_DEMO, assurerEntree } = require('./compte-demo');
 
 const LIMITES_CONNEXION = { parAdresse: 3, parIp: 10, total: 300, parJour: 1000 };
+const demoFermee = () => new HttpsError('failed-precondition', 'Cette démonstration est fermée. Écrivez-nous à contact@mapapote.fr.', { raison: 'demo' });
 const HEURE_MS = 60 * 60 * 1000;
 const DOMAINES = ['app.mapapote.fr', 'papote-famille.web.app'];
 
@@ -144,6 +145,8 @@ function creer({ db, auth, envoyerMail, mail, logger, reserveEntamee = async () 
     if (estAdresseDemo(email)) {
       const demo = await db.doc('reglages/compte-demo').get();
       if (demo.exists && demo.get('email') === email) return { ok: true, code: true };
+      // Fermée, ou adresse remplacée : le dire, au lieu d'annoncer un e-mail qui ne peut pas arriver.
+      throw demoFermee();
     }
     if (!(await envoiPermis(db, { email, ip: adresseAppelant(request.rawRequest) }))) {
       logger.warn('Lien de connexion : limite atteinte');
@@ -231,6 +234,7 @@ function creerParCode({ db, auth, logger }) {
         if (a.length === r.length && crypto.timingSafeEqual(a, r)) return 'demo';
         return 'faux';
       }
+      if (refDemo) return 'ferme';
       if (!snap.exists) return 'fini';
       const expire = snap.get('expireLe');
       if (!expire || expire.toMillis() <= maintenant || (snap.get('essais') || 0) >= ESSAIS_CODE) { tx.delete(ref); return 'fini'; }
@@ -249,12 +253,13 @@ function creerParCode({ db, auth, logger }) {
       logger.warn('Code de connexion : trop de vérifications depuis une même adresse internet');
       throw new HttpsError('resource-exhausted', 'Trop d\'essais en peu de temps. Attendez une heure, puis réessayez.');
     }
+    if (verdict === 'ferme') throw demoFermee();
     if (verdict === 'fini') throw new HttpsError('not-found', MESSAGE_CODE_FINI);
     if (verdict === 'faux') throw new HttpsError('permission-denied', MESSAGE_CODE_FAUX);
     // Le code fixe ne rend que le compte de démonstration, jamais celui qui porterait cette adresse.
     if (verdict === 'demo') {
       try {
-        await assurerCompte(auth, email);
+        await assurerEntree({ db, auth, email });
         return { jeton: await auth.createCustomToken(UID_DEMO) };
       } catch (e) {
         logger.error('Compte de démonstration : jeton impossible', e);

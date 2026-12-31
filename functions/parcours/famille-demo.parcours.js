@@ -82,6 +82,29 @@ test('ouvrir, se connecter, remettre à neuf, rouvrir, fermer', async () => {
   await admin.auth().deleteUser(demo.UID);
   assert.strictEqual(uidDu(await entrer(email, code)), demo.UID);
   assert.strictEqual((await admin.auth().getUser(demo.UID)).email, email);
+  // Famille effacée par erreur : le même code la refait aussi (sinon l'appli dirait « Rejoindre une famille »).
+  await s.db.recursiveDelete(s.db.doc(`families/${demo.FID}`));
+  await s.calme();
+  assert.strictEqual(uidDu(await entrer(email, code)), demo.UID);
+  assert.strictEqual((await posts()).size, 6);
+  assert.ok(await existe(`families/${demo.FID}/members/${demo.UID}`));
+  // Remise à neuf : ce qui est envoyé après son départ reste.
+  await s.db.doc(`families/${demo.FID}/posts/pendant`).set({ type: 'message', text: 'à l\'instant', authorUid: demo.UID, authorName: 'Julie', createdAt: new Date() });
+  await demo.remettre({ db: s.db, email, maintenant: Date.now() - 60e3 });
+  assert.ok(await existe(`families/${demo.FID}/posts/pendant`));
+  // « Signaler », « Perdue ou volée » : dans l'admin, déjà traité, sans e-mail à l'équipe.
+  const avantDeclaration = s.boite.length;
+  const decl = await require('../declaration').declarer({ qui: { uid: demo.UID, fid: demo.FID, role: 'proprietaire', email }, db: s.db, stockage: () => null, envoyerMail: async () => { throw new Error('aucun e-mail attendu'); },
+    corps: { motif: 'signalement', cle: 'sig-essai-demo-01', reponses: [{ question: 'Raison', reponse: 'Autre raison' }] } });
+  assert.strictEqual(decl.status, 200);
+  const fiche = await s.lire(`declarations/${decl.corps.id}`);
+  assert.strictEqual(fiche.statut, 'traitee');
+  assert.match(fiche.famille, /Démonstration/);
+  assert.strictEqual(s.boite.length, avantDeclaration);
+  // Pas un client : absente des familles de l'admin.
+  const donnees = await s.appeler('gestionDonnees', {}, TANGUY);
+  assert.ok(donnees.familles.some((f) => f.id === 'VRAIE' || f.fid === 'VRAIE'));
+  assert.ok(!JSON.stringify(donnees.familles).includes(demo.FID));
   await s.db.doc(`families/${demo.FID}/members/${demo.UID}/private/push`).set({ jetons: ['ancien'] });
   await admin.auth().updateUser(demo.UID, { password: 'connu-de-l-autre' });
 

@@ -33,6 +33,7 @@ const { logger } = require('firebase-functions/v2');
 const { defineSecret, defineString } = require('firebase-functions/params');
 const admin = require('firebase-admin');
 const droitsAdmin = require('./droits-admin');
+const { sansDemo } = require('./compte-demo');
 const mail = require('./mail');
 const { avecHistorique, noter: noterHistorique, noterGesteFamille, lireHistorique } = require('./historique-admin');
 const sendcloud = require('./sendcloud');
@@ -979,7 +980,7 @@ exports.gestionDonnees = onCall(async (request) => {
     db().collection('commandes').get(),
     lectureStock,
     db().collection('depenses').get(),
-    db().collection('families').select('name', 'abonnement').get(),
+    db().collection('families').select('name', 'abonnement').get().then(sansDemo),
     db().doc('gestion/automatique').get(),
     db().doc('gestion/reglages').get(),
     db().doc('gestion/courrier').get(),
@@ -4010,7 +4011,7 @@ async function rapprocherStripe(bilan, maintenant) {
   const [abonnements, commandes, familles] = await Promise.all([
     tout(stripe().subscriptions.list({ status: 'all', limit: 100 })),
     db().collection('commandes').get(),
-    db().collection('families').select('name', 'abonnement').get(),
+    db().collection('families').select('name', 'abonnement').get().then(sansDemo),
   ]);
   const vivants = new Set(abonnements.filter((a) => regles.STRIPE_VIVANTS.includes(a.status)).map((a) => a.id));
   const connus = new Set(abonnements.map((a) => a.id));
@@ -5123,7 +5124,7 @@ async function recapitulatif() {
     db().collection('commandes').get(),
     db().collection('stock').get(),
     db().collection('depenses').get(),
-    db().collection('families').select('name', 'abonnement').get(),
+    db().collection('families').select('name', 'abonnement').get().then(sansDemo),
     db().doc('gestion/automatique').get(),
     db().doc('gestion/reglages').get(),
     argentDepuis(maintenant - JOURS(7)),
@@ -6014,7 +6015,7 @@ async function lireContacts() {
     db().collection('commandes').get(),
     db().collection('paniers').get().catch(() => ({ docs: [] })),
     db().collection('contacts').get(),
-    db().collection('families').select('abonnement').get(),
+    db().collection('families').select('abonnement').get().then(sansDemo),
   ]);
   const statuts = new Map(familles.docs.map((f) => [f.id, f.get('abonnement.statut') || null]));
   return fusionnerContacts({
