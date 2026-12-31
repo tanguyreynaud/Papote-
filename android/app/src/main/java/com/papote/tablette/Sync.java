@@ -311,7 +311,8 @@ final class Sync {
             }
             restoreCache();
             lastPostsJson = null;
-            if (loadedOnce || !posts.isEmpty()) publishPosts(); // jamais une liste vide avant la 1re lecture
+            // Jamais une liste vide avant la 1re lecture. Verrouillée : l'écran de verrou passe par là, même sans famille.
+            if (loadedOnce || !posts.isEmpty() || perdue()) publishPosts();
             // Rappels, visages et proches connus : renvoyés tout de suite (sinon rien pendant 10 min
             // après un rechargement de la page), puis relus au prochain tour.
             try {
@@ -976,7 +977,10 @@ final class Sync {
         } catch (Firebase.ApiException e) {
             // On n'oublie la famille que si la fiche de la tablette a vraiment disparu (famille
             // supprimée ou tablette retirée), jamais parce que le code famille a changé.
-            if ((e.code == 403 || e.code == 404) && familleVraimentPerdue(fid)) {
+            // Tablette volée ou perdue : l'admin l'a sortie de la famille juste après son ordre. Il se lit encore.
+            boolean refusee = e.code == 403 || e.code == 404;
+            boolean coupee = refusee && ordresHorsFamille(fid);
+            if (coupee || (refusee && familleVraimentPerdue(fid))) {
                 // Installation annulée, ou fiche refusée 72 h de suite alors que le serveur répond : la tablette
                 // revient d'elle-même sur l'écran d'attente, avec un nouveau code (l'ancien jumelage ne sert plus).
                 prefs.edit().remove("fid").remove("pairing").remove("pairingExpires").remove("pairingFait")
@@ -985,7 +989,8 @@ final class Sync {
                 posts.clear();
                 dropCache();
                 oublierFamille();
-                Journal.log(context, "Plus dans la famille : retour à l'écran d'attente");
+                Journal.log(context, coupee ? "Tablette coupée par Papote : verrouillée, famille effacée"
+                        : "Plus dans la famille : retour à l'écran d'attente");
                 subscription = "";
                 lastPostsJson = null;
                 lastStatusJson = null;
@@ -3192,6 +3197,49 @@ final class Sync {
             Log.w(TAG, "Ordres de la famille", e);
         }
         if (reseauPerdu != null) throw reseauPerdu; // rien n'a été exécuté
+    }
+
+    /** Les seuls ordres suivis hors de la famille : ceux d'une tablette perdue ou volée (ils nomment son n° de série). */
+    static boolean ordreHorsFamille(String type) {
+        return "verrouiller".equals(type) || "deverrouiller".equals(type) || "usine".equals(type);
+    }
+
+    /**
+     * « Tablette volée : tout couper » et « Colis perdu » écrivent l'ordre, puis sortent aussitôt la tablette de la
+     * famille : sa lecture est refusée, et l'ordre n'était jamais lu (31/12). Les règles le laissent lire à la tablette
+     * visée, membre ou non. Vrai : verrouillée pour de bon (revoquer), photos et numéros sont à effacer tout de suite.
+     */
+    private boolean ordresHorsFamille(String fid) {
+        boolean coupee = false;
+        try {
+            JSONObject q = new JSONObject()
+                    .put("from", new JSONArray().put(new JSONObject().put("collectionId", "commands")))
+                    .put("where", new JSONObject().put("compositeFilter", new JSONObject()
+                            .put("op", "AND")
+                            .put("filters", new JSONArray()
+                                    .put(eq("target", firebase.uid()))
+                                    .put(eq("state", "pending")))))
+                    .put("limit", 20);
+            JSONArray rows = firebase.runQuery("families/" + fid, q);
+            for (int i = 0; i < rows.length(); i++) {
+                JSONObject doc = rows.getJSONObject(i).optJSONObject("document");
+                JSONObject f = doc == null ? null : doc.optJSONObject("fields");
+                if (f == null || !ordreHorsFamille(nz(Firebase.str(f, "type")))) continue;
+                runCommand(doc);
+                if (coupeTout(f, serialNumber())) coupee = true;
+            }
+        } catch (Exception e) {
+            Log.w(TAG, "Ordres hors de la famille", e); // pas de réseau, ou refusé : relu au prochain tour
+        }
+        return coupee;
+    }
+
+    /** L'ordre de « tout couper » verrouille bien cette tablette-ci (l'ordre « usine » efface déjà tout). */
+    static boolean coupeTout(JSONObject f, String serie) {
+        JSONObject r = f.optJSONObject("revoquer");
+        String visee = nz(Firebase.str(f, "serie"));
+        return r != null && r.optBoolean("booleanValue") && "verrouiller".equals(Firebase.str(f, "type"))
+                && !visee.isEmpty() && visee.equals(serie);
     }
 
     private static JSONObject eq(String field, String value) throws JSONException {
