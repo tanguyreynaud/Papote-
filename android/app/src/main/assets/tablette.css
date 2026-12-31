@@ -1923,21 +1923,18 @@ html .call-out.sos-countdown .call-face { display: none; }
 html .call-out.sos-countdown .sos-cancel { grid-column: 1; grid-row: 6; z-index: 1; justify-self: center; margin: 0 0 8vmin; }
 html .call-out .call-title + .call-sub:empty { display: none; }
 
-/* « Refuser » un appel qui sonne (Tanguy, 31/12 : « les boutons se ressemblent trop ») : un rond rouge à croix et son mot,
-   en haut à gauche de la carte, loin du grand bouton vert. Vidéo (#ring-refuse) et carte SIM (.call-out) : une seule règle. */
+/* « Refuser » un appel qui sonne (Tanguy, 31/12 ; le rond rouge à croix en haut de la carte : « horrible ») : plus petit que
+   « Décrocher », juste dessous, blanc à contour rouge. Vidéo (#ring-refuse) et carte SIM (.call-out) : une seule règle. */
+html .call-ring.avec-refus, html .call-out.gsm-ring.avec-refus { grid-template-rows: 1fr auto auto auto 1fr auto auto; }
+html .call-ring.avec-refus .call-btn.answer, html .call-out.avec-refus .call-btn.answer { margin-bottom: 5vmin; }
 html .call-refus {
-  grid-column: 1; grid-row: 1; z-index: 2; justify-self: start; align-self: start; margin: 2.5vmin 0 0 2.5vmin; padding: 1vmin 3vmin 1vmin 1vmin;
-  display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center;
-  border: 0; border-radius: 99vmin; background: none; color: #b91c1c; font-size: 5.6vmin; font-weight: 700;
-  font-family: 'Bricolage Grotesque', 'Atkinson Hyperlegible', sans-serif;
+  grid-column: 1; grid-row: 7; z-index: 1; justify-self: center; margin: 0 0 7vmin; min-height: 11.5vmin; padding: 0 7vmin;
+  border: .5vmin solid #dc2626; border-radius: 99vmin; background: #fff; color: #b91c1c; white-space: nowrap;
+  font-family: 'Atkinson Hyperlegible', sans-serif; font-size: 5.6vmin; font-weight: 700;
 }
 html .call-refus[hidden] { display: none; }
-html .call-refus .rond {
-  display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center; -webkit-justify-content: center; justify-content: center;
-  width: 12vmin; height: 12vmin; margin-right: 2.5vmin; border-radius: 50%; background: #dc2626; color: #fff;
-}
-html .call-refus .icon { width: 7vmin; height: 7vmin; margin: 0; }
-html .call-refus:active .rond, html .call-refus:disabled .rond { background: #991b1b; }
+html .call-refus .icon { width: 1.15em; height: 1.15em; margin-right: 2vmin; vertical-align: -.28em; }
+html .call-refus:active, html .call-refus:disabled { background: #fee2e2; }
 
 /* Appel qui arrive : le même écran que quand Mamie appelle, la photo de la personne en grand à droite.
    Mamie ne se voit pas (ça la perturbait, Tanguy 26/10) : la caméra regarde quand même, en tout petit

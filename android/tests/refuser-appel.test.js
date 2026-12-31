@@ -131,18 +131,18 @@ test('jamais autour d\'un SOS : le proche qui rappelle, et le rappel possible du
   } finally { await c.fermer(); }
 });
 
-test('« Refuser » et « Décrocher » : loin l\'un de l\'autre, dans l\'écran, sans toucher un prénom long', async () => {
+test('« Refuser » et « Décrocher » : l\'un sous l\'autre, dans la carte, séparés, avec un prénom long', async () => {
   const b = await tablette({ refuser: true });
   try {
     await b.android('onGsm', { etat: 'sonne', sortant: false, numero: '0600000000', name: 'Marie-Christine et Jean-Baptiste' });
     await b.avancer(500);
     const v = await b.page.evaluate(() => {
       const r = (q) => { const x = document.querySelector('.call-out ' + q).getBoundingClientRect(); return { g: x.left, h: x.top, d: x.right, b: x.bottom, H: x.height }; };
-      return { non: r('.call-refus'), oui: r('.call-answer'), titre: r('.call-title'), H: innerHeight };
+      return { non: r('.call-refus'), oui: r('.call-answer'), sous: r('.call-sub'), H: innerHeight };
     });
-    assert.ok(v.non.g >= 0 && v.non.h >= 0);
-    assert.ok(v.non.H >= v.H * 0.12, 'assez grand pour le doigt');
-    assert.ok(v.non.b <= v.titre.h + 1, 'au-dessus du prénom');
-    assert.ok(v.oui.h - v.non.b > v.H * 0.25, 'loin de « Décrocher »');
+    assert.ok(v.non.b <= v.H * 0.95, 'dans la carte');
+    assert.ok(v.non.H >= v.H * 0.11 && v.non.H < v.oui.H, 'assez grand pour le doigt, plus petit que « Décrocher »');
+    assert.ok(v.non.h - v.oui.b >= v.H * 0.04, 'séparés');
+    assert.ok(v.sous.b < v.oui.h, 'le prénom long ne touche pas les boutons');
   } finally { await b.fermer(); }
 });

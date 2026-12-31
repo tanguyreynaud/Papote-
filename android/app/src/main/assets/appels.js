@@ -796,6 +796,7 @@ function showRing(id, data) {
   try { refus = !!(window.Papote && window.Papote.refusPossible && window.Papote.refusPossible()); } catch (e) { /* sans le bouton */ }
   ringing = { id, data, timer, stop: null, depuis: Date.now() };
   $('ring-refuse').hidden = !refus;
+  $('call-ring').classList.toggle('avec-refus', refus);
   // « Je sonne » (ap23, 18/12) : le proche n'affiche « Ça sonne… » (et sa tonalité) qu'à ce moment-là. Sans réseau,
   // cette écriture ne part pas : le proche voit « La tablette ne répond pas » au lieu d'un faux « Ça sonne… ».
   updateDoc(doc(db, 'families', fid, 'calls', id), { sonneA: serverTimestamp() }).catch(() => {});
