@@ -5839,7 +5839,7 @@ function actionsTablette(t, c) {
   } });
   const pieces = $('dt-pieces');
   // Carte SIM de la tablette : notée sur la fiche, ou une carte qui la nomme (perdue : la carte suspendue la garde).
-  const aCarte = !!t.simId || (donnees.sims || []).some((l) => l.tablette === t.id && l.statut !== 'resiliee');
+  const aCarte = !!t.simId || (donnees.sims || []).some((l) => (l.tablette === t.id || l.perdueDans === t.id) && l.statut !== 'resiliee');
   const menu = menuPoints([
     voir('Documents', pieces),
     voir('Parcours de la tablette', $('dt-historique')),
