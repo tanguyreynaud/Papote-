@@ -39,10 +39,13 @@ Object.assign(process.env, {
   BREVO_WEBHOOK_SECRET: 'cle-brevo-simulation',
 });
 
-// Boîte des factures vide par défaut (un parcours peut poser la sienne) : aucune connexion vers l'extérieur.
+// Boîte des factures vide par défaut (un parcours peut poser la sienne) : aucune connexion vers l'extérieur. Un essai qui
+// donne une boîte de cette machine (FACTURES_IMAP 127.0.0.1:…, un port fermé) garde la vraie connexion.
 const imap = require.resolve('imapflow', { paths: [`${__dirname}/..`] });
 if (!require.cache[imap]) {
+  const { ImapFlow: VraieBoite } = require(imap);
   require.cache[imap] = { id: imap, loaded: true, exports: { ImapFlow: class {
+    constructor(options) { if (/^(127\.0\.0\.1|localhost):/.test(process.env.FACTURES_IMAP || '')) return new VraieBoite(options); }
     async connect() {}
     async list() { return []; }
     async getMailboxLock() { return { release() {} }; }
