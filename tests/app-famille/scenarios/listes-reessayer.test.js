@@ -53,7 +53,6 @@ test('Rappels : rendez-vous datés d\'abord, cinq lignes, « Voir les 2 autres �
 test('Factures et suite de la commande pas chargées : « Réessayer » les ramène', async () => {
   const julie = await banc.telephone('Julie');
   await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie' });
-  banc.tolerer(julie, /Failed to load resource|net::|illisible|FunctionsError|access control/i);
   const coupe = /\/(facturesFamille|finDeContrat)/;
   await julie.page.route(coupe, (r) => r.abort());
   await g.ouvrirProfil(julie);
@@ -66,12 +65,12 @@ test('Factures et suite de la commande pas chargées : « Réessayer » les ram�
   await encore.click();
   await julie.page.locator('#factures-liste li', { hasText: '60 €' }).waitFor();
   assert.strictEqual(await encore.isVisible(), false);
+  banc.tolerer(julie, /Failed to load resource|net::|illisible|FunctionsError|access control/i);
 });
 
 test('Photo et vidéo en grand pas chargées : la petite reste, avec « Réessayer »', async () => {
   const julie = await banc.telephone('Julie');
   const { fid } = await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie' });
-  banc.tolerer(julie, /Failed to load resource|net::|Grande photo|MediaError|access control/i);
   const envoi = (type, champ, i) => s.db.collection(`families/${fid}/posts`).add({
     type, text: `Envoi ${type}`, thumb: PIXEL, [champ]: `https://exemple.invalid/${type}`, authorUid: 'x', authorName: 'Marc',
     createdAt: banc.admin.firestore.Timestamp.fromMillis(Date.now() - i * 60_000), seenAt: null, hearts: 0,
@@ -99,4 +98,35 @@ test('Photo et vidéo en grand pas chargées : la petite reste, avec « Réessay
   await encore.waitFor({ state: 'visible' });
   assert.match(await legende.innerText(), /La vidéo n'a pas pu être chargée\./);
   assert.strictEqual(await julie.page.locator('#viewer-img').isVisible(), true, 'sa vignette, pas un carré vide');
+  banc.tolerer(julie, /Failed to load resource|net::|Grande photo|MediaError|access control/i);
+});
+
+test('QR code d\'invitation et ville de la météo pas chargés : « Réessayer » les ramène', async () => {
+  const julie = await banc.telephone('Julie');
+  await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie' });
+  banc.prevoirIncidents(/script non chargé : qrcode\.js/);
+  const { page } = julie;
+  await page.route(/vendor\/qrcode\.js/, (r) => r.abort());
+  await page.evaluate(() => { delete window.qrcode; });
+  await g.rechargerAccueil(julie);
+  await g.ouvrirTuile(julie, 'invite');
+  const qr = page.locator('#invite-qr .reessayer');
+  await qr.waitFor({ state: 'visible' });
+  await page.unroute(/vendor\/qrcode\.js/);
+  await qr.click();
+  await page.locator('#invite-qr svg').waitFor({ state: 'visible' });
+  await g.retourAccueil(julie);
+
+  const villes = /geo\.api\.gouv\.fr|data\.geopf\.fr/;
+  await page.route(villes, (r) => r.abort());
+  await g.ouvrirTuile(julie, 'settings');
+  await page.click('#meteo-card .setting-modify');
+  await page.fill('#meteo-ville', '69650');
+  const encore = page.locator('#meteo-error .reessayer');
+  await encore.waitFor({ state: 'visible' });
+  await page.unroute(villes);
+  await encore.click();
+  await page.locator('#meteo-villes button', { hasText: 'Quincieux' }).waitFor({ state: 'visible' });
+  assert.strictEqual(await page.locator('#meteo-error').isVisible(), false);
+  banc.tolerer(julie, /Failed to load resource|net::|Recherche de ville|console\.error : Event |access control/i);
 });
