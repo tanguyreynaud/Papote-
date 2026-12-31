@@ -74,6 +74,14 @@ test('Ordre d\'appel SOS : monter, double appui, enregistré, relu après actual
   assert.strictEqual(await julie.page.locator('#sos-ordre-liste li:has(.sos-ordre-premier) .sos-ordre-prenom').innerText(), 'Julie');
 
   // Rien ne bouge sous le doigt : les boutons du bas restent à leur place quand le mot apparaît.
+  { // SONDE
+    const t0 = Date.now(); const suivi = [];
+    for (let i = 0; i < 30; i += 1) {
+      suivi.push(await julie.page.evaluate((d) => { const e = document.querySelector('.dialog-reglage'); const b = e.querySelector('button[type=submit]').getBoundingClientRect(); return [d, Math.round(b.top), scrollY, e.scrollTop, e.scrollHeight, getComputedStyle(e).transform, e.getAnimations().map((x) => `${x.animationName}:${x.playState}:${x.pending}:${Math.round(x.currentTime)}`).join()]; }, Date.now() - t0));
+      await julie.page.waitForTimeout(50);
+    }
+    console.log('SONDE', JSON.stringify(suivi));
+  }
   // La fenêtre a fini de s'ouvrir : elle monte de 40 px (animation « rise »). On attend la fin de l'animation elle-même,
   // pas une durée : sur une machine lente, iPhone 15 la mesurait encore 40 px plus bas après 400 ms (CI du 31/12).
   await julie.page.locator('.dialog-reglage').evaluate((e) => Promise.all(e.getAnimations().map((a) => a.finished)));
