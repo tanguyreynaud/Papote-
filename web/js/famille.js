@@ -2939,12 +2939,12 @@ function garderBrouillonMessage() {
 // Jean ; et sans réponse du serveur, les messages de l'une s'affichaient chez l'autre. Le texte attend dans sa famille.
 // Rend true si l'on vient de changer de famille.
 let messagesFamille = null;
-const commencesAilleurs = new Map(); // famille → message commencé, tant que l'appli reste ouverte
+const messagesAilleurs = new Map(); // famille → message commencé, tant que l'appli reste ouverte
 function messagesDeCetteFamille() {
   const autre = !!messagesFamille && messagesFamille !== session.fid;
   if (autre) {
-    commencesAilleurs.set(messagesFamille, $('message-text').value);
-    $('message-text').value = commencesAilleurs.get(session.fid) || '';
+    messagesAilleurs.set(messagesFamille, $('message-text').value);
+    $('message-text').value = messagesAilleurs.get(session.fid) || '';
     updateCount();
     $('messages').replaceChildren();
     $('messages-empty').hidden = true;
@@ -14508,7 +14508,7 @@ function oublierCompte() {
   oublierAgendaCommence();
   oublierBrouillonEnvoi();
   $('message-text').value = '';
-  commencesAilleurs.clear();
+  messagesAilleurs.clear();
   messagesFamille = null;
   skipInvites = false; // « Plus tard » de ce compte : le suivant voit ses propres invitations
   saveFamilyId(null);
