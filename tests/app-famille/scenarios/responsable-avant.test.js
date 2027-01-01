@@ -137,3 +137,86 @@ test('commande annulée en route, tablette allumée quand même : jamais « La t
   assert.ok(!(await p.evaluate(() => window.mots)).some((m) => /arrivée/.test(m)));
   banc.tolerer(t, /./);
 });
+
+// 4e passe (1er janvier, soir) : la réponse d'une annulation perdue, et deux familles qui attendent leur tablette.
+test('« Annuler ma commande », réponse perdue en route : « pas confirmée », puis « Commande annulée », jamais « délai dépassé »', async () => {
+  const { t, p, fid } = await entrer('perdue@exemple.fr', { proche: 'Mamie Jeanne' });
+  await g.ouvrirProfil(t);
+  await p.click('#btn-abo-page');
+  await p.locator('#btn-retracter').waitFor();
+  // La demande arrive au serveur, sa réponse non ; le réseau ne revient qu'au deuxième essai.
+  let coupe = true;
+  await t.context.route(/\/(retracter|finDeContrat)$/, async (r) => {
+    if (!coupe || r.request().method() === 'OPTIONS') { await r.fallback(); return; }
+    if (/retracter$/.test(r.request().url())) await r.fetch().catch(() => {});
+    await r.abort();
+  });
+  await p.click('#btn-retracter');
+  const fenetre = p.locator('.dialog-back:not(.closing) .dialog');
+  await p.waitForTimeout(600);
+  await fenetre.locator('button', { hasText: 'Annuler ma commande' }).click();
+  await fenetre.getByText('L\'annulation n\'est pas confirmée').waitFor();
+  assert.equal((await g.lire(`families/${fid}`)).abonnement.statut, 'resilie');
+  coupe = false;
+  await p.waitForTimeout(600);
+  await fenetre.locator('button', { hasText: 'Réessayer' }).click();
+  await fenetre.getByText('Commande annulée').waitFor();
+  assert.match(await fenetre.innerText(), /60\s€ vous sont remboursés/);
+  banc.tolerer(t, /./);
+});
+
+async function deuxiemeFamille({ t, p, fid }, champs) {
+  const moi = (await g.liste(`families/${fid}/members`)).find((m) => m.role !== 'tablette');
+  const { id: uid, ...fiche } = moi;
+  await s.db.doc('families/deux').set({ ...(await g.lire(`families/${fid}`)), code: 'ZZZZ2222', createdBy: uid, ...champs });
+  await s.db.doc(`families/deux/members/${uid}`).set(fiche);
+  await g.rechargerAccueil(t, 30000);
+  return async (f) => {
+    await p.evaluate((x) => window.papoteOuvrir(`/?famille=${x}`), f);
+    await p.waitForFunction((x) => localStorage.getItem('papote.fid') === x, f);
+    await g.attendreVue(t, 'view-home', 30000);
+    await p.waitForTimeout(800);
+  };
+}
+
+test('deux familles à nommer : le nom de l\'une ne va pas dans la carte de l\'autre', async () => {
+  const x = await entrer('deuxnoms@exemple.fr', { proche: null });
+  const { t, p, fid } = x;
+  const sur = await deuxiemeFamille(x, { name: 'Votre proche', nomAChoisir: true });
+  await sur(fid);
+  await p.fill('#nom-prepare-input', 'Mamie Jeanne');
+  let lacher;
+  const tenue = new Promise((ok) => { lacher = ok; });
+  await t.context.route(/\/nommerFamillePreparee$/, async (r) => { await tenue; await r.fallback(); });
+  await p.click('#nom-prepare-btn');
+  await sur('deux');
+  const carte = () => p.evaluate(() => [document.getElementById('nom-prepare-input').value, document.getElementById('nom-prepare-btn').disabled, document.getElementById('toast').hidden]);
+  assert.deepEqual(await carte(), ['', false, true]);
+  lacher();
+  await g.attendreBase(async () => (await g.lire(`families/${fid}`)).name === 'Mamie Jeanne', 'nom pas enregistré');
+  await p.waitForTimeout(800);
+  assert.deepEqual(await carte(), ['', false, true], '« Nom enregistré » dit dans l\'autre famille');
+  assert.equal((await g.lire('families/deux')).name, 'Votre proche');
+  banc.tolerer(t, /./);
+});
+
+test('« Changer de famille » : l\'autre tablette partie, puis allumée, pendant que Papote est ouvert', async () => {
+  const x = await entrer('deuxcolis@exemple.fr', { proche: 'Mamie Jeanne' });
+  const { t, p, fid } = x;
+  const sur = await deuxiemeFamille(x, { name: 'Papi Jean', colis: { etape: 'preparation' }, chezPapote: { k: { uids: ['tab-2'], motif: 'preparation' } } });
+  const tablette = s.db.doc('families/deux/members/tab-2');
+  await tablette.set({ role: 'tablette', name: 'Papi Jean', status: 'active', pairing: 'k', joinedAt: new Date() });
+  await sur(fid);
+  const dit = async (etat) => {
+    await p.click('#family-switch');
+    await p.locator('.dialog-back:not(.closing)', { hasText: etat }).waitFor({ timeout: 8000 });
+    await p.keyboard.press('Escape');
+    await p.waitForTimeout(600);
+  };
+  await s.db.doc('families/deux').update({ colis: { etape: 'en-route' } });
+  await dit('Tablette en route');
+  await s.db.doc('families/deux').update({ colis: s.FieldValue.delete(), chezPapote: s.FieldValue.delete() });
+  await tablette.update({ lastOnline: s.Timestamp.now() });
+  await dit('Tablette en ligne');
+  banc.tolerer(t, /./);
+});

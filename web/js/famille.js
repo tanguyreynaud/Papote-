@@ -10467,9 +10467,15 @@ $('btn-retracter').addEventListener('click', async () => {
   // « Annuler » à côté d'« Annuler ma commande » ne disait pas lequel des deux garde Papote (24/12).
   let mener = false;
   const qui = session.family.nomAChoisir || !session.family.name ? 'Votre proche' : session.family.name;
-  const fait = await questionAnnulation(`Annuler votre commande ? Votre abonnement s'arrête tout de suite.${montant}`, () => aboIci('Votre commande n\'est pas annulée', async () => {
+  const fait = await questionAnnulation(`Annuler votre commande ? Votre abonnement s'arrête tout de suite.${montant}`, () => aboIci('L\'annulation n\'est pas confirmée', async () => {
     const { fid } = session;
-    const res = await retracter(fid);
+    // Réponse perdue en route, ou commande déjà annulée par un autre responsable : « pas annulée », puis « le délai de 30
+    // jours est dépassé » au deuxième essai, alors qu'elle l'était et remboursée (01/01). On le demande au serveur.
+    const res = await retracter(fid).catch(async (err) => {
+      const lu = await avantTropTard(finDeContrat(fid)).catch(() => null);
+      if (!lu?.remboursement || lu.retractation) throw err;
+      return { montant: lu.remboursement.montant, remboursement: lu.remboursement.statut === 'au-retour' ? 'au-retour' : 'fait' };
+    });
     // Relu tout de suite : une lecture partie pendant l'annulation était jetée, et « Je renvoie la tablette » manquait
     // jusqu'à la réouverture de l'appli (24/12).
     if (session?.fid === fid) { finCle = null; await renderFinDeContrat(session.family.abonnement); }
@@ -12949,6 +12955,8 @@ function applyFamily() {
 
 // Famille préparée dès la commande (functions/famille-preparee.js) : le nom à donner, puis « tablette en route »
 // tant qu'elle n'est pas entrée dans la famille.
+let nomPour = null; // famille dont la carte du nom est remplie
+function nomPret() { $('nom-prepare-btn').disabled = false; $('nom-prepare-btn').textContent = 'Enregistrer'; }
 let nomAttendu = false; // famille ouverte sans nom : la première ouverture reprend dès qu'il arrive
 function renderPreparee() {
   const fam = session?.family || {};
@@ -12959,6 +12967,11 @@ function renderPreparee() {
   }
   const nomADonner = !!fam.nomAChoisir && amFamilyAdmin();
   if ($('nom-prepare').hidden && nomADonner) $('nom-prepare-error').hidden = true;
+  // Deux familles à nommer : le nom tapé pour l'une attendait dans la carte de l'autre, prêt à être enregistré (01/01).
+  if (nomADonner && nomPour !== session.fid) {
+    if (nomPour) { $('nom-prepare-input').value = ''; $('nom-prepare-error').hidden = true; nomPret(); }
+    nomPour = session.fid;
+  }
   $('nom-prepare').hidden = !nomADonner;
   // Seulement d'après les fiches du serveur (vrai essai du 05/12 : la carte s'affichait à l'ouverture de l'appli
   // de l'écran d'accueil, avant les fiches, alors que la tablette était dans la famille).
@@ -13041,15 +13054,15 @@ $('nom-prepare').addEventListener('submit', async (e) => {
   if (refus) { showError($('nom-prepare-error'), refus); $('nom-prepare-input').focus(); return; }
   btn.disabled = true;
   btn.textContent = 'Enregistrement…';
+  const { fid } = session; // passé à une autre famille entre-temps : rien de celle-ci ne s'y dit
   try {
-    await avantTropTard(nommerFamillePreparee(session.fid, nom)); // réseau muet : « Enregistrement… » tournait plus d'une minute
-    toast('Nom enregistré');
+    await avantTropTard(nommerFamillePreparee(fid, nom)); // réseau muet : « Enregistrement… » tournait plus d'une minute
+    if (session?.fid === fid) toast('Nom enregistré');
   } catch (err) {
     console.error(err);
-    showError($('nom-prepare-error'), 'L\'enregistrement a échoué. Vérifiez la connexion internet et réessayez.');
+    if (nomPour === fid) showError($('nom-prepare-error'), 'L\'enregistrement a échoué. Vérifiez la connexion internet et réessayez.');
   } finally {
-    btn.disabled = false;
-    btn.textContent = 'Enregistrer';
+    if (nomPour === fid) nomPret();
   }
 });
 
@@ -15711,7 +15724,10 @@ function carteTablette(tablettes, veille, colis) {
 /** Lit la tablette de chaque autre famille et la garde dans myFamilies ; pret(f) à chaque réponse. */
 function lireTablettesDesFamilles(pret = () => {}) {
   for (const f of myFamilies.filter((x) => x.fid !== session?.fid)) {
-    getDocs(query(collection(db, 'families', f.fid, 'members'), where('role', '==', 'tablette'))).then((snap) => {
+    // Sa famille relue aussi (01/01) : restée comme à l'ouverture de Papote, la carte disait encore « Tablette en
+    // préparation » quand le colis était parti, et même une fois la tablette allumée chez la personne.
+    Promise.all([getDocs(query(collection(db, 'families', f.fid, 'members'), where('role', '==', 'tablette'))), familyBrief(f.fid)]).then(([snap, lue]) => {
+      if (lue.name) Object.assign(f, { veille: lue.veille, chezPapote: lue.chezPapote, colis: lue.colis });
       // Réponse de la copie du téléphone (sans réseau) : la photo sert, l'état serait périmé.
       const c = carteTablette(snap.docs.map((d) => ({ id: d.id, ...d.data() })).filter((t) => !chezPapote(t, f.chezPapote || {})), f.veille, f.colis);
       f.photo = c.photo || (snap.metadata?.fromCache ? f.photo : null);
