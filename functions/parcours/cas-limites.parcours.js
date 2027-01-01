@@ -65,7 +65,7 @@ test('abonnement pris depuis l\'appli avec la tablette déjà installée : rien 
   assert.match(params.custom_text.submit.message, /dans 30 jours/);
   assert.strictEqual(params.subscription_data.metadata.dejaInstallee, '1');
   assert.strictEqual(params.shipping_address_collection, undefined, 'pas d\'adresse de livraison demandée');
-  assert.strictEqual((await s.db.collection('reservations').get()).size, 0, 'aucune tablette mise de côté');
+  assert.strictEqual((await s.db.collection('reservations').get()).docs.filter((d) => d.get('bloque') !== false).length, 0, 'aucune tablette mise de côté');
 
   const { abonnement: id } = s.stripe.payerSession(session, { email: julie.email, nom: 'Julie Martin' });
   await s.calme();

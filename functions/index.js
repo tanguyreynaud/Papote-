@@ -151,6 +151,12 @@ function stripe() {
   if (!stripeClient) stripeClient = new (require('stripe'))(STRIPE_SECRET.value());
   return stripeClient;
 }
+// Ouverture d'une page de paiement, le client attend. Par défaut la librairie de Stripe patiente 80 s par essai, plus que la
+// fonction (60 s) : Stripe muet, le client tombait sur une page d'erreur de Google, sans retour (01/01). Ici 12 s, deux
+// essais, puis « Le paiement n'a pas pu s'ouvrir », commande encore remplie. Le deuxième essai n'ouvre jamais une 2e page.
+const PRESSE = { timeout: 12_000, maxNetworkRetries: 1 };
+// Stripe n'a pas répondu (coupure, panne, trop de demandes), à ne pas confondre avec un « non » (page déjà payée, inconnue).
+const stripeMuet = (e) => !(e && e.statusCode >= 400 && e.statusCode < 500 && e.statusCode !== 429);
 
 // ---------- Outils ----------
 
@@ -167,7 +173,7 @@ function finDePeriodeMs(abo) {
 // reprise : abonnement repris sur une tablette restée chez le proche (C3) : pas de mise en service.
 async function tarifs(formule, tablette, { reprise = false } = {}) {
   const cles = [regles.TARIFS[formule][tablette], ...(reprise ? [] : [regles.TARIF_MISE_EN_SERVICE])];
-  const { data } = await stripe().prices.list({ lookup_keys: cles, active: true });
+  const { data } = await stripe().prices.list({ lookup_keys: cles, active: true }, PRESSE);
   const parCle = Object.fromEntries(data.map((p) => [p.lookup_key, p.id]));
   for (const cle of cles) {
     if (!parCle[cle]) throw new Error(`Tarif Stripe introuvable : ${cle}`);
@@ -220,7 +226,6 @@ async function sessionPaiement({ formule, tablette, fid, email, client, relais, 
       : 'Aujourd\'hui : la mise en service. L\'abonnement est compté à partir du premier allumage de la tablette : premier prélèvement 30 jours après, puis chaque mois pour le mois écoulé. Sans engagement.';
   const params = {
     mode: 'subscription',
-    line_items: await tarifs(formule, tablette, { reprise }),
     locale: 'fr',
     // Carte en premier, prélèvement SEPA ensuite (Tanguy, 2026-10-26 : la carte se tape en 20 secondes sur un
     // téléphone, l'IBAN rarement sous la main). Rien d'autre (Tanguy, 23/12/2026) : ni Link, ni Apple Pay ou Google
@@ -264,7 +269,9 @@ async function sessionPaiement({ formule, tablette, fid, email, client, relais, 
     params.customer_update = { name: 'auto', address: 'auto' };
   } else if (email) params.customer_email = email;
   try {
-    return await stripe().checkout.sessions.create(params);
+    // Dans le « try » : tarifs illisibles, la tablette mise de côté est rendue aussi (01/01).
+    params.line_items = await tarifs(formule, tablette, { reprise });
+    return await stripe().checkout.sessions.create(params, PRESSE);
   } catch (e) {
     if (reservation && reservation.id) await stock.liberer(db, reservation.id).catch(() => null);
     throw e;
@@ -981,19 +988,31 @@ async function dejaPassee(demande, ouverts) {
     && Date.now() - (regles.enMillis(d.get('creeLe')) || 0) < DEJA_PASSEE_MS)) return true;
   // Payée à l'instant, le message de Stripe n'est pas encore arrivé.
   for (const r of ouverts.filter((x) => x.session && x.demande === demande)) {
-    const s = await stripe().checkout.sessions.retrieve(r.session).catch(() => null);
-    if (s && s.status === 'complete') return true;
+    const s = await pageLue(r.session);
+    if (s && s.status === 'complete' && !(await db.doc(`commandes/${s.subscription}`).get()).get('expedition')) return true;
   }
   return false;
+}
+// Page de paiement chez Stripe, ou null si elle n'existe pas. Stripe muet : l'erreur remonte, on n'ouvre pas une deuxième
+// page sans savoir si la première est payée (01/01).
+async function pageLue(session) {
+  try {
+    return await stripe().checkout.sessions.retrieve(session, PRESSE);
+  } catch (e) {
+    if (stripeMuet(e)) throw e;
+    return null;
+  }
 }
 
 // Page de paiement remplacée par une nouvelle : fermée chez Stripe (elle ne peut plus être payée), tablette rendue.
 // Si Stripe refuse de la fermer (déjà payée, déjà expirée), la tablette est rendue quand même : une page payée
-// devient une commande, comptée à part.
+// devient une commande, comptée à part. Stripe muet : l'erreur remonte, l'ancienne page pourrait encore être payée.
 async function fermerPaiement(r) {
   if (r.session) {
-    await stripe().checkout.sessions.expire(r.session)
-      .catch((e) => logger.warn(`Page de paiement ${r.session} pas fermée`, e.message));
+    await stripe().checkout.sessions.expire(r.session, {}, PRESSE).catch((e) => {
+      if (stripeMuet(e)) throw e;
+      logger.warn(`Page de paiement ${r.session} pas fermée`, e.message);
+    });
   }
   await stock.remplacer(db, r.doc);
 }
@@ -1115,6 +1134,48 @@ async function clientStripeDe(id, email) {
   return regles.memeClient(c, email) ? id : null;
 }
 
+// Une seule page de paiement par famille depuis l'appli (01/01), comme par e-mail sur le site. Avant, deux responsables, ou
+// un onglet resté ouvert, pouvaient payer chacun la leur : deux abonnements.
+// reservations/famille-{fid} : la dernière page ouverte. Ne retient aucune tablette (bloque: false) ; effacée avec les autres
+// réservations finies (stock.js).
+const pageDeFamille = (fid) => db.doc(`reservations/famille-${fid}`);
+const PAGE_APPLI_MS = 24 * 3600e3; // une page Stripe se ferme seule au bout de 24 h
+async function paiementAppliDejaFait(fid) {
+  const vue = (await pageDeFamille(fid).get()).data();
+  if (!vue) return '';
+  let s;
+  try {
+    s = await pageLue(vue.session);
+    // Encore ouverte : fermée, et sa tablette rendue avant d'en mettre une autre de côté (la dernière du stock).
+    if (s && s.status === 'open') {
+      const ferme = await stripe().checkout.sessions.expire(vue.session, {}, PRESSE).catch((e) => { if (stripeMuet(e)) throw e; });
+      if (ferme) await stock.liberer(db, (s.metadata || {}).reservation);
+      else s = await pageLue(vue.session); // payée à l'instant
+    }
+  } catch (e) {
+    logger.warn(`Famille ${fid} : dernière page de paiement illisible`, e.message);
+    throw new HttpsError('unavailable', 'Le paiement ne peut pas s\'ouvrir pour le moment : réessayez dans quelques minutes.');
+  }
+  if (!s || s.status !== 'complete') return '';
+  const c = (await db.doc(`commandes/${s.subscription}`).get()).data() || {};
+  // Commande annulée, ou déjà reliée à la famille : l'état de la famille fait foi.
+  if (c.expedition === 'annulee' || c.fid) return '';
+  return 'Votre paiement est déjà enregistré : l\'abonnement arrive dans un instant.';
+}
+// La nouvelle page prend la place ; l'ancienne est fermée chez Stripe. Deux demandes au même instant : la dernière gagne.
+async function pageUnique(fid, session) {
+  const avant = await db.runTransaction(async (tx) => {
+    const v = (await tx.get(pageDeFamille(fid))).data();
+    tx.set(pageDeFamille(fid), { session: session.id, bloque: false, creeLe: Timestamp.now(), expireLe: Timestamp.fromMillis(Date.now() + PAGE_APPLI_MS) });
+    return v ? v.session : null;
+  });
+  if (avant) {
+    await stripe().checkout.sessions.expire(avant, {}, PRESSE)
+      .catch((e) => { if (stripeMuet(e)) logger.warn(`Page de paiement ${avant} pas fermée`, e.message); }); // sinon déjà finie
+  }
+  return { url: session.url };
+}
+
 exports.creerPaiement = onCall({ secrets: [STRIPE_SECRET, SENDCLOUD_API] }, async (request) => {
   const { uid, email } = compteVerifie(request);
   const { fid } = request.data || {};
@@ -1127,6 +1188,8 @@ exports.creerPaiement = onCall({ secrets: [STRIPE_SECRET, SENDCLOUD_API] }, asyn
   if (fam.abonnement && ['actif', 'impaye', 'offert'].includes(fam.abonnement.statut)) {
     throw new HttpsError('failed-precondition', 'Cette famille a déjà un abonnement.');
   }
+  const dejaFait = await paiementAppliDejaFait(fid);
+  if (dejaFait) throw new HttpsError('failed-precondition', dejaFait);
   // Le client Stripe de l'ancien abonnement n'est repris que si c'est la même personne (même adresse). Un autre
   // responsable qui reprend l'abonnement à son nom (celui qui payait est parti, décédé, ou ne veut plus payer) a son
   // propre client : avant le 09/12, sa commande, ses factures et les e-mails de paiement partaient au nom et à
@@ -1148,18 +1211,18 @@ exports.creerPaiement = onCall({ secrets: [STRIPE_SECRET, SENDCLOUD_API] }, asyn
       throw new HttpsError('failed-precondition', 'Votre tablette est déjà en route vers Papote : attendez qu\'elle arrive, puis vous pourrez recommander.');
     }
     const session = await sessionPaiement({ formule: regles.formuleDeReprise(formule, fam.abonnement.formule), tablette, fid, email, client, dejaInstallee: true, reprise: true });
-    return { url: session.url };
+    return pageUnique(fid, session);
   }
   // Tablette déjà installée chez le proche (la famille naît au jumelage) : rien à envoyer, le premier
   // mois court dès aujourd'hui et le premier prélèvement tombe 30 jours plus tard.
   if (await tabletteInstallee(fid)) {
     const session = await sessionPaiement({ formule: regles.formuleDeReprise(formule, fam.abonnement && fam.abonnement.formule), tablette, fid, email, client, dejaInstallee: true });
-    return { url: session.url };
+    return pageUnique(fid, session);
   }
   const reservation = await reserverTablette({ ip: `compte:${request.auth.uid}`, email });
   if (!reservation) throw stock.ERREUR_COMPLET();
   const session = await sessionPaiement({ formule, tablette, fid, email, client, reservation });
-  return { url: session.url };
+  return pageUnique(fid, session);
 });
 
 // La page Stripe du client (carte ou compte enregistré, adresse, factures, changer de moyen de paiement) : à celui qui

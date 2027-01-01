@@ -479,6 +479,7 @@ test('Payée mais « Merci » jamais arrivée : « Payer » retouché dit que la
   await payer(page);
   await page.locator('#paye').waitFor();
   assert.match(await page.locator('#paye').innerText(), /^Votre commande est bien enregistrée\./);
+  assert.match(await page.locator('#paye').innerText(), /donnez un autre nom à votre proche/, 'une autre tablette, même surnom : la page dit comment faire');
   assert.ok(!(await visible(page, '#reprise')));
   assert.strictEqual(await page.inputValue('#email'), '');
   assert.strictEqual(await page.locator('#payer').getAttribute('aria-disabled'), 'true');
@@ -1194,6 +1195,21 @@ test('Deux onglets sur la commande, payée dans l\'un : l\'autre repart à zéro
   await capture(page, 'paye-autre-onglet');
   await page.locator('#payer').tap();
   assert.strictEqual(appels.length, 0, 'un deuxième paiement est parti');
+  await ctx.close();
+});
+
+test('« Merci » rechargée par le téléphone pendant qu\'une deuxième commande se remplit : rien n\'est effacé', async () => {
+  const { ctx, page } = await ouvrir('commande.html', { commander: 'attend' });
+  const b = await autreOnglet(ctx, RECAP4);
+  await b.goto(`${srv.url}/merci.html?session=cs_test_audit`);
+  await b.waitForTimeout(300);
+  await page.bringToFront();
+  await page.reload();
+  await remplir(page);
+  await b.reload();
+  await b.waitForTimeout(500);
+  assert.notStrictEqual(await page.inputValue('#email'), '', 'deuxième commande effacée');
+  assert.strictEqual(await page.getAttribute('#payer', 'aria-disabled'), 'false');
   await ctx.close();
 });
 

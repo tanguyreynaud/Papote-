@@ -1581,6 +1581,9 @@ body .ps-bouton { bottom: 6.5rem; }
     try { sessionStorage.removeItem(CLE); sessionStorage.removeItem('papote-paiement'); } catch (_) {}
     try { history.replaceState(null, '', location.pathname); } catch (_) {}
   }
+  // Deux tablettes pour deux proches appelés pareil (« Mamie » des deux côtés), même point relais : remplir de nouveau la
+  // page à l'identique ramenait ici, sans fin. La page dit comment en sortir (3e passe, 01/01).
+  if (q.get('deja') === '1') document.querySelector('#paye small').textContent = 'Tout est dans l\'e-mail de confirmation. Pour commander une autre tablette, donnez un autre nom à votre proche (par exemple « Mamie Jeanne »).';
   var paiementOuvertLe = 0;
   function retenir() {
     try {

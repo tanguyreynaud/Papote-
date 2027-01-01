@@ -121,7 +121,7 @@ function creerFauxStripe(horloge) {
         // Comme Stripe : seule une page encore ouverte peut être fermée ; l'événement « expired » part ensuite.
         expire: async (x) => {
           const s = lire('sessions', 'checkout.session', x);
-          if (s.status !== 'open') throw new Error('Only Checkout Sessions with a status in ["open"] can be expired.');
+          if (s.status !== 'open') throw Object.assign(new Error('Only Checkout Sessions with a status in ["open"] can be expired.'), { type: 'StripeInvalidRequestError', statusCode: 400 });
           s.status = 'expired';
           evenement('checkout.session.expired', s);
           return copie(s);

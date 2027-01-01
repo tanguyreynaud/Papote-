@@ -208,13 +208,19 @@ main a:not([class]), footer a:not([class]), .rassure a { font-weight: 700; }
   (function () {
     var session = new URLSearchParams(location.search).get('session');
     if (!session) { sansPreuve(false); return; }
+    // Page « Merci » rouverte ou rechargée par le téléphone : elle a déjà fait ce ménage. Le refaire effaçait la commande
+    // suivante, en train d'être remplie dans un autre onglet (3e passe, 01/01).
+    var dejaVue = false;
+    try { dejaVue = localStorage.getItem('papote-merci') === session; localStorage.setItem('papote-merci', session); } catch (_) {}
     // Commande payée (ou prélèvement lancé) : la page de commande ne doit plus la garder en mémoire. Sinon, au retour sur cette page, elle
     // affichait « il ne reste que le paiement » avec « Payer 60 € » allumé : un deuxième paiement (audit du 11/11).
-    try { sessionStorage.removeItem('papote-commande'); sessionStorage.removeItem('papote-paiement'); } catch (_) {}
-    try { localStorage.removeItem('papote-commande'); } catch (_) {}
+    if (!dejaVue) {
+      try { sessionStorage.removeItem('papote-commande'); sessionStorage.removeItem('papote-paiement'); } catch (_) {}
+      try { localStorage.removeItem('papote-commande'); } catch (_) {}
+    }
     // Heure du paiement : un autre onglet resté sur la commande, ou la commande revue avec Retour, repart à zéro et
     // dit que c'est payé au lieu de proposer de payer encore (commande.html, 4e passe du 10/12).
-    try { localStorage.setItem('papote-paye', String(Date.now())); } catch (_) {}
+    if (!dejaVue) try { localStorage.setItem('papote-paye', String(Date.now())); } catch (_) {}
     // La carte du code est affichée tout de suite, en attente : la page ne saute pas quand il arrive (Tanguy, 2/11).
     var carte = document.getElementById('code');
     carte.hidden = false;
