@@ -745,7 +745,7 @@ async function appliquer(fid, abonnementId) {
   // Abonnement déjà en place pour cette famille : son état chez Stripe dit s'il peut céder la place.
   const avant = (await ref.get()).get('abonnement');
   const autreId = avant && avant.stripeSubscriptionId && avant.stripeSubscriptionId !== abo.id ? avant.stripeSubscriptionId : null;
-  const autreStatut = autreId ? ((await stripe().subscriptions.retrieve(autreId).catch(() => null)) || {}).status || null : null;
+  const autreStatut = autreId ? ((await passerOfferte.lire(stripe(), autreId)) || {}).status || null : null;
   // Délai de grâce passé, mais tout le retard est déjà en prélèvement à la banque : la pause attend sa réponse (finDeGrace).
   const attendBanque = ['past_due', 'unpaid'].includes(abo.status) && avant && avant.stripeSubscriptionId === abo.id
     && regles.graceDepassee(avant, Date.now()) && await retardEnRoute(abo.id);
@@ -833,7 +833,7 @@ async function autreAbonnementVivant(fid, sauf) {
   const candidates = commandes.docs.filter((d) => d.id !== sauf && d.id.startsWith('sub_') && !d.get('offerte'))
     .sort((a, b) => (b.get('creeLe')?.toMillis?.() || 0) - (a.get('creeLe')?.toMillis?.() || 0));
   for (const d of candidates) {
-    const abo = await stripe().subscriptions.retrieve(d.id).catch(() => null);
+    const abo = await passerOfferte.lire(stripe(), d.id);
     if (abo && regles.STRIPE_VIVANTS.includes(abo.status)) return d.id;
   }
   return null;
@@ -3699,6 +3699,7 @@ async function prelevementDernierMois(abo) {
   const sansPause = regles.apresRemises(plein, await remisesDe(abo, Boolean(commandeDoc.get('codePromo'))), finMs, produitAbonnement(abo));
   const { montant, jours: joursPause } = pauseImpaye.auProrata(sansPause, finMs, pauseImpaye.joursEnPause(commandeDoc.data()),
     abo.current_period_start || item.current_period_start);
+  const libelle = `Dernier mois d'abonnement Papote (mois écoulé${sansPause < plein ? ', code promo déduit' : ''}${joursPause ? `, sans les ${joursPause} jours de pause` : ''})`;
   const famille = commandeDoc.exists && commandeDoc.get('fid') ? await db.doc(`families/${commandeDoc.get('fid')}`).get() : null;
   if (famille && famille.exists && famille.get('abonnement.statut') === 'suspendu') {
     logger.info(`Commande ${abo.id} : famille suspendue, pas de dernier mois.`);
@@ -3729,25 +3730,41 @@ async function prelevementDernierMois(abo) {
       tx.set(ref, { dernierMois: { statut: 'aucun', montant: 0, motif: sansPause ? 'en pause tout le mois' : 'code promo', le: FieldValue.serverTimestamp() } }, { merge: true });
       return false;
     }
-    tx.set(ref, { dernierMois: { statut: 'en-cours', montant, le: FieldValue.serverTimestamp() } }, { merge: true });
+    tx.set(ref, { dernierMois: { statut: 'en-cours', montant, libelle, le: FieldValue.serverTimestamp() } }, { merge: true });
     return true;
   });
-  if (!aPrelever) return;
+  if (aPrelever) await facturerDernierMois(ref, abo, { montant, libelle });
+}
+
+// La facture du dernier mois, puis son prélèvement. essai > 0 : reprise du matin, ce que Stripe avait déjà fait est gardé.
+async function facturerDernierMois(ref, abo, { montant, libelle, essai = 0 }) {
+  const reprise = essai ? `-${essai}` : '';
   try {
     const client = typeof abo.customer === 'string' ? abo.customer : abo.customer.id;
     const moyen = abo.default_payment_method
       && (typeof abo.default_payment_method === 'string' ? abo.default_payment_method : abo.default_payment_method.id);
-    await stripe().invoiceItems.create({
-      customer: client, amount: montant, currency: item.price.currency,
-      description: `Dernier mois d'abonnement Papote (mois écoulé${sansPause < plein ? ', code promo déduit' : ''}${joursPause ? `, sans les ${joursPause} jours de pause` : ''})`, metadata: { commande: abo.id },
-    }, { idempotencyKey: `dernier-mois-ligne-${abo.id}` });
-    const facture = await stripe().invoices.create({
-      customer: client, collection_method: 'charge_automatically', pending_invoice_items_behavior: 'include',
-      ...(moyen ? { default_payment_method: moyen } : {}), metadata: { commande: abo.id, dernierMois: '1' },
-    }, { idempotencyKey: `dernier-mois-facture-${abo.id}` });
-    await stripe().invoices.finalizeInvoice(facture.id);
+    let facture = essai ? (await stripe().invoices.list({ customer: client, limit: 50 })).data
+      .find((f) => (f.metadata || {}).dernierMois === '1' && f.metadata.commande === abo.id) : null;
+    if (facture && facture.status === 'void') {
+      await ref.update({ 'dernierMois.statut': 'aucun', 'dernierMois.motif': 'facture annulée dans Stripe', 'dernierMois.facture': facture.id, 'dernierMois.erreur': FieldValue.delete() });
+      return;
+    }
+    const ligneFaite = !facture && essai && (await stripe().invoiceItems.list({ customer: client, pending: true, limit: 50 })).data
+      .some((l) => (l.metadata || {}).commande === abo.id);
+    if (!facture && !ligneFaite) {
+      await stripe().invoiceItems.create({
+        customer: client, amount: montant, currency: 'eur', description: libelle, metadata: { commande: abo.id },
+      }, { idempotencyKey: `dernier-mois-ligne-${abo.id}${reprise}` });
+    }
+    if (!facture) {
+      facture = await stripe().invoices.create({
+        customer: client, collection_method: 'charge_automatically', pending_invoice_items_behavior: 'include',
+        ...(moyen ? { default_payment_method: moyen } : {}), metadata: { commande: abo.id, dernierMois: '1' },
+      }, { idempotencyKey: `dernier-mois-facture-${abo.id}${reprise}` });
+    }
+    if (facture.status === 'draft') facture = await stripe().invoices.finalizeInvoice(facture.id);
     // Prélèvement SEPA : la banque confirme (ou refuse) quelques jours plus tard, voir paiementAPart.
-    const payee = await stripe().invoices.pay(facture.id)
+    const payee = facture.status === 'paid' ? facture : await stripe().invoices.pay(facture.id)
       .catch((e) => { logger.warn(`Commande ${abo.id} : dernier mois en attente`, e.message); return null; });
     // Le message de Stripe (payé ou refusé, paiementAPart) a pu arriver avant : sa réponse compte.
     await db.runTransaction(async (tx) => {
@@ -3759,6 +3776,29 @@ async function prelevementDernierMois(abo) {
     // Commande effacée entre-temps : ne pas faire échouer tout le message (Stripe le renverrait pendant 3 jours).
     await ref.update({ 'dernierMois.statut': 'echec', 'dernierMois.erreur': e.message })
       .catch((err) => logger.warn(`Commande ${abo.id} : échec du dernier mois non noté`, err.message));
+  }
+}
+
+// Chaque matin : un dernier mois sans facture (Stripe ne répondait pas, ou serveur coupé au milieu) est repris, trois matins de
+// suite au plus ; ensuite « À faire » le dit (gestion.js). Un refus de la banque a sa facture : réclamé par dette.js.
+async function derniersMoisARefaire(maintenant = Date.now()) {
+  const rates = await db.collection('commandes').where('dernierMois.statut', 'in', ['echec', 'en-cours']).get();
+  for (const snap of rates.docs) {
+    try {
+      const d = await db.runTransaction(async (tx) => {
+        const c = (await tx.get(snap.ref)).data();
+        if (!c || !regles.dernierMoisARefaire(c, maintenant)) return null;
+        const essai = (c.dernierMois.essais || 0) + 1;
+        tx.update(snap.ref, { 'dernierMois.statut': 'en-cours', 'dernierMois.essais': essai, 'dernierMois.essaiLe': maintenant, 'dernierMois.erreur': FieldValue.delete() });
+        return { ...c.dernierMois, essai };
+      });
+      if (!d) continue;
+      await facturerDernierMois(snap.ref, await stripe().subscriptions.retrieve(snap.id), { montant: d.montant, libelle: d.libelle || "Dernier mois d'abonnement Papote (mois écoulé)", essai: d.essai });
+      // Refusé tout de suite, ou coupé pendant le prélèvement : réclamé comme les autres mois dus.
+      await noterDetteALaFin(snap.ref);
+    } catch (e) {
+      logger.error(`Commande ${snap.id} : dernier mois non repris`, e.message);
+    }
   }
 }
 
@@ -4011,6 +4051,7 @@ async function restitutions() {
   const prelevements = !(await interrupteurs.lire(db)).coupees.materiel;
   await siAllumee('impayes', async () => {
     const n = await arretsImpayes();
+    await derniersMoisARefaire().catch((e) => logger.error('Derniers mois à reprendre : rien fait', e.message));
     // Mois impayés après l'arrêt : nouvel essai et rappel à J+7 et J+21, Papote prévenu à J+30 (dette.js, Tanguy 10/12).
     await require('./dette').reclamer({ db, stripe: stripe(), mail, envoyerMail, prevenirPapote, logger })
       .catch((e) => logger.error('Mois impayés : relances non faites', e.message));

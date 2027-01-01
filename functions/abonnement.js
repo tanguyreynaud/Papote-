@@ -729,7 +729,19 @@ function abonnementOffertParCode(p) {
   return Boolean(p && p.pourcent === 100 && p.duree === 'forever' && !p.horsAbonnement);
 }
 
+// Dernier mois dont la facture n'existe pas encore : Stripe ne répondait pas (« echec » sans facture), ou serveur coupé au milieu
+// (« en-cours » depuis plus d'une heure). Repris chaque matin, ESSAIS_DERNIER_MOIS fois au plus.
+const ESSAIS_DERNIER_MOIS = 3;
+function dernierMoisARefaire(c, maintenant) {
+  const d = c.dernierMois;
+  if (!d || d.facture || !(d.montant > 0) || (d.essais || 0) >= ESSAIS_DERNIER_MOIS) return false;
+  if (c.dette || c.offerte || c.retractation || c.expedition === 'annulee') return false;
+  return d.statut === 'echec' || (d.statut === 'en-cours' && maintenant - (enMillis(d.essaiLe || d.le) || 0) > 3600e3);
+}
+
 module.exports = {
+  ESSAIS_DERNIER_MOIS,
+  dernierMoisARefaire,
   prelevementsEnPause,
   sepaAttendPause,
   finDemandee,

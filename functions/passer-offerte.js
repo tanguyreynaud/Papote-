@@ -80,4 +80,9 @@ async function ecrire({ db, fid, commandeId, qui }) {
   });
 }
 
-module.exports = { PAYANTS, marque, retourOuvert, retourAnnule, aOffrir, arreter, ecrire };
+// L'abonnement chez Stripe, ou null s'il n'y existe pas. Stripe coupé lève une erreur : pris pour « pas d'abonnement », il
+// continuerait d'être prélevé (annulation d'une commande), ou une autre commande de la famille serait oubliée.
+const lire = (stripe, id) => stripe.subscriptions.retrieve(id).catch((e) => { if (inconnu(e)) return null; throw e; });
+
+module.exports = {
+  lire, PAYANTS, marque, retourOuvert, retourAnnule, aOffrir, arreter, ecrire };

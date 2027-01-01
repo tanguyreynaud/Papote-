@@ -248,6 +248,8 @@ function creerFauxStripe(horloge) {
       },
     },
     invoiceItems: {
+      // Seule liste utilisée : les lignes en attente d'un client, pas encore sur une facture.
+      list: ({ customer }) => liste(etat.lignes.filter((l) => l.customer === customer && !l.facture)),
       create: async ({ customer, amount, description, metadata, invoice }) => {
         const l = { id: id('ii'), customer, amount, description, metadata };
         // Comme Stripe : ajoutée à cette facture, qui doit être en brouillon.

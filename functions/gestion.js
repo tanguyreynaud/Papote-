@@ -4041,6 +4041,9 @@ async function facturerPenalites(depuis, bilan) {
           pending_invoice_items_behavior: 'exclude',
           metadata: { charge: c.id, commande: (c.metadata && c.metadata.commande) || '' },
         });
+      }
+      // Brouillon vide : il vient d'être fait, ou Stripe a été coupé une nuit d'avant juste avant sa ligne (sinon, facture à 0 €).
+      if (facture.status === 'draft' && !facture.amount_due) {
         await stripe().invoiceItems.create({
           customer: facture.customer,
           invoice: facture.id,
@@ -4871,9 +4874,9 @@ exports.annulerEtiquetteAller = annulerEtiquetteAller;
 // Rejouable : une facture déjà remboursée (ici ou à la main dans Stripe) est sautée.
 async function arreterEtRembourser(id, motif = 'admin') {
   // Stripe muet : rien n'est fait, l'admin réessaie. Continuer laisserait l'abonnement courir sur une commande annulée.
-  const abo = await stripe().subscriptions.retrieve(id);
+  const abo = await passerOfferte.lire(stripe(), id);
   // Un abonnement fini (annulé, ou jamais payé : incomplete_expired) ne s'annule plus.
-  if (!['canceled', 'incomplete_expired'].includes(abo.status)) {
+  if (abo && !['canceled', 'incomplete_expired'].includes(abo.status)) {
     // Marque posée chez Stripe avant l'arrêt : le message « abonnement supprimé » la porte, et le dernier mois
     // n'est pas prélevé (index.js, prelevementDernierMois), même s'il arrive avant l'écriture « annulée » ici.
     await stripe().subscriptions.update(id, { metadata: { ...(abo.metadata || {}), annulation: motif } });
@@ -5451,7 +5454,10 @@ function aFaire({ commandes, stock, depenses, automatique, maintenant, sims = []
     liste.push(`Famille ${f.nom || f.id} en pause pour impayé depuis ${Math.floor((maintenant - depuis) / JOUR)} jours : l'arrêt automatique n'a pas marché, toucher « Arrêter l'abonnement » sur sa commande`);
   }
   // Réclamé tout seul (dette.noterALaFin) : une ligne seulement s'il ne l'est pas.
-  ajouter(actives.filter((c) => c.dernierMois && c.dernierMois.statut === 'echec' && !c.dette).length, 'dernier mois refusé(s) par la banque, à relancer depuis Stripe');
+  const dernierMoisRate = actives.filter((c) => c.dernierMois && c.dernierMois.statut === 'echec' && !c.dette);
+  ajouter(dernierMoisRate.filter((c) => c.dernierMois.facture).length, 'dernier mois refusé(s) par la banque, à relancer depuis Stripe');
+  // Stripe coupé à la fin de l'abonnement : repris tout seul chaque matin (index.js, derniersMoisARefaire), dit ici après les essais.
+  ajouter(dernierMoisRate.filter((c) => !c.dernierMois.facture && (c.dernierMois.essais || 0) >= regles.ESSAIS_DERNIER_MOIS).length, 'dernier mois jamais prélevé(s) (Stripe ne répondait pas), à prélever depuis Stripe');
   // Mois impayés toujours pas réglés 30 jours après l'arrêt, malgré 2 essais et 2 e-mails (dette.js, Tanguy 10/12).
   // Le matériel refusé suit le même chemin (reclamation.js) : plus de ligne tant que le délai de la lettre court, ni une fois fini.
   const aReclamer = (c) => { const r = require('./reclamation').resume(c); return !r || !!r.prochaine; };

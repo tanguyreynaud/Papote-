@@ -649,7 +649,10 @@ test('à faire : l\'argent d\'abord, seulement ce que Tanguy fait lui-même (imp
       { id: 'f4', nom: 'Actif', statut: 'actif' },
     ],
     commandes: [
-      { id: 'a', expedition: 'envoyee', fid: 'f4', dernierMois: { statut: 'echec' } },
+      { id: 'a', expedition: 'envoyee', fid: 'f4', dernierMois: { statut: 'echec', facture: 'in_1' } },
+      // Stripe ne répondait pas : repris tout seul, puis dit après les trois essais.
+      { id: 'a2', expedition: 'envoyee', fid: 'f4', dernierMois: { statut: 'echec', essais: 1 } },
+      { id: 'a3', expedition: 'envoyee', fid: 'f4', dernierMois: { statut: 'echec', essais: 3 } },
       { id: 'b', expedition: 'envoyee', fid: 'f4', restitution: { statut: 'echec' } },
       { id: 'c', expedition: 'paiement-en-attente', creeLe: j(11) },
       { id: 'd', expedition: 'paiement-en-attente', creeLe: j(2) },
@@ -663,6 +666,7 @@ test('à faire : l\'argent d\'abord, seulement ce que Tanguy fait lui-même (imp
   assert.deepStrictEqual(liste, [
     'Famille Mamie D en pause pour impayé depuis 33 jours : l\'arrêt automatique n\'a pas marché, toucher « Arrêter l\'abonnement » sur sa commande',
     '1 dernier mois refusé par la banque, à relancer depuis Stripe',
+    '1 dernier mois jamais prélevé (Stripe ne répondait pas), à prélever depuis Stripe',
     '1 prélèvement du matériel non rendu refusé, à réclamer depuis la fiche du client',
     'Prélèvement contesté à la banque : Paul Roux (60 €), voir le litige dans Stripe',
     'Colis de Paul Martin en retour chez vous (jamais retiré) : « Colis revenu » sur la commande l\'annule et rembourse',
