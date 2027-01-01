@@ -74,6 +74,64 @@ test('casse payante : la remplaçante est « à renvoyer » elle aussi, et « Co
   await attendLeColis(id, n);
 });
 
+test('casse : jamais d\'envoi sans carte SIM dans la nouvelle tablette ; neuve ou déjà utilisée, les deux passent', async () => {
+  const { id, t } = await enService();
+  const vide = await a.tablettePreparee();
+  const casser = (nouveau) => s.appeler('gestionStock', { action: 'remplacer', commande: id, element: 'tablette', nouveau, raison: 'casse', motif: 'tombée' }, a.TANGUY);
+  const carteCassee = (await fiche(t)).simId;
+  await assert.rejects(casser(vide.fiche), /Reliez d'abord une carte SIM.*celle de la tablette cassée est encore dedans/);
+  assert.strictEqual((await commande(id)).remplacement, undefined, 'rien de prélevé ni de noté');
+  assert.strictEqual((await fiche(t)).commande, id);
+  // Carte déjà utilisée, sortie d'une autre tablette du stock.
+  const autre = await a.tablettePreparee();
+  await a.simSurTablette(autre);
+  const usagee = (await fiche(autre)).simId;
+  await s.appeler('gestionSim', { action: 'modifier', id: usagee, champs: { tablette: vide.fiche } }, a.TANGUY);
+  await casser(vide.fiche);
+  assert.strictEqual((await fiche(vide)).simId, usagee);
+  assert.strictEqual((await fiche(t)).simId, carteCassee, 'la carte de la tablette cassée revient avec elle');
+  assert.strictEqual((await s.lire(`sims/${carteCassee}`)).tablette, t.fiche);
+  // La tablette cassée arrive, trop abîmée : sa carte, toujours payée, est la première à resservir.
+  const etat = (e) => s.appeler('gestionStock', { action: 'modifier', id: t.fiche, champs: { etat: e } }, a.TANGUY);
+  await etat('revenue');
+  assert.strictEqual((await s.lire(`sims/${carteCassee}`)).tablette, t.fiche, 'pas encore triée : rien ne bouge');
+  await etat('a-reparer');
+  const libre = await s.lire(`sims/${carteCassee}`);
+  assert.deepStrictEqual([libre.statut, libre.tablette, libre.aSortirDe.ref], ['active', null, t.ref]);
+  assert.strictEqual((await fiche(t)).simId, null);
+  assert.doesNotMatch(await recap(), /réutiliser/, 'aucun envoi : pas de ligne pour rien');
+  await a.commanderEtPayer({ email: 'lea@exemple.fr', nom: 'Léa Petit', carte: true });
+  const avecEnvoi = await recap();
+  assert.match(avecEnvoi, new RegExp(`Carte SIM déjà payée à réutiliser d'abord : .*à sortir de ${t.ref}`));
+  assert.doesNotMatch(avecEnvoi, /cartes? SIM manquante/);
+  const suivante = await a.tablettePreparee();
+  await s.appeler('gestionSim', { action: 'modifier', id: carteCassee, champs: { tablette: suivante.fiche } }, a.TANGUY);
+  assert.strictEqual((await s.lire(`sims/${carteCassee}`)).aSortirDe, undefined);
+  assert.strictEqual((await fiche(suivante)).simId, carteCassee);
+});
+
+test('« À réparer » puis réparée : la tablette retrouve sa carte SIM restée dedans ; reprise ailleurs entre-temps, elle n\'en a plus', async () => {
+  await s.db.doc('gestion/reglages').set({ seuilTablettes: 0, seuilSim: 0 }, { merge: true });
+  const t = await a.tablettePreparee();
+  await a.simSurTablette(t);
+  const carte = (await fiche(t)).simId;
+  const etat = (e, plus = {}) => s.appeler('gestionStock', { action: 'modifier', id: t.fiche, champs: { etat: e, ...plus } }, a.TANGUY);
+  await etat('a-reparer');
+  assert.strictEqual((await fiche(t)).simId, null);
+  assert.doesNotMatch(await recap(), /SIM/, 'rien à faire : la carte attend, elle n\'est pas « reliée à aucune tablette »');
+  await etat('en-stock', { remiseAZero: true });
+  assert.strictEqual((await fiche(t)).simId, carte);
+  const l = await s.lire(`sims/${carte}`);
+  assert.deepStrictEqual([l.tablette, l.statut, l.aSortirDe], [t.fiche, 'active', undefined]);
+  // Prise pour une autre tablette pendant la réparation : elle y reste.
+  await etat('a-reparer');
+  const autre = await a.tablettePreparee();
+  await s.appeler('gestionSim', { action: 'modifier', id: carte, champs: { tablette: autre.fiche } }, a.TANGUY);
+  await etat('en-stock', { remiseAZero: true });
+  assert.strictEqual((await fiche(t)).simId, null);
+  assert.strictEqual((await fiche(autre)).simId, carte);
+});
+
 test('commandes hors délai : nommées, la plus ancienne d\'abord ; une fois parties, plus rien ; cartes SIM manquantes comptées', async () => {
   await s.db.doc('gestion/reglages').set({ seuilTablettes: 3, seuilSim: 3 }, { merge: true });
   const ids = [];

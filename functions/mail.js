@@ -1322,17 +1322,18 @@ function avantEffacement({ nom, famille, le, deces, lien }) {
 // retenue : part de ce montant retirée du remboursement (changement d'avis) au lieu d'être prélevée.
 // deces : sans point d'exclamation, avec un mot pour la famille (2e passe du 09/12).
 // dette : { montant, lien } des mois d'abonnement encore impayés (dette.js) : jamais « plus rien ne sera prélevé » alors.
-function tabletteRecue({ nom, rembourse, manquants, montant, retenue = 0, echec, deces = false, dette = null, compte = {} }) {
+function tabletteRecue({ nom, rembourse, manquants, montant, retenue = 0, echec, deces = false, dette = null, compte = {}, perduEnRoute = false }) {
   const du = dette && dette.montant > 0;
   const reste = du && !deces; // après un décès, Papote décide : rien n'est réclamé ni promis ici
-  const liste = manquants && manquants.length ? manquants.map(echapper).join(', ') : '';
+  const liste = !perduEnRoute && manquants && manquants.length ? manquants.map(echapper).join(', ') : '';
   const preleve = montant - retenue;
   const deduit = !retenue ? '' : `${deces ? ' ' : ' Comme prévu, '}<b>${euros(retenue)}</b> ${deces ? 'ont été' : 'sont'} retirés de votre remboursement.`;
   const sansTablette = (manquants || []).includes('tablette');
-  return message(sansTablette ? 'Nous avons bien reçu votre colis' : 'Nous avons bien reçu la tablette', [
+  return message(perduEnRoute ? 'Votre colis de retour s\'est perdu, rien ne vous est facturé' : sansTablette ? 'Nous avons bien reçu votre colis' : 'Nous avons bien reçu la tablette', [
     bonjour(nom),
     // Colis revenu sans la tablette (24/12) : « La tablette est bien revenue. Il manquait : tablette » se contredisait.
-    sansTablette ? `<b>Votre colis est bien arrivé chez nous.</b>${deces ? ' Merci d\'avoir pris ce temps.' : ''}`
+    perduEnRoute ? '<b>Mondial Relay a perdu votre colis de retour. La tablette ne vous est pas facturée.</b>'
+      : sansTablette ? `<b>Votre colis est bien arrivé chez nous.</b>${deces ? ' Merci d\'avoir pris ce temps.' : ''}`
       : deces ? '<b>La tablette est bien revenue chez nous.</b> Merci d\'avoir pris ce temps.' : '<b>La tablette est bien revenue chez nous. Merci !</b>',
     liste
       ? { encadre: `Il manquait dans le colis : <b>${liste}</b>.${deduit}${retenue && !preleve ? '' : echec
