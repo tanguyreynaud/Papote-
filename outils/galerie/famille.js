@@ -31,7 +31,7 @@ function membre(uid, name, extra = {}) {
 function famillePleine(o = {}) {
   const docs = {};
   docs['config/base'] = { database: '(default)' };
-  if (o.annonce) docs['config/annonce'] = { id: 'annonce-1', sorte: 'video', pour: 'tous', secours: require('../../functions/annonces').SECOURS.video, titre: 'Appels vidéo en panne', texte: 'Les appels vidéo ne marchent pas en ce moment. Nous les réparons.\n\nLes photos et les messages arrivent normalement.', le: ms('10:12').__ms, jusqua: ms('10:12').__ms + 3 * 864e5 };
+  if (o.annonce) docs['config/annonce'] = { id: 'annonce-1', sorte: 'video', pour: 'tous', secours: require('../../functions/annonces-secours').SECOURS.video, titre: 'Appels vidéo en panne', texte: 'Les appels vidéo ne marchent pas en ce moment. Nous les réparons.\n\nLes photos et les messages arrivent normalement.', le: ms('10:12').__ms, jusqua: ms('10:12').__ms + 3 * 864e5 };
   docs[`families/${FID}`] = {
     name: 'Mamie Jeanne', code: 'ABCD2345', createdBy: o.proprietaire === false ? 'u-thomas' : MOI.uid, createdAt: ilYa(30),
     admins: [], rev: 12,

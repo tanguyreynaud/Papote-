@@ -315,7 +315,7 @@ const CLIENTS = {
 };
 
 // Prévenir toutes les familles (gestionAnnonce, functions/annonces.js) : rien en ce moment, puis une panne annoncée.
-const ANNONCES = { enCours: null, familles: 12, personnes: 17, secours: require('../../functions/annonces').SECOURS, messages: [
+const ANNONCES = { enCours: null, familles: 12, personnes: 17, secours: require('../../functions/annonces-secours').SECOURS, messages: [
   { id: 'a3', titre: 'Papote remarche', texte: 'La panne est réparée.', le: il(9), jusqua: il(6), par: 'x', courriel: true, prevus: 16, envoyes: 16, echecs: 0, etat: 'fini' },
   { id: 'a2', titre: 'Appels vidéo en panne', texte: 'Nous la réparons.', le: il(9.1), jusqua: il(6), par: 'x', courriel: true, prevus: 16, envoyes: 14, echecs: 2, etat: 'fini' },
   { id: 'a1', titre: 'Bonne année', texte: 'Bonne année à tous.', le: il(20), jusqua: il(17), par: 'x', courriel: false, prevus: 0, envoyes: 0, echecs: 0, etat: 'fini' }] };
