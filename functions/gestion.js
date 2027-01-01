@@ -4611,13 +4611,13 @@ const clientEtiquettes = (commande) => sendcloud.client(SENDCLOUD_API.value(), {
 });
 // Commande annulée avant le départ, par Papote, le client ou la banque : son étiquette d'envoi déjà payée est annulée, donc
 // remboursée (4e semaine jouée, 01/01). Cette nuit (etiquettesOubliees), et réessayée si Sendcloud ne répond pas.
-exports.etiquetteDAnnulee = async (id) => {
+exports.etiquetteDAnnulee = async (id, par = 'commande annulée') => {
   const ref = db().doc(`commandes/${id}`);
   await db().runTransaction(async (tx) => {
     const c = (await tx.get(ref)).data() || {};
     const e = c.etiquettes && c.etiquettes.aller;
     if (c.expedition !== 'annulee' || !e || !e.colis) return;
-    tx.update(ref, { 'etiquettes.aller': FieldValue.delete(), 'etiquettes.annulees': FieldValue.arrayUnion({ ...e, sens: 'aller', annuleeLe: Date.now(), par: 'commande annulée' }) });
+    tx.update(ref, { 'etiquettes.aller': FieldValue.delete(), 'etiquettes.annulees': FieldValue.arrayUnion({ ...e, sens: 'aller', annuleeLe: Date.now(), par }) });
     tx.set(etiquettesAAnnuler(), { colis: { [e.colis]: { commande: id, le: e.le || Date.now() } } }, { merge: true });
   });
 };
@@ -4625,9 +4625,10 @@ exports.etiquetteDAnnulee = async (id) => {
 async function etiquettesOubliees(bilan) {
   if (Object.keys((await etiquettesAAnnuler().get()).get('colis') || {}).length) await annulerOrphelines(sendcloud.client(SENDCLOUD_API.value()), bilan);
 }
-async function annulerOrphelines(api, bilan = null) {
+async function annulerOrphelines(api, bilan = null, seulement = null) {
   const colis = (await etiquettesAAnnuler().get()).get('colis') || {};
   for (const [id, { commande, le }] of Object.entries(colis)) {
+    if (seulement && commande !== seulement) continue;
     try {
       if (Date.now() - le < ETIQUETTE_REMBOURSABLE_JOURS * 864e5) await api.annuler(id);
       await etiquettesAAnnuler().update({ [`colis.${id}`]: FieldValue.delete() });
@@ -4999,10 +5000,10 @@ exports.tabletteDeposee = async (commande, le) => {
 // Commande annulée avant l'envoi : son étiquette d'envoi, déjà payée, est annulée, donc remboursée par Sendcloud.
 async function annulerEtiquetteAller(ref, par) {
   try {
-    const e = (await ref.get()).get('etiquettes.aller');
-    if (!e || !e.colis) return;
-    await ref.update({ 'etiquettes.aller': FieldValue.delete(), 'etiquettes.annulees': FieldValue.arrayUnion({ ...e, sens: 'aller', annuleeLe: Date.now(), par }) });
-    await annulerOuNoter({ annuler: async (x) => sendcloud.client(SENDCLOUD_API.value()).annuler(x) }, ref.id, e.colis);
+    // Le message « commande modifiée » fait pareil de son côté (index.js) : un seul des deux la range, et elle est annulée
+    // ici tout de suite, sans attendre la nuit.
+    await exports.etiquetteDAnnulee(ref.id, par);
+    await annulerOrphelines(sendcloud.client(SENDCLOUD_API.value()), null, ref.id);
   } catch (err) {
     logger.warn(`Commande ${ref.id} : étiquette d'envoi à annuler dans Sendcloud`, err.message);
   }

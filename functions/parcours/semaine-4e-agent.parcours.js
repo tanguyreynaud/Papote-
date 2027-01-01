@@ -71,7 +71,7 @@ test('perte notée dans deux fenêtres au même moment, deux tablettes choisies 
   assert.strictEqual((await s.lire(`accessoires/${art}`)).jetes, 1);
 });
 
-test('annulation en cours : « Colis déposé » refusé ; annulée avant le départ, l\'étiquette payée est annulée la nuit', async () => {
+test('annulation en cours : « Colis déposé » refusé ; annulée avant le départ, l\'étiquette payée est annulée', async () => {
   await adresse();
   const lea = await s.compte('Lea', 'lea@exemple.fr');
   const ids = [];
@@ -91,16 +91,16 @@ test('annulation en cours : « Colis déposé » refusé ; annulée avant le dé
     } else {
       const { fid } = await commande(id);
       await a.entrerParInvitation(lea, fid);
+      s.sendcloud.panne = true;
       await s.appeler('retracter', { fid }, lea);
     }
     await s.calme();
     assert.strictEqual((await commande(id)).expedition, 'annulee');
     await assert.rejects(deposer({ suivi: '12345678' }), /annulée/);
   }
-  s.sendcloud.panne = true;
   await s.appeler('gestionAutomatiser', {}, a.TANGUY);
   s.sendcloud.panne = false;
-  assert.deepStrictEqual([...s.sendcloud.colis.values()].map((x) => !!x.annule), [true, false], 'la 1re à l\'étiquette suivante ; Sendcloud en panne : l\'autre réessayée');
+  assert.deepStrictEqual([...s.sendcloud.colis.values()].map((x) => !!x.annule), [true, false], 'la 1re tout de suite ; Sendcloud en panne : l\'autre réessayée');
   await s.appeler('gestionAutomatiser', {}, a.TANGUY);
   assert.deepStrictEqual([...s.sendcloud.colis.values()].map((x) => !!x.annule), [true, true]);
   for (const id of ids) {
