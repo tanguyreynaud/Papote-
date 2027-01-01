@@ -111,6 +111,12 @@ function nonDepose(statut) {
   return STATUTS_NON_DEPOSE.includes(Number(statut));
 }
 
+// Colis vraiment passé au point relais ({ statut, etape } de suiviColis) : ni une étiquette jamais scannée, ni une
+// annonce, une annulation ou une erreur chez Sendcloud.
+function depose({ statut, etape } = {}) {
+  return statut != null && !nonDepose(statut) && !/announc|cancel|label|ready to send|unknown|exception/i.test(String(etape || ''));
+}
+
 // Colis jamais retiré au point relais, renvoyé à l'expéditeur (étape Sendcloud « Returned to sender »,
 // « Return to sender »…) : Tanguy le recevra chez lui (A3).
 function retourExpediteur(etape) {
@@ -284,4 +290,4 @@ function client(cles, { noterOrphelin = null } = {}) {
   };
 }
 
-module.exports = { adresseClient, adresseRetour, adressePapote, choisirOption, optionsPossibles, erreurLisible, colisLivre, suiviColis, retourExpediteur, nonDepose, client };
+module.exports = { adresseClient, adresseRetour, adressePapote, choisirOption, optionsPossibles, erreurLisible, colisLivre, suiviColis, retourExpediteur, nonDepose, depose, client };

@@ -2,12 +2,13 @@
 // alors que Stripe garde la facture « payée » : ni les relances ni le contrôle de nuit des factures ne la voient. Chaque
 // contestation reste donc montrée tant qu'elle n'est pas finie : gagnée (l'argent est revenu) ou notée réglée par Papote.
 //
-// commandes/{id}.contestations = [{ id, montant, motif, le (ms), issue?: 'gagnee' | 'perdue', closLe?, regleeLe?, regleePar? }]
+// commandes/{id}.contestations = [{ id, montant, motif, le (ms), rendu?, issue?: 'gagnee' | 'perdue', closLe?, regleeLe?, regleePar? }]
 const ISSUES = { won: 'gagnee', warning_closed: 'gagnee', lost: 'perdue' };
 
-// Encore à suivre ? Commande annulée et litige perdu : il n'y a rien à récupérer (la somme aurait été rendue).
+// Encore à suivre ? Commande annulée et litige perdu : il n'y a rien à récupérer (la somme aurait été rendue), sauf si
+// Papote l'avait déjà rendue (rendu, centimes).
 const ouvertes = (c) => ((c && c.contestations) || [])
-  .filter((x) => x.issue !== 'gagnee' && !x.regleeLe && !(x.issue === 'perdue' && c.expedition === 'annulee'));
+  .filter((x) => x.issue !== 'gagnee' && !x.regleeLe && !(x.issue === 'perdue' && c.expedition === 'annulee' && !x.rendu));
 
 const somme = (liste) => liste.reduce((t, x) => t + (x.montant || 0), 0);
 
@@ -24,7 +25,7 @@ function ligne(c, euros) {
 
 // Litige ouvert ou fermé chez Stripe : noté une seule fois par litige, même message rejoué ou reçu dans le désordre.
 // → { snap, issue, change } ; change : false si on le savait déjà.
-async function noter(db, ref, litige, maintenant = Date.now()) {
+async function noter(db, ref, litige, { rendu = 0, maintenant = Date.now() } = {}) {
   const issue = ISSUES[litige.status] || null;
   return db.runTransaction(async (tx) => {
     const snap = await tx.get(ref);
@@ -32,7 +33,7 @@ async function noter(db, ref, litige, maintenant = Date.now()) {
     const liste = snap.get('contestations') || [];
     const avant = liste.find((x) => x.id === litige.id);
     if (avant && (!issue || avant.issue === issue)) return { snap, issue: avant.issue || null, change: false };
-    const neuve = { ...(avant || { id: litige.id, montant: litige.amount, motif: litige.reason || null, le: maintenant }), ...(issue ? { issue, closLe: maintenant } : {}) };
+    const neuve = { ...(avant || { id: litige.id, montant: litige.amount, motif: litige.reason || null, le: maintenant }), ...(rendu ? { rendu } : {}), ...(issue ? { issue, closLe: maintenant } : {}) };
     tx.update(ref, { contestations: avant ? liste.map((x) => (x.id === litige.id ? neuve : x)) : [...liste, neuve] });
     return { snap, issue, change: true };
   });

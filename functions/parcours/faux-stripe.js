@@ -240,6 +240,8 @@ function creerFauxStripe(horloge) {
           throw Object.assign(new Error('Your card has expired.'), { code: 'expired_card', type: 'StripeCardError', statusCode: 402 });
         }
         payer(f, client);
+        // SEPA lent (banqueLente) : facture encore ouverte, la banque répondra (banqueRepond).
+        if (client.banqueLente) { mettreEnRoute(etat.paiements.get(f.payment_intent), f); return copie(f); }
         evenement('invoice.paid', f);
         revenirActif(f);
         return copie(f);
@@ -690,6 +692,7 @@ function creerFauxStripe(horloge) {
     const pi = lire('paiements', 'payment_intent', paiement);
     const l = { id: id('dp'), object: 'dispute', amount: pi.amount, reason: 'fraudulent', status: statut, payment_intent: pi.id, charge: pi.latest_charge.id, created: secondes() };
     etat.litiges.push(l);
+    pi.latest_charge.disputed = true; // comme Stripe : le reste même après un litige gagné
     evenement('charge.dispute.created', l);
     return l;
   }

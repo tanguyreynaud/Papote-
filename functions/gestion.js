@@ -1107,6 +1107,8 @@ exports.gestionDonnees = onCall(async (request) => {
           rembourse: c.restitution.rembourse ? { statut: c.restitution.rembourse.statut || null, montant: c.restitution.rembourse.montant || null,
             deja: c.restitution.rembourse.deja || null, conteste: c.restitution.rembourse.conteste || null } : null,
           perduEnRoute: c.restitution.perduEnRoute === true,
+          // Revenue abîmée, somme à rendre gardée jusqu'à « Facturer la casse » (casse.js).
+          attendCasse: require('./casse').attendAnnonce(c),
           // Éléments notés manquants au retour (tabletteRendue) : « Facturer la casse » ne les propose pas.
           manquants: c.restitution.manquants || [] } : null,
         // Matériel rendu cassé (casse.js) : statut, cas, montant, dates, actions permises ; jamais le jeton du lien.
@@ -3080,6 +3082,7 @@ async function rembourserMois(snap, qui) {
     if (/already been refunded|exceeds/i.test(e.message || '')) {
       throw new HttpsError('failed-precondition', 'Le dernier mois payé est déjà remboursé (depuis Stripe).');
     }
+    if (repriseParLaBanque(e)) throw new HttpsError('failed-precondition', DEJA_RENDU_BANQUE);
     throw new HttpsError('unavailable', `Remboursement refusé par Stripe (${e.message}) : rien n'a été remboursé deux fois, réessayez.`);
   }
   const note = { facture: facture.id, montant: remb.amount, remboursement: remb.id, le: Date.now(), par: qui };
@@ -3107,6 +3110,7 @@ async function rembourserPanne(snap, { debut, montant, qui }) {
   try {
     r = await panneProrata.rembourser({ db: db(), stripe: stripe(), ref: snap.ref, debut, montant, qui });
   } catch (e) {
+    if (repriseParLaBanque(e)) throw new HttpsError('failed-precondition', DEJA_RENDU_BANQUE);
     throw new HttpsError('unavailable', `Remboursement refusé par Stripe (${e.message}) : réessayez, rien n'est rendu deux fois.`);
   }
   if (!r.ok) throw new HttpsError('failed-precondition', r.message);
@@ -4203,7 +4207,7 @@ async function retoursDoubles(bilan) {
 // Colis à annuler chez Sendcloud ; en panne à ce moment, réessayé chaque nuit (etiquettesOubliees).
 async function annulerOuNoter(api, commande, colis) {
   await api.annuler(colis).catch((e) => {
-    logger.warn(`Commande ${commande} : étiquette de retour pas encore annulée`, e.message);
+    logger.warn(`Commande ${commande} : étiquette pas encore annulée`, e.message);
     return etiquettesAAnnuler().set({ colis: { [colis]: { commande, le: Date.now() } } }, { merge: true });
   });
 }
@@ -4754,6 +4758,9 @@ const casses = require('./casse').brancher({
   preleverMateriel: (...a) => preleverMateriel(...a),
   paiementDejaPasse: (...a) => paiementDejaPasse(...a),
   refusNet: (e) => refusNet(e),
+  repriseParLaBanque: (e) => repriseParLaBanque(e),
+  payeNonRendu: (id) => vitrine.payeNonRendu(id),
+  finirRemboursement: (id, options) => vitrine.finirRemboursement(id, options),
 });
 exports.casses = casses;
 
@@ -4817,13 +4824,56 @@ exports.gestionRenvoyerCode = onCall({ secrets: [MAIL_MOT_DE_PASSE] }, avecHisto
 // Stripe refuse de rembourser un paiement contesté : la banque du client lui a déjà rendu l'argent.
 const repriseParLaBanque = (e) => Boolean(e && (e.code === 'charge_disputed' || /charged back/i.test(e.message || '')));
 exports.repriseParLaBanque = repriseParLaBanque;
+// Stripe en panne ou débordé (pas un refus) : à refaire tout seul plus tard, la clé d'idempotence évite le double.
+// Stripe peut redonner la même panne 24 h à la même clé : dans ce cas, la reprise aboutit le lendemain.
+exports.stripeSansReponse = (e) => Boolean(e && (['StripeConnectionError', 'StripeAPIError', 'StripeRateLimitError'].includes(e.type) || e.statusCode >= 500 || e.statusCode === 429));
+const DEJA_RENDU_BANQUE = 'Rien à rendre : le client a contesté ce paiement, sa banque lui a déjà rendu l\'argent. Ne le remboursez pas à la main.';
+
+// Colis à préparer dont l'étiquette d'envoi a déjà servi au point relais ? Suivi illisible : non, l'annulation continue
+// comme avant (Papote reçoit « Ne pas envoyer la tablette »).
+async function colisDepose(c) {
+  const e = c && c.expedition === 'a-preparer' && c.etiquettes && c.etiquettes.aller;
+  if (!e || !e.colis) return false;
+  try {
+    return sendcloud.depose(await sendcloud.client(SENDCLOUD_API.value()).suivi(e.colis));
+  } catch (err) {
+    logger.warn(`Colis ${e.colis} : suivi illisible au moment d'annuler`, err.message);
+    return false;
+  }
+}
+exports.colisDepose = colisDepose;
+
+// La tablette de cette commande est partie : son stock suit (comme « Colis déposé »).
+exports.tabletteDeposee = async (commande, le) => {
+  const fiches = await db().collection('stock').where('commande', '==', commande).get();
+  for (const t of fiches.docs.filter((x) => ['en-stock', 'preparee'].includes(x.get('etat')))) {
+    await t.ref.update({
+      etat: 'envoyee', enVente: false, majLe: FieldValue.serverTimestamp(),
+      historique: FieldValue.arrayUnion({ le, etat: 'envoyee', par: 'suivi Mondial Relay', commande, motif: 'colis déposé' }),
+    });
+  }
+};
+
+// Commande annulée avant l'envoi : son étiquette d'envoi, déjà payée, est annulée, donc remboursée par Sendcloud.
+async function annulerEtiquetteAller(ref, par) {
+  try {
+    const e = (await ref.get()).get('etiquettes.aller');
+    if (!e || !e.colis) return;
+    await ref.update({ 'etiquettes.aller': FieldValue.delete(), 'etiquettes.annulees': FieldValue.arrayUnion({ ...e, sens: 'aller', annuleeLe: Date.now(), par }) });
+    await annulerOuNoter({ annuler: async (x) => sendcloud.client(SENDCLOUD_API.value()).annuler(x) }, ref.id, e.colis);
+  } catch (err) {
+    logger.warn(`Commande ${ref.id} : étiquette d'envoi à annuler dans Sendcloud`, err.message);
+  }
+}
+exports.annulerEtiquetteAller = annulerEtiquetteAller;
 
 // Abonnement Stripe arrêté (s'il tourne encore) et chaque facture payée remboursée de ce qui reste à rendre.
 // Rejouable : une facture déjà remboursée (ici ou à la main dans Stripe) est sautée.
 async function arreterEtRembourser(id, motif = 'admin') {
-  const abo = await stripe().subscriptions.retrieve(id).catch(() => null);
+  // Stripe muet : rien n'est fait, l'admin réessaie. Continuer laisserait l'abonnement courir sur une commande annulée.
+  const abo = await stripe().subscriptions.retrieve(id);
   // Un abonnement fini (annulé, ou jamais payé : incomplete_expired) ne s'annule plus.
-  if (abo && !['canceled', 'incomplete_expired'].includes(abo.status)) {
+  if (!['canceled', 'incomplete_expired'].includes(abo.status)) {
     // Marque posée chez Stripe avant l'arrêt : le message « abonnement supprimé » la porte, et le dernier mois
     // n'est pas prélevé (index.js, prelevementDernierMois), même s'il arrive avant l'écriture « annulée » ici.
     await stripe().subscriptions.update(id, { metadata: { ...(abo.metadata || {}), annulation: motif } });
@@ -4838,6 +4888,8 @@ async function arreterEtRembourser(id, motif = 'admin') {
     const charge = pi.latest_charge && typeof pi.latest_charge === 'object' ? pi.latest_charge : null;
     // Paiement SEPA pas encore abouti, ou déjà remboursé : rien à rembourser.
     if (pi.status !== 'succeeded' || !charge) continue;
+    // Rendu par un essai coupé avant d'être noté : compté, sinon l'e-mail dirait « rien ne vous a été prélevé ».
+    rembourse += charge.amount_refunded || 0;
     const reste = charge.amount - (charge.amount_refunded || 0);
     if (reste <= 0) continue;
     try {
@@ -4866,12 +4918,21 @@ async function arreterEtRembourser(id, motif = 'admin') {
 // { commande, colisRevenu: true } : colis jamais retiré, revenu chez Tanguy (A3, 2026-10-27) : même annulation
 // (tout remboursé, mois prélevé compris), la tablette revient au stock « à vérifier ». Seulement si aucune
 // famille n'est reliée : la tablette n'a jamais servi.
-exports.gestionAnnulerCommande = onCall({ secrets: [STRIPE_SECRET, MAIL_MOT_DE_PASSE] }, avecHistorique('gestionAnnulerCommande', async (request) => {
+exports.gestionAnnulerCommande = onCall({ secrets: [STRIPE_SECRET, MAIL_MOT_DE_PASSE, SENDCLOUD_API] }, avecHistorique('gestionAnnulerCommande', (request) => {
   verifierAdmin(request, 'gestionAnnulerCommande');
+  return annulerCommande(request);
+}));
+// perdu : colis perdu par le transporteur alors que le client avait déjà annulé ou arrêté (gestionReprendreColis). Comme un
+// colis revenu, sauf la tablette, notée perdue.
+async function annulerCommande(request, { perdu = false } = {}) {
   const id = texte((request.data || {}).commande, 100);
-  const colisRevenu = (request.data || {}).colisRevenu === true;
+  const colisRevenu = perdu || (request.data || {}).colisRevenu === true;
+  const motif = perdu ? 'colis-perdu' : colisRevenu ? 'colis-revenu' : 'admin';
   if (!id) throw new HttpsError('invalid-argument', 'Commande manquante.');
   const ref = db().doc(`commandes/${id}`);
+  if (!colisRevenu && await colisDepose((await ref.get()).data())) {
+    throw new HttpsError('failed-precondition', 'Le colis est déjà au point relais : touchez d\'abord « Colis déposé », puis arrêtez l\'abonnement. Le client renverra la tablette.');
+  }
   // Un seul onglet à la fois : la commande est réservée dans une transaction avant d'aller chez Stripe (deux clics ou
   // deux onglets en même temps = un seul arrêt, un seul remboursement, un seul e-mail).
   const c = await db().runTransaction(async (tx) => {
@@ -4888,6 +4949,10 @@ exports.gestionAnnulerCommande = onCall({ secrets: [STRIPE_SECRET, MAIL_MOT_DE_P
         throw new HttpsError('failed-precondition', installee ? 'Cette tablette est reliée à une famille : arrêtez plutôt l\'abonnement.'
           : 'Seule une commande envoyée (colis revenu sans avoir été retiré) peut être annulée ainsi.');
       }
+      // Déjà passé par « Matériel reçu » : tout est réglé, ce qui manquait au colis resterait sinon offert.
+      if ((c.restitution || {}).statut === 'rendue' || (c.restitution || {}).recueLe) {
+        throw new HttpsError('failed-precondition', 'Le matériel est déjà noté reçu sur cette commande : il n\'y a plus rien à faire.');
+      }
     } else if (!['a-preparer', 'paiement-en-attente'].includes(c.expedition)) {
       throw new HttpsError('failed-precondition', c.expedition === 'annulee' ? 'Cette commande est déjà annulée.'
         : 'La tablette est déjà partie : arrêtez plutôt l\'abonnement, le client renverra la tablette.');
@@ -4902,7 +4967,7 @@ exports.gestionAnnulerCommande = onCall({ secrets: [STRIPE_SECRET, MAIL_MOT_DE_P
   let stripeIntrouvable = false;
   if (!c.offerte && id.startsWith('sub_')) {
     try {
-      ({ rembourse, conteste } = await arreterEtRembourser(id, colisRevenu ? 'colis-revenu' : 'admin'));
+      ({ rembourse, conteste } = await arreterEtRembourser(id, motif));
     } catch (e) {
       if (e.code === 'resource_missing' || /No such subscription/i.test(e.message || '')) {
         stripeIntrouvable = true;
@@ -4916,11 +4981,24 @@ exports.gestionAnnulerCommande = onCall({ secrets: [STRIPE_SECRET, MAIL_MOT_DE_P
     }
   }
   const qui = request.auth.token.email || request.auth.uid;
+  // Client ou Papote avait déjà arrêté pendant que le colis roulait : le retour attendu (et ses 200 €) finit avec le colis
+  // revenu. Relu ici : la tâche du matin a pu passer pendant l'appel à Stripe.
+  const maintenant = (await ref.get()).data();
+  const r = maintenant.restitution || {};
+  const aRendre = statuts.materielARendre(r, motif);
+  const retourFini = ['attendue', 'facturee', 'echec'].includes(r.statut) && !r.recueLe
+    ? { 'restitution.statut': 'annulee', 'restitution.motif': motif, 'restitution.majLe': FieldValue.serverTimestamp(),
+      // Matériel déjà prélevé : rendu par la tâche du matin (index.js, rembourserMaterielRepris).
+      ...(aRendre ? { 'restitution.rembourse': aRendre } : {}) } : {};
+  const attendu = maintenant.remboursement && maintenant.remboursement.statut === 'au-retour';
   await ref.update({
     annulationEnCours: FieldValue.delete(),
-    expedition: 'annulee', annulation: colisRevenu ? 'colis-revenu' : 'admin', annuleeLe: FieldValue.serverTimestamp(), annuleePar: qui,
-    ...(rembourse ? { remboursement: { statut: 'fait', montant: rembourse, le: FieldValue.serverTimestamp() } } : {}),
+    expedition: 'annulee', annulation: motif, annuleeLe: FieldValue.serverTimestamp(), annuleePar: qui,
+    ...retourFini,
+    ...(rembourse || attendu ? { remboursement: { statut: 'fait', montant: rembourse, le: FieldValue.serverTimestamp() } } : {}),
   });
+  if (!colisRevenu) await annulerEtiquetteAller(ref, 'commande annulée');
+  const perdue = perdu ? await perdreColis(id, qui) : null;
   // Tablette mise de côté pour cette commande : de nouveau libre. Colis revenu : elle est « revenue », à vérifier.
   const tablettes = await db().collection('stock').where('commande', '==', id).get();
   for (const t of tablettes.docs.filter((x) => ['en-stock', 'preparee'].includes(x.get('etat')) || (colisRevenu && x.get('etat') === 'envoyee'))) {
@@ -4936,15 +5014,32 @@ exports.gestionAnnulerCommande = onCall({ secrets: [STRIPE_SECRET, MAIL_MOT_DE_P
     try {
       await mail.envoyer({
         smtp: MAIL_SMTP.value(), expediteur: MAIL_EXPEDITEUR.value(), motDePasse: MAIL_MOT_DE_PASSE.value(),
-        a: c.email, contenu: colisRevenu ? mail.colisRevenu({ nom: c.nom, rembourse }) : mail.commandeAnnulee({ nom: c.nom, rembourse }),
+        a: c.email, contenu: colisRevenu && !perdu ? mail.colisRevenu({ nom: c.nom, rembourse }) : mail.commandeAnnulee({ nom: c.nom, rembourse, perdu }),
       });
       mailEnvoye = true;
     } catch (e) {
       logger.error(`Commande ${id} : e-mail d'annulation non parti`, e.message);
     }
   }
-  return { ok: true, rembourse, mailEnvoye, stripeIntrouvable, ...(conteste ? { conteste } : {}) };
-}));
+  return { ok: true, rembourse, mailEnvoye, stripeIntrouvable, ...(perdu ? { perdu: true, annulee: true, tablette: perdue } : {}), ...(conteste ? { conteste } : {}) };
+}
+
+// La tablette partie dans ce colis et ses accessoires sont perdus. → son numéro, ou null.
+async function perdreColis(id, qui) {
+  const tablettes = await db().collection('stock').where('commande', '==', id).get();
+  let perdues = null;
+  // Départ noté mais sortie du stock pas encore faite (réseau coupé, 24/12) : la tablette « Préparée » de la
+  // commande était dans le colis, elle est perdue avec lui.
+  const parties = tablettes.docs.filter((x) => ['envoyee', 'perdue'].includes(x.get('etat')));
+  const dansLeColis = parties.length ? parties : tablettes.docs.filter((x) => x.get('etat') === 'preparee');
+  for (const t of dansLeColis) {
+    await perdreEnRoute(t, { commande: id, qui });
+    await noterPerdus(t.get('articlesPartis') || [], { motif: 'Colis perdu', par: qui, commande: id });
+    await t.ref.update({ articlesPartis: [] });
+    perdues = t.get('ref') || t.get('numero') || t.id;
+  }
+  return perdues;
+}
 
 // « Reprendre le colis » (Tanguy, 09/12) : « Colis déposé » (ou « Tablette remise ») touché trop tôt ou par erreur,
 // le colis est encore chez lui. La commande redevient « à préparer » : la tablette, rallumée chez lui, n'entre pas
@@ -4962,7 +5057,7 @@ exports.gestionAnnulerCommande = onCall({ secrets: [STRIPE_SECRET, MAIL_MOT_DE_P
 // tablette partie passe « Perdue » (elle n'entrera jamais dans une famille), sa carte SIM « suspendue », toutes deux
 // détachées de la commande ; le parcours d'envoi repart de « Choisir la tablette », sans étiquette ni suivi (une nouvelle
 // étiquette est payée, et le nouveau numéro part par e-mail au client : colisRepris.mailSuivi garde l'ancien).
-exports.gestionReprendreColis = onCall({ secrets: [MAIL_MOT_DE_PASSE] }, avecHistorique('gestionReprendreColis', async (request) => {
+exports.gestionReprendreColis = onCall({ secrets: [STRIPE_SECRET, MAIL_MOT_DE_PASSE, SENDCLOUD_API] }, avecHistorique('gestionReprendreColis', async (request) => {
   verifierAdmin(request, 'gestionReprendreColis');
   const id = texte((request.data || {}).commande, 100);
   if (!id) throw new HttpsError('invalid-argument', 'Commande manquante.');
@@ -4975,6 +5070,15 @@ exports.gestionReprendreColis = onCall({ secrets: [MAIL_MOT_DE_PASSE] }, avecHis
   const dernier = (avantPerte.colisPerdu || []).slice(-1)[0];
   if (perdu && avantPerte.expedition === 'a-preparer' && dernier && maintenant - dernier.le < 15 * 60e3) {
     return { ok: true, deja: true, perdu: true };
+  }
+  if (perdu && avantPerte.expedition === 'annulee' && avantPerte.annulation === 'colis-perdu') {
+    await perdreColis(id, qui); // coupé juste avant : la tablette n'était pas encore notée perdue
+    return { ok: true, deja: true, perdu: true };
+  }
+  // Client ayant déjà annulé ou arrêté : aucune autre tablette ne part, il n'a rien à renvoyer et tout lui est rendu.
+  if (perdu && avantPerte.expedition === 'envoyee' && statuts.retourDemande(avantPerte)
+    && !statuts.refusReprise(avantPerte, { dansLaFamille: require('./famille-preparee').regles.tabletteDansLaFamille(avantPerte), perdu })) {
+    return annulerCommande(request, { perdu: true });
   }
   const c = await db().runTransaction(async (tx) => {
     const snap = await tx.get(ref);
@@ -5025,20 +5129,9 @@ exports.gestionReprendreColis = onCall({ secrets: [MAIL_MOT_DE_PASSE] }, avecHis
   });
   // La tablette partie avec ce colis revient « Préparée », toujours réservée à la commande ; ce qui était sorti
   // du stock avec elle y rentre (il ressortira au vrai dépôt).
-  const tablettes = await db().collection('stock').where('commande', '==', id).get();
   let tablette = null;
   if (perdu) {
-    let perdues = null;
-    // Départ noté mais sortie du stock pas encore faite (réseau coupé, 24/12) : la tablette « Préparée » de la
-    // commande était dans le colis, elle est perdue avec lui.
-    const parties = tablettes.docs.filter((x) => ['envoyee', 'perdue'].includes(x.get('etat')));
-    const dansLeColis = parties.length ? parties : tablettes.docs.filter((x) => x.get('etat') === 'preparee');
-    for (const t of dansLeColis) {
-      await perdreEnRoute(t, { commande: id, qui });
-      await noterPerdus(t.get('articlesPartis') || [], { motif: 'Colis perdu', par: qui, commande: id });
-      await t.ref.update({ articlesPartis: [] });
-      perdues = t.get('ref') || t.get('numero') || t.id;
-    }
+    const perdues = await perdreColis(id, qui);
     // Le client le sait tout de suite (Tanguy, 10/12) ; rien pour une commande offerte.
     let mailPerte = false;
     if (c.email && !c.offerte) {
@@ -5054,6 +5147,7 @@ exports.gestionReprendreColis = onCall({ secrets: [MAIL_MOT_DE_PASSE] }, avecHis
     }
     return { ok: true, tablette: perdues, perdu: true, mailDejaParti: !!c.mailEnvoiLe, mailPerte };
   }
+  const tablettes = await db().collection('stock').where('commande', '==', id).get();
   for (const t of tablettes.docs.filter((x) => ['envoyee', 'chez-client'].includes(x.get('etat')))) {
     // Tablette partie avant le 23/12 : seulement les noms, un de chaque.
     const partis = t.get('articlesPartis') || await (async () => {

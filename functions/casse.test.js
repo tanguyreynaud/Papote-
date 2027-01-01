@@ -146,6 +146,7 @@ function fauxServeur() {
     envoyer: async (a, c) => { etat.mails.push(c.subject); },
     prevenirPapote: async (t) => { etat.alertes.push(t); },
     refusNet: () => false,
+    repriseParLaBanque: () => false,
     paiementDejaPasse: async (cmd, marque) => {
       if (etat.stripeMuet) throw new Error('Stripe muet');
       return etat.prelevements.find((p) => p.marque === marque) || null;

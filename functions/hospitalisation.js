@@ -83,7 +83,8 @@ async function rendre({ db, stripe, ref, finLe = null, mail, envoyerMail, preven
       if (!(c.moisHopitalEchecs || []).includes(m.facture)) {
         await ref.update({ moisHopitalEchecs: FieldValue.arrayUnion(m.facture) });
         await prevenirPapote(`Mois d'hospitalisation pas encore rendu : ${c.nom || c.email || ref.id} (${mail.euros(m.montant)})`, await ref.get(), [
-          'Papote réessaie chaque matin. Si rien n\'est passé dans quelques jours, rendez ce mois depuis Stripe.',
+          require('./gestion').repriseParLaBanque(e) ? 'Ne rien rendre à la main : le client a contesté ce prélèvement, sa banque lui a déjà rendu l\'argent.'
+            : 'Papote réessaie chaque matin. Si rien n\'est passé dans quelques jours, rendez ce mois depuis Stripe.',
           `Réponse de Stripe : ${e.message}`,
         ]);
       }

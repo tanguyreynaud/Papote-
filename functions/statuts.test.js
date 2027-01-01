@@ -38,6 +38,8 @@ test('reprendre le colis : seulement un colis noté déposé, pas encore arrivé
   refuse(s.refusReprise({ expedition: 'a-preparer' }), /rien à reprendre/);
   // Colis perdu (10/12) : pas pour une remise en main propre.
   permis(s.refusReprise({ expedition: 'envoyee' }, { perdu: true }));
+  refuse(s.refusReprise({ expedition: 'envoyee', retractation: { le: 1 }, restitution: { statut: 'attendue' } }), /Colis revenu/);
+  permis(s.refusReprise({ expedition: 'envoyee', retractation: { le: 1 } }, { perdu: true }));
   refuse(s.refusReprise({ expedition: 'envoyee', remise: 'main-propre' }, { perdu: true }), /main propre/);
   refuse(s.refusReprise({ expedition: 'annulee' }), /annulée/);
   refuse(s.refusReprise({ expedition: 'envoyee' }, { dansLaFamille: true }), /déjà entrée dans sa famille/);
