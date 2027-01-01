@@ -281,6 +281,17 @@ async function stockPret() {
   return tablette;
 }
 
+/** « Payer » de la page de commande, puis « C'est bien votre e-mail ? » (vitrine/commande.html, 31/12) quand il s'ouvre :
+ *  « Oui, payer » une fois prêt. Une adresse déjà confirmée (retour depuis Stripe) n'est pas redemandée. */
+async function payerSurLeSite(p) {
+  await p.locator('#payer').click();
+  const oui = p.locator('#mel-oui');
+  if (await oui.waitFor({ state: 'visible', timeout: 3000 }).then(() => true, () => false)) {
+    await p.locator('#mel-oui:not([aria-disabled="true"])').waitFor({ timeout: 10_000 });
+    await oui.click();
+  }
+}
+
 /** Commande payée sur le site au téléphone : rend { t, id, session, merci } (t sur la page Merci). */
 async function commanderAuTelephone({ email = 'marie@exemple.fr', nom = 'Marie Dupont', proche = 'Mamie Emma' } = {}) {
   const t = await banc.telephone('Marie (site)', { largeur: 360, hauteur: 780 });
@@ -293,7 +304,7 @@ async function commanderAuTelephone({ email = 'marie@exemple.fr', nom = 'Marie D
   await p.waitForURL(/commande\.html/, { timeout: 15_000 });
   await remplirCommande(p, { nom, email, proche });
   await capture(t, 'site-commande-remplie');
-  await p.locator('#payer').click();
+  await payerSurLeSite(p);
   await p.waitForURL(/checkout\.stripe\.test/, { timeout: 20_000 });
   const session = p.url().split('/').pop();
   await capture(t, 'stripe-simule');
@@ -486,7 +497,7 @@ test('paiement abandonné (« Retour » sur Stripe) puis repris : page encore re
   const p = t.page;
   await p.goto('https://mapapote.fr/commande.html?formule=sim');
   await remplirCommande(p);
-  await p.locator('#payer').click();
+  await payerSurLeSite(p);
   await p.waitForURL(/checkout\.stripe\.test/, { timeout: 20_000 });
   const premiere = p.url().split('/').pop();
   // Elle change d'avis sur la page Stripe : « ← Retour ».
@@ -497,7 +508,7 @@ test('paiement abandonné (« Retour » sur Stripe) puis repris : page encore re
   assert.strictEqual(await p.inputValue('#email'), 'marie@exemple.fr', 'la commande est encore remplie au retour de Stripe');
   assert.strictEqual(await p.inputValue('#proche-nom'), 'Mamie Emma');
   await p.waitForFunction(() => document.getElementById('payer').getAttribute('aria-disabled') === 'false', null, { timeout: 15_000 });
-  await p.locator('#payer').click();
+  await payerSurLeSite(p);
   await p.waitForURL(/checkout\.stripe\.test/, { timeout: 20_000 });
   assert.strictEqual(p.url().split('/').pop(), premiere, 'la même page de paiement rouvre (une seule tablette mise de côté)');
   assert.strictEqual((await s.db.collection('reservations').get()).size, 1, 'une seule réservation de tablette');
