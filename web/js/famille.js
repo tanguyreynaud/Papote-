@@ -735,7 +735,9 @@ function pageQuiCharge(nom, mot, rendre, ouvrir) {
   };
   const essayer = () => {
     attente = setTimeout(() => {
-      if ($(nom).children.length || !bloc.hidden) return;
+      // Seulement mon message en attente (appli rouverte, serveur muet) : la zone d'écriture restait cachée (01/01).
+      if ($(nom).children.length) { page.classList.remove('liste-attend'); return; }
+      if (!bloc.hidden) return;
       bloc.classList.add('charge');
       titre.textContent = mot;
       bloc.hidden = false;
@@ -2911,10 +2913,13 @@ function renderMessages(posts) {
   else requestAnimationFrame(() => { window.scrollTo(0, document.body.scrollHeight); messagesPoses = page === 'messages'; });
 }
 
-function updateCount() {
+function compterMessage() {
   const left = 160 - $('message-text').value.length;
   $('message-count').textContent = left <= 40 ? `${left}` : '';
   tailleMessage();
+}
+function updateCount() {
+  compterMessage();
   garderBrouillonMessage();
 }
 // La zone de texte grandit avec le message ; au-delà de sa taille maximale elle défile (31/12 : le début d'un long
@@ -2976,8 +2981,11 @@ function messagesDeCetteFamille() {
   const autre = !!messagesFamille && messagesFamille !== session.fid;
   if (autre) {
     messagesAilleurs.set(messagesFamille, $('message-text').value);
-    $('message-text').value = messagesAilleurs.get(session.fid) || '';
-    updateCount();
+    const garde = messagesAilleurs.get(session.fid);
+    $('message-text').value = garde || '';
+    // Appli fermée entre-temps : son texte est encore sur le téléphone, reprendreBrouillonMessage le remet (01/01 : ce
+    // champ vide l'effaçait).
+    if (garde === undefined) compterMessage(); else updateCount();
     $('messages').replaceChildren();
     $('messages-empty').hidden = true;
     messagesDessines = null;
@@ -3107,12 +3115,15 @@ function bullesGardees(attente) {
     bullesEnRoute.push(b);
     plus = true;
   }
-  if (plus) montrerBullesEnRoute();
+  // Ou déjà connue mais plus dans la liste (vidée en passant par une autre de mes familles, 01/01).
+  if (plus || bullesEnRoute.some((b) => b.fid === session.fid && !b.li.isConnected)) montrerBullesEnRoute();
 }
 function retirerBulleEnRoute(b) {
   const i = bullesEnRoute.indexOf(b);
   if (i >= 0) bullesEnRoute.splice(i, 1);
   b.li.remove();
+  // C'était le seul : « Aucun message », pas une page blanche (01/01).
+  if (messagesDessines && messagesDessines.fid === session?.fid && !$('messages').children.length) $('messages-empty').hidden = false;
 }
 // 50 messages écrits par jour et par famille (A12, Tanguy 12/11 ; serveur : functions/limites.js) : au-delà, les règles
 // refusent jusqu'à minuit (heure de Paris). La barre d'écriture laisse place à un mot calme, qui s'en va à minuit.
@@ -3137,6 +3148,14 @@ async function verifierLimiteMessages(fid = session?.fid) {
 const direJourneePleine = (text) => notice(`Votre message « ${text} » n'est pas parti : ${TEXTE_LIMITE_MESSAGES.charAt(0).toLowerCase()}${TEXTE_LIMITE_MESSAGES.slice(1)}`);
 // Écriture refusée : est-ce la limite du jour ?
 const refusParLimite = async (err, fid = session?.fid) => err?.code === 'permission-denied' && verifierLimiteMessages(fid);
+
+// Pas parti : son texte revient dans le champ, s'il est libre. Rend false si rien n'a pu être rendu.
+function rendreAuChamp(text, fid) {
+  const champ = $('message-text');
+  if (session?.fid !== fid) return false;
+  if (!champ.value) { champ.value = text; updateCount(); }
+  return champ.value === text;
+}
 
 // toutPret : message rapide ; ce qui était en train d'être écrit reste dans le champ (31/12 : il était effacé).
 async function envoyerMessage(text, toutPret = false) {
@@ -3177,15 +3196,17 @@ async function envoyerMessage(text, toutPret = false) {
     if (await refusParLimite(err, bulle.fid)) {
       await oublierEnvoi(item);
       retirerBulleEnRoute(bulle);
-      const ici = session?.fid === bulle.fid;
-      if (!toutPret && ici && !$('message-text').value) { $('message-text').value = text; updateCount(); }
-      else if (!toutPret && (!ici || $('message-text').value !== text)) direJourneePleine(text); // le suivant est déjà commencé
+      const perdu = !toutPret && !rendreAuChamp(text, bulle.fid); // le suivant est déjà commencé
+      // Page quittée pendant « Envoi… » : la barre qui le dit n'est plus à l'écran (01/01).
+      if (perdu || page !== 'messages' || session?.fid !== bulle.fid) direJourneePleine(text);
       return;
     }
     console.warn('Message mis en attente', err);
     bulle.li.querySelector('.msg-etat').textContent = etatEnAttente();
     const id = await queue(item);
     if (id != null) { poubelleEnAttente(bulle, id); bulle.gardee = true; }
+    // Pas gardé (téléphone plein, l'échec vient d'être dit) : il ne partirait jamais, sa carte « En attente » mentait (01/01).
+    else if (toutPret || rendreAuChamp(text, bulle.fid)) retirerBulleEnRoute(bulle);
   }
 }
 
