@@ -84,3 +84,5 @@ famille | deux-lignes | tel | div.gros-pb > button.gros-pb-tuile|Ne s'allume plu
 famille | deux-lignes | tel | div.gros-pb > button.gros-pb-tuile|Perdue ou volée | page Aide : mot sous le dessin sur deux lignes, exception acceptée par Tanguy pour ces trois tuiles seulement (30/12, 15 h 30)
 admin | doublon | pc | N Blackview Tab N Pro | deux achats différents (D-A1, D-A2) au même libellé dans les dépenses ; visibles ensemble depuis les listes à 15 lignes (Tanguy 30/12)
 admin | doublon | tel | N Blackview Tab N Pro | deux achats différents (D-A1, D-A2) au même libellé dans les dépenses ; visibles ensemble depuis les listes à 15 lignes (Tanguy 30/12)
+famille | gras | tel | div > p.annonce-sos|Le SOS peut ne pas marcher non plus. En | message de panne de Papote (Prévenir), tablette sur la box : l'avertissement du SOS reste en gras sur 3 lignes, oui de Tanguy (01/01, 12 h 02)
+famille | long | tel | #fenetre-1-suite|Les appels vidéo ne marchent pas en ce m | message de panne de Papote (Prévenir) ouvert : le texte écrit dans l'admin tient sur 4 lignes, oui de Tanguy (01/01, 12 h 02)
