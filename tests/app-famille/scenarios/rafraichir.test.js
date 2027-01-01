@@ -134,7 +134,8 @@ test('Rechargée sans réseau : la page reste, « Pas de connexion » ; elle rep
   await julie.page.locator('#rafraichir-coupe').click();
   await julie.page.locator('#hors-ligne-reessayer').click({ trial: true });
   assert.strictEqual(await julie.page.locator('#view-messages').isVisible(), false, 'l\'appli n\'a pas démarré');
-  banc.tolerer(julie, /ERR_FAILED|Failed to load resource|access control checks|script non chargé/i);
+  // « Could not reach… » : Firestore note la connexion qu'il rouvrait quand la page est rechargée juste après (WebKit).
+  banc.tolerer(julie, /ERR_FAILED|Failed to load resource|access control checks|script non chargé|Could not reach Cloud Firestore backend/i);
 });
 
 test('Photo arrivée pendant le rechargement : en premier, sur la même page', async () => {
