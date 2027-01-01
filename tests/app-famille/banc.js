@@ -206,6 +206,9 @@ let serveur;
 let port;
 let origine;
 let fichiersSdk;
+// Scripts de l'appli que le serveur n'a plus (« js/famille.js ») : la page les demande à une adresse neuve, qui répond 404.
+// Un page.route(...).abort() ne suffit pas sous WebKit : au rechargement, il reprend le script déjà lu (31/12).
+const absents = new Set();
 
 function demarrerServeur() {
   serveur = http.createServer((req, res) => {
@@ -234,6 +237,16 @@ function demarrerServeur() {
     const complet = path.join(WEB, path.normalize(fichier));
     if (!complet.startsWith(WEB) || !fs.existsSync(complet) || fs.statSync(complet).isDirectory()) {
       res.writeHead(404); res.end('absent'); return;
+    }
+    if (absents.size && fichier === '/index.html') {
+      let page = fs.readFileSync(complet, 'utf8');
+      for (const a of absents) {
+        assert.ok(page.includes(`src="${a}"`), `${a} : absent de la page`);
+        page = page.replaceAll(`src="${a}"`, `src="absent/${a}"`);
+      }
+      res.writeHead(200, { 'content-type': TYPES['.html'], 'cache-control': 'no-cache' });
+      res.end(page);
+      return;
     }
     res.writeHead(200, { 'content-type': TYPES[path.extname(complet)] || 'application/octet-stream', 'cache-control': 'no-cache' });
     fs.createReadStream(complet).pipe(res);
@@ -371,6 +384,9 @@ const TOLERE_PAGE = WEBKIT ? [
   // Même abandon pour la relecture discrète de l'admin (gestionDonnees), coupée quand l'essai ferme la page (admin-etat,
   // 1 fois sur 15 sous WebKit, 30/12) : gestion-api.js la rattrape (cache.catch).
   /^Fetch API cannot load http:\/\/(localhost|127\.0\.0\.1):\d+\/\S*\/gestionDonnees due to access control checks\./,
+  // Même abandon pour le petit fichier demandé pour savoir si internet est là (index.html, connecte, 26/12), encore en
+  // route quand la page se recharge ou que le banc coupe le réseau : l'échec est rattrapé, c'est même sa réponse.
+  /^Fetch API cannot load http:\/\/(localhost|127\.0\.0\.1):\d+\/manifest\.webmanifest\?verif=\d+ due to access control checks\./,
 ] : [];
 
 async function routerInternet(context) {
@@ -626,6 +642,7 @@ function brancher() {
     await preparerBase();
     appels.length = 0;
     pannes.clear();
+    absents.clear();
     incidentsPrevus = null;
   });
   test.afterEach(async (ctx) => {
@@ -749,7 +766,7 @@ async function versStorage(context, t) {
 }
 
 module.exports = {
-  s, acteurs, admin, liensDAvant, brancher, telephone, retenue, tolerer, prevoirIncidents, appels, pannes, sorties,
+  s, acteurs, admin, liensDAvant, brancher, telephone, retenue, tolerer, prevoirIncidents, appels, pannes, absents, sorties,
   get origine() { return origine; },
   get port() { return port; },
   // Couches du SDK Firebase branchées sur les émulateurs (la tablette les sert pour ses fichiers embarqués).
