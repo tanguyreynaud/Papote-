@@ -200,6 +200,6 @@ test('Invitation annulée alors qu\'une demande attend encore : jamais pris pour
   await s.db.doc(`families/${fid}/invitations/paul@exemple.fr`).delete();
   await s.db.doc(`families/${fid}/members/${uid}`).set({ name: 'Paul', role: 'famille', code: 'X', joinedAt: Timestamp.now(), uid, email: 'paul@exemple.fr', status: 'pending' });
   await paul.page.click('#invited-rejoindre');
-  await paul.page.locator('#invited-error', { hasText: 'Impossible de rejoindre pour le moment' }).waitFor();
+  await paul.page.locator('#invited-error', { hasText: 'Cette invitation ne fonctionne plus' }).waitFor();
   banc.tolerer(paul, /permission|insufficient|Failed to load resource|FirebaseError/i);
 });
