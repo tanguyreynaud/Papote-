@@ -43,7 +43,7 @@ test('coupe les messages trop longs et trop nombreux', () => {
   const beaucoup = [];
   for (let i = 0; i < 30; i++) beaucoup.push({ role: i % 2 ? 'assistant' : 'user', content: 'm' + i });
   beaucoup.push({ role: 'user', content: 'fin' });
-  // 31 messages : on garde les 12 derniers, puis on retire l'assistant de tête.
+  // 31 messages : on garde les 24 derniers, puis on retire l'assistant de tête.
   const r = nettoyer(beaucoup);
   assert.strictEqual(r[0].role, 'user');
   assert.strictEqual(r[r.length - 1].content, 'fin');
@@ -253,7 +253,9 @@ test('contact : le chat demande pourquoi avant de passer la main, sauf pour un f
   assert.ok(CONSIGNES.includes('ne passe pas la main tout de suite. Demande d\'abord'));
   assert.ok(CONSIGNES.includes('elle insiste : ne redemande rien'));
   assert.ok(CONSIGNES.includes('quelqu\'un qui veut acheter'));
-  assert.ok(CONSIGNES.includes('passe la main tout de suite, sans demander pourquoi'));
+  // Tanguy, 31/12 : un futur acheteur dit d'abord ce qu'il lui faut ; professionnel ou paiement bloqué, tout de suite.
+  assert.ok(CONSIGNES.includes('tout de suite pour un professionnel, plusieurs tablettes, une commande ou un paiement bloqué'));
+  assert.ok(CONSIGNES.includes('Passe la main dès la première réponse, sans attendre, quand seule l\'équipe peut agir : écran cassé'));
   assert.ok(!CONSIGNES.includes('ne discute pas et ne repose pas de question'));
 });
 
@@ -612,4 +614,77 @@ test('suivi de commande : « peut-etre » tapé après le vrai code ne prend pas
   assert.deepStrictEqual(u('ABCD-2345 et odile@exemple.fr', 'il est peut-etre au relais ?'), { code: 'ABCD2345', email: 'odile@exemple.fr' });
   assert.deepStrictEqual(u('peut-etre abcd-efgh, odile@exemple.fr'), { code: 'ABCDEFGH', email: 'odile@exemple.fr' });
   assert.strictEqual(u('odile@exemple.fr, je me suis peut-etre trompée'), null);
+});
+
+test('« rappelez-moi » : l\'objet d\'abord, sans bouton ; le bouton dès la deuxième demande (Tanguy, 31/12)', () => {
+  const { filetQuelquUn, demandeQuelquUn } = require('./support')._test;
+  const u = (...t) => t.flatMap((c, i) => [...(i ? [{ role: 'assistant', content: 'Oui ?' }] : []), { role: 'user', content: c }]);
+  for (const q of ['Rappelez-moi', 'rappelez moi svp', 'Je veux parler à quelqu’un', 'Bonjour, je voudrais être rappelée', 'je veux un humain', 'Comment vous joindre ?', 'Un numéro ?', 'Pouvez-vous me rappeler ?', 'contactez-moi']) {
+    assert.strictEqual(demandeQuelquUn(u(q)), 'premiere', q);
+    assert.strictEqual(demandeQuelquUn(u('Bonjour', q)), 'premiere', q);
+    assert.strictEqual(demandeQuelquUn(u('La tablette est noire', q)), 'encore', q);
+  }
+  assert.strictEqual(demandeQuelquUn(u('Rappelez-moi', 'Non, rappelez-moi')), 'encore');
+  for (const q of ['Rappelez-moi, mon écran est cassé', 'Mon écran est cassé', 'Comment appeler Mamie ?', 'Je veux appeler', 'Je veux appeler quelqu’un', 'Je suis tombée, appelez-moi le 15', 'Bonjour', 'Quel est le numéro de la tablette ?', 'Oui']) {
+    assert.strictEqual(demandeQuelquUn(u(q)), '', q);
+  }
+  // L'IA donne le bouton trop vite : retiré. Elle l'oublie à la deuxième demande : il est là.
+  const vite = filetQuelquUn({ reponse: 'Oui.', contact: true }, u('Rappelez-moi'), 'site', false, '');
+  assert.deepStrictEqual(vite, { reponse: 'Bien sûr, l\u2019équipe peut vous rappeler. Dites-moi d\u2019abord ce qu\u2019il vous faut.', contact: false });
+  const encore = filetQuelquUn({ reponse: 'De quoi s\'agit-il ?', contact: false }, u('Rappelez-moi', 'je veux parler à quelqu\'un'), 'site', false, '');
+  assert.strictEqual(encore.contact, true);
+  assert.ok(encore.reponse.endsWith(PHRASE_RAPPEL));
+  // Le reste passe tel quel : écran cassé (bouton tout de suite), demande déjà envoyée.
+  const casse = { reponse: 'Un écran cassé…', contact: true };
+  assert.strictEqual(filetQuelquUn(casse, u('Mon écran est cassé'), 'appli', true, ''), casse);
+  const parti = { reponse: 'Votre demande est partie.', contact: false };
+  assert.strictEqual(filetQuelquUn(parti, u('Mon écran est cassé', 'Rappelez-moi'), 'appli', true, 'envoyee'), parti);
+});
+
+// ───── 4e passe (31/12) ─────
+test('4e passe : le bouton « Contacter l\'équipe » revient dès que la réponse le cite ou que la personne accepte', () => {
+  const { filetQuelquUn } = require('./support')._test;
+  assert.deepStrictEqual(lireReponse('Bien sûr. Touchez « Contacter l’équipe » plus haut : réponse sous 48 h.', 'appli', true, 'proposee'),
+    { reponse: 'Bien sûr. Touchez « Contacter l’équipe » juste en dessous : réponse sous 48 h.', contact: true });
+  assert.strictEqual(lireReponse('Votre demande est partie, inutile de toucher « Contacter l’équipe ».', 'appli', true, 'envoyee').contact, false);
+  assert.doesNotMatch(consigneMain('appli', true, 'proposee'), /plus haut : l'équipe/);
+  const fil = (q) => [{ role: 'user', content: 'Mon écran est cassé' }, { role: 'assistant', content: 'Un écran cassé…\n\n' + PHRASE_DECLARATION }, { role: 'user', content: q }];
+  const lu = { reponse: 'Très bien.', contact: false };
+  assert.strictEqual(filetQuelquUn(lu, fil('Oui, je veux bien'), 'appli', true, 'proposee').contact, true);
+  assert.strictEqual(filetQuelquUn(lu, fil('Combien de temps ?'), 'appli', true, 'proposee'), lu);
+});
+
+test('4e passe : prix demandé sur le site, « Commander » (ou « Être prévenu ») toujours là, sans contact', () => {
+  const { STOCK_EPUISE } = require('./support')._test;
+  const r = 'La mise en service est à 60 €, puis 29,90 € par mois tout compris.';
+  assert.deepStrictEqual(lireReponse(r, 'site', false, '', '', 'c combien'), { reponse: r, contact: false, actions: ['commander'] });
+  assert.deepStrictEqual(lireReponse(r, 'site', false, '', STOCK_EPUISE, 'Quel est le prix ?').actions, ['prevenir']);
+  assert.strictEqual(lireReponse(r, 'site', false, '', '', 'On m’a prélevé, combien je dois ?').actions, undefined);
+  assert.strictEqual(lireReponse(r, 'appli', true, '', '', 'c combien').actions, undefined);
+});
+
+test('4e passe : « combien ça coûte ? » puis « rappelez-moi » ne force pas le bouton ; fautes comprises', () => {
+  const { demandeQuelquUn } = require('./support')._test;
+  const u = (...t) => t.map((content) => ({ role: 'user', content }));
+  assert.strictEqual(demandeQuelquUn(u('Combien ça coûte ?', 'Rappelez-moi')), '');
+  assert.strictEqual(demandeQuelquUn(u('Combien ça coûte ?', 'Rappelez-moi', 'rapelez moi')), 'encore');
+  assert.strictEqual(demandeQuelquUn(u('Quel bazar, rien ne marche', 'Rappelez-moi')), 'encore');
+  for (const q of ['rapelez moi', 'rappeler moi', 'apelez moi svp', 'je veut parlé a quelquun']) assert.strictEqual(demandeQuelquUn(u(q)), 'premiere', q);
+});
+
+test('4e passe : une remarque ne propose pas aussi « Contacter l\'équipe » ; image de trop : on ne demande pas de la renvoyer', () => {
+  const r = lireReponse('Bonne idée, l’équipe la recevra.\n[ALLER:remarque]\n[REMARQUE: Un rappel vocal]', 'appli', true, '');
+  assert.strictEqual(r.contact, false);
+  assert.deepStrictEqual(r.actions, ['remarque']);
+  const { requeteChat, MENTION_IMAGE } = require('./support')._test;
+  const q = { texte: '', page: 'appli', declaration: true, messages: [{ role: 'user', content: `${MENTION_IMAGE} écran bizarre` }] };
+  const dit = (x) => requeteChat(x).system.map((b) => b.text).join('\n');
+  assert.match(dit({ ...q, imageRefusee: true }), /ne lui demande pas de la renvoyer/);
+  assert.match(dit(q), /propose de la renvoyer/);
+});
+
+test('4e passe : longue conversation, la demande déjà envoyée n\'est pas oubliée au bout de 6 échanges', () => {
+  const m = [{ role: 'user', content: 'Écran cassé' }, { role: 'assistant', content: PHRASE_DECLARATION }, { role: 'user', content: '(Demande envoyée)' }];
+  for (let i = 0; i < 8; i++) m.push({ role: 'assistant', content: `r${i}` }, { role: 'user', content: `q${i}` });
+  assert.strictEqual(etatMain(nettoyer(m)), 'envoyee');
 });
