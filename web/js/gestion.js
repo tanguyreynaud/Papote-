@@ -1150,6 +1150,9 @@ function afficherAccueil() {
   const clientsSansSimListe = cmd.filter((c) => c.expedition !== 'annulee' && c.formule === 'sim' && parCommande.get(c.id)
     && ['envoyee', 'chez-client', 'en-retour'].includes(parCommande.get(c.id).etat) && !parCommande.get(c.id).sim).map((c) => parCommande.get(c.id));
   const clientsSansSim = clientsSansSimListe.length;
+  // Déclarée perdue et rien derrière : le client continue de payer sans tablette (même règle qu'incoherences, serveur).
+  const autres = new Set(donnees.stock.filter((t) => t.commande && t.etat !== 'perdue').map((t) => t.commande));
+  const clientsPerdue = cmd.filter((c) => c.expedition !== 'annulee' && parCommande.has(c.id) && !autres.has(c.id) && !c.restitution);
   const accessoires = accessoiresAPrevoir().filter((a) => a.manque || a.bas);
   const bas = stockBas();
   const services = servicesAFaire();
@@ -1295,6 +1298,8 @@ function afficherAccueil() {
     [simsAResilier, `${simsAResilier} ${simsAResilier > 1 ? 'forfaits SIM payés' : 'forfait SIM payé'} depuis 30 jours pour une tablette sans client : à réutiliser, sinon à résilier`, vers(simsAResilierListe, versSim, '#stock/sim'), 'ko', montrer(simsAResilierListe)],
     ...donnees.stock.filter((t) => t.etat === 'en-retour' && t.remplaceePour)
       .map((t) => [1, `${nomT(t)} remplacée, à récupérer chez le client`, versTablette(t), '']),
+    [clientsPerdue.length, `${clientsPerdue.length} client${clientsPerdue.length > 1 ? 's' : ''} dont la tablette est perdue : la remplacer, ou arrêter l'abonnement`,
+      clientsPerdue.length === 1 ? `#commande/${encodeURIComponent(clientsPerdue[0].id)}` : '#stock/tablettes', 'ko'],
     [clientsSansSim, `${clientsSansSim} client${clientsSansSim > 1 ? 's' : ''} sans carte SIM notée sur sa tablette`, vers(clientsSansSimListe, versTablette, '#stock'), 'ko', montrer(clientsSansSimListe)],
     // Réseau mobile faible chez un client et notifications d'une tablette en secours : plus de ligne (Tanguy, 08/12) ;
     // la page de la tablette les montre toujours, et la tablette continue de marcher (secours toutes les 5 min).
@@ -2448,7 +2453,7 @@ function zoneMaterielRecu(c, t) {
     // Tablette cochée manquante : elle passe « Perdue » et sort de sa famille (plus de photos ni d'appels). La fenêtre
     // le dit, pour qu'une case cochée par erreur se voie avant (passe « erreurs de manip », 04/12).
     const perte = t && manquants.includes('tablette')
-      ? `\n\nLa tablette ${t.ref || ''} sera notée perdue : elle sort de sa famille.`.replace('  ', ' ') : '';
+      ? `\n\nLa tablette ${t.ref || ''} sera notée perdue : elle se verrouille et sort de sa famille.`.replace('  ', ' ') : '';
     const reste = Math.max(0, total - aRendre);
     const questionRetrouve = `Tout est retrouvé ?\n\nRetrouvé : **${nommer(retrouves)}**. Les ${resteDuAuRetour(c) / 100} € qui restaient dus ne seront plus demandés${dejaGarde ? `, et les ${dejaGarde} € gardés sont remboursés au client` : ''}.`;
     // Tout est revenu, rien à prélever ni à rendre : plus de fenêtre « Tout le matériel est revenu ? » (passe « moins de
@@ -2591,7 +2596,7 @@ function formulaireRemplacement(c, t) {
     accessoire: () => donnees.accessoires.map((a) => [a.id, `${a.nom} (${a.quantite || 0} en stock)`]),
   };
   const AIDE = {
-    tablette: 'Panne : d\'abord le retour de la tablette en panne (étiquette envoyée au client) ; la nouvelle ne part qu\'une fois l\'ancienne reçue. Casse : la tablette actuelle passe « en retour » et revient avec sa carte SIM. Perdue ou volée : elle passe « perdue ». Casse, perte ou vol : la nouvelle part avec sa propre carte SIM, neuve ou déjà payée, et c\'est prélevé au client avant l\'envoi.',
+    tablette: 'Panne : d\'abord le retour de la tablette en panne (étiquette envoyée au client) ; la nouvelle ne part qu\'une fois l\'ancienne reçue. Casse : la tablette actuelle passe « en retour » et revient avec sa carte SIM. Perdue ou volée : elle se verrouille et passe « perdue ». Casse, perte ou vol : la nouvelle part avec sa propre carte SIM, neuve ou déjà payée, et c\'est prélevé au client avant l\'envoi.',
     sim: 'L\'ancienne carte passe « suspendue » : pense à la résilier chez l\'opérateur.',
     accessoire: 'Le nouveau sort du stock. L\'ancien est compté jeté.',
   };
@@ -3438,7 +3443,11 @@ function alertesSim(l) {
     if (j < 0) liste.push(`${carte} expirée`);
     else if (j <= 60) liste.push(`${carte} expire dans ${j}\u00a0j`);
   }
-  if (l.statut === 'suspendue') liste.push('suspendue : à résilier ou réactiver');
+  if (l.statut === 'suspendue') {
+    // Tablette perdue pas encore verrouillée : sans sa carte SIM, l'ordre ne lui arriverait jamais (30 jours au plus).
+    const attend = l.attendVerrou && Date.now() - l.attendVerrou.le < 30 * 86_400_000;
+    liste.push(attend ? 'pas encore à arrêter : sa tablette perdue n\'est pas verrouillée' : 'suspendue : à résilier ou réactiver');
+  }
   return liste;
 }
 // Forfait d'une ligne : toutes nos cartes se renouvellent seules le même jour chaque mois (Tanguy 31/12 : « il n'y aura
@@ -4869,7 +4878,7 @@ const ORDRES = [
 // Ordres qui exigent le n° de série de la tablette (elle refuse sinon) : l'admin le retape pour confirmer.
 const AVEC_SERIE = {
   usine: (t) => `Remettre ${nomTablette(t)} à zéro ?\n\n**Tout est effacé** sur la tablette. Elle revient comme neuve, à réinstaller.`,
-  verrouiller: (t) => `Verrouiller ${nomTablette(t)} ?\n\nElle affiche « Cette tablette est verrouillée » et ne répond plus, **ni appels ni SOS**. Les photos de la famille restent gardées.`,
+  verrouiller: (t) => `Verrouiller ${nomTablette(t)} ?\n\nElle affiche « Cette tablette est verrouillée » et ne reçoit plus d'appels. **Le SOS reste possible.** Les photos de la famille restent gardées.`,
   deverrouiller: (t) => `Déverrouiller ${nomTablette(t)} ?\n\nPapote revient tel quel.`,
 };
 // Canal de versions remonté par la tablette (fiche de membre, maj.canal) : 'stable', 'test', ou null (version d'avant,
@@ -5343,7 +5352,7 @@ function blocAgir(zone, t) {
         'fiche passée en « Perdue »',
       ];
       boutonCharge(b, false);
-      montrer(`**✓ C'est fait** (${heure()})\n${morceaux.map((m) => `• ${m.replace(/^./, (x) => x.toUpperCase())}`).join('\n')}${r.attente ? `\n${r.attente}` : ''}${(r.erreurs || []).length ? `\n**À vérifier** : ${r.erreurs.join(' ; ')}` : ''}\n**À faire** : suspendre la carte SIM (Lyca).`, 'ok');
+      montrer(`**✓ C'est fait** (${heure()})\n${morceaux.map((m) => `• ${m.replace(/^./, (x) => x.toUpperCase())}`).join('\n')}${r.attente ? `\n${r.attente}` : ''}${(r.erreurs || []).length ? `\n**À vérifier** : ${r.erreurs.join(' ; ')}` : ''}\n**Carte SIM** : ${r.ordre ? 'gardez-la active tant que la tablette n\'est pas verrouillée (sa page le dira), puis arrêtez-la chez l\'opérateur.' : 'arrêtez-la chez l\'opérateur.'}`, 'ok');
       signalerChangement();
     } catch (err) {
       occuper(false);
@@ -5560,6 +5569,7 @@ function remplirTablette(id) {
       c && (c.nom || c.email) ? ['Client', c.nom || c.email, c.email ? `#client/${encodeURIComponent(c.email.toLowerCase())}` : null] : null,
       c ? ['Commande', `${codeCommande(c.code)}${c.offerte ? ' (offerte)' : ''}`, `#commande/${encodeURIComponent(c.id)}`] : null,
       ['Carte SIM', simTexte || 'aucune', lienSim],
+      ligneVerrou(t),
       ['N° de série', t.numero || t.serieAndroid || 'pas encore noté'],
       (() => { const v = t.fid ? simVue(t.fid) : null; return v && v.sim && v.sim.reseau ? ['Réseau', `${v.sim.reseau}${v.sim.signal >= 0 ? `, signal ${v.sim.signal} sur 4` : ''}`] : null; })(),
       t.modele ? ['Modèle', t.modele] : null,
@@ -5858,12 +5868,30 @@ function stockageTablette(st) {
 }
 
 // Actions de la tablette selon où elle en est : l'étape suivante en bouton, le reste dans le ⋮.
+// Tablette perdue : a-t-elle reçu l'ordre ? Sans cette ligne, personne ne le savait, ni quand arrêter sa carte SIM (31/12).
+function ligneVerrou(t) {
+  const r = t.etat === 'perdue' && t.revocation;
+  if (!r || !r.ordre) return null;
+  if (r.suivi === 'done') return ['Verrouillage', `fait le ${jourLong(r.suiviLe)}`];
+  if (r.suivi) return ['Verrouillage', 'reçu, mais elle n\'a pas pu tout effacer'];
+  return ['Verrouillage', 'pas encore reçu, gardez sa carte SIM active'];
+}
+
 function actionsTablette(t, c) {
   const changer = (etat, question, champs = {}, bouton = {}) => async () => {
     if (question && !await demander(question, { oui: 'Confirmer', ...bouton })) return;
     await enregistrerTablette(() => appeler('gestionStock', { action: 'modifier', id: t.id, champs: { etat, ...champs } }), 'Tablette mise à jour', 'Changement d\'état…');
   };
   const nom = t.ref || t.numero || 'cette tablette';
+  // Tablette encore dans une famille : elle se coupe à distance et ne se rallume plus sans être réinstallée sur place. Un seul
+  // toucher ne suffit donc pas (Mamie resterait devant un écran verrouillé), son numéro est à taper comme pour « tout couper ».
+  const declarerPerdue = async () => {
+    const attendu = String(t.ref || t.numero || t.serieAndroid || 'PERDUE');
+    const saisi = await saisir(`${nom} est perdue ou volée ?\n\nElle se verrouille, efface les photos et sort de sa famille. **Retrouvée, il faudra la réinstaller.** Gardez sa carte SIM active jusqu'à ce qu'elle soit verrouillée.\nPour confirmer, tapez **${attendu}**.`, '', { oui: 'Déclarer perdue' });
+    if (saisi == null) return;
+    if (saisi.trim().toUpperCase() !== attendu.toUpperCase()) { prevenir('Ce n\'est pas le bon numéro.\n\nRien n\'a été fait.'); return; }
+    await changer('perdue', null)();
+  };
   const retour = c && c.restitution && ['attendue', 'echec', 'a-recuperer'].includes(c.restitution.statut);
   let principal = null;
   if (t.etat === 'commandee') {
@@ -5930,7 +5958,7 @@ function actionsTablette(t, c) {
     t.etat === 'perdue' ? { libelle: 'Retrouvée', faire: changer('revenue', `${nom} est retrouvée ?\n\nElle passe « Revenue », à vérifier avant de repartir.${aCarte ? '\nSa carte SIM est à réactiver chez l\'opérateur avant qu\'elle reparte.' : ''}`, {}, { oui: 'Elle est retrouvée' }) } : null,
     peut('a-reparer') ? { libelle: 'Mettre à réparer', faire: changer('a-reparer', `Mettre ${nom} à réparer ?\n\nElle ne repart pas tant qu'elle n'est pas réparée.`, {}, { oui: 'Mettre à réparer' }) } : null,
     peut('hors-service') ? { libelle: 'Déclarer hors service', danger: true, faire: changer('hors-service', `${nom} est hors service ?\n\nElle sort du parc pour de bon.`, {}, { oui: 'Hors service', danger: true }) } : null,
-    peut('perdue') ? { libelle: 'Déclarer perdue', danger: true, faire: changer('perdue', `${nom} est perdue ?\n\nElle sort du parc pour de bon.${aCarte ? '\nSa carte SIM passe « suspendue » : suspendez la ligne chez l\'opérateur.' : ''}`, {}, { oui: 'Déclarer perdue', danger: true }) } : null,
+    peut('perdue') ? { libelle: 'Déclarer perdue', danger: true, faire: t.fid ? declarerPerdue : changer('perdue', `${nom} est perdue ?\n\nElle sort du parc pour de bon.${aCarte ? '\nSa carte SIM passe « suspendue » : suspendez la ligne chez l\'opérateur.' : ''}`, {}, { oui: 'Déclarer perdue', danger: true }) } : null,
     jamaisServi ? { libelle: 'Supprimer la fiche (créée par erreur)', danger: true, faire: supprimerFicheTablette } : null,
   ], `Actions pour ${nom}`, { menu: true });
   // L'étape suivante dans la carte « À faire » sous la frise (passe téléphone, 24/12), le reste dans le ⋮ en haut.

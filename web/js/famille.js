@@ -11124,6 +11124,7 @@ document.querySelectorAll('[data-cmd]').forEach((btn) => btn.addEventListener('c
 const ECRAN_RATE = {
   veille: { titre: 'La tablette dort pour la nuit', texte: 'Son écran est éteint. Réessayez au réveil de la tablette.', reessayer: false },
   'pas-devant': { titre: 'L\'écran n\'a pas pu être vu', texte: 'Réessayez dans un instant. Si cela continue, redémarrez la tablette.' },
+  appel: { titre: 'Un appel est en cours', texte: 'L\'écran ne se voit pas pendant un appel. Réessayez quand il est fini.' },
   // Muette : « Voir l'écran » est retiré comme « Redémarrer » ; « Vérifier la tablette » dira quand elle est revenue.
   muette: { titre: 'La tablette ne répond pas', texte: SANS_REPONSE, reessayer: false },
   'pas-partie': { titre: 'La demande n\'est pas partie', texte: 'Vérifiez la connexion de ce téléphone, puis réessayez.' },
@@ -15866,6 +15867,8 @@ document.querySelectorAll('[data-action=logout]').forEach((btn) => btn.addEventL
       // entrée dans l'appli l'attend (enterApp).
       await forgetThisPhone(fids, uid, 800);
       await logOut();
+      // Appli Android : notifications affichées et nom de la personne dans « Partager » s'effacent aussi (absent des versions d'avant).
+      try { window.PapoteAndroid?.deconnexion?.(); } catch (e) { /* rien */ }
       myFamilies = [];
       // Tout ce qui est propre au compte est oublié sur ce téléphone : « Vos informations », famille, copie locale de la base.
       oublierCompte();

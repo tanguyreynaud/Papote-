@@ -216,6 +216,7 @@ public final class PontTablette implements Sync.Listener {
             case "reply": sync.reply(a.getString(0), a.getString(1)); return null;
             case "realtime": sync.setRealtime(a.getBoolean(0)); return null;
             case "changed": sync.poke(); return null;
+            case "nouveauCode": prefs.edit().putString("code", a.getString(0)).commit(); sync.reset(); return null; // MainActivity : -Code, par câble
             case "morePhotos": sync.morePhotos(); return null;
             case "touched": sync.touched(); return null;
             case "seen": sync.seen(); return null;
