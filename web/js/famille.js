@@ -660,7 +660,9 @@ $('form-join').addEventListener('submit', async (e) => {
     const encore = err instanceof CodeInconnuError && dernierCodeRefuse === code;
     if (err instanceof CodeInconnuError) dernierCodeRefuse = code;
     erreurDouce($('join-error'), err instanceof CodeInconnuError ? $('join-code') : null, encore ? CODE_ENCORE_INCONNU : err instanceof CodeInconnuError ? CODE_INCONNU
-      : 'Impossible de rejoindre pour le moment. Vérifiez la connexion internet.');
+      // Bon code mais entrée non autorisée par le serveur : 30 proches déjà là. La connexion n'y est pour rien.
+      : err?.code === 'permission-denied' ? 'Impossible de rejoindre. La famille est peut-être complète : demandez à la personne qui vous a donné le lien.'
+        : 'Impossible de rejoindre pour le moment. Vérifiez la connexion internet.');
   } finally {
     button.disabled = false;
     button.textContent = libelle;
@@ -14129,6 +14131,7 @@ function oublierCompte() {
   oublierAgendaCommence();
   oublierBrouillonEnvoi();
   $('message-text').value = '';
+  skipInvites = false; // « Plus tard » de ce compte : le suivant voit ses propres invitations
   saveFamilyId(null);
   document.querySelectorAll('.genre-choix').forEach((g) => marquerGenre(g, GENRE_PAR_DEFAUT));
   viderEcransFamille();
@@ -15367,7 +15370,9 @@ async function rejoindreInvitation(inv, bouton, erreur) {
   } catch (err) {
     console.error(err);
     showError(erreur, err?.code === 'pas-de-reseau' ? 'Vérifiez la connexion internet, puis réessayez.'
-      : 'Impossible de rejoindre pour le moment. L\'invitation a peut-être été annulée.');
+      // Annulée, trop vieille ou famille complète : réessayer n'y changera rien, seule une nouvelle invitation.
+      : err?.code === 'permission-denied' ? `Cette invitation ne fonctionne plus. Demandez à ${inv.invitedBy || 'la personne'} de vous en envoyer une autre.`
+        : 'Impossible de rejoindre pour le moment. Réessayez dans un instant.');
   } finally {
     bouton.textContent = mot;
     bouton.disabled = false;
@@ -15405,8 +15410,9 @@ $('invited-rejoindre').addEventListener('click', () => { if (invitationSeule) re
 function showPending(fid) {
   stopPending?.();
   let vue = false; // la demande a bien été vue : sa fiche qui disparaît est une réponse, pas une écriture pas encore faite
-  stopPending = onSnapshot(doc(db, 'families', fid, 'members', authUser.uid), (snap) => {
+  stopPending = onSnapshot(doc(db, 'families', fid, 'members', authUser.uid), { includeMetadataChanges: true }, (snap) => {
     if (!snap.exists()) {
+      if (!vue && snap.metadata.fromCache) return; // demande tout juste écrite, pas encore dans la copie du téléphone
       stopPending?.();
       stopPending = null;
       // Dit calmement (24/12) : le proche retombait sur « Rejoindre une famille » sans un mot.
@@ -15430,6 +15436,25 @@ function showPending(fid) {
   $('pending-phrase').replaceChildren('Un responsable de la famille ', ...(nom ? [deOuD(nom), fort, ' '] : []), 'doit vous accepter. Vous recevrez un e‑mail dès que c\'est fait.');
   show('view-pending');
 }
+
+// Retour sur l'appli pendant « Rejoindre une famille » (qui dit de demander une invitation par e-mail) ou pendant
+// l'attente : l'invitation reçue entre-temps s'affiche, et une autre demande déjà acceptée ouvre sa famille. Avant, il
+// fallait fermer l'appli et la rouvrir. Un code en train d'être tapé n'est jamais interrompu.
+async function revoirArrivee() {
+  const compte = authUser;
+  const vue = () => (!$('view-pending').hidden ? 'attente'
+    : !$('view-join').hidden && joinSansFamille && !inviteCode() && !$('join-code').value.trim()
+      && !$('form-join').querySelector('button[type=submit]').disabled ? 'rejoindre' : '');
+  const depart = vue();
+  if (document.hidden || !depart || session || !compte) return;
+  const [memberships, invitations] = await Promise.all([myMemberships().catch(() => null), myInvitations()]);
+  if (!memberships || vue() !== depart || session || authUser !== compte || document.querySelector('.dialog-back:not(.closing)')) return;
+  const acceptee = memberships.find((m) => m.status !== 'pending');
+  if (acceptee) saveFamilyId(acceptee.fid);
+  else if (skipInvites || !invitations.some((inv) => !memberships.some((m) => m.fid === inv.fid))) return;
+  enterApp();
+}
+document.addEventListener('visibilitychange', revoirArrivee);
 
 // L'entrée dans l'appli ne reste jamais bloquée sur l'écran de démarrage (09/12). Avant, une erreur imprévue pendant
 // l'entrée (lecture refusée juste après une connexion, base pas encore rouverte…) laissait les trois points et

@@ -353,36 +353,43 @@ export async function joinFamily(rawCode, name, role = 'famille', suite = {}) {
   // Demande déjà envoyée, code retapé : elle attend toujours, rien à écrire (30/12 : les règles refusent d'y toucher,
   // et l'appli disait de vérifier la connexion).
   if (fiche?.status === 'pending') suite.status = 'pending';
-  else if (fiche) await updateDoc(memberRef, { name });
+  else if (fiche) await ecrireMaintenant((tx) => tx.update(memberRef, { name }));
   else {
     const base = {
       name, role, code, joinedAt: serverTimestamp(), uid: user.uid, email: (user.email || '').toLowerCase(),
     };
     const profil = role === 'famille' && suite.profil && Object.keys(suite.profil).length ? suite.profil : null;
     const fiches = profil ? [{ ...base, ...profil }, base] : [base];
+    // Maintenant ou jamais (ecrireMaintenant) : réseau perdu au moment d'écrire, « Un instant… » tournait sans fin, et la
+    // demande partait plus tard, sans un mot, même abandonnée entre-temps. Seul un refus mène à l'essai suivant.
+    const refusee = (err) => { if (err?.code !== 'permission-denied') throw err; };
     for (let i = 0; i < fiches.length; i++) {
       try {
         // Le propriétaire qui revient dans sa famille (ou un invité par e-mail) entre directement…
         // L'invitation à son adresse est effacée dans la même écriture : la règle Firestore l'exige, elle ne sert qu'une fois.
-        const batch = writeBatch(db);
-        batch.set(memberRef, { ...fiches[i], status: 'active' });
-        if (user.email) batch.delete(doc(db, 'families', fid, 'invitations', user.email.toLowerCase()));
-        await batch.commit();
+        await ecrireMaintenant((tx) => {
+          tx.set(memberRef, { ...fiches[i], status: 'active' });
+          if (user.email) tx.delete(doc(db, 'families', fid, 'invitations', user.email.toLowerCase()));
+        }, { repere: memberRef, fait: (d) => d.exists() && d.data().status === 'active' });
         suite.status = 'active';
         break;
       } catch (e) {
+        refusee(e);
         try {
           // … sinon il arrive en attente : un responsable doit l'accepter.
-          await setDoc(memberRef, { ...fiches[i], status: 'pending' });
+          await ecrireMaintenant((tx) => tx.set(memberRef, { ...fiches[i], status: 'pending' }), { repere: memberRef });
           suite.status = 'pending';
           break;
         } catch (err) {
+          refusee(err);
           if (i === fiches.length - 1) throw err;
         }
       }
     }
   }
-  saveFamilyId(fid);
+  // Demande en attente : la famille ouverte sur ce téléphone reste la sienne (avec plusieurs familles, l'appli
+  // rouvrait la première de la liste).
+  if (suite.status !== 'pending') saveFamilyId(fid);
   return fid;
 }
 
