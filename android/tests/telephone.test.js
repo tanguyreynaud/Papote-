@@ -130,6 +130,7 @@ test('Mamie appelle Julie par téléphone : ça sonne, en ligne, puis « Appel t
   const b = await tablette();
   try {
     await b.toucher('#view-home .call-btn');
+    await b.avancer(700); // le temps de viser un visage (double appui écarté, 01/01/2027)
     await choisir(b, 'Julie');
     const appels = await b.appels('phoneCall');
     assert.deepStrictEqual(appels.map((a) => a.args[0]), ['0612345678']);
@@ -158,6 +159,7 @@ test('Julie ne répond pas : la tablette raccroche au bout de 18 s (avant sa mes
   const b = await tablette();
   try {
     await b.toucher('#view-home .call-btn');
+    await b.avancer(700); // le temps de viser un visage (double appui écarté, 01/01/2027)
     await choisir(b, 'Julie');
     await b.android('onGsm', { etat: 'appel', sortant: true, uid: 'julie', name: 'Julie' });
     await b.avancer(17000);
@@ -177,6 +179,7 @@ test('Paul est déjà en ligne : « occupé » ; l’appel qui ne part pas : « 
   const b = await tablette();
   try {
     await b.toucher('#view-home .call-btn');
+    await b.avancer(700); // le temps de viser un visage (double appui écarté, 01/01/2027)
     await choisir(b, 'Paul');
     assert.deepStrictEqual((await b.appels('phoneCall')).map((a) => a.args[0]), ['0700000000']);
     await b.android('onGsm', { etat: 'fin', sortant: true, cause: 'occupe', uid: 'paul', name: 'Paul' });
@@ -193,6 +196,7 @@ test('Anne n’a pas de numéro : elle n’est pas dans « Appeler » (Tanguy, 1
   const b = await tablette({ appelsKo: true });
   try {
     await b.toucher('#view-home .call-btn');
+    await b.avancer(700); // le temps de viser un visage (double appui écarté, 01/01/2027)
     const noms = await b.page.evaluate(() => [...document.querySelectorAll('.call-person')].map((e) => e.textContent));
     assert.ok(noms.some((n) => /Julie/.test(n)) && noms.some((n) => /Paul/.test(n)), 'les proches avec un numéro');
     assert.ok(!noms.some((n) => /Anne/.test(n)), 'Anne, sans numéro, n’est pas proposée');
@@ -358,6 +362,7 @@ test('Raccrocher alors qu’Android n’a plus d’appel : l’écran se ferme q
   const b = await tablette({ raccrocherKo: true });
   try {
     await b.toucher('#view-home .call-btn');
+    await b.avancer(700); // le temps de viser un visage (double appui écarté, 01/01/2027)
     await choisir(b, 'Julie');
     await b.avancer(6000);
     await b.android('onGsm', { etat: 'enLigne', sortant: true, uid: 'julie', name: 'Julie' });
@@ -376,6 +381,7 @@ test('écran d’appel sans nouvelle d’Android pendant 60 s : il se ferme si l
   const b = await tablette();
   try {
     await b.toucher('#view-home .call-btn');
+    await b.avancer(700); // le temps de viser un visage (double appui écarté, 01/01/2027)
     await choisir(b, 'Julie');
     await b.avancer(6000); // un vrai décroché : avant 4,5 s, ce serait sa messagerie
     await b.etat({ appelGsm: { etat: 'enLigne', sortant: true, uid: 'julie', name: 'Julie' } });
@@ -397,6 +403,7 @@ test('« Appel vers Julie… » sans aucun état d’Android : fermé au bout de
   const b = await tablette();
   try {
     await b.toucher('#view-home .call-btn');
+    await b.avancer(700); // le temps de viser un visage (double appui écarté, 01/01/2027)
     await choisir(b, 'Julie');
     await b.avancer(59000);
     assert.match(await b.texte('.call-out'), /Appel vers Julie/);
@@ -460,6 +467,7 @@ test('« Raccrocher » enlevé depuis l\'admin : appel par téléphone sans bout
   try {
     await b.android('onPosts', lot([], { options: { lecture: true, sos: true, raccrocher: false } }));
     await b.toucher('#view-home .call-btn');
+    await b.avancer(700); // le temps de viser un visage (double appui écarté, 01/01/2027)
     await choisir(b, 'Julie');
     await b.android('onGsm', { etat: 'appel', sortant: true, numero: '0612345678', uid: 'julie', name: 'Julie' });
     assert.match(await b.texte('.call-out'), /Ça sonne/);

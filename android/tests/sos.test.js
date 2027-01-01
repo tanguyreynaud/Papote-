@@ -277,6 +277,7 @@ test('Appeler : même ordre que le SOS (Marc puis Julie choisis dans l\'app, Pau
     const noms = () => b.page.locator('.call-out.picker .call-person-name').allInnerTexts();
     await b.android('onFamily', { ...PROCHES, sosOrdre: ['marc', 'parti', 'julie'] });
     await b.toucher('#view-home .call-btn');
+    await b.avancer(700); // le temps de viser un visage (double appui écarté, 01/01/2027)
     const choisi = await noms();
     assert.deepStrictEqual(choisi.slice(0, 2), ['Marc', 'Julie'], `ordre choisi : ${choisi}`);
     assert.ok(choisi.includes('Paul'), 'Paul, absent de la liste, vient à la suite');
@@ -509,6 +510,7 @@ test('après un SOS : Mamie appelle Julie (téléphone), fini à 30 s : pas de �
     const avant = (await b.appels('sendSms')).length;
     const finsAvant = (await b.appels('sosSignaler')).length;
     await b.toucher('#view-home .call-btn');
+    await b.avancer(700); // le temps de viser un visage (double appui écarté, 01/01/2027)
     await b.page.evaluate(() => [...document.querySelectorAll('.call-person')].find((e) => e.textContent.includes('Julie')).click());
     assert.strictEqual((await appelsTel(b)).pop(), '0612345678');
     await b.android('onGsm', { etat: 'appel', ...JULIE });

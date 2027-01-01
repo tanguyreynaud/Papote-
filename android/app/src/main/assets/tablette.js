@@ -1385,6 +1385,7 @@
   }
   // Regardé toutes les 2 secondes : un envoi dont l'heure de retour est passée, rien d'autre à l'écran.
   function revoirUnEnvoi() {
+    if (!hasData) return; // après une relance, liste pas encore reçue : l'envoi y est peut-être (il était oublié)
     if (overlayPost || overlayQueue.length || envoiAttend() || window.papotePaused) return;
     var now = Date.now(), change = false;
     for (var id in aRevoir) {
@@ -3036,7 +3037,7 @@
       // Personne à rappeler (aucun numéro) : la carte s'en va, comme avant.
       on(carteEssai, 'click', function (e) {
         e.stopPropagation();
-        if (aRappeler().length) { pickerPage = 0; showPicker(); } else oublierEssais(0);
+        if (aRappeler().length) { pickerPage = 0; showPicker(); apparu('picker'); } else oublierEssais(0);
       });
       $('weather').parentNode.insertBefore(carteEssai, $('weather').nextSibling);
     }
@@ -3334,7 +3335,8 @@
 
   function onCallButton() {
     pickerPage = 0;
-    if (CALL_MODE === 'personne') showPicker();
+    // Touché deux fois de suite : le visage apparu sous le doigt n'est pas appelé.
+    if (CALL_MODE === 'personne') { showPicker(); apparu('picker'); }
     else startCall(null, '');
   }
 
@@ -3845,7 +3847,9 @@
         sosARelancer = Date.now();
       }
       // Déjà en visio par internet : pas de deuxième appel par-dessus, le proche entend « occupé ».
-      if (!gsm && !etat.rappel && ((($('call-view') && isShown('call-view')) || ($('call-ring') && isShown('call-ring'))))) {
+      // Ou en appel par internet sans image (Mamie appelle un proche sans numéro) : même règle, sauf pendant un SOS.
+      if (!gsm && !etat.rappel && ((($('call-view') && isShown('call-view')) || ($('call-ring') && isShown('call-ring')))
+        || (outCall && !sosEtat && etatAppelsInternet()))) {
         gsmHangup();
         appelEcarte(etat.uid, etat.name, etat);
         return;
@@ -3954,6 +3958,16 @@
     } catch (e) { }
   }
 
+  // Message de fin d'un appel par internet : il ne ferme que lui-même. Avant (passe du 01/01/2027), 4 s après
+  // « Raccrocher », tout ce que Mamie avait ouvert entre-temps se fermait : le décompte du SOS (qui ne partait pas),
+  // la sonnerie d'un proche, l'écran de l'appel suivant.
+  function fermerDans4s(suite) {
+    var message = callScreen.firstChild;
+    setTimeout(function () {
+      if (message && callScreen.firstChild === message && !callScreen.hasAttribute('hidden')) suite();
+    }, 4000);
+  }
+
   function startCall(uid, name) {
     decrocheA = Date.now(); // lancé par un appui : « Raccrocher » apparaît sous le doigt (ex. « Appeler Julie »)
     // Par téléphone (carte SIM) dès que le proche a donné son numéro ; sinon par internet, comme avant.
@@ -3962,7 +3976,7 @@
     if (!callApiReady()) {
       if (sansInternet()) renderCall('failed', 'Pas de connexion', 'Réessayez un peu plus tard.', uid, name);
       else renderCall('failed', 'L’appel n’est pas encore disponible', 'Réessayez dans un moment.', uid, name);
-      setTimeout(closeCallScreen, 4000);
+      fermerDans4s(closeCallScreen);
       return;
     }
     var who = name || 'la famille';
@@ -3975,11 +3989,11 @@
       finished = true;
       clearTimeout(departMax);
       renderCall('ended', title, sub, uid, name);
-      setTimeout(function () {
+      fermerDans4s(function () {
         outCall = null;
         if (backToList && CALL_MODE === 'personne') showPickerApresAppel();
         else closeCallScreen();
-      }, 4000);
+      });
     }
     // Sans internet, l'appel n'atteint personne : dit tout de suite. Annoncé présent mais muet : dit au bout de 25 s.
     // Avant (relecture du 30/12), « Appel vers Julie… » restait 3 minutes, puis l'accueil revenait sans un mot.

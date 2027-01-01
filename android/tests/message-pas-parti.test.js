@@ -16,6 +16,7 @@ async function sansReponse(note) {
     window.papoteCallFamily = (o) => { window.__etat = o.onState; return { hangup() {} }; };
   });
   await b.toucher('#view-home .call-btn');
+  await b.avancer(700); // le temps de viser un visage (double appui écarté, 01/01/2027)
   await b.page.evaluate(() => [...document.querySelectorAll('.call-person')].find((e) => e.textContent.includes('Luc')).click());
   await b.page.evaluate((n) => {
     window.__etat('ringing', {});

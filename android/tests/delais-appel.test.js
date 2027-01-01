@@ -43,7 +43,7 @@ const numeros = async (b) => (await b.appels()).filter((a) => a.nom === 'phoneCa
 const raccroches = async (b) => (await b.appels('phoneHangup')).length;
 const journal = async (b) => (await b.appels('logAppel')).map((a) => a.args[0]);
 const ecran = async (b) => (await b.texte('.call-out')).replace(/\s+/g, ' ').trim();
-const appelNormal = async (b, prenom) => { await b.toucher('#view-home .call-btn'); await choisir(b, prenom); };
+const appelNormal = async (b, prenom) => { await b.toucher('#view-home .call-btn'); await b.avancer(700); await choisir(b, prenom); };
 const sos = async (b) => { await b.toucher('#sos-btn'); await b.avancer(5100); }; // décompte de 5 s, puis l'appel part
 async function sansErreur(b) {
   const erreurs = (await b.appels('logError')).map((a) => a.args[0]);
