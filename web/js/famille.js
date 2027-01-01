@@ -3012,7 +3012,7 @@ function montrerBullesEnRoute(descendre = true) {
 }
 // Messages encore en attente sur ce téléphone (31/12) : appli fermée puis rouverte sans réseau, ils n'étaient plus dans
 // la liste et semblaient perdus. Leur carte revient, avec sa corbeille ; elle s'en va quand il ne reste rien à envoyer.
-const etatEnAttente = () => (!abonnementOk(session.family) ? 'En attente' : horsReseau() ? 'En attente de réseau' : 'Nouvel essai automatique');
+const etatEnAttente = () => (!abonnementOk(session?.family) ? 'En attente' : horsReseau() ? 'En attente de réseau' : 'Nouvel essai automatique');
 function bullesGardees(attente) {
   for (const b of bullesEnRoute.slice()) if (b.gardee && b.fid === session.fid && !attente.some((x) => x.pid === b.pid)) retirerBulleEnRoute(b);
   if (page !== 'messages') return;
@@ -3048,9 +3048,8 @@ function montrerLimiteMessages(fin) {
   if (fin) montrerLimiteMessages.minuit = setTimeout(() => montrerLimiteMessages(null), Math.min(Math.max(0, fin - Date.now()) + 1000, 2 ** 31 - 1));
 }
 // Lit le compteur du jour (une lecture) : true si la journée est pleine.
-async function verifierLimiteMessages() {
-  if (!session) return false;
-  const fid = session.fid;
+async function verifierLimiteMessages(fid = session?.fid) {
+  if (!fid) return false;
   const fin = await limiteDuJour(fid, 'bloqueJusqua');
   if (session?.fid === fid) montrerLimiteMessages(fin);
   return !!fin;
@@ -3058,7 +3057,7 @@ async function verifierLimiteMessages() {
 // Refusé parce que la journée est pleine, et son texte ne peut pas revenir dans le champ : on le dit, avec le texte.
 const direJourneePleine = (text) => notice(`Votre message « ${text} » n'est pas parti : ${TEXTE_LIMITE_MESSAGES.charAt(0).toLowerCase()}${TEXTE_LIMITE_MESSAGES.slice(1)}`);
 // Écriture refusée : est-ce la limite du jour ?
-const refusParLimite = async (err) => err?.code === 'permission-denied' && verifierLimiteMessages();
+const refusParLimite = async (err, fid = session?.fid) => err?.code === 'permission-denied' && verifierLimiteMessages(fid);
 
 // toutPret : message rapide ; ce qui était en train d'être écrit reste dans le champ (31/12 : il était effacé).
 async function envoyerMessage(text, toutPret = false) {
@@ -3083,7 +3082,7 @@ async function envoyerMessage(text, toutPret = false) {
       retirerBulleEnRoute(bulle);
       toast(TOAST_SERVEUR_MUET);
       envoi.catch(async (err) => {
-        if (await refusParLimite(err)) { oublierEnvoi(item); direJourneePleine(text); return; } // 01/01 : il disparaissait sans un mot
+        if (await refusParLimite(err, item.fid)) { oublierEnvoi(item); direJourneePleine(text); return; } // 01/01 : il disparaissait sans un mot
         console.warn('Message mis en attente', err);
         queue(item);
       });
@@ -3095,11 +3094,13 @@ async function envoyerMessage(text, toutPret = false) {
   } catch (err) {
     // Journée pleine : le message n'est pas mis en attente (il serait refusé à chaque essai) ; son texte revient
     // dans le champ, rien n'est perdu.
-    if (await refusParLimite(err)) {
+    // La famille du message, pas celle ouverte maintenant : on a pu en changer pendant l'envoi (01/01).
+    if (await refusParLimite(err, bulle.fid)) {
       await oublierEnvoi(item);
       retirerBulleEnRoute(bulle);
-      if (!toutPret && !$('message-text').value) { $('message-text').value = text; updateCount(); }
-      else if (!toutPret && $('message-text').value !== text) direJourneePleine(text); // le suivant est déjà commencé
+      const ici = session?.fid === bulle.fid;
+      if (!toutPret && ici && !$('message-text').value) { $('message-text').value = text; updateCount(); }
+      else if (!toutPret && (!ici || $('message-text').value !== text)) direJourneePleine(text); // le suivant est déjà commencé
       return;
     }
     console.warn('Message mis en attente', err);

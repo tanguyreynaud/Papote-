@@ -32,7 +32,8 @@ async function changer(t, nom) {
   await g.attendreVue(t, 'view-home');
 }
 
-test('Deux familles : le message commencé pour Mamie Emma et ses messages ne suivent pas chez Papi Jean', async () => {
+/** Paul a sa famille (Papi Jean) et vient d'entrer dans celle de Julie (Mamie Emma), ouverte. */
+async function paulDansDeuxFamilles() {
   const julie = await banc.telephone('Julie');
   const { fid: emma } = await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie' });
   const paul = await banc.telephone('Paul');
@@ -46,13 +47,18 @@ test('Deux familles : le message commencé pour Mamie Emma et ses messages ne su
   await g.ouvrirCarte(julie, '#badges-liste > .join-card:has-text("Paul")');
   await g.repondre(julie, 'Accepter');
   await g.attendreBase(async () => (await g.liste(`families/${emma}/members`)).find((m) => m.email === 'paul@exemple.fr')?.status === 'active', 'Paul accepté');
-  await poser(emma, 'e1', 'Bravo Mamie pour ton gâteau');
   await g.ouvrir(paul, lienDe(code, 'Mamie Emma'));
   await g.attendreVue(paul, 'view-home');
   await g.fermerAccueil(paul);
   banc.tolerer(paul, RESEAU);
+  await paul.page.locator('#family-switch', { hasText: 'Pour Mamie Emma' }).waitFor();
+  return { paul, emma, jean };
+}
+
+test('Deux familles : le message commencé pour Mamie Emma et ses messages ne suivent pas chez Papi Jean', async () => {
+  const { paul, emma, jean } = await paulDansDeuxFamilles();
+  await poser(emma, 'e1', 'Bravo Mamie pour ton gâteau');
   const p = paul.page;
-  await p.locator('#family-switch', { hasText: 'Pour Mamie Emma' }).waitFor();
   await g.ouvrirTuile(paul, 'messages');
   await p.locator('#messages li.msg', { hasText: 'Bravo Mamie' }).waitFor();
   await p.fill('#message-text', 'Mamie, on arrive samedi');
@@ -139,4 +145,40 @@ test('Journée pleine, le message suivant déjà commencé : celui qui est refus
   lacher();
   await fenetre(julie).filter({ hasText: 'On passe à 15 h' }).waitFor({ timeout: 30_000 });
   assert.strictEqual(await p.inputValue('#message-text'), 'Et on apporte');
+});
+
+test('Deux familles, en changer pendant « Envoi… » : chaque message arrive chez la bonne personne, un refus est dit sans toucher l\'autre famille', async () => {
+  const { paul, emma, jean } = await paulDansDeuxFamilles();
+  const p = paul.page;
+  await g.ouvrirTuile(paul, 'messages');
+  await p.waitForTimeout(1500);
+  let lacher = await ecrituresLentes(paul);
+  await p.fill('#message-text', 'Pour Emma');
+  await p.click('#btn-message');
+  await g.retourAccueil(paul);
+  await changer(paul, 'Papi Jean');
+  await g.ouvrirTuile(paul, 'messages');
+  await p.waitForTimeout(1000);
+  assert.strictEqual(await p.locator('#messages li.msg').count(), 0, 'rien d\'Emma chez Jean');
+  lacher();
+  await g.attendreBase(async () => (await ecrits(emma)).length === 1, 'parti chez Emma', 60_000);
+  assert.deepStrictEqual(await textes(jean), []);
+  await g.retourAccueil(paul);
+
+  // La journée d'Emma se remplit pendant l'envoi.
+  await changer(paul, 'Mamie Emma');
+  await g.ouvrirTuile(paul, 'messages');
+  await p.waitForTimeout(1500);
+  lacher = await ecrituresLentes(paul);
+  await pleine(emma);
+  await p.fill('#message-text', 'Refusé chez Emma');
+  await p.click('#btn-message');
+  await g.retourAccueil(paul);
+  await changer(paul, 'Papi Jean');
+  await g.ouvrirTuile(paul, 'messages');
+  lacher();
+  await fenetre(paul).filter({ hasText: 'Refusé chez Emma' }).waitFor({ timeout: 30_000 });
+  assert.strictEqual(await p.inputValue('#message-text'), '', 'pas dans le champ de Jean');
+  assert.strictEqual(await p.locator('#messages-limite').isVisible(), false, 'Jean n\'est pas bloqué');
+  assert.deepStrictEqual({ emma: await textes(emma), jean: await textes(jean) }, { emma: ['Pour Emma'], jean: [] });
 });
