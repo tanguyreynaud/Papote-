@@ -5,6 +5,7 @@ const test = require('node:test');
 const assert = require('node:assert');
 const banc = require('../banc');
 const g = require('../gestes');
+const tablette = require('../tablette');
 
 const { s } = banc;
 
@@ -853,4 +854,114 @@ test('Deux familles sur le même téléphone : un rappel commencé ou enregistr�
   if (await p.locator('#sheet-reminder').isVisible()) { await p.evaluate(() => document.getElementById('btn-reminder').click()); await p.waitForTimeout(2500); }
   assert.deepStrictEqual(await titres(jean), ['Gouttes de Jean'], 'rien d\'Emma chez Jean');
   assert.strictEqual(await p.locator('#sheet-reminder').isVisible(), false, 'la fenêtre d\'Emma est refermée');
+});
+
+// ---------- 5e passe (01/01) ----------
+test('Rappel : un SOS ou un appel de Mamie arrivé pendant l\'enregistrement n\'est pas refermé par lui, et « Ajouter » marche toujours après', async () => {
+  const julie = await banc.telephone('Julie');
+  const p = julie.page;
+  const { fid, tab } = await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie' });
+  await g.ouvrirTuile(julie, 'agenda');
+  const titres = async () => (await g.liste(`families/${fid}/reminders`)).map((r) => r.title).sort();
+  const sos = (valeur) => s.db.doc(`families/${fid}/members/${tab.tabletUid}`).update({ sos: valeur });
+  const fenetre = p.locator('.dialog-back:not(.closing) .dialog');
+  // L'écriture du rappel reste en route le temps voulu ; lacher() la laisse partir.
+  const ajouter = async (titre) => {
+    let lacher;
+    let vues = 0;
+    const attente = new Promise((r) => { lacher = r; });
+    const ecriture = (u) => /Firestore\/Write/.test(u.pathname);
+    await p.route(ecriture, async (r) => { vues++; await attente; return r.fallback(); });
+    await ouvrirAjout(julie);
+    await p.fill('#rem-title', titre);
+    await p.click('#btn-reminder');
+    await g.attendreBase(() => vues > 0, 'écriture commencée');
+    return async () => { lacher(); await p.unroute(ecriture); };
+  };
+
+  let lacher = await ajouter('Cachet du cœur');
+  await sos({ debut: Date.now(), fin: '', uid: '', nom: '' });
+  await fenetre.waitFor();
+  const texte = await g.texteFenetre(julie);
+  await lacher();
+  await g.attendreBase(async () => (await titres()).includes('Cachet du cœur'), 'rappel parti');
+  await p.waitForTimeout(1500);
+  if (process.env.PAPOTE_CAPTURES) await p.screenshot({ path: `${process.env.PAPOTE_CAPTURES}/sos.png` });
+  assert.strictEqual(await fenetre.count(), 1, 'la fenêtre du SOS est toujours là');
+  assert.strictEqual(await g.texteFenetre(julie), texte);
+  assert.strictEqual(await p.locator('#sheet-reminder').isVisible(), false, 'le rappel ajouté ne reste pas à ajouter');
+  await sos({ debut: Date.now() - 1000, fin: 'termine', uid: '', nom: '' });
+  await p.keyboard.press('Escape');
+  if (await fenetre.count()) await fenetre.locator('button').last().click();
+  await fenetre.waitFor({ state: 'detached' });
+  assert.strictEqual(await g.vue(julie), 'view-agenda');
+
+  // Mamie appelle : ça sonne toujours, et la fenêtre du rappel est refermée derrière.
+  const mamie = await tablette.ouvrir(fid, tab);
+  lacher = await ajouter('Gouttes');
+  const cid = await tablette.appeler(mamie, {});
+  await p.locator('#incoming').waitFor();
+  await lacher();
+  await g.attendreBase(async () => (await titres()).includes('Gouttes'), 'rappel parti');
+  await p.waitForTimeout(1200);
+  assert.strictEqual(await p.locator('#incoming').isVisible(), true, 'ça sonne toujours');
+  await tablette.ref(mamie, cid).update({ state: 'missed', endedAt: s.FieldValue.serverTimestamp() });
+  await p.locator('#incoming').waitFor({ state: 'hidden' });
+  await p.waitForTimeout(500);
+  if (process.env.PAPOTE_CAPTURES) await p.screenshot({ path: `${process.env.PAPOTE_CAPTURES}/apres-appel.png` });
+  assert.strictEqual(await p.locator('#sheet-reminder').isVisible(), false, 'pas de fenêtre vide dont le bouton ne répond plus');
+  await ouvrirAjout(julie);
+  await p.fill('#rem-title', 'Sirop');
+  await p.click('#btn-reminder');
+  await p.locator('#sheet-reminder').waitFor({ state: 'hidden' });
+  await g.attendreBase(async () => (await titres()).length === 3, 'le suivant s\'ajoute');
+  assert.deepStrictEqual(await titres(), ['Cachet du cœur', 'Gouttes', 'Sirop']);
+  // Le Retour du téléphone mène encore à l'accueil, en une fois.
+  await p.goBack();
+  await g.attendreVue(julie, 'view-home');
+  await mamie.arreterRelais?.();
+});
+
+test('Anniversaire : photo encore en préparation, elle part avec lui, et jamais sur un autre', async () => {
+  const julie = await banc.telephone('Julie');
+  const p = julie.page;
+  const { fid } = await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie' });
+  await g.ouvrirTuile(julie, 'anniversaires');
+  const fichier = await g.photo({ texte: 'L' });
+  // Grande photo, téléphone lent : la préparation prend le temps voulu.
+  const lent = (ms) => p.evaluate((d) => {
+    const vrai = window.__vraiSrc || (window.__vraiSrc = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, 'src'));
+    Object.defineProperty(HTMLImageElement.prototype, 'src', { ...vrai, set(v) { if (d && String(v).startsWith('blob:') && !this.isConnected) setTimeout(() => vrai.set.call(this, v), d); else vrai.set.call(this, v); } });
+  }, ms);
+  const remplir = async (nom, j) => {
+    await p.click('#add-birthday');
+    await p.locator('#sheet-reminder').waitFor({ state: 'visible' });
+    await p.fill('#bday-name', nom);
+    await p.selectOption('#bday-day', String(j));
+    await p.selectOption('#bday-month', '3');
+    await p.fill('#bday-year', '1990');
+  };
+  const un = async (nom) => (await g.liste(`families/${fid}/birthdays`)).find((b) => b.name === nom);
+
+  // « Ajouter » touché avant que la photo soit prête.
+  await lent(1500);
+  await remplir('Léo', 4);
+  await p.setInputFiles('#in-bday-photo', fichier);
+  await p.click('#btn-reminder');
+  const leo = await g.attendreBase(() => un('Léo'), 'anniversaire de Léo');
+  assert.match(String(leo.photo), /^data:image\//, 'la photo choisie est enregistrée');
+  await p.locator('#sheet-reminder').waitFor({ state: 'hidden' });
+
+  // Fenêtre refermée pendant la préparation, puis un autre anniversaire : sans la photo du premier.
+  await remplir('Marie', 8);
+  await p.setInputFiles('#in-bday-photo', fichier);
+  await p.click('#reminder-close');
+  await p.locator('#sheet-reminder').waitFor({ state: 'hidden' });
+  await remplir('Paul', 9);
+  await p.waitForTimeout(2200);
+  assert.strictEqual(await p.locator('#bday-photo-img').isVisible(), false, 'pas la photo de Marie');
+  await p.click('#btn-reminder');
+  const paul = await g.attendreBase(() => un('Paul'), 'anniversaire de Paul');
+  assert.strictEqual(paul.photo ?? null, null);
+  assert.strictEqual(await un('Marie'), undefined);
 });

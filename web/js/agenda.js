@@ -17,10 +17,16 @@ let session = null;
 // pour une photo (paused, famille.js) ; avant, l'échec accusait la connexion une fois tout rempli (31/12).
 let bloque = () => false;
 export function bloquerAgendaSi(f) { bloque = f; }
+// Fermer la fenêtre une fois le rappel enregistré : directement (refermer('sheet'), famille.js), jamais par un « retour ».
+// Un SOS ou un appel de Mamie arrivé pendant l'enregistrement prenait ce retour pour lui : le SOS se fermait tout seul,
+// et la fenêtre du rappel restait ouverte, vide, avec un bouton qui ne répondait plus (01/01).
+let fermerFeuille = () => history.back();
+export function fermerAgendaPar(f) { fermerFeuille = f; }
 let stops = [];
 // Photo de l'anniversaire en cours de saisie : data URL, null (aucune) ; préparée par famille.js (visageCarre).
 let bdayPhoto = null;
 let preparerPhoto = null;
+let photoEnRoute = null; // préparation en cours (une grande photo prend une à deux secondes)
 function montrerPhoto() {
   $('bday-photo-img').hidden = !bdayPhoto;
   if (bdayPhoto) $('bday-photo-img').src = bdayPhoto;
@@ -28,21 +34,29 @@ function montrerPhoto() {
   $('bday-photo-texte').textContent = bdayPhoto ? 'Changer la photo' : 'Ajouter une photo (facultatif)';
 }
 $('bday-photo-choisir').addEventListener('click', () => $('in-bday-photo').click());
-$('bday-photo-retirer').addEventListener('click', () => { bdayPhoto = null; montrerPhoto(); garderBrouillon(); });
+$('bday-photo-retirer').addEventListener('click', () => { photoEnRoute = null; bdayPhoto = null; montrerPhoto(); garderBrouillon(); });
 $('in-bday-photo').addEventListener('change', async (e) => {
   // Le champ n'est vidé qu'après la lecture de la photo (copie provisoire de Safari sur iPhone, nuit du 02/12).
   const input = e.target;
   const file = input.files && input.files[0];
+  const ouverture = feuilleNo;
+  let preparation = null;
   try {
     if (!file || !preparerPhoto) return;
-    bdayPhoto = await preparerPhoto(file);
+    preparation = preparerPhoto(file);
+    photoEnRoute = preparation;
+    const prete = await preparation;
+    // Fenêtre refermée, ou autre photo choisie, pendant la préparation : elle n'est plus pour cet anniversaire (01/01).
+    if (!encoreOuverte(ouverture) || photoEnRoute !== preparation) return;
+    bdayPhoto = prete;
     montrerPhoto();
     garderBrouillon();
   } catch (err) {
     console.error(err);
-    fail('Cette photo ne peut pas être lue. Essayez-en une autre.', $('bday-photo-choisir'));
+    if (encoreOuverte(ouverture) && photoEnRoute === preparation) fail('Cette photo ne peut pas être lue. Essayez-en une autre.', $('bday-photo-choisir'));
   } finally {
     input.value = '';
+    if (photoEnRoute === preparation) photoEnRoute = null;
   }
 });
 let reminders = [];
@@ -366,7 +380,9 @@ async function menuRappel(r, li, gere, copiable) {
     options.push({ label: 'Ajouter à mon agenda', value: 'agenda', icone: 'plus', sous, faire: sous ? () => ajouterAMonAgenda(r, session.family.name) : null });
   }
   if (gere) options.push({ label: 'Supprimer', value: 'supprimer', icone: 'trash', danger: true });
+  const { fid } = session;
   const choix = await chooseAction(r.title, options);
+  if (session?.fid !== fid) return; // l'appli est passée à une autre famille (comme menuAnniversaire)
   r = reminders.find((x) => x.id === r.id) || r; // changé par un autre proche pendant que le menu était ouvert
   if (choix === 'modifier') openEdit('reminders', r);
   else if (choix === 'pause') lancerPause(r.id, reprendre);
@@ -690,7 +706,7 @@ let feuilleNo = 0;
 // Enregistrée, elle se referme : un 2e toucher sur « Enregistrer » avant qu'elle ait disparu ne fait plus rien. Avant, il
 // ajoutait le même médicament une 2e fois (01/01).
 let feuilleFinie = 0;
-const refermer = () => { feuilleFinie = feuilleNo; history.back(); };
+const refermer = () => { feuilleFinie = feuilleNo; fermerFeuille(); };
 const encoreOuverte = (no) => feuilleNo === no && !$('sheet-reminder').hidden;
 const PAS_ENREGISTRE = 'Votre dernier changement n\'a pas pu être enregistré. Refaites-le, s\'il vous plaît.';
 function openSheet() {
@@ -716,6 +732,7 @@ function ouvrirAjout(quoi) {
   $('bday-day').value = '';
   $('bday-month').value = '';
   $('bday-year').value = '';
+  photoEnRoute = null;
   bdayPhoto = null;
   montrerPhoto();
   $('rem-days').querySelectorAll('input').forEach((i) => { i.checked = false; });
@@ -883,6 +900,7 @@ function openEdit(coll, data) {
     $('bday-day').value = String(data.day || 1);
     $('bday-month').value = String(data.month || 1);
     $('bday-year').value = data.year ? String(data.year) : '';
+    photoEnRoute = null;
     bdayPhoto = data.photo || null;
     montrerPhoto();
     setSeg('birthday');
@@ -1117,6 +1135,16 @@ $('form-reminder').addEventListener('submit', async (e) => {
   if (feuilleFinie === feuilleNo) return;
   $('rem-error').hidden = true;
   limite('');
+  // « Ajouter » touché avant que la photo choisie soit prête : on l'attend. Avant, l'anniversaire partait sans elle (01/01).
+  if (seg === 'birthday' && photoEnRoute) {
+    const ouverture = feuilleNo;
+    $('btn-reminder').disabled = true;
+    const prete = await photoEnRoute.then(() => true, () => false);
+    await null; // la photo est posée dans la fenêtre juste avant la suite
+    if (feuilleNo !== ouverture) return;
+    $('btn-reminder').disabled = false;
+    if (!prete || !encoreOuverte(ouverture)) return; // illisible : c'est dit sous la photo
+  }
   const data = seg === 'reminder' ? reminderData() : birthdayData();
   if (!data) return;
   if (editing?.coll === 'soi') { await enregistrerSoi(data); return; }
