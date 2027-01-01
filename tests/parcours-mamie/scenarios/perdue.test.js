@@ -51,7 +51,7 @@ async function verrouilleeEtVide(mamie, tab, delai = 30_000) {
   await g.attendreBase(async () => (await compte(tab.tabletUid)) === true && (await cles(tab)) === 0, 'compte et clé coupés', 20_000);
 }
 // Compte coupé : la page des appels est refusée (400, 403) à chaque essai, y compris après la fin du scénario.
-const REFUS = /status of 40[0-4]|permission|USER_DISABLED|user-disabled|INTERNET_DISCONNECTED|code=unavailable|user-token-expired/i;
+const REFUS = /status of 40[0-4]|permission|USER_DISABLED|user-disabled|client is offline|INTERNET_DISCONNECTED|code=unavailable|user-token-expired/i;
 const finir = (mamie) => {
   banc.tolerer(mamie, REFUS);
   mamie.erreurs.push = (...l) => Array.prototype.push.apply(mamie.erreurs, l.filter((e) => !REFUS.test(e)));
@@ -137,5 +137,43 @@ test('« Déclarer perdue » puis retrouvée : réponse notée sur sa fiche, un 
   assert.strictEqual(await mamie.pont('perdue'), false, 'déverrouillée');
   assert.strictEqual((await compte(tab.tabletUid)), true, 'l\'ancien compte reste coupé');
   assert.strictEqual((await s.db.collection(`families/${fid}/members`).where('role', '==', 'tablette').get()).size, 0);
+  finir(mamie);
+});
+
+// 1er janvier, 5e passe : réponse perdue, « Tout couper » touché une 2e fois pendant que la tablette est éteinte.
+test('« Tout couper » deux fois sur une tablette éteinte : rallumée, elle se verrouille quand même', { timeout: 300_000 }, async () => {
+  const { mamie, tab } = await chezElle();
+  await mamie.reseau(false);
+  const r1 = await volee(tab);
+  const r2 = await volee(tab);
+  await s.calme();
+  assert.strictEqual(r2.ordre, r1.ordre);
+  await mamie.rallumer();
+  await mamie.reseau(true);
+  await verrouilleeEtVide(mamie, tab, 60_000);
+  await g.attendreBase(async () => (await fiche(tab)).revocation.suivi === 'done', 'réponse notée sur la fiche', 15_000);
+  finir(mamie);
+});
+
+test('Retrouvée éteinte, réinstallée par câble dans la MÊME famille avant d\'avoir lu l\'ordre : elle reste en service', { timeout: 300_000 }, async () => {
+  const { mamie, tab, fid } = await chezElle();
+  await mamie.reseau(false);
+  await s.appeler('gestionStock', { action: 'modifier', id: tab.fiche, champs: { etat: 'perdue' } }, acteurs.TANGUY);
+  await s.appeler('gestionStock', { action: 'modifier', id: tab.fiche, champs: { etat: 'revenue' } }, acteurs.TANGUY);
+  await s.calme();
+  await s.db.doc('invites/ABCD2345').set({ fid, kind: 'tablette', createdBy: 'x', creeLe: new Date(), expire: new Date(Date.now() + 7 * 86_400_000) });
+  await mamie.pont('nouveauCode', 'ABCD2345');
+  await mamie.page.waitForTimeout(1000);
+  await mamie.reseau(true);
+  await g.attendreBase(async () => (await mamie.pont('reglages')).fid === fid, 'de retour dans sa famille', 40_000);
+  await mamie.pont('changed');
+  await mamie.page.waitForTimeout(6000);
+  assert.strictEqual(await mamie.pont('perdue'), false, `pas verrouillée par le vieil ordre\n${await diagnostic(mamie)}`);
+  assert.strictEqual((await mamie.pont('reglages')).fid, fid);
+  // Ses appels aussi : l'ancien compte des appels est coupé, elle entre avec un neuf.
+  await g.attendreBase(async () => {
+    const l = (await s.db.collection(`families/${fid}/members`).where('role', '==', 'tablette').get()).docs.map((d) => d.id);
+    return l.length === 2 && !l.includes(tab.tabletUid) && !l.includes(tab.callsUid);
+  }, 'tablette et appels dans la famille, comptes neufs', 90_000);
   finir(mamie);
 });
