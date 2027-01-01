@@ -51,7 +51,8 @@ async function enService() {
 const rienApres = async (id, paul) => {
   for (const jours of [25, 10, 40]) { s.avancer(jours); await s.tache('restitutions'); await s.calme(); }
   assert.deepStrictEqual(materiel(), []);
-  assert.strictEqual((await commande(id)).restitution, undefined);
+  // Jamais attendue, ou notée annulée quand le client avait arrêté pendant le trajet.
+  assert.ok([undefined, 'annulee'].includes(((await commande(id)).restitution || {}).statut));
   assert.ok(!mailsA(paul.email).some((x) => /rendre|non rendue/i.test(x)), mailsA(paul.email).join(' | '));
 };
 
@@ -127,7 +128,8 @@ test('le client annule pendant le trajet, le colis revient : « Colis revenu » 
   await s.appeler('retracter', { fid }, paul);
   await s.calme();
   // Ni nouvelle tablette préparée, ni « rendez-nous la tablette » à quelqu'un qui ne l'a pas.
-  for (const perdu of [true, false]) await assert.rejects(s.appeler('gestionReprendreColis', { commande: id, perdu }, a.TANGUY), /Ce client a annulé/);
+  // « Colis perdu », lui, annule et rembourse : remboursements-passe-5-01-01.
+  await assert.rejects(s.appeler('gestionReprendreColis', { commande: id }, a.TANGUY), /Le client a annulé ou arrêté son abonnement/);
   s.avancer(13);
   assert.strictEqual((await colisRevenu(id)).rembourse, 6000);
   await s.calme();
