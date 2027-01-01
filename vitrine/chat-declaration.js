@@ -135,7 +135,7 @@
     '.ps-decl .ps-d-conseil[hidden]{display:none}' +
     '.ps-decl label.ps-d-champ{display:flex;flex-direction:column}' +
     '.ps-decl .ps-d-champ>span{margin-bottom:.45rem}' +
-    '.ps-decl textarea,.ps-decl input[type=text]{border:1px solid var(--ps-ligne);border-radius:12px;padding:.6rem .7rem;font:inherit;font-size:1.05rem;line-height:1.4;color:var(--ps-texte);background:var(--ps-fond);resize:none;min-width:0;transition:border-color .15s,box-shadow .15s}' +
+    '.ps-decl textarea,.ps-decl input[type=text]{border:1px solid var(--ps-ligne);border-radius:12px;padding:.6rem .7rem;font:inherit;font-weight:400;font-size:1.05rem;line-height:1.4;color:var(--ps-texte);background:var(--ps-fond);resize:none;min-width:0;transition:border-color .15s,box-shadow .15s}' +
     '.ps-panneau .ps-decl textarea:focus,.ps-panneau .ps-decl textarea:focus-visible,.ps-panneau .ps-decl input[type=text]:focus{outline:0;border-color:var(--ps-indigo);box-shadow:0 0 0 3px var(--ps-doux)}' +
     '.ps-decl .ps-d-photos{display:flex;flex-direction:column;gap:.55rem}' +
     '.ps-decl .ps-d-vignettes{display:flex;flex-wrap:wrap;gap:.5rem}' +
@@ -303,7 +303,7 @@
   var formulaire = null; // carte en cours : gardée si la bulle se ferme puis se rouvre
   var styleMis = false;
 
-  // outils : { fil, historique() , ajouter(role, texte), sauver(), fermer() } fournis par chat-support.js.
+  // outils : { fil, historique() , ajouter(role, texte), sauver() } fournis par chat-support.js.
   // motif : sujet reconnu par l'assistant (« [MOTIF:chargeur] ») : la demande s'ouvre directement dessus, avec « Changer ».
   function proposer(outils, motif, force) {
     if (!styleMis) {
@@ -367,7 +367,6 @@
     f.carte.textContent = '';
     f.erreur = f.bas = null;
     f.carte.appendChild(el('h3', '', 'Que se passe-t-il ?'));
-    f.carte.appendChild(el('p', 'ps-d-petit', 'Votre demande arrive à l’équipe avec l’état de la tablette : inutile de tout réexpliquer.'));
     var liste = el('div', 'ps-d-motifs');
     CATEGORIES.forEach(function (c) {
       liste.appendChild(bouton('', c.libelle, function () { choisirDetail(f, c); }));
@@ -706,19 +705,14 @@
     f.carte.remove();
     f.photos.forEach(function (p) { URL.revokeObjectURL(p.url); });
     var o = f.outils;
-    var merci = 'C’est envoyé ! Votre demande « ' + m.libelle + ' » est bien arrivée' +
-      (f.photos.length ? (f.photos.length > 1 ? ', avec vos ' + f.photos.length + ' photos' : ', avec votre photo') : '') +
-      '. Nous vous répondons sous 48 h, par téléphone ou par e-mail.';
+    var merci = 'C’est envoyé ! Nous vous répondons sous 48 h, par téléphone ou par e-mail.';
     var h = o.historique();
     // Repère lu par le serveur (support.js, etatMain) : « (Déclaration … envoyée) », sans parenthèse à l'intérieur.
     h.push({ role: 'user', content: '(Déclaration « ' + m.libelle.replace(/\s*\([^)]*\)/g, '') + ' » envoyée)' });
     h.push({ role: 'assistant', content: merci });
     o.sauver();
     o.ajouter('assistant', merci);
-    var fin = bouton('ps-fin', 'Fermer le chat', function () { o.fermer(true); });
-    o.fil.appendChild(fin);
     o.fil.scrollTop = o.fil.scrollHeight;
-    fin.focus();
   }
 
   // ---------- « Votre remarque ou idée » (Tanguy, 15-16/12) ----------

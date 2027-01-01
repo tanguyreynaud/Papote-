@@ -800,14 +800,14 @@ async function inscrire(ip, d) {
   return { status: 200, corps: { ok: true } };
 }
 
-const INDISPONIBLE = 'Je suis indisponible pour le moment. Touchez « Contacter l’équipe » juste en dessous : nous vous recontacterons.';
+const INDISPONIBLE = 'Je suis indisponible pour le moment.';
 // Réponse toute faite (panne, limite du jour) à quelqu'un qui parle peut-être d'un danger : la première phrase, puis le 15.
 const LE_15 = 'Si quelqu’un est en danger, appelez le 15 ou le 112 tout de suite.';
 const LE_3114 = 'Le 3114 est là aussi pour en parler, jour et nuit, gratuitement.';
 function avecLe15(reponse, messages) {
   const question = [...messages].reverse().find((m) => m.role === 'user');
   if (!question || !etatFrais.danger(question.content)) return reponse;
-  return `${reponse.split('. ')[0]}.\n\n${LE_15}${etatFrais.ideesNoires(question.content) ? ` ${LE_3114}` : ''}`;
+  return `${reponse.split('. ')[0].replace(/\.$/, '')}.\n\n${LE_15}${etatFrais.ideesNoires(question.content) ? ` ${LE_3114}` : ''}`;
 }
 
 exports.supportChat = onRequest(
@@ -854,7 +854,7 @@ exports.supportChat = onRequest(
     // Trop de monde d'un coup ou base injoignable : ce n'est pas la limite du jour, « Réessayer » doit être là (31/12).
     if (compteur === 'panne') return passerLaMain(INDISPONIBLE, { panne: true });
     if (compteur !== 'ok') {
-      return passerLaMain('Je ne peux plus répondre aujourd’hui. Touchez « Contacter l’équipe » juste en dessous : nous vous recontacterons.');
+      return passerLaMain('Je ne peux plus répondre aujourd’hui. L’équipe peut prendre le relais.');
     }
 
     // La personne s'est corrigée ou a quitté la page avant la réponse : la demande en route est abandonnée chez
@@ -894,13 +894,13 @@ exports.supportChat = onRequest(
         lu.remarque = messageRemarque(lu.remarque, qui && qui.prenom);
       }
       if (lu.contact && !lu.motif && page === 'appli' && req.body.declaration === true) { const m = devinerMotif(messages); if (m) lu.motif = m; }
-      if (lu.contact && !lu.choix) { // un choix n'est pas une question restée sans réponse
+      if (lu.contact && !lu.choix && req.body.famille !== require('./compte-demo').FID) { // un choix n'est pas une question restée sans réponse ; les examinateurs des magasins ne comptent pas
         await base().collection('supportSansReponse').add({
           question: messages[messages.length - 1].content, conversation: messages, page,
           creeLe: admin.firestore.FieldValue.serverTimestamp(),
         }).catch((e) => logger.warn('supportSansReponse', e));
       }
-      if (!lu.reponse) return passerLaMain('Je ne sais pas répondre à cela. Touchez « Contacter l’équipe » juste en dessous : nous vous recontacterons.');
+      if (!lu.reponse) return passerLaMain('Je ne sais pas répondre à cela. L’équipe peut prendre le relais.');
       envoyer(lu);
     } catch (e) {
       // Demande abandonnée par la page (correction, page quittée) : personne n'attend plus de réponse.

@@ -304,6 +304,8 @@ test('code à 6 chiffres : compte de démonstration des examinateurs Apple/Googl
   // Sa famille est en place : la connexion n'a rien à réparer.
   b.db.docs.set('families/demo-magasins', {});
   b.db.docs.set('families/demo-magasins/members/demo-magasins-examinateur', {});
+  b.db.docs.set('families/demo-magasins/members/demo-magasins-tablette', { lastOnline: { toMillis: () => Date.now() } });
+  b.db.docs.set('families/demo-magasins/members/demo-magasins-thomas', {});
   b.db.docs.set('reglages/compte-demo', { email: 'examen.abcdefgh23@mapapote.fr', h: connexion.empreinte('examen.abcdefgh23@mapapote.fr', '246810') });
   // Demandé depuis Android ou un navigateur (sans « code: true ») : la page reçoit quand même « code », pour le taper.
   assert.deepStrictEqual(await b.appeler({ email: 'examen.abcdefgh23@mapapote.fr', retour: RETOUR }), { ok: true, code: true });
@@ -315,6 +317,12 @@ test('code à 6 chiffres : compte de démonstration des examinateurs Apple/Googl
   assert.deepStrictEqual(await b.entrer({ email: 'examen.abcdefgh23@mapapote.fr', code: '246810' }), { jeton: 'jeton-demo-magasins-examinateur' });
   await assert.rejects(b.entrer({ email: 'julie@exemple.fr', code: '246810' }), (e) => e.code === 'not-found');
   await assert.rejects(b.entrer({ email: 'examen.abcdefgh23@mapapote.fr', code: '111111' }), (e) => e.code === 'permission-denied');
+  // Le bon code ne compte pas dans les vérifications par heure (toute une équipe derrière une seule adresse internet) ;
+  // un code faux compte toujours.
+  const bureau = '198.51.100.20';
+  for (let i = 0; i < connexion.VERIFS_PAR_IP + 5; i++) await b.entrer({ email: 'examen.abcdefgh23@mapapote.fr', code: '246810' }, bureau);
+  for (let i = 0; i < connexion.VERIFS_PAR_IP; i++) await assert.rejects(b.entrer({ email: 'examen.abcdefgh23@mapapote.fr', code: '111111' }, bureau), (e) => e.code === 'permission-denied');
+  await assert.rejects(b.entrer({ email: 'examen.abcdefgh23@mapapote.fr', code: '111111' }, bureau), (e) => e.code === 'resource-exhausted');
   // Réglage écrit par erreur avec l'adresse d'une vraie personne : le code fixe n'ouvre pas son compte.
   b.comptes.set('paul@exemple.fr', { uid: 'paul', email: 'paul@exemple.fr', emailVerified: true });
   b.db.docs.set('reglages/compte-demo', { email: 'paul@exemple.fr', h: connexion.empreinte('paul@exemple.fr', '246810') });

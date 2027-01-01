@@ -111,8 +111,8 @@ async function bulle(p) {
   await p.locator('.ps-bouton').click();
 }
 
-// Chat (1/12) : le bonjour puis chaque réponse s'écrivent mot après mot ; la capture attend la fin de l'écriture.
-const BONJOUR = 2400; // « en train d'écrire » 0,7 s, puis une vingtaine de mots
+// Chat (1/12) : chaque réponse s'écrit mot après mot ; la capture attend la fin de l'écriture.
+const BONJOUR = 800; // la fenêtre monte, le bonjour et les questions sont là
 const REPONSE = 3200; // une réponse : 1,6 s d'écriture au plus, puis ses boutons en fondu
 // « Être rappelé » n'est plus sous chaque réponse (Tanguy, 04/12) ; quand l'assistant passe la main, un bouton
 // « Contacter l’équipe » ouvre le formulaire (Tanguy, 17/12 : jamais ouvert tout seul).
