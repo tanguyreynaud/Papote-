@@ -201,7 +201,7 @@ test('écran fissuré : questions, photos réduites, bulle refermée puis rouver
   reglage.coupe = false;
   await g.doubleAppui(julie, '.ps-decl .ps-d-envoyer');
   await julie.page.locator('.ps-msg', { hasText: 'C’est envoyé' }).waitFor();
-  assert.match(await julie.page.locator('.ps-msg', { hasText: 'C’est envoyé' }).innerText(), /avec vos 2 photos.*48 h/s);
+  assert.match(await julie.page.locator('.ps-msg', { hasText: 'C’est envoyé' }).innerText(), /C’est envoyé.*48 h/s); // texte court du chat (31/12) ; les 2 photos sont vérifiées plus bas, dans la déclaration
   await s.calme();
   assert.strictEqual(envois.length, 1, 'un seul envoi au serveur');
   const [d] = await declarations();
