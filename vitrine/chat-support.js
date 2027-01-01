@@ -671,7 +671,16 @@
       };
       changer(premiere ? PREMIERE : 'Papote réfléchit…');
       enBas();
-      if (premiere) {
+      // Quelqu'un est peut-être en danger : sur un réseau qui ne répond plus, la réponse peut mettre une minute. Le 15 est
+      // dit tout de suite, et rien n'invite à attendre.
+      var urgence = parleDeDanger().trim();
+      if (urgence) {
+        setTimeout(function () {
+          if (!attente.isConnected) return;
+          attente.appendChild(el('small', 'ps-patience', urgence)).style.cssText = 'color:var(--ps-texte);font-size:1rem';
+          if (!carteOuverte()) enBas();
+        }, 1200);
+      } else if (premiere) {
         setTimeout(function () {
           if (!attente.isConnected || vues.ecrit) return;
           attente.appendChild(el('small', 'ps-patience', PATIENCE));
@@ -680,7 +689,7 @@
       }
       // Réponse vraiment longue (réseau faible, beaucoup de monde) : une phrase, au lieu de points qui tournent sans fin.
       setTimeout(function () {
-        if (!attente.isConnected || vues.ecrit) return;
+        if (!attente.isConnected || vues.ecrit || urgence) return;
         var mot = attente.querySelector('.ps-patience') || attente.appendChild(el('small', 'ps-patience'));
         mot.textContent = 'C’est un peu plus long que d’habitude. La réponse arrive.';
         if (!carteOuverte()) enBas();
@@ -763,8 +772,9 @@
       var form = rappel = el('form', 'ps-rappel');
       form.noValidate = true;
       // Tirée une fois par formulaire : « Réessayer » après une réponse perdue ne crée pas une 2e demande.
-      var cle = '';
-      try { cle = Array.prototype.map.call(crypto.getRandomValues(new Uint8Array(12)), function (x) { return ('0' + x.toString(16)).slice(-2); }).join(''); } catch (e) { /* vieux navigateur : sans clé */ }
+      var cle = '', parti = '';
+      var tirer = function () { try { cle = Array.prototype.map.call(crypto.getRandomValues(new Uint8Array(12)), function (x) { return ('0' + x.toString(16)).slice(-2); }).join(''); } catch (e) { /* vieux navigateur : sans clé */ } };
+      tirer();
       var c = contact || {};
       var prenom = champ('Prénom', 'text', 'given-name', 60, c.prenom);
       var nom = champ('Nom', 'text', 'family-name', 60, c.nom);
@@ -832,6 +842,10 @@
           return;
         }
         erreur.textContent = '';
+        // Corrigée depuis un envoi sans réponse : le serveur l'a peut-être déjà, il prendrait celle-ci pour la même.
+        var contenuEnvoye = JSON.stringify([v.prenom, v.nom, v.telephone, v.email]);
+        if (parti && parti !== contenuEnvoye) tirer();
+        parti = contenuEnvoye;
         // Téléphone : la demande part, le clavier se range tout seul (Tanguy, 07/12).
         if (TACTILE && form.contains(document.activeElement) && document.activeElement.blur) document.activeElement.blur();
         // Le bouton dit ce qu'il fait pendant l'envoi (Tanguy, 2/11 : un signe à chaque attente de plus de 0,25 s).
@@ -854,9 +868,7 @@
             if (rappel !== form) return;
             rappel = null;
             var merci = 'C’est envoyé ! Nous vous répondons sous 48 h, par téléphone ou par e-mail.';
-            historique.push({ role: 'user', content: '(Demande de rappel envoyée)' });
-            historique.push({ role: 'assistant', content: merci });
-            sauver();
+            noter('(Demande de rappel envoyée)', merci);
             confirmer(form, merci);
           })
           .catch(function (d) {
@@ -880,6 +892,14 @@
     // sans l'équipe (le serveur renvoie alors contact: true).
 
     function sauver() { ecrireConversation(); majNeuf(false); }
+    // Demande ou remarque envoyée, notée dans la conversation. Une question attend encore sa réponse : elle reste la
+    // dernière, sinon ni « Réessayer » ni la page rechargée ne la retrouvent.
+    function noter(dit, merci) {
+      var i = historique.length;
+      if (enAttente) while (i && historique[i - 1].role === 'user') i--;
+      historique.splice(i, 0, { role: 'user', content: dit }, { role: 'assistant', content: merci });
+      sauver();
+    }
     function jourDe(t) { var d = new Date(t); return d.getFullYear() * 10000 + d.getMonth() * 100 + d.getDate(); }
     function nomJour(t) {
       var hier = new Date(); hier.setDate(hier.getDate() - 1);
@@ -1004,7 +1024,13 @@
       b.type = 'button';
       b.onclick = function () {
         if (enAttente) return;
-        while (historique.length && historique[historique.length - 1].erreur) historique.pop();
+        // Une demande ou une remarque a pu partir depuis la panne : la question d'avant redevient la dernière.
+        var fin = historique.length;
+        while (fin && !historique[fin - 1].erreur) fin--;
+        var debut = fin;
+        while (debut && (historique[debut - 1].erreur || historique[debut - 1].role === 'user')) debut--;
+        var sansReponse = historique.splice(debut, fin - debut).filter(function (m) { return !m.erreur; });
+        historique = historique.concat(sansReponse);
         sauver();
         contenu();
       };
@@ -1038,7 +1064,7 @@
     function declarationPossible() { return PAGE === 'appli' && window.PapoteDeclaration && window.papoteJeton; }
     function proposerDeclaration(motif, force) {
       window.PapoteDeclaration.proposer({
-        fil: fil, ajouter: ajouter, sauver: sauver, fermer: fermerContact, confirmer: confirmer,
+        fil: fil, ajouter: ajouter, noter: noter, sauver: sauver, fermer: fermerContact, confirmer: confirmer,
         historique: function () { return historique; },
       }, motif, force);
     }
@@ -1046,7 +1072,7 @@
     // « Votre remarque ou idée » (chat-declaration.js) : appli à jour et connectée seulement.
     function remarquePossible() { return !!(declarationPossible() && window.PapoteDeclaration.remarque); }
     function outilsRemarque() {
-      return { fil: fil, ajouter: ajouter, confirmer: confirmer, sauver: sauver, historique: function () { return historique; } };
+      return { fil: fil, ajouter: ajouter, confirmer: confirmer, noter: noter, sauver: sauver, historique: function () { return historique; } };
     }
     function ouvrirRemarque(texte, origine) {
       if (!remarquePossible()) return false;
@@ -1662,7 +1688,10 @@
     window.addEventListener('storage', function (e) {
       if (e.key !== CLE || enAttente) return;
       if (fil.querySelector('.ps-rappel,.ps-decl')) return;
+      var avant = historique, sienne = familleGardee;
       historique = lireConversation();
+      // L'autre onglet est sur une autre famille : sa conversation ne s'affiche pas ici.
+      if (PAGE === 'appli' && autreFamille()) { historique = avant; familleGardee = sienne; return; }
       if (panneau.classList.contains('ps-ouvert')) contenu(true);
     });
 
