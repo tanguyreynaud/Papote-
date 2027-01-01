@@ -941,6 +941,8 @@ function champsDebutRestitution(c, restitution) {
 // Fin d'un abonnement avec tablette incluse : la tablette est attendue sous 30 jours (60 après un décès).
 async function attendreRestitution(abo) {
   if (abo.status !== 'canceled' || abo.metadata.tablette !== 'incluse') return;
+  // « Colis revenu » : la tablette est déjà chez Papote. Ce message arrive souvent avant que la commande soit notée annulée.
+  if (abo.metadata.annulation === 'colis-revenu') return;
   const ref = db.doc(`commandes/${abo.id}`);
   await db.runTransaction(async (tx) => {
     const snap = await tx.get(ref);
@@ -3922,6 +3924,19 @@ async function restitutions() {
         await snap.ref.update({ 'restitution.sansFraisLe': FieldValue.serverTimestamp() });
         await prevenirPapote(`Rien prélevé, la tablette de remplacement est chez vous : ${snap.get('nom') || snap.get('email') || snap.id}`, snap,
           ['Sur la commande, toucher « Matériel reçu », sans rien cocher : la tablette revient au stock.', 'L\'abonnement s\'est arrêté avant le départ de la tablette de remplacement. Le client n\'a rien à payer pour elle.'])
+          .catch((e) => logger.warn(`Commande ${snap.id} : Papote non prévenu`, e.message));
+      }
+      continue;
+    }
+    // Tablette notée « Revenue » sur sa propre page (perdue puis retrouvée), « Matériel reçu » jamais touché : elle est chez
+    // Papote, 200 € partaient quand même (5e semaine jouée, 01/01).
+    const fiches = await db.collection('stock').where('commande', '==', snap.id).get();
+    const ici = fiches.docs.find((t) => ['revenue', 'a-reparer'].includes(t.get('etat')));
+    if (ici) {
+      if (!r.sansFraisLe) {
+        await snap.ref.update({ 'restitution.sansFraisLe': FieldValue.serverTimestamp() });
+        await prevenirPapote(`Rien prélevé, la tablette est chez vous : ${snap.get('nom') || snap.get('email') || snap.id}`, snap,
+          ['Sur la commande, toucher « Matériel reçu » et cocher ce qui est dans le colis.', `La tablette ${ici.get('ref') || ''} est notée revenue dans le stock, mais le retour n'est pas noté sur la commande.`.replace('  ', ' ')])
           .catch((e) => logger.warn(`Commande ${snap.id} : Papote non prévenu`, e.message));
       }
       continue;

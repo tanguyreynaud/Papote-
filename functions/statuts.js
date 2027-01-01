@@ -71,6 +71,8 @@ function refusReprise(c, { dansLaFamille = false, perdu = false } = {}) {
   if (c.expedition !== 'envoyee') return "Le colis n'est pas noté déposé : rien à reprendre.";
   // Sinon la commande repart à zéro et sa tablette reste « en retour » pour toujours (4e semaine jouée, 01/01).
   if ((c.remplacement || {}).statut === 'attente-retour') return 'Une panne est notée pour cette tablette : touchez d\'abord « La tablette remarche ».';
+  // Client qui a annulé pendant le trajet : une autre tablette lui serait préparée, et ses 60 € jamais rendus (5e semaine, 01/01).
+  if (restitutionDe(c) === 'attendue') return `Ce client a annulé : touchez « Colis revenu »${perdu ? ', puis notez la tablette « Perdue »' : ''}. Il est remboursé et rien ne lui est réclamé.`;
   if (perdu && c.remise === 'main-propre') return 'La tablette a été remise en main propre : il n\'y a pas de colis perdu.';
   // Entrée chez Papote (23/12) et colis jamais noté retiré par le transporteur : allumée ici après « Colis déposé ».
   const allumeeIci = c.tabletteEntreeLe && ['tablette allumée', 'remise en main propre'].includes((c.preparation || {}).recuPar);
