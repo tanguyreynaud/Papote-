@@ -2330,3 +2330,20 @@ html .admin-body .taches-auto button.ta-plus { width: 100%; min-height: 52px !im
   .ta-fait { display: none; }
   .ta-erreur .ta-fait { display: block; font-size: 16px; }
 }
+/* « Branchez la tablette » (31/12, Préparer l'envoi) : le programme du PC lu en cachette, et la carte d'attente. */
+.lecteur-tablette { position: fixed; width: 1px; height: 1px; border: 0; opacity: 0; pointer-events: none; left: -10px; top: -10px; }
+.admin-body .pc-branchez { display: flex; gap: 16px; align-items: center; padding: 20px; border: 2px dashed #c4b5fd; border-radius: 16px; }
+.admin-body .pc-branchez-prise { font-size: 40px; line-height: 1; }
+.admin-body .pc-branchez strong { display: block; font-size: 1.1rem; }
+.admin-body .pc-branchez span { color: var(--muted, #555); }
+.admin-body .pc-branchez-stop { display: flex; gap: 12px; padding: 18px 20px; border: 2px solid #dc2626; border-radius: 16px; background: #fdecec; }
+.admin-body .pc-branchez-stop > b { color: #dc2626; font-size: 1.4rem; line-height: 1.2; }
+.admin-body .pc-branchez-stop strong { display: block; }
+.admin-body .pc-a-la-main { display: block; margin: 16px auto 0; }
+/* Lignes à voir, venues d'un « À faire » qui en compte plusieurs (Tanguy 31/12) : en haut, surlignées. */
+.admin-body tr.a-voir > td { background: #fff7d6; }
+.admin-body tr.a-voir > td:first-child { box-shadow: inset 5px 0 0 #f59e0b; }
+@media (max-width: 860px) {
+  .admin-body table tbody tr.a-voir, .admin-body .card .table.cartes tbody tr.a-voir { background: #fff7d6 !important; box-shadow: inset 6px 0 0 #f59e0b; }
+  .admin-body tr.a-voir > td, .admin-body tr.a-voir > td:first-child { background: transparent; box-shadow: none; }
+}
