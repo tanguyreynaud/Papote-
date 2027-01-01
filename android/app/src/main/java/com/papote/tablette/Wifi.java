@@ -168,6 +168,7 @@ final class Wifi {
     /** Réseau qui vient de refuser le mot de passe tapé (""  : aucun), dit tout de suite à l'écran (25/12 : 32 s avant). */
     private volatile String refus = "";
     private volatile String demande = "";
+    private volatile int demandeId = -1; // réseau essayé, tant qu'il n'a jamais marché
     private android.content.BroadcastReceiver ecouteRefus;
 
     private void ecouterRefus() {
@@ -186,6 +187,10 @@ final class Wifi {
     /** Se connecte au réseau donné (mot de passe vide : réseau ouvert). */
     @SuppressWarnings("deprecation")
     boolean connect(String ssid, String password) {
+        // Réseau d'avant refusé (mot de passe faux, souvent celui du voisin) : oublié. Gardé, et plus fort que la box,
+        // relancerConnexion le choisissait à chaque coupure et la tablette ne revenait jamais sur la box (1/01).
+        int aOublier = !refus.isEmpty() && refus.equals(demande) && !demande.equals(ssid) ? demandeId : -1;
+        demandeId = -1;
         refus = "";
         demande = ssid;
         // Un réseau essayé avant, au signal plus fort, ne reprend pas la main pendant cette connexion (31/12).
@@ -194,6 +199,7 @@ final class Wifi {
             ecouterRefus();
             WifiManager wm = wm();
             if (!wm.isWifiEnabled()) wm.setWifiEnabled(true);
+            if (aOublier >= 0) wm.removeNetwork(aOublier);
             WifiConfiguration c = new WifiConfiguration();
             c.SSID = "\"" + ssid + "\"";
             if (password == null || password.isEmpty()) {
@@ -206,6 +212,7 @@ final class Wifi {
                 Log.w(TAG, "Réseau wifi refusé : " + ssid);
                 return false;
             }
+            demandeId = id;
             wm.disconnect();
             boolean ok = wm.enableNetwork(id, true);
             wm.reconnect();
@@ -331,6 +338,8 @@ final class Wifi {
             String ssid = info == null || info.getSSID() == null ? "" : info.getSSID().replace("\"", "");
             if ("<unknown ssid>".equals(ssid)) ssid = "";
             j.put("wifi", ssid).put("refus", refus);
+            // Déjà reliée à ce réseau : son mot de passe est bon, un refus passager plus tard ne le fait pas oublier (connect).
+            if (!ssid.isEmpty() && ssid.equals(demande) && info.getSupplicantState() == android.net.wifi.SupplicantState.COMPLETED) demandeId = -1;
             // Qualité du Wi-Fi (0 à 3), dite une fois connectée (29/12).
             if (!ssid.isEmpty()) j.put("niveau", WifiManager.calculateSignalLevel(info.getRssi(), 4));
             boolean internet = false;

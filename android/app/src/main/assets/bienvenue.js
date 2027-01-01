@@ -112,6 +112,12 @@
   var SIM_ATTENTE_MS = 30000;
   var chercheDepuis = 0;
 
+  // Wi-Fi de la maison déjà donné (mot de passe accepté) : tablette rallumée ou box coupée avant la fin de l'arrivée, on
+  // la laisse se reconnecter (1/01 : l'écran redemandait le Wi-Fi tout de suite). Oublié au prochain passage chez Papote.
+  var CLE_WIFI = 'papote.wifiDonne';
+  function wifiDonne() { try { return localStorage.getItem(CLE_WIFI) === '1'; } catch (e) { return false; } }
+  function noterWifi(oui) { try { if (oui) localStorage.setItem(CLE_WIFI, '1'); else localStorage.removeItem(CLE_WIFI); } catch (e) { } }
+
   function aInternet(s) { return !!(s.internet && (s.mobile || s.wifi)); }
 
   // Premier allumage chez le client d'une tablette sans carte SIM : elle marche sur la box (Tanguy, 23/12).
@@ -218,7 +224,11 @@
       return;
     }
     var long = Date.now() - chercheDepuis >= CHERCHE_MS;
-    var attendSim = !s.sim && s.simAbsente === false && Date.now() - chercheDepuis < SIM_ATTENTE_MS;
+    // Sur box, pareil quand la tablette connaît déjà le Wi-Fi de la maison (déjà donné, ou retour de réparation).
+    var box0 = surBox(attenteEnCours);
+    var connu = box0 && wifiDonne();
+    var attendSim = !s.sim && (s.simAbsente === false || connu || (box0 && attenteEnCours.motif === 'reparation'))
+      && Date.now() - chercheDepuis < SIM_ATTENTE_MS;
     var bloquee = !s.sim && !attendSim && !!s.simBloquee;
     var niveau = s.sim ? niveauMobile(s) : attendSim ? 'attend' : bloquee ? 'bloquee' : 'sans carte';
     var cle = (long ? 'long' : 'court') + '|' + niveau;
@@ -238,7 +248,14 @@
       return;
     }
     if (!s.sim && !attendSim) {
-      if (surBox(attenteEnCours)) {
+      if (connu) {
+        var perdu = screen('Je cherche votre Wi-Fi…', 'Vérifiez que la box est allumée. La tablette se reconnecte toute seule.');
+        perdu.className += ' welcome-prepare welcome-chez';
+        icone(perdu, 'wifi');
+        perdu.appendChild(button('Choisir un autre Wi-Fi', '', openNetworks));
+        return;
+      }
+      if (box0) {
         var chezElle = screen('Le Wi-Fi de votre box', 'Son nom et son mot de passe sont écrits sur l’étiquette, sous la box.');
         chezElle.className += ' welcome-prepare welcome-chez';
         icone(chezElle, 'wifi');
@@ -299,7 +316,9 @@
   function openNetworks() {
     closeNetworks();
     var veil = el('div', 'welcome-modal');
-    veil.addEventListener('click', function (e) { if (e.target === veil) closeNetworks(); }, false);
+    var ouverte = Date.now();
+    // Pas dans la première seconde : le 2e coup d'un double toucher sur « Retour » la refermait aussitôt.
+    veil.addEventListener('click', function (e) { if (e.target === veil && Date.now() - ouverte >= 1000) closeNetworks(); }, false);
     var sheet = el('div', 'welcome-sheet');
     sheet.appendChild(el('h2', 'welcome-sheet-title', 'Choisir un réseau'));
     var corps = el('div', 'welcome-sheet-corps');
@@ -454,6 +473,7 @@
       var st = wifiState();
       tries++;
       if (st.wifi === chosen.ssid && st.internet) {
+        if (!repair) noterWifi(true);
         clearInterval(wifiTimer);
         // Un écran à lui, même quand une box lente a fini par marcher après le message d'échec.
         var force = typeof st.niveau === 'number' && st.niveau >= 0 ? st.niveau : chosen.level;
@@ -483,12 +503,15 @@
         var boxSansInternet = st.wifi === chosen.ssid && st.refus !== chosen.ssid;
         box = screen('«\u00a0' + chosen.ssid + '\u00a0»', ''); // plus « Connexion… » au-dessus du refus
         box.className += ' welcome-chez';
+        if (boxSansInternet && chosen.secure && !repair) noterWifi(true);
         var ouvert = boxSansInternet && !chosen.secure; // Wi-Fi d'un établissement : une page à accepter, impossible ici
         box.appendChild(el('p', 'welcome-error', ouvert ? 'Ce Wi-Fi ne donne pas internet.' : boxSansInternet ? 'La box n\'a pas internet.'
           : st.refus === chosen.ssid ? 'Ce n\'est pas le bon mot de passe.' : 'La connexion n\'a pas marché.'));
         box.appendChild(el('p', 'welcome-sub welcome-suite', ouvert
           ? 'Il demande peut-être d’accepter une page, et la tablette ne peut pas le faire. Choisissez un autre Wi-Fi.' : boxSansInternet
           ? 'Le mot de passe est bon. Éteignez la box, rallumez-la, puis attendez quelques minutes.'
+          : !chosen.secure ? 'Rapprochez la tablette de la box, puis réessayez.'
+          : /\s/.test(password) ? 'Essayez sans les espaces.' // l'étiquette écrit souvent la clé par groupes
           : st.refus === chosen.ssid ? 'Majuscules et minuscules comptent.' : 'Vérifiez le mot de passe.'));
         if (!boxSansInternet) box.appendChild(button('Réessayer', 'primary', function () { askPassword(chosen, password); }));
         box.appendChild(retour());
@@ -589,7 +612,9 @@
     // réseau » avant l'accueil, Tanguy 09/12). Internet revenu : Android est réveillé et l'attente reprend.
     var horsLigne = sansReseau(s);
     attenteEnCours = horsLigne ? s : null;
-    if (horsLigne) pairSince = arriveeSince = 0; // la minute compte à partir d'internet
+    if (horsLigne) pairSince = 0; // la minute compte à partir d'internet
+    if (!aInternet(wifiState())) arriveeSince = 0;
+    else chercheDepuis = 0; // une coupure plus tard repart de « Je cherche le réseau… »
     if (horsLigne && !aInternet(wifiState())) { showSearch(); return; }
     // Internet là mais Android n'a pas encore pu écrire : on surveille, pour revenir à la recherche s'il repart.
     if (horsLigne) {
@@ -602,7 +627,8 @@
     if (attendFamille && !pairSince) pairSince = Date.now();
     var longtemps = attendFamille && Date.now() - pairSince >= ATTENTE_MS;
     if (longtemps) { showSansFamille(); return; }
-    var attendArrivee = s.step === 'voyage' && !horsLigne;
+    // Aussi quand internet est là mais que le serveur de Papote ne répond pas : « une minute » durait sans fin (1/01).
+    var attendArrivee = s.step === 'voyage';
     if (attendArrivee && !arriveeSince) arriveeSince = Date.now();
     var tarde = attendArrivee && Date.now() - arriveeSince >= ARRIVEE_MS;
     var box = ecranAttente(surBox(s), tarde);
@@ -610,7 +636,8 @@
     box.appendChild(el('span', 'boot-spin welcome-spin', ''));
     if (tarde && !arriveeLogged) {
       arriveeLogged = true;
-      try { android().logError('Arrivée : internet est là, mais la tablette n’est pas dite arrivée après 5 min'); } catch (e) { }
+      try { android().logError(horsLigne ? 'Arrivée : internet est là, mais le serveur de Papote ne répond pas depuis 5 min'
+        : 'Arrivée : internet est là, mais la tablette n’est pas dite arrivée après 5 min'); } catch (e) { }
     }
     if (attendArrivee && !tarde) {
       var ici = current;
@@ -668,6 +695,7 @@
   // de l'atelier, ChezPapote.java).
   function showAtelier(s) {
     art = '';
+    noterWifi(false); // la prochaine arrivée repart sans Wi-Fi
     var nom = String(s.nom || '').trim();
     if (nom === 'Votre proche') nom = '';
     var titre = s.motif === 'reparation' ? 'En réparation' : nom ? 'Prête pour ' + nom : 'Prête à partir';
