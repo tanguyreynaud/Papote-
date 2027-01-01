@@ -2372,7 +2372,7 @@ async function viewerMontrer(post, depuis = 0) {
       // L'image de la vidéo remplace la vignette dès qu'elle est là (pas de trou noir entre les deux).
       v.addEventListener('loadeddata', () => { if (viewerPost === post) $('viewer-img').hidden = true; }, { once: true });
       if (depuis) v.addEventListener('loadedmetadata', () => { if (viewerPost === post) v.currentTime = depuis; }, { once: true });
-      if ($('call').hidden && $('incoming').hidden) v.play().catch(() => {}); // un appel sonne pendant qu'elle se charge : muette
+      if (rienNeSonne()) v.play().catch(() => {}); // un appel sonne, ou un SOS s'affiche, pendant qu'elle se charge : muette
     } catch (err) {
       console.error(err);
       if (viewerPost === post) videoRatee();
@@ -2640,6 +2640,7 @@ $('viewer-close').addEventListener('click', () => history.back());
 
 // Un appel ou un SOS arrive : la vidéo regardée (en grand, ou l'aperçu avant l'envoi) se tait (31/12) et quitte le plein
 // écran. Rien ne se montre par-dessus un plein écran : ni « Mamie vous appelle », ni la fenêtre du SOS (3e passe, 31/12).
+const rienNeSonne = () => $('call').hidden && $('incoming').hidden && !sosFen && !sosRetardFen;
 function videosEnPause() {
   for (const v of [$('viewer-video'), $('video-preview')]) if (!v.paused) v.pause();
 }
@@ -2676,7 +2677,7 @@ $('viewer-delete').addEventListener('click', async () => {
   try { fait = await confirmDelete(post, what); } finally { suppressionEnGrand = null; }
   if ($('viewer').hidden || viewerPost !== post) return;
   if (fait) { refermer('viewer'); return; }
-  if (lisait && $('call').hidden && $('incoming').hidden && !sosFen && !sosRetardFen) v.play().catch(() => {});
+  if (lisait && rienNeSonne()) v.play().catch(() => {});
   visionneuseSuivre(post.type === 'video' ? dernieresVideos : dernieresPhotos); // retirée par un autre proche entre-temps ?
 });
 
@@ -4722,7 +4723,12 @@ async function addPhotoFiles(all) {
 }
 
 function onVideoChosen(e) {
-  return avecFichiers(e, ([file]) => addVideoFile(file));
+  return avecFichiers(e, ([file]) => {
+    // Galerie encore ouverte, et Papote passé à l'autre famille (sa notification touchée) : la vidéo choisie n'allait
+    // nulle part, sans un mot (1/01).
+    if (file && commence?.kind !== 'video') { toast('Vidéo pas ajoutée. Touchez « Envoyer une vidéo » pour la choisir de nouveau.', 6000); return undefined; }
+    return addVideoFile(file);
+  });
 }
 
 // Une préparation (photos, vidéo) appartient à un envoi commencé. vivant : il n'a été ni retiré, ni envoyé, ni remplacé
@@ -4739,7 +4745,10 @@ async function addVideoFile(file) {
   // la vidéo prête attend dans « Envoyer une vidéo » (Tanguy, 22/12). « Annuler » ou un envoi parti l'arrêtent.
   // Elle n'arrive jamais dans « Envoyer une photo » (vrai essai de Tanguy du 10/12).
   const b = commence;
-  const { ici, vivant } = suiviCommence(b);
+  const suivi = suiviCommence(b);
+  const tour = b.tour = (b.tour || 0) + 1; // une autre vidéo choisie depuis : celle-ci ne prend plus sa place
+  const vivant = () => suivi.vivant() && b.tour === tour;
+  const ici = () => suivi.ici() && b.tour === tour;
   // La nouvelle vidéo remplace l'ancienne : plus d'aperçu ni d'« Envoyer » pendant sa préparation.
   b.video = null;
   b.enCours = true;
@@ -4822,9 +4831,7 @@ async function addVideoFile(file) {
     }
   } finally {
     clearTimeout(lente);
-    b.enCours = false;
-    b.prep = null;
-    b.toucher = null;
+    if (b.tour === tour) { b.enCours = false; b.prep = null; b.toucher = null; }
     if (ici()) {
       feuille.classList.remove('video-attend');
       preparationVideo(null);
