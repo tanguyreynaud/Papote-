@@ -230,8 +230,9 @@ test('écran fissuré : questions, photos réduites, bulle refermée puis rouver
   assert.ok(s.boite.some((m) => m.a === 'julie.casse@exemple.fr' && /Bien reçu/.test(m.sujet)));
   assert.ok(!s.boite.some((m) => /Tanguy/.test(`${m.sujet} ${m.texte}`)), 'jamais le prénom de l\'équipe');
 
-  // Fermer le chat : la conversation repart de zéro.
-  await julie.page.getByRole('button', { name: 'Fermer le chat' }).click();
+  // Fermer le chat (la croix ; plus de bouton « Fermer le chat » depuis le chat raccourci du 31/12) : la demande
+  // envoyée ne revient pas à la réouverture.
+  await julie.page.locator('.ps-tete').getByRole('button', { name: 'Fermer', exact: true }).click();
   await julie.page.click('#support-assistant');
   assert.strictEqual(await julie.page.locator('.ps-decl').count(), 0);
 });
