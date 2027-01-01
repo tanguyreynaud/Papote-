@@ -1582,6 +1582,15 @@ function annulerRetour(apres = null) {
   apresRetourAnnule = apres;
   history.forward();
 }
+// Fermer d'elle-même (sans toucher) la fenêtre d'envoi ou la photo en grand : directement, jamais par un « retour ».
+// Un SOS ou un appel de Mamie arrivé par-dessus prenait ce retour pour lui : le SOS se fermait tout seul, et la fenêtre
+// d'envoi restait ouverte avec une photo déjà partie (01/01).
+const autreChoseDessus = () => !$('call').hidden || !$('incoming').hidden || !!document.querySelector('.dialog-back:not(.closing)');
+function refermer(cle) {
+  const entree = !!history.state?.[cle];
+  if (cle === 'viewer') closeViewer(); else closeSheets();
+  if (entree) { retoursAnnules++; history.back(); }
+}
 function redescendreSurAccueil() {
   const n = niveau();
   if (!n) return;
@@ -1821,7 +1830,7 @@ function confirmDelete(post, quoi, ligne = null) {
   // Un envoi de plusieurs photos part en entier : la question le dit (31/12 ; avant, « cette photo » en effaçait 5).
   const plusieurs = post.type === 'photo' && post.photos?.length > 1;
   const what = plusieurs ? `ces ${post.photos.length} photos` : quoi;
-  const { fid } = session; // la question peut rester ouverte pendant qu'on change de famille
+  const { fid } = session; // « Réessayer » touché après un changement de famille : toujours dans la sienne (01/01)
   return questionFaire(`Supprimer ${what} de la tablette ?`, async () => {
     const depart = partir(ligne);
     try {
@@ -2042,7 +2051,7 @@ function visionneuseSuivre(posts) {
   if (posts.length && posts[0].type !== post.type) return;
   getDoc(doc(db, 'families', session.fid, 'posts', post.id)).then((d) => {
     if (d.exists() || $('viewer').hidden || viewerPost !== post || suppressionEnGrand) return;
-    history.back();
+    refermer('viewer');
     toast(post.type === 'video' ? 'Cette vidéo a été retirée.' : 'Cette photo a été retirée.');
   }).catch(() => {});
 }
@@ -2135,6 +2144,21 @@ let viewerPost = null;
 let viewerListe = [];
 let dernieresPhotos = [];
 let dernieresVideos = [];
+// Autre famille ouverte (« Changer de famille ») : les photos et vidéos de celle d'avant sont retirées tout de suite. Sans
+// réseau, elles restaient affichées sous le nom de l'autre proche, et « a adoré votre photo » pouvait se tromper (01/01).
+let mediasDe = null;
+function mediasDeCetteFamille() {
+  if (mediasDe && mediasDe !== session.fid) {
+    dernieresPhotos = [];
+    dernieresVideos = [];
+    totalMedias.photos = totalMedias.videos = 0;
+    for (const nom of ['photos', 'videos']) { $(nom).replaceChildren(); $(`${nom}-empty`).hidden = true; }
+    $('btn-photos-zip').hidden = true;
+    zipOublier(); // arrêté à moitié, il restait « en cours » pour toujours au retour dans sa famille
+    zipDessiner();
+  }
+  mediasDe = session.fid;
+}
 const viewerEntrees = (posts) => posts.flatMap((p) => (p.type !== 'video' && p.photos?.length > 1
   ? p.photos.map((ph, i) => ({ ...p, thumb: i === 0 ? (p.thumb || ph.thumb) : ph.thumb, imageUrl: ph.imageUrl, rangDansEnvoi: i }))
   : [p]));
@@ -2207,7 +2231,9 @@ function ouvrirPortrait(src, nom) {
 const totalMedias = { photos: 0, videos: 0 };
 function lireTotalMedias() {
   if (!session?.fid) return;
-  getDoc(doc(db, 'families', session.fid, 'compteurs', 'photos')).then((snap) => {
+  const { fid } = session;
+  getDoc(doc(db, 'families', fid, 'compteurs', 'photos')).then((snap) => {
+    if (session?.fid !== fid) return;
     totalMedias.photos = Number(snap.get('photos')) || 0;
     totalMedias.videos = Number(snap.get('videos')) || 0;
     if (!$('viewer').hidden && viewerPost && !viewerPost.portrait) { viewerHabiller(viewerPost); direEchecViewer(); }
@@ -2488,7 +2514,7 @@ function openVideo(post) { openViewer(post); }
       enCours = true;
       const calme = matchMedia('(prefers-reduced-motion: reduce)').matches;
       poser(-sens * boite.getBoundingClientRect().width, !calme);
-      setTimeout(() => { enCours = false; if (!boite.hidden) history.back(); }, calme ? 0 : 270);
+      setTimeout(() => { enCours = false; if (!boite.hidden) refermer('viewer'); }, calme ? 0 : 270);
       return;
     }
     poser(0, true);
@@ -2607,7 +2633,7 @@ $('viewer-delete').addEventListener('click', async () => {
   let fait = false;
   try { fait = await confirmDelete(post, what); } finally { suppressionEnGrand = null; }
   if ($('viewer').hidden || viewerPost !== post) return;
-  if (fait) { history.back(); return; }
+  if (fait) { refermer('viewer'); return; }
   if (lisait && $('call').hidden && $('incoming').hidden && !sosFen && !sosRetardFen) v.play().catch(() => {});
   visionneuseSuivre(post.type === 'video' ? dernieresVideos : dernieresPhotos); // retirée par un autre proche entre-temps ?
 });
@@ -2650,7 +2676,9 @@ $('viewer-save').addEventListener('click', async () => {
       return;
     }
     const ext = video ? ((post.mime || blob.type).includes('mp4') ? 'mp4' : 'webm') : 'jpg';
-    const file = new File([blob], `papote-${post.id}.${ext}`, { type: blob.type || (video ? 'video/mp4' : 'image/jpeg') });
+    // Chaque photo d'un même envoi a son nom : sinon le téléphone croyait la 2e déjà enregistrée (01/01).
+    const rang = video ? -1 : (post.photos || []).findIndex((ph) => ph.imageUrl === post.imageUrl);
+    const file = new File([blob], `papote-${post.id}${rang > 0 ? `-${rang + 1}` : ''}.${ext}`, { type: blob.type || (video ? 'video/mp4' : 'image/jpeg') });
     // Appli iPhone : le fichier passe par le téléchargement, que l'appli remet à la feuille de partage d'iOS
     // (« Enregistrer l'image », « Enregistrer dans Fichiers ») ; le partage web n'y est pas garanti.
     if (await enregistrerDansTelephone(file, file.name)) toast('Enregistré dans le téléphone');
@@ -3851,7 +3879,11 @@ function resize(img, maxSide, quality) {
   const canvas = document.createElement('canvas');
   canvas.width = Math.round(img.naturalWidth * scale);
   canvas.height = Math.round(img.naturalHeight * scale);
-  canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+  const dessin = canvas.getContext('2d');
+  // Dessin ou capture à fond transparent : sur du blanc. Une photo envoyée n'a pas de transparence, tout devenait noir (01/01).
+  dessin.fillStyle = '#fff';
+  dessin.fillRect(0, 0, canvas.width, canvas.height);
+  dessin.drawImage(img, 0, 0, canvas.width, canvas.height);
   const url = canvas.toDataURL('image/jpeg', quality);
   // Vieux iPhone (2 Go) : Safari ne rend la mémoire d'une image dessinée que bien plus tard. Cinq photos de 12 Mpx
   // préparées d'affilée pouvaient le faire recharger la page en pleine préparation. La toile vidée la rend tout de suite.
@@ -4198,7 +4230,7 @@ async function renoncerEnvoi() {
   if (!await askConfirm(questionNePasEnvoyer(b), 'Ne pas envoyer', 'Continuer') || !libre()) return;
   notePhoto('pas envoyée');
   oublierCommence(b); // marqué fini : la fermeture qui suit ne garde rien
-  history.back();
+  refermer('sheet');
 }
 $('post-retirer').addEventListener('click', renoncerEnvoi);
 $('post-close').addEventListener('click', () => {
@@ -4775,7 +4807,7 @@ $('form-post').addEventListener('submit', async (e) => {
   const feuille = feuilleNo;
   envoiDeFeuille = feuille;
   const ici = () => feuilleNo === feuille && !$('sheet-post').hidden;
-  const fermer = () => { if (ici()) { setBusy(''); history.back(); } };
+  const fermer = () => { if (ici()) { setBusy(''); refermer('sheet'); } };
   try {
     for (const item of items) {
       if (!navigator.onLine) throw new Error('hors ligne');
@@ -4801,13 +4833,17 @@ $('form-post').addEventListener('submit', async (e) => {
     fermer();
     // Dit quoi et à qui, et reste 5 s : en 2,5 s, une personne qui lit lentement ou voit mal le ratait et croyait
     // que rien n'était parti (banc utilisateurs du 19/11).
-    const qui = items[0].pour || 'la tablette'; // pas la famille ouverte maintenant : « envoyée à Papi Jean » pour Mamie (1/01)
+    // La famille de l'envoi, pas celle ouverte entre-temps : « envoyée à Papi » pour une photo partie chez Mamie (01/01).
+    const qui = items[0].pour || 'la tablette';
     // Forfait de la tablette à 95 % (sur la carte SIM) : la vidéo est bien partie, mais la tablette ne la télécharge
     // qu'au retour du Wi-Fi ou du forfait (Forfait.java). Le dire tout de suite (Tanguy, 07/12 : sinon « pas vu » sans raison).
     const attente = kind === 'video' && items[0].fid === session?.fid ? videosEnAttenteWifi(Date.now()) : null;
-    if (attente) toast(texteAttenteVideo(attente, 'envoi'), 7000);
-    else if (depuis && montrerEnvoi({ kind, image: apercu, texte: text, auteur: session?.member?.name || '', nom: qui, nombre: photosEnvoyees.length, depuis })) { /* l'animation le dit */ }
-    else toast(kind === 'video' ? `Vidéo envoyée à ${qui}` : (items[0]?.photos?.length || 0) > 1 ? `Photos envoyées à ${qui}` : `Photo envoyée à ${qui}`, 4000);
+    // Un SOS, un appel ou une question est à l'écran : rien par-dessus, le petit mot attend qu'il soit refermé (01/01).
+    const ouverte = session;
+    const direPlusTard = (mot, duree) => { if (autreChoseDessus()) setTimeout(() => { if (session === ouverte) direPlusTard(mot, duree); }, 500); else toast(mot, duree); };
+    if (attente) direPlusTard(texteAttenteVideo(attente, 'envoi'), 7000);
+    else if (depuis && !autreChoseDessus() && montrerEnvoi({ kind, image: apercu, texte: text, auteur: session?.member?.name || '', nom: qui, nombre: photosEnvoyees.length, depuis })) { /* l'animation le dit */ }
+    else direPlusTard(kind === 'video' ? `Vidéo envoyée à ${qui}` : (items[0]?.photos?.length || 0) > 1 ? `Photos envoyées à ${qui}` : `Photo envoyée à ${qui}`, 4000);
     pruneOld(kind, items[0].fid);
   } catch (err) {
     if (ici()) setBusy('');
@@ -4831,6 +4867,13 @@ $('form-post').addEventListener('submit', async (e) => {
     // Notée dans les envois en attente : elle partira de là. L'envoi commencé, lui, s'efface, sinon la même photo revenait
     // dans la fenêtre à la réouverture, comme si elle n'était pas partie (30/12).
     if (items.slice(sent).every((item) => item.id != null)) oublierCommence(commenceEnvoye);
+    else if (ici() && commenceEnvoye) {
+      // Téléphone plein : rien n'a pu être noté. La fenêtre reste ouverte avec ses photos, pour réessayer (01/01 ; avant,
+      // « L'envoi a échoué, réessayez », et la photo n'était plus là).
+      commenceEnvoye.fini = false;
+      commences[kind] = commenceEnvoye;
+      return;
+    }
     fermer();
   } finally {
     if (ici()) setBusy('');
@@ -5915,11 +5958,11 @@ $('face-nudge').addEventListener('click', async () => {
 const KEEP = { photo: 1000, video: 150 };
 const WEEK = 7 * 86_400_000;
 
-async function pruneOld(type, fid = session?.fid) {
-  // Famille changée pendant l'envoi : le ménage de l'une ne se fait pas avec les droits de l'autre.
-  if (!KEEP[type] || !amFamilyAdmin() || fid !== session.fid) return;
+async function pruneOld(type, de = session?.fid) {
+  // Autre famille ouverte depuis l'envoi : le ménage de la sienne attendra le prochain (01/01).
+  if (!KEEP[type] || de !== session?.fid || !amFamilyAdmin()) return;
   try {
-    const posts = collection(db, 'families', fid, 'posts');
+    const posts = collection(db, 'families', de, 'posts');
     const count = (await getCountFromServer(query(posts, where('type', '==', type)))).data().count;
     const excess = count - KEEP[type];
     if (excess <= 0) return;
@@ -5927,7 +5970,8 @@ async function pruneOld(type, fid = session?.fid) {
     for (const d of oldest.docs) {
       const post = { id: d.id, ...d.data() };
       if (!post.createdAt || Date.now() - toDate(post.createdAt).getTime() < WEEK) break;
-      await removePost(post, fid);
+      if (session?.fid !== de) return;
+      await removePost(post, de);
     }
   } catch (err) {
     console.warn('Nettoyage des anciens envois impossible', err);
@@ -14731,10 +14775,6 @@ function stopSession() {
   stopAgenda();
   stopNotifs();
   clearTimeout(sosRetardMinuterie);
-  // Photos et vidéos de cette famille : sur un réseau lent, elles restaient à l'écran dans la famille suivante (1/01).
-  for (const id of ['photos', 'videos']) { $(id).replaceChildren(); $(`${id}-empty`).hidden = true; }
-  dernieresPhotos = [];
-  dernieresVideos = [];
   session = null;
   sosRetardAvantFiche = null;
   sosRetardFen?.fermer();
@@ -15640,6 +15680,7 @@ async function entrerDansLAppli() {
     if (await telALEntree()) return;
     forgetInviteCode();
   }
+  mediasDeCetteFamille();
   applyFamily();
   watchFamily();
   abonnerMembres();
@@ -15696,6 +15737,7 @@ async function entrerDansLAppli() {
   }
   // Là où l'on en était (04/12) : la feuille d'envoi, le rappel ou le message commencés reviennent à l'écran.
   if (!parLien) reprendreEcran(messageRecent);
+  else if (!sharedPending && !envoyerPending) chargerCommences(); // mis de côté : là quand on rouvrira la fenêtre (01/01)
   if (sharedPending) { sharedPending = false; openShared(); }
   if (sepaOkPending) {
     sepaOkPending = false;
@@ -15727,7 +15769,11 @@ async function entrerDansLAppli() {
     abonnementPending = false;
     if (page) { ouvrirReglages('profil'); $('btn-abo-page').click(); } else ouvrirAbonnement();
   }
-  else if (envoyerPending) { envoyerPending = false; if (!sansAbonnement()) openAdd('photo'); }
+  else if (envoyerPending) {
+    envoyerPending = false;
+    // Une photo mise de côté avant de fermer Papote : relue d'abord, sinon la fenêtre s'ouvrait vide et l'effaçait (01/01).
+    if (!sansAbonnement()) chargerCommences().then(() => { if (session === ouverte) openAdd('photo'); });
+  }
   else if (voirPending) { const nom = voirPending; const post = postPending; voirPending = null; postPending = null; voirDesQuePossible(nom, 12, post); }
   else if (avisPending) { avisPending = false; ouvrirAvis(); }
   if (parLien) { sosRetardPret = session; sosRetardSuivre(); }

@@ -452,7 +452,7 @@ test('Deux familles : chaque vidéo reste dans la sienne, pendant l\'envoi, la p
   // Commencée pour Mamie Emma : pas chez Papi Jean, et toujours là au retour, même Papote rechargé entre-temps.
   await passer('Mamie Emma');
   await ouvrirEnvoi();
-  await p.setInputFiles('#in-video-gallery', fichier);
+  await p.setInputFiles('#in-video-gallery', await g.video({ secondes: 8 })); // pas encore prête au changement
   await p.waitForTimeout(600);
   await accueil();
   await passer('Papi Jean');
