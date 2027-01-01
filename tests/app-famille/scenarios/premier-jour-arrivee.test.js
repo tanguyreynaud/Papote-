@@ -194,3 +194,53 @@ test('famille en deuil, questions jamais ouvertes : elles ne s\'ouvrent pas', as
   await t.page.waitForTimeout(2000);
   assert.strictEqual(await intro(t).count(), 0);
 });
+
+// 4e passe (1er/01) : deux choses en même temps au retour sur l'appli.
+test('notification touchée le premier jour : elle passe d\'abord, les questions viennent au retour suivant ; déjà commencées, elles finissent avant', async () => {
+  const { t } = await questionsOuvertes('marie6@exemple.fr');
+  const toucher = (u) => t.page.evaluate((x) => window.papoteOuvrir(x), u);
+  await toucher('/?voir=photos');
+  await g.attendreVue(t, 'view-photos', 10_000);
+  assert.strictEqual(await intro(t).count(), 0);
+  await g.retourAccueil(t);
+  await g.revenirSurAppli(t);
+  await intro(t).waitFor();
+  await toucher('/?envoyer=photo');
+  await t.page.locator('#sheet-post').waitFor();
+  assert.strictEqual(await intro(t).count(), 0);
+  await t.page.goBack();
+  await t.page.locator('#sheet-post').waitFor({ state: 'hidden' });
+  await g.revenirSurAppli(t);
+  await intro(t).waitFor();
+  await g.introSuivant(t, 2);
+  await toucher('/?voir=photos');
+  await t.page.waitForTimeout(6500); // plus long que les 12 essais d'avant
+  assert.strictEqual(await intro(t).getAttribute('data-page'), 'son');
+  await g.introSuivant(t, 4);
+  await intro(t).locator('.intro-prev').click();
+  await g.attendreVue(t, 'view-photos', 5000);
+});
+
+test('ouverte sans réponse du serveur, laissée plus d\'une minute : les questions s\'ouvrent à ce retour', async () => {
+  const { t } = await questionsOuvertes('marie7@exemple.fr');
+  const base = /google\.firestore|Listen\/channel/;
+  await t.context.route(base, (r) => r.abort());
+  await t.page.reload();
+  await g.attendreVue(t, 'view-home', 40_000);
+  await t.page.waitForTimeout(1000);
+  assert.strictEqual(await intro(t).count(), 0);
+  await cache(t, true);
+  await t.page.evaluate(() => { const vraie = Date.now; Date.now = () => vraie() + 120_000; });
+  await t.context.unroute(base);
+  await cache(t, false);
+  await intro(t).waitFor({ timeout: 20_000 });
+  banc.tolerer(t, /ERR_FAILED|Could not reach|update time that is in the future/);
+});
+
+test('décès déclaré par un autre responsable pendant les questions : elles partent', async () => {
+  const { t, fid } = await questionsOuvertes('marie8@exemple.fr');
+  await g.introSuivant(t, 2);
+  const { abonnement } = await g.lire(`families/${fid}`);
+  await s.db.doc(`families/${fid}`).update({ fin: { etat: 'deces' }, abonnement: { ...abonnement, statut: 'resilie' } });
+  await intro(t).waitFor({ state: 'detached', timeout: 10_000 });
+});
