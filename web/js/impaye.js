@@ -34,7 +34,7 @@ export const estImpaye = (statut) => ['impaye', 'suspendu', 'past_due'].includes
 export function blocImpaye(o) {
   const suspendu = o.statut === 'suspendu';
   const jours = suspendu && o.suspenduLe ? Math.floor((Date.now() - o.suspenduLe) / 864e5) : null;
-  const titre = suspendu ? `Suspendue pour impayé${jours != null ? ` depuis ${jours} jour${jours > 1 ? 's' : ''}` : ''}` : 'Mensualité impayée';
+  const titre = suspendu ? `Suspendue pour impayé${jours != null ? (jours > 0 ? ` depuis ${jours} jour${jours > 1 ? 's' : ''}` : ' depuis aujourd\'hui') : ''}` : 'Mensualité impayée';
   let suite;
   if (!suspendu) {
     suite = o.graceJusqua ? `Tout marche jusqu'au ${jour(o.graceJusqua)}, puis la tablette se met en pause.`

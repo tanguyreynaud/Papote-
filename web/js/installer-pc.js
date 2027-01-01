@@ -164,3 +164,43 @@ export function creerInstallationPc(fenetre, { demander, relier, ouvrir: laisser
     commencer();
   };
 }
+
+// « Branchez la tablette » (Tanguy 31/12, étape 1 de Préparer l'envoi) : le même programme du PC, ouvert en cachette,
+// dit quelle tablette est branchée et quelle carte SIM est dedans (n° de série et ICCID, rien d'écrit). Toutes les 2 s
+// tant que la zone est affichée : on peut changer de tablette ou de carte, puis rebrancher. quandLue reçoit
+// { serie, iccid, carte, pin } ou { erreur } ('aucune', 'autoriser', 'plusieurs', 'adb', 'pc' : le PC ne répond pas).
+// Essais et galerie : window.__lecteurTablette remplace le programme (même rappel).
+export function lireTablette(zone, quandLue, { lancer = (lien) => { location.href = lien; } } = {}) {
+  if (typeof window.__lecteurTablette === 'function') return window.__lecteurTablette(zone, quandLue);
+  const liaison = nouvelleLiaison();
+  const cadre = document.createElement('iframe');
+  cadre.title = 'Lecture de la tablette branchée';
+  cadre.className = 'lecteur-tablette';
+  cadre.allow = 'local-network-access; loopback-network; local-network';
+  cadre.setAttribute('aria-hidden', 'true');
+  cadre.tabIndex = -1;
+  let ouverte = false;
+  let fin = false;
+  const ecouter = (e) => {
+    if (e.source !== cadre.contentWindow || e.origin !== liaison.origine || e.data?.papote !== 'installer') return;
+    if (e.data.etat === 'ouverte' && !ouverte) { ouverte = true; demander(); }
+    if (e.data.etat === 'lue') {
+      const d = e.data;
+      quandLue(d.erreur ? { erreur: String(d.erreur) } : { serie: String(d.serie || ''), iccid: String(d.iccid || ''), carte: d.carte === true, pin: d.pin === true });
+    }
+  };
+  const demander = () => { if (!fin && ouverte) cadre.contentWindow.postMessage({ papote: 'admin', lire: true }, liaison.origine); };
+  const arreter = () => { fin = true; clearInterval(tour); window.removeEventListener('message', ecouter); cadre.remove(); };
+  window.addEventListener('message', ecouter);
+  lancer(liaison.lien);
+  document.body.append(cadre);
+  let essais = 0;
+  const tour = setInterval(() => {
+    if (!zone.isConnected || !zone.closest('dialog[open]')) { arreter(); return; }
+    if (ouverte) { demander(); return; }
+    essais++;
+    cadre.src = liaison.page; // le programme met une ou deux secondes à démarrer
+    if (essais === Math.round(ATTENTE_AIDE / 2000)) quandLue({ erreur: 'pc' });
+  }, 2000);
+  return arreter;
+}
