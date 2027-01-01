@@ -55,7 +55,7 @@ const MORCEAUX = [
   ],
   [
     'videos-ecran.test.js', // 31/12 (une passe par écran)
-    'sos-fin.test.js', 'messages-preuve.test.js', 'autorisations.test.js', 'boite-noire.test.js', 'premier-contact.test.js', 'photos-2e-passe.test.js', 'photos-3e-passe.test.js', 'proches-attente.test.js', 'proches-retour.test.js',
+    'sos-fin.test.js', 'messages-preuve.test.js', 'autorisations.test.js', 'boite-noire.test.js', 'premier-contact.test.js', 'photos-2e-passe.test.js', 'photos-3e-passe.test.js', 'photos-4e-passe.test.js', 'proches-attente.test.js', 'proches-retour.test.js',
     'resiliation-responsables.test.js', 'resiliation.test.js',
     'photos-multiples.test.js', 'renvoi.test.js', 'reseau-parcours.test.js', 'boite-noire-touchers.test.js',
     'installer-navigateurs.test.js',
