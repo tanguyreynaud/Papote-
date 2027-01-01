@@ -9485,8 +9485,7 @@ async function envoyerInvitationVraiment(email) {
     // Abonnement arrêté pendant que l'onglet était ouvert (6e passe, 10/12) : le serveur dit pourquoi ; avant, on
     // lisait « Invitation prête » et le partage s'ouvrait pour une invitation qui ne mène plus à rien.
     if (code.endsWith('failed-precondition') && messageServeur(err)) throw new Rate('L\'invitation n\'est pas partie', messageServeur(err), { reessayer: false });
-    if (session?.fid !== fid) return false; // autre famille ouverte depuis : son lien n'est pas celui-là
-    $('invite-email').value = '';
+    if (session?.fid === fid) $('invite-email').value = ''; // autre famille ouverte depuis : le lien partagé reste celui de la première
     if (navigator.share) {
       navigator.share({
         title: 'Papote',
