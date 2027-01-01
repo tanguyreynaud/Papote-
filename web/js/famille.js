@@ -13166,6 +13166,8 @@ function watchFamily() {
   }, (err) => {
     // Retiré de la famille : la lecture est refusée, l'écoute des membres s'occupe de la sortie.
     if (err?.code === 'permission-denied') console.warn('Famille illisible', err);
+    // Copie locale effacée par une autre fenêtre (déconnexion, retrait d'une famille) : la base est fermée ici aussi.
+    else if (/shutting down|already been terminated/i.test(err?.message || '')) repartirSiCompteChange(true);
     else console.error('Famille illisible', err);
   });
 }
@@ -16553,8 +16555,28 @@ function entrerSiConnecteAilleurs(user) {
   }, 400);
 }
 
+// L'inverse : compte sorti (ou changé) dans une autre fenêtre du téléphone. Celle-ci gardait l'accueil d'avant, où plus
+// rien ne partait, sans un mot ; et « Vos informations » de Marc, finies ici, devenaient celles d'Anne (01/01). Elle
+// repart du compte d'aujourd'hui. Un appel en cours finit d'abord. baseFermee : même compte, mais plus rien ne se lit.
+let suiteCompte = null;
+function repartirSiCompteChange(baseFermee = false) {
+  if (suiteCompte) return;
+  const change = () => !!authUser?.uid && (baseFermee || auth.currentUser?.uid !== authUser.uid) && !surLaConnexion()
+    && !deconnexionEnCours && !suppressionEnCours && !window.PapoteNatif;
+  const voir = () => {
+    suiteCompte = null;
+    if (!change()) return;
+    if (currentCall || callStarting) { suiteCompte = setTimeout(voir, 2000); return; }
+    stopSession();
+    show('loading');
+    try { history.replaceState(null, '', location.pathname); } catch (e) { /* rien */ }
+    location.reload();
+  };
+  if (change()) suiteCompte = setTimeout(voir, 400);
+}
+
 start().finally(() => {
-  suivreConnexion(entrerSiConnecteAilleurs);
+  suivreConnexion((user) => { entrerSiConnecteAilleurs(user); repartirSiCompteChange(); });
   // Onglet laissé derrière pendant qu'on lisait l'e-mail : au retour dessus, on regarde aussi (un onglet caché est
   // parfois prévenu en retard par le téléphone).
   document.addEventListener('visibilitychange', () => { if (!document.hidden) entrerSiConnecteAilleurs(auth.currentUser); });
