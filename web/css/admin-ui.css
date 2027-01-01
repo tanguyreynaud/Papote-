@@ -2329,4 +2329,10 @@ html .admin-body .taches-auto button.ta-plus { width: 100%; min-height: 52px !im
   /* Au téléphone, le nom suffit : le résultat est dans la fenêtre, sauf un souci. */
   .ta-fait { display: none; }
   .ta-erreur .ta-fait { display: block; font-size: 16px; }
+  /* Nom sur deux lignes : le ✓, le résultat et l'interrupteur restent en face de la 1re ligne (balayage --mesures, 01/01).
+     Tout part du haut, à 20 px : un nom sur une ligne reste centré dans ses 64 px (20 + 22,5 + 20). */
+  .ta-liste li { align-items: flex-start; }
+  html .admin-body .ta-liste button.ta-nom { align-items: flex-start; padding: 20px 0 20px 16px; }
+  .ta-etat, .ta-erreur .ta-fait { margin-top: 20px; line-height: 22.5px; }
+  html .admin-body .ta-liste button.ta-inter { margin-top: 7px; }
 }
