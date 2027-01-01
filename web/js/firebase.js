@@ -126,9 +126,6 @@ if (typeof window !== 'undefined') {
 
 function ouvrirBase(database) {
   const id = database && database !== '(default)' ? database : undefined;
-  // La copie gardée n'a pas répondu au lancement d'avant (index.html) : cette fois l'appli s'ouvre sans elle. Ce qu'elle
-  // contient reste sur le téléphone et repartira au lancement suivant.
-  try { if (sessionStorage.getItem('papote.sans-memoire')) return initializeFirestore(app, {}, id); } catch (e) { /* stockage indisponible */ }
   try {
     // Cache local : l'app reste lisible si le réseau coupe. Partagé entre les fenêtres du même téléphone (vrai essai de
     // Tanguy, 10/12) : l'appli installée endormie en arrière-plan, Papote ouvert dans Chrome ; avec une copie réservée

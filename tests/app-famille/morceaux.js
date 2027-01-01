@@ -114,7 +114,6 @@ const MORCEAUX = [
     'notifs-historique.test.js',
     'suite-defilement.test.js',
     'lancement-sans-reseau.test.js', // 26/12 (ouverte sans internet, VPN allumé, ~2 min)
-    'chargement-sans-fin.test.js', // 01/01 (mémoire du téléphone ou script sans réponse, ~3 min)
     'premiere-visite.test.js',
     'arrivee-pause.test.js', // 30/12 (arrivée dans une famille en pause ; tablette sortie de la famille)
     'vieux-safari.test.js',
