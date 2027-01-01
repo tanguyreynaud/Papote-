@@ -131,6 +131,7 @@ const MORCEAUX = [
     'perdue-volee.test.js', 'admin-rentabilite.test.js', // 29/12 (tablette perdue ou volée, 200 €)
     'code-promo-gratuit.test.js', // 30/12 (code promo tout gratuit dans l'appli)
     'famille-profil-2e-passe.test.js', // 31/12 (la famille et l'abonnement, à deux en même temps)
+    'famille-profil-3e-passe.test.js', // 01/01 (deux familles : chaque question reste à la sienne)
     'admin-paiement-verifier.test.js', // 30/12 (paiement à vérifier avant l'envoi)
   ],
 ];

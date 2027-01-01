@@ -4389,3 +4389,13 @@ body.abo-arrete #videos-empty:not(.charge) > p:not(.vide-titre) { display: none;
   .dialog-sos .dialog-buttons.stack { display: grid; grid-auto-flow: row; grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .dialog-sos .dialog-buttons.stack > .primary { grid-column: 1 / -1; }
 }
+
+/* ---------- La famille, Mon profil, Abonnement, 3e passe du 01/01 ---------- */
+/* Texte du téléphone agrandi, écran ordinaire : « Ajouter » recouvrait le nom, et un prénom long se coupait en plein mot. */
+@media (min-width: 346px) {
+  #my-name-card > .setting-head, #numero-mamie { flex-wrap: wrap; }
+  #my-name-card > .setting-head > .rg-qui-tete { flex: 1 1 0; min-width: min-content; max-width: 100%; }
+  #numero-mamie > .member-name { flex: 1 1 0; min-width: min-content; max-width: 100%; }
+  #my-name-value, #numero-mamie .member-name * { overflow-wrap: break-word; }
+  #my-name-card > .setting-head > .setting-modify, #numero-mamie > .numero-mamie-btn { margin-left: auto; }
+}

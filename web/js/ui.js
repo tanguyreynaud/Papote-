@@ -530,6 +530,7 @@ export function dialog(message, buttons, extra = null) {
     if (document.getElementById('incoming')?.hidden === false) back.classList.add('sous-appel');
     (modale || document.body).append(back);
     ouvertes.push(demanderFermer);
+    back.fermer = demanderFermer;
     suivreFenetres(true);
     // Deux boutons côte à côte font la même largeur (Tanguy, 3/12). Si le mot le plus long ne tient pas dans une moitié
     // (« Annuler ma commande »), ils passent l'un sous l'autre, en pleine largeur : même taille aussi, le bouton
@@ -1250,6 +1251,12 @@ export function fermerFenetre() {
   if (!close) return false;
   close(false);
   return true;
+}
+
+/** Famille changée ou perdue : toutes les questions se ferment, sauf le SOS et une action déjà en route (elle se tient). */
+export function fermerQuestions() {
+  const toutes = [...document.querySelectorAll('.dialog-back:not(.closing)')];
+  for (const close of [...ouvertes].reverse()) if (!toutes.find((b) => b.fermer === close)?.querySelector('.dialog-sos, [aria-busy=true]')) close(false);
 }
 
 /** Retour arrière qui fermerait l'app : on demande d'abord. true = quitter. */
