@@ -197,6 +197,8 @@ main a:not([class]), footer a:not([class]), .rassure a { font-weight: 700; }
     document.getElementById('maintenant').textContent = refusee
       ? 'Votre banque ne l\'a pas accepté : la commande est annulée et rien ne vous a été prélevé. Vous pouvez recommander, par carte ou avec un autre compte.'
       : 'Vous pouvez commander à nouveau quand vous voulez.';
+    // « Commander à nouveau » ouvre une page de commande normale, sans « Votre commande est bien enregistrée » (01/01).
+    try { localStorage.removeItem('papote-paye'); } catch (_) {}
     document.querySelector('.dessin').hidden = true;
     document.getElementById('etapes').hidden = true;
     document.getElementById('recommander').hidden = false;
@@ -226,6 +228,15 @@ main a:not([class]), footer a:not([class]), .rassure a { font-weight: 700; }
     // (ou vers l'appli seule si elle ne l'est pas après les 8 essais).
     var bouton = document.getElementById('ouvrir-appli');
     var enAttente = true, ongletOuvert = null;
+    // Une demande que le réseau laisse sans réponse est abandonnée au bout de 15 s, puis refaite (01/01) : avant, le code et
+    // « Un instant… » pouvaient attendre plusieurs minutes.
+    function demander() {
+      var stop = window.AbortController ? new AbortController() : null;
+      var fin = setTimeout(function () { if (stop) stop.abort(); }, 15000);
+      return fetch(adresse, stop ? { signal: stop.signal } : {}).then(function (r) {
+        return r.ok ? r.json() : (r.status >= 500 ? Promise.reject(r.status) : null);
+      }).finally(function () { clearTimeout(fin); });
+    }
     function partir(url) {
       enAttente = false;
       if (url) bouton.href = url;
@@ -260,16 +271,14 @@ main a:not([class]), footer a:not([class]), .rassure a { font-weight: 700; }
       // Pas de famille préparée (ou pas encore après 30 s) : pas de cadre vide, le bouton ouvre l'appli seule.
       if (essai >= 8) { carte.hidden = true; partir(null); return; }
       setTimeout(function () {
-        fetch(adresse).then(function (r) { return r.ok ? r.json() : null; })
-          .then(function (n) { lienFamille(n, essai + 1); }, function () { lienFamille(null, essai + 1); });
+        demander().then(function (n) { lienFamille(n, essai + 1); }, function () { lienFamille(null, essai + 1); });
       }, 4000);
     }
     // Réseau qui flanche juste au retour de Stripe (4G faible, 3e passe du 10/12) : avant, un seul essai raté et la page
     // restait sans code, sans récapitulatif et sans connexion directe à l'appli. On redemande toutes les 4 s, 8 fois au
     // plus ; un « Paiement inconnu » (404, 400) n'est pas redemandé.
     function premier(essai) {
-      fetch(adresse)
-        .then(function (r) { return r.ok ? r.json() : (r.status >= 500 ? Promise.reject(r.status) : null); })
+      demander()
         .then(function (d) {
           if (!d) sansPreuve(true);
           if (!d || !d.code) { carte.hidden = true; partir(null); return; }
@@ -285,7 +294,12 @@ main a:not([class]), footer a:not([class]), .rassure a { font-weight: 700; }
           recap(d);
         })
         .catch(function () {
-          if (essai >= 8) { carte.hidden = true; partir(null); return; }
+          if (essai >= 8) {
+            carte.hidden = true; partir(null);
+            // Le réseau revient plus tard, page gardée ouverte : le code et le récapitulatif arrivent quand même.
+            window.addEventListener('online', function () { carte.hidden = false; enAttente = true; premier(0); }, { once: true });
+            return;
+          }
           setTimeout(function () { premier(essai + 1); }, 4000);
         });
     }

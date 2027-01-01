@@ -194,7 +194,7 @@ test('A2 quinquies. contrôle des doublons raté au paiement : refait dans l\'he
   };
   let id;
   try {
-    ({ abonnement: id } = await a.commanderEtPayer({ email: 'paul@exemple.fr' }));
+    ({ abonnement: id } = await a.commanderEtPayer({ email: 'paul@exemple.fr', proche: 'Papi' }));
     await s.calme();
   } finally {
     s.stripe.api.subscriptions.retrieve = retrieve;

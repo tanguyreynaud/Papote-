@@ -472,6 +472,48 @@ test('Page Merci avec un code promo qui rend tout gratuit : aucun prix annoncé'
   await ctx.close();
 });
 
+// Réseau ou Stripe coupé au mauvais moment (2e passe du paiement, 01/01).
+test('Payée mais « Merci » jamais arrivée : « Payer » retouché dit que la commande est enregistrée, rien à repayer', async () => {
+  const { ctx, page } = await ouvrir('commande.html', { commander: (r) => renvoi(r, `${srv.url}/commande.html?deja=1`) });
+  await remplir(page);
+  await payer(page);
+  await page.locator('#paye').waitFor();
+  assert.match(await page.locator('#paye').innerText(), /^Votre commande est bien enregistrée\./);
+  assert.ok(!(await visible(page, '#reprise')));
+  assert.strictEqual(await page.inputValue('#email'), '');
+  assert.strictEqual(await page.locator('#payer').getAttribute('aria-disabled'), 'true');
+  assert.doesNotMatch(page.url(), /deja/, 'page rechargée : une nouvelle commande ne sera pas effacée');
+  await page.waitForTimeout(500);
+  await capture(page, 'commande-deja');
+  await ctx.close();
+});
+
+test('Prélèvement refusé, « Commander à nouveau » : page de commande normale, sans « bien enregistrée »', async () => {
+  const { ctx, page } = await merciAvec({ etat: 'refusee', famille: null });
+  await page.locator('#recommander').click();
+  await page.waitForURL(/commande\.html/);
+  await page.waitForTimeout(500);
+  assert.ok(!(await visible(page, '#paye')));
+  await ctx.close();
+});
+
+test('Page Merci, serveur coupé un instant puis demande restée sans réponse : le code arrive quand même', async () => {
+  const { ctx, page, erreurs } = await ouvrir('merci.html', { commander: 'attend' });
+  let n = 0;
+  await page.route('**/codeCommande**', async (r) => {
+    n += 1;
+    if (n === 1) return r.fulfill({ status: 503, contentType: 'application/json', headers: CORS, body: '{}' });
+    if (n === 2) return undefined; // jamais de réponse
+    return r.fulfill({ contentType: 'application/json', headers: CORS, body: JSON.stringify({ ...RECUE, etat: 'payee', famille: 'https://app.mapapote.fr?code=WXYZ-2345' }) });
+  });
+  await page.goto(`${srv.url}/merci.html?session=cs_test_audit`);
+  await page.locator('#recap').waitFor({ timeout: 28000 });
+  assert.strictEqual(await page.locator('#code-valeur').innerText(), 'WXYZ-2345');
+  assert.strictEqual(n, 3);
+  assert.deepStrictEqual(erreurs.filter((e) => !/503/.test(String(e))), []);
+  await ctx.close();
+});
+
 test('S2. Renvoyé par le serveur avec ?trop=1 : le client lit pourquoi le paiement ne s\'ouvre pas', async () => {
   const { ctx, page, erreurs } = await ouvrir('commande.html', {
     commander: (r) => renvoi(r, `${srv.url}/commande.html?trop=1`),
@@ -1155,7 +1197,7 @@ test('Deux onglets sur la commande, payée dans l\'un : l\'autre repart à zéro
   await ctx.close();
 });
 
-test('Payée, puis Retour jusqu\'à la commande : pas de page à moitié remplie par le navigateur, « Votre commande est bien payée »', async () => {
+test('Payée, puis Retour jusqu\'à la commande : pas de page à moitié remplie par le navigateur, « Votre commande est bien enregistrée »', async () => {
   const { ctx, page } = await ouvrir('commande.html');
   await remplir(page);
   await payer(page);

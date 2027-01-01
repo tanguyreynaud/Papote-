@@ -87,5 +87,5 @@ test('toute page de paiement se ferme au bout de 30 minutes, même sans tablette
   const pages = [...s.stripe.etat.sessions.values()];
   assert.strictEqual(pages.length, stock.RESERVATIONS_MAX + 1);
   assert.strictEqual(pages.filter((p) => !p.params.metadata.reservation).length, 1, 'la dernière n\'a rien mis de côté');
-  for (const p of pages) assert.ok(p.params.expires_at * 1000 <= Date.now() + stock.DUREE_PAIEMENT_MS, 'fermée chez Stripe au bout de 30 minutes');
+  for (const p of pages) assert.ok(p.params.expires_at * 1000 <= Date.now() + stock.DUREE_PAIEMENT_MS + 60e3, 'fermée chez Stripe au bout de 30 minutes');
 });
