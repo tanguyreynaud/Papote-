@@ -1520,6 +1520,110 @@ test('« Autour de moi » : le refus s\'efface dès le code postal tapé ; la po
   await ctx.close();
 });
 
+// ---------- 3e passe, 01/01 ----------
+// Fausse carte Sendcloud : garde ses deux réponses (point choisi, carte fermée).
+const carteFausse = (page) => page.route(/embed\.sendcloud\.sc/, (r) => r.fulfill({ contentType: 'application/javascript', body: 'window.cartes = 0; window.sendcloud = { servicePoints: { open: (o, choisi, ferme) => { window.cartes += 1; window.fermerCarte = () => ferme(["Closed"]); window.choisirCarte = choisi; } } };' }));
+test('La page de paiement s\'ouvre : un toucher de plus ne change rien à la commande ; si elle ne vient pas, « Payer » revient', async () => {
+  const { ctx, page, appels } = await ouvrir('commande.html', { commander: 'attend' });
+  await remplir(page);
+  const avant = await page.evaluate(() => JSON.parse(localStorage.getItem('papote-commande')).relais.id);
+  await payer(page);
+  await page.waitForFunction(() => document.getElementById('payer').classList.contains('attend'));
+  await page.evaluate(() => document.querySelectorAll('#points .point')[1].scrollIntoView({ block: 'center', behavior: 'instant' }));
+  const b = await page.locator('#points .point').nth(1).boundingBox();
+  await page.touchscreen.tap(b.x + 40, b.y + b.height / 2);
+  assert.strictEqual(await page.evaluate(() => JSON.parse(localStorage.getItem('papote-commande')).relais.id), avant);
+  await page.clock.runFor(31000);
+  assert.ok(!(await visible(page, '#vers-paiement')), 'écran d\'attente sans fin');
+  assert.match(await page.locator('#manque').innerText(), /La page de paiement ne s'ouvre pas\./);
+  await page.locator('#payer').tap();
+  await attends(200);
+  assert.strictEqual(appels.length, 2);
+  await ctx.close();
+});
+test('Réseau lent, téléphone : la réponse de la 4G ne fait plus sauter la page de celui qui est déjà plus bas', async () => {
+  const { ctx, page } = await ouvrir('commande.html');
+  await page.route('**/couverture?**', async (r) => { await attends(1800); await r.fulfill(json({ part: 1, eligible: true })); });
+  await page.fill('#adresse', 'lyon');
+  await page.locator('#suggestions .point').first().tap();
+  await pointsLa(page);
+  await page.locator('#points .point').nth(1).tap();
+  await attends(900);
+  const avant = await page.evaluate(() => scrollY);
+  assert.ok(avant > 100);
+  await page.waitForFunction(() => document.querySelector('#verdict.oui'));
+  await attends(900);
+  const apres = await page.evaluate(() => scrollY);
+  assert.ok(Math.abs(apres - avant) < 80, `page remontée de ${avant} à ${apres}`);
+  await ctx.close();
+});
+test('« Autour de moi » lent : le code postal tapé entre-temps n\'est pas remplacé par la position', async () => {
+  const { ctx, page } = await ouvrir('commande.html');
+  await page.route(/geocodage\/reverse/, (r) => r.fulfill(json({ features: [{ properties: { postcode: '75015' } }] })));
+  await page.evaluate(() => { navigator.geolocation.getCurrentPosition = (oui) => { window.position = () => oui({ coords: { latitude: 48.84, longitude: 2.3 } }); }; });
+  await page.click('#autour');
+  await page.fill('#cp', '69001');
+  await pointsLa(page);
+  const positions = [];
+  page.on('request', (r) => { if (/latitude=48/.test(r.url())) positions.push(r.url()); });
+  await page.evaluate(() => window.position());
+  await attends(400);
+  assert.strictEqual(await page.inputValue('#cp'), '69001');
+  assert.strictEqual(positions.length, 0);
+  assert.match(await page.locator('#autour').innerText(), /Autour de moi/);
+  await ctx.close();
+});
+test('Points relais en panne : la carte ne s\'ouvre pas sur celui qui écrit ailleurs ; fermée, il reste toujours un bouton', async () => {
+  const { ctx, page } = await ouvrir('commande.html');
+  await carteFausse(page);
+  await page.route(/servicepoints\.sendcloud\.sc/, (r) => r.abort());
+  await page.fill('#cp', '69001');
+  await page.click('#email');
+  for (let i = 0; i < 4; i++) { await page.clock.runFor(1000); await attends(150); }
+  assert.ok(!(await page.evaluate(() => window.cartes)), 'carte ouverte pendant la frappe');
+  assert.ok(await visible(page, '#voir-carte'));
+  assert.ok(await visible(page, '#reessayer-relais'));
+  // Sans rien faire d'autre : la carte s'ouvre ; fermée sans choisir, l'étape 2 n'est pas vide.
+  await page.fill('#cp', '');
+  await page.fill('#cp', '69002');
+  for (let i = 0; i < 4; i++) { await page.clock.runFor(1000); await attends(150); }
+  assert.strictEqual(await page.evaluate(() => window.cartes), 1);
+  await page.evaluate(() => window.fermerCarte());
+  assert.ok(await visible(page, '#voir-carte'), 'plus rien à toucher');
+  await ctx.close();
+});
+test('Étape 2 : 75000 cherche dans Paris ; Entrée sur un code incomplet n\'ouvre pas de champ « Ville »', async () => {
+  const { ctx, page } = await ouvrir('commande.html');
+  const adresses = [];
+  await page.route(/servicepoints\.sendcloud\.sc/, (r) => { adresses.push(new URL(r.request().url()).searchParams.get('address')); return r.fallback(); });
+  await page.fill('#cp', '690');
+  await page.press('#cp', 'Enter');
+  await attends(300);
+  assert.ok(!(await visible(page, '#ville-libre')));
+  assert.deepStrictEqual(adresses, []);
+  await page.fill('#cp', '75000');
+  await pointsLa(page);
+  assert.match(adresses[0], /^75001/);
+  await ctx.close();
+});
+test('Ville de deux lettres (Eu) : trouvée par son nom ; box choisie pendant une recherche en panne : aucun message', async () => {
+  const { ctx, page } = await ouvrir('commande.html');
+  await page.route(/geo\.api\.gouv\.fr/, (r) => r.fulfill(json([['Saint-Eugène', '02694'], ['Eu', '76255']].map(([nom, code]) => ({ nom, code, codesPostaux: ['76260'], centre: { coordinates: [1.4, 50] }, departement: { code: '76', nom: 'Seine-Maritime' } })))));
+  await page.fill('#adresse', 'eu');
+  await page.locator('#suggestions .point').first().waitFor();
+  assert.strictEqual(await page.locator('#suggestions .point').count(), 1);
+  await page.route(/geo\.api\.gouv\.fr|data\.geopf\.fr/, async (r) => { await attends(500); return r.abort(); });
+  await page.fill('#adresse', 'privas');
+  await attends(350);
+  await page.locator('#formules .opt').nth(1).tap();
+  await attends(1500);
+  assert.ok(!(await visible(page, '#verdict')));
+  await page.unroute(/geo\.api\.gouv\.fr|data\.geopf\.fr/);
+  await page.locator('#formules .opt').first().tap(); // de nouveau la carte SIM : la liste de la ville tapée revient
+  await page.locator('#suggestions .point').first().waitFor();
+  await ctx.close();
+});
+
 // Tanguy, 31/12 : aucun petit texte d'explication dans le formulaire. Deux avaient été retirés le matin, d'autres oubliés.
 test('Petits textes : aucun dans le formulaire, sauf celui de la pièce d\'identité', () => {
   const html = require('node:fs').readFileSync(require('node:path').join(__dirname, '../../vitrine/commande.html'), 'utf8');
