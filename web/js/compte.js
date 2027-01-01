@@ -196,16 +196,36 @@ async function marqueBillet(user = auth.currentUser) {
   } catch (e) { return null; }
 }
 
+// Code du lien de connexion qui vient de servir, gardé jusqu'à la réponse du serveur (réseau coupé : à la prochaine ouverture).
+const CODE_LIEN_KEY = 'papote.codeLien';
+let codeLien = null;
+function garderCodeLien(lien) {
+  try { codeLien = new URL(lien).searchParams.get('oobCode'); } catch (e) { codeLien = null; }
+  try { if (codeLien) localStorage.setItem(CODE_LIEN_KEY, codeLien); else localStorage.removeItem(CODE_LIEN_KEY); } catch (e) { /* gardé en mémoire */ }
+}
+function codeLienGarde() {
+  if (codeLien) return codeLien;
+  try { return localStorage.getItem(CODE_LIEN_KEY) || null; } catch (e) { return null; }
+}
+function oublierCodeLien() {
+  codeLien = null;
+  try { localStorage.removeItem(CODE_LIEN_KEY); } catch (e) { /* rien */ }
+}
+
 /**
- * Compte ouvert par le billet, qui vient d'entrer par un lien d'e-mail ou par Google : sa boîte est prouvée. Le
- * serveur (boiteProuvee) retire la marque, ferme les connexions d'avant et rend une connexion neuve pour celle-ci.
+ * Compte ouvert par le billet, qui vient d'entrer par un lien d'e-mail ou par Google. Le serveur (boiteProuvee) vérifie
+ * la preuve (le code du lien reçu, ou un compte Google de la même adresse), retire la marque, ferme les connexions
+ * d'avant et rend une connexion neuve pour celle-ci.
  * Rien à faire dans tous les autres cas (aucun appel au serveur). Un échec ne bloque jamais l'entrée.
  */
 export async function prouverBoite() {
   const r = await marqueBillet();
-  if (!r || r.signInProvider === 'custom') return;
+  if (!r) { if (isRealAccount(auth.currentUser) && navigator.onLine !== false) oublierCodeLien(); return; }
+  const code = codeLienGarde();
+  if (r.signInProvider === 'custom' || (r.signInProvider === 'password' && !code)) return;
   try {
-    const { data } = await httpsCallable(getFunctions(getApp(), 'europe-west1'), 'boiteProuvee')({});
+    const { data } = await httpsCallable(getFunctions(getApp(), 'europe-west1'), 'boiteProuvee')(code ? { code } : {});
+    oublierCodeLien();
     if (data && data.jeton) await signInWithCustomToken(auth, data.jeton);
   } catch (err) {
     console.warn('Boîte prouvée', err);
@@ -236,6 +256,7 @@ export async function completeEmailLink(emailTyped, lien = location.href) {
     }
   }
   if (!result) result = (await signInWithEmailLink(auth, email, href)).user;
+  garderCodeLien(href);
   // Connecté : l'attente de 60 s avant un nouveau lien (famille.js, papote.lienEnvoye) est levée, pour une reconnexion.
   try { localStorage.removeItem(EMAIL_KEY); localStorage.removeItem(`${EMAIL_KEY}.code`); localStorage.removeItem('papote.lienEnvoye'); } catch (e) { /* rien */ }
   if (href === location.href) history.replaceState(null, '', location.pathname);

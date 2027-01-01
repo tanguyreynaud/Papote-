@@ -56,6 +56,32 @@ test('page « Merci » : le bouton ouvre l\'appli déjà connectée, dans la fam
   assert.strictEqual(await autre.page.inputValue('#login-email'), email, 'adresse de la commande déjà remplie');
 });
 
+// Passe sécurité du 01/01 : payer ne prouve pas la boîte e-mail, et le lien reçu par e-mail seul la prouve (functions/
+// connexion.js, boiteProuvee). L'appli doit donc donner au serveur le code de ce lien.
+test('entrée par la page « Merci », puis lien de l\'e-mail sur un autre téléphone : boîte prouvée, même sans réseau au premier essai', async () => {
+  const email = 'lise.lien@exemple.fr';
+  const { session } = await acteurs.commanderEtPayer({ email, nom: 'Lise Lien', proche: 'Mamie Emma' });
+  await s.calme();
+  const lise = await banc.telephone('Lise');
+  await lise.page.goto(ici((await s.requete('codeCommande', { query: { session } })).json.famille));
+  await g.attendreVue(lise, 'view-moi', 30_000);
+  const compte = () => banc.admin.auth().getUserByEmail(email);
+  assert.strictEqual((await compte()).customClaims.billet, true);
+  await g.remplirMoi(lise, { prenom: 'Lise' });
+  await g.attendreVue(lise, 'view-home', 30_000);
+  const autre = await banc.telephone('Lise, tablette');
+  let coupe = true;
+  await autre.page.route(/boiteProuvee/, (r) => (coupe ? r.abort() : r.fallback()));
+  await g.toucherLeLien(autre.page, g.adresseDuLienMail((await g.codesEmail(email))[0]));
+  await g.attendreVue(autre, 'view-home', 30_000);
+  assert.strictEqual((await compte()).customClaims.billet, true, 'le serveur n\'a pas répondu');
+  coupe = false;
+  await autre.page.reload();
+  await g.attendreVue(autre, 'view-home', 30_000);
+  assert.ok(!(await compte()).customClaims.billet, 'boîte prouvée à l\'ouverture suivante');
+  assert.strictEqual(await autre.page.evaluate(() => localStorage.getItem('papote.codeLien')), null);
+});
+
 test('e-mail « Commande confirmée » : son bouton connecte directement, sans page de connexion ni deuxième e-mail', async () => {
   const email = 'paul.payeur@exemple.fr';
   // Nom du proche donné sur le site (« Comment l'appelez-vous ? », 09/12) : l'appli ne le redemande pas.
