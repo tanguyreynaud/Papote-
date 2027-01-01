@@ -2548,7 +2548,9 @@ function openVideo(post) { openViewer(post); }
     const sens = dx < 0 ? 1 : -1;
     const assez = e.type === 'pointerup' && Math.abs(dx) > Math.min(90, boite.clientWidth / 4);
     if (assez && viewerListe[viewerRang() + sens]) { aller(sens, dx); return; }
-    if (assez && !enCours) {
+    // La suite de la liste est encore en route (réseau lent ou coupé) : ce n'est pas le bout, la photo revient (01/01).
+    const suite = sens > 0 && $(viewerPost?.type === 'video' ? 'videos-more' : 'photos-more').classList.contains('attend');
+    if (assez && !enCours && !suite) {
       // Plus rien de ce côté : la page finit de partir, puis la visionneuse se ferme (comme « Fermer »).
       enCours = true;
       const calme = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -4713,6 +4715,8 @@ async function addPhotoFiles(all) {
   }
   if (ici()) { photosAPreparer = b.aPreparer; syncAddSheet(); return; }
   // Prêtes fenêtre fermée : gardées sur le téléphone, pour la réouverture même après une fermeture de l'appli.
+  if (illisibles && session) toast(`${illisibles > 1 ? `${illisibles} photos ne s'ouvrent` : 'Une photo ne s\'ouvre'} pas. ${b.photos.length ? 'Les autres sont gardées.' : 'Choisissez-en une autre.'}`, 7000); // (01/01 : rien n'était dit)
+  if (!aDuContenu(b)) { oublierCommence(b); return; }
   b.le = Date.now();
   ecrireCommence(b, true);
 }
@@ -4862,7 +4866,9 @@ async function openShared() {
     const photos = files.filter((f) => f.type.startsWith('image/'));
     if (!video && !photos.length) return;
     openPage(video ? 'videos' : 'photos');
+    if (video) oublierCommence(commences.video); // une seule vidéo par envoi : celle qu'on partage remplace l'autre
     openAdd(video ? 'video' : 'photo');
+    if ($('sheet-post').hidden) return; // en pause : sa fenêtre le dit
     compterLegende();
     if (video) await addVideoFile(video);
     else await addPhotoFiles(photos);
@@ -4884,9 +4890,16 @@ function textesGarder(kind, garder = true) {
 function garderChoisi() { return tabletteEnRoute() || document.querySelector('input[name="garder"]:checked')?.value !== 'non'; }
 document.querySelectorAll('input[name="garder"]').forEach((i) => i.addEventListener('change', () => garderBrouillonEnvoi(false)));
 
-$('form-post').addEventListener('submit', async (e) => {
+// Le bouton n'attend que l'envoi de SA fenêtre (01/01) : refermée pendant « Envoi… » puis rouverte pour une autre photo,
+// « Envoyer » tournait sans rien envoyer jusqu'à la fin du premier (retour.js gardait le bouton occupé).
+let feuilleQuiEnvoie = null;
+$('form-post').addEventListener('submit', (e) => {
   e.preventDefault();
-  if ($('form-post').classList.contains('busy')) return; // envoi déjà en cours
+  if (feuilleQuiEnvoie === feuilleNo || $('form-post').classList.contains('busy')) return; // envoi déjà en cours
+  const feuille = feuilleQuiEnvoie = feuilleNo;
+  sansAttendre($('btn-send'), envoyerFeuille().finally(() => { if (feuilleQuiEnvoie === feuille) feuilleQuiEnvoie = null; }));
+});
+async function envoyerFeuille() {
   const text = $('post-text').value.trim();
   // « Juste pour dire bonjour » : garder: false voyage avec l'auteur jusqu'au document de l'envoi.
   const kind = addMode;
@@ -4987,7 +5000,7 @@ $('form-post').addEventListener('submit', async (e) => {
   } finally {
     if (ici()) setBusy('');
   }
-});
+}
 
 // ---------- Envois commencés : gardés sur le téléphone ----------
 // Photos choisies, vidéo préparée, légende : un envoi commencé par sorte (photo, vidéo), gardé 24 h depuis la dernière
@@ -5194,10 +5207,12 @@ function noterOrigine(item) {
   if (!item.pour && item.fid === session?.fid) item.pour = session.family?.name || '';
 }
 function sendItem(item) {
+  const feuille = envoiDeFeuille; // deux envois en route : chacun n'avance que dans sa fenêtre (01/01)
+  const avance = item.silencieux ? null : (quoi, part) => avancementEnvoi(quoi, part, feuille);
   if (item.kind === 'message') return addPost(item.fid, { type: 'message', text: item.text, ...item.author, id: item.pid });
-  if (item.kind === 'video') return sendVideo(item.video, item.text, item.author, item.silencieux, item.pid, item.fid);
+  if (item.kind === 'video') return sendVideo(item.video, item.text, item.author, avance, item.pid, item.fid);
   if (!item.photos) item.photos = [item.photo]; // envois en attente d'une ancienne version
-  return sendPhotos(item);
+  return sendPhotos(item, avance);
 }
 
 // Tout envoi est noté sur le téléphone (papote-envois) AVANT de partir, et n'en est retiré qu'une fois arrivé
@@ -5667,10 +5682,10 @@ async function upload(fid, blob, ext, avancement, st = storage, longtemps = fals
 }
 
 // Avancement de l'envoi (bouton + barre) : « Photo 1 sur 2 · 40 % », « Vidéo · 70 % ».
-function avancementEnvoi(quoi, part) {
+function avancementEnvoi(quoi, part, feuille) {
   if (part > 0) dernierProgres = Date.now(); // le transfert avance : le serveur n'est pas « muet » (voir serveurMuet)
   envoiAvance(quoi, part); // appli Android : barre dans le volet du téléphone, même feuille fermée
-  if (envoiDeFeuille !== feuilleNo || $('sheet-post').hidden) return; // feuille fermée : l'envoi continue sans elle
+  if (feuille !== feuilleNo || $('sheet-post').hidden) return; // feuille fermée : l'envoi continue sans elle
   const pct = Math.round(Math.min(1, Math.max(0, part)) * 100);
   setBusy(`${quoi} · ${pct} %`);
   $('send-progress').hidden = false;
@@ -5728,7 +5743,7 @@ async function addStoragePost(fid, data, pid) {
 // parties sont retirées de l'envoi, pour ne jamais en envoyer une deux fois.
 // Refus net de Storage (pas une coupure) : seul cas où un envoi de plusieurs photos part en plusieurs morceaux.
 const STORAGE_REFUSE = ['storage/unauthorized', 'storage/unauthenticated', 'storage/quota-exceeded', 'storage/project-not-found', 'storage/bucket-not-found', 'storage/invalid-default-bucket'];
-async function sendPhotos(item) {
+async function sendPhotos(item, avance) {
   const { photos, text, author, fid } = item;
   // storageCoupe : Storage mis de côté pour un réseau qui hésite ; plusieurs photos l'attendent quand même (voir plus bas).
   // Sans Storage du tout (refus plus tôt dans la session, ou pas ouvert au lancement) : on le rouvre et on réessaie,
@@ -5742,7 +5757,7 @@ async function sendPhotos(item) {
     while (photos.length) {
       // La première porte la légende et l'identifiant de l'envoi ; les suivantes (repli sans Storage) ont le leur.
       const premiere = !item.legendeEnvoyee;
-      await sendPhoto(fid, photos[0], premiere ? text : '', author, item.silencieux, premiere ? item.pid : null);
+      await sendPhoto(fid, photos[0], premiere ? text : '', author, avance, premiere ? item.pid : null);
       photos.shift();
       item.legendeEnvoyee = true;
     }
@@ -5754,7 +5769,7 @@ async function sendPhotos(item) {
     for (const photo of photos.slice(uploaded.length)) {
       const n = uploaded.length + 1;
       const file = await upload(fid, await (await fetch(photo.full)).blob(), 'jpg',
-        item.silencieux ? null : (part) => avancementEnvoi(`Photo ${n} sur ${total}`, part), st, true);
+        avance && ((part) => avance(`Photo ${n} sur ${total}`, part)), st, true);
       const leger = await uploadLeger(fid, photo, st);
       uploaded.push({ imageUrl: file.url, storagePath: file.path, thumb: photo.small || photo.thumb, ...leger });
     }
@@ -5787,7 +5802,7 @@ async function sendPhotos(item) {
     item.uploaded = [];
     storageSansReponse(err);
     item.parLaBase = true; // cet envoi-ci finit par la base, une photo à la fois
-    return sendPhotos(item);
+    return sendPhotos(item, avance);
   }
   await addStoragePost(fid, {
     type: 'photo', text, thumb: photos[0].thumb, imageUrl: uploaded[0].imageUrl,
@@ -5796,10 +5811,10 @@ async function sendPhotos(item) {
   }, item.pid);
 }
 
-async function sendPhoto(fid, photo, text, author, silencieux, pid) {
+async function sendPhoto(fid, photo, text, author, avance, pid) {
   if (storage) {
     try {
-      const file = await upload(fid, await (await fetch(photo.full)).blob(), 'jpg', silencieux ? null : (part) => avancementEnvoi('Photo', part));
+      const file = await upload(fid, await (await fetch(photo.full)).blob(), 'jpg', avance && ((part) => avance('Photo', part)));
       const leger = await uploadLeger(fid, photo);
       await addStoragePost(fid, { type: 'photo', text, thumb: photo.thumb, imageUrl: file.url, storagePath: file.path, ...leger, ...author }, pid);
       return;
@@ -5823,7 +5838,7 @@ function toBase64(blob) {
   });
 }
 
-async function sendVideo(video, text, author, silencieux, pid, fid) {
+async function sendVideo(video, text, author, avance, pid, fid) {
   const ext = video.mime.includes('mp4') ? 'mp4' : 'webm';
   // Trop lourde pour passer par la base (plus de 50 s environ) : elle ne peut partir que par Storage.
   const lourde = video.blob.size * 4 / 3 > MAX_VIDEO_CHUNKS * VIDEO_CHUNK;
@@ -5832,7 +5847,7 @@ async function sendVideo(video, text, author, silencieux, pid, fid) {
   const st = storage || (lourde ? storageCoupe : null);
   if (st) {
     try {
-      const file = await upload(fid, new Blob([video.blob], { type: video.mime }), ext, silencieux ? null : (part) => avancementEnvoi('Vidéo', part), st);
+      const file = await upload(fid, new Blob([video.blob], { type: video.mime }), ext, avance && ((part) => avance('Vidéo', part)), st);
       await addStoragePost(fid, {
         type: 'video', text, thumb: video.thumb, videoUrl: file.url, storagePath: file.path,
         mime: video.mime, duration: video.duration, ...author,
@@ -16240,7 +16255,12 @@ async function entrerDansLAppli() {
   // Là où l'on en était (04/12) : la feuille d'envoi, le rappel ou le message commencés reviennent à l'écran.
   if (!parLien) reprendreEcran(messageRecent);
   else if (!sharedPending && !envoyerPending) chargerCommences(); // mis de côté : là quand on rouvrira la fenêtre (01/01)
-  if (sharedPending) { sharedPending = false; openShared(); }
+  if (sharedPending) {
+    sharedPending = false;
+    // Une photo mise de côté avant : relue d'abord, comme ci-dessous ; la partagée s'y ajoute au lieu de l'effacer (01/01).
+    if (sansAbonnement()) openShared();
+    else chargerCommences().then(() => { if (session === ouverte) openShared(); });
+  }
   if (sepaOkPending) {
     sepaOkPending = false;
     try { history.replaceState(history.state, '', location.pathname); } catch (e) { /* rien */ }
