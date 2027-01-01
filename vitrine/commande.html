@@ -1003,10 +1003,7 @@ body .ps-bouton { bottom: 6.5rem; }
     retenir(); // page rechargée pendant la vérification : elle reprend
     // Les points relais se cherchent tout de suite, en même temps que la 4G (Tanguy, 2/11) : on ne les attend
     // plus l'un après l'autre. S'ils sont inutiles (4G trop faible), la liste est retirée au verdict.
-    if (!relais && c) {
-      poserCp(p.postcode || '');
-      chercher({ latitude: c[1], longitude: c[0] });
-    }
+    relaisAutour(c, p.postcode);
     fetch(COUVERTURE + (commune ? '?insee=' + encodeURIComponent(communeDe(p.citycode)) : '?lat=' + c[1] + '&lon=' + c[0]), { signal: limite(20000) })
       .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
       .then(function (d) {
@@ -1065,6 +1062,13 @@ body .ps-bouton { bottom: 6.5rem; }
   }
   function choisirFormule(box) {
     CHOIX.box = box;
+    // L'adresse de la page suit le choix. Avant (01/01), celle de l'accueil (« ?formule=wifi ») revenait au Retour depuis le
+    // paiement ou au rechargement : la mauvaise offre, avec « Payer » allumé.
+    try {
+      var u = new URLSearchParams(location.search);
+      u.set('formule', box ? 'wifi' : 'sim');
+      history.replaceState(history.state, '', location.pathname + '?' + u.toString());
+    } catch (_) {}
     if (box) { oublierVerification(); tapeLe += 1; suggestions.hidden = true; } // une recherche en route n'affiche plus rien
     montrerFormule();
     if (box && villeProche) demanderRue(null);
@@ -1073,9 +1077,9 @@ body .ps-bouton { bottom: 6.5rem; }
       // La 4G ne passait pas : les points relais avaient été retirés, ils reviennent autour de la même ville.
       // Page rechargée entre-temps : la ville gardée avec la commande.
       var c = (derniereAdresse && derniereAdresse.geometry && derniereAdresse.geometry.coordinates) || (proche && [proche.lon, proche.lat]);
-      if (c && !relais) chercher({ latitude: c[1], longitude: c[0] });
+      relaisAutour(c, derniereAdresse ? derniereAdresse.properties.postcode : proche && proche.cp);
     } else if (derniereAdresse && (!champAdresse.value || champAdresse.value === derniereAdresse.properties.label)) choisirAdresse(derniereAdresse, true);
-    else if (proche) montrerVerdict();
+    else if (proche) { champAdresse.value = proche.adresse; montrerVerdict(); } // page rechargée entre-temps : la box avait vidé le champ
     else {
       verdict.hidden = true;
       if (champAdresse.value.trim()) champAdresse.dispatchEvent(new Event('input')); // ville tapée sans être choisie : sa liste revient
@@ -1128,6 +1132,7 @@ body .ps-bouton { bottom: 6.5rem; }
       sousPage.textContent = sousCommande;
       try { history.replaceState(null, '', 'commande.html'); } catch (_) {}
       // Le nom du proche, caché pendant la vérification, est la prochaine chose à remplir (3e passe, 10/12).
+      if (!derniere) relaisARefaire(villeRelaisGardee); // ville déjà gardée : ses points relais n'étaient pas cherchés ici
       var nomVide = !document.getElementById('proche-nom').value.trim();
       if (nomVide) viser(document.getElementById('proche-nom'));
       else document.getElementById('etape-relais').scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -1401,7 +1406,8 @@ body .ps-bouton { bottom: 6.5rem; }
       payer.classList.add('attend');
       document.getElementById('vers-paiement').hidden = false;
       // Réseau qui ne répond plus : avant (01/01), cet écran restait sans fin. Toucher encore « Payer » rouvre la même page.
-      minuteriePaiement = setTimeout(function () { finAttente(); alerteBarre('La page de paiement ne s\'ouvre pas.', 'Vérifiez votre connexion, puis réessayez.'); }, 30000);
+      // La demande en cours est arrêtée : sa réponse en retard ouvrait le paiement de la commande d'avant une correction.
+      minuteriePaiement = setTimeout(function () { window.stop(); finAttente(); alerteBarre('La page de paiement ne s\'ouvre pas.', 'Vérifiez votre connexion, puis réessayez.'); }, 30000);
       try { sessionStorage.setItem('papote-paiement', String(Date.now())); } catch (_) {}
       paiementOuvertLe = Date.now();
       retenir();
@@ -1478,6 +1484,19 @@ body .ps-bouton { bottom: 6.5rem; }
   }
   // France : villes du code postal (geo.api.gouv.fr). Une seule : choisie d'office et recherche lancée ;
   // plusieurs : la personne choisit. Belgique, Luxembourg ou service indisponible : ville facultative à taper.
+  // cpClient : code postal tapé par la personne, ou « Autour de moi ». Il compte plus que la ville du proche : avant (01/01),
+  // la 4G relancée, la rue choisie ou l'offre changée remettaient celui du proche à la place.
+  var cpClient = false;
+  function relaisAutour(c, code) {
+    if (relais) return;
+    if (cpClient && (derniere || /^\d{5}$/.test(cp.value))) {
+      if (!derniere) relaisARefaire(villeChoisie() || villeRelaisGardee);
+      return;
+    }
+    if (!c) return;
+    poserCp(code || '');
+    chercher({ latitude: c[1], longitude: c[0] });
+  }
   var villesDe = '', villesEnRoute = Promise.resolve();
   // Code postal rempli par la page (ville du proche, « Autour de moi ») : les points sont cherchés par la position, le choix
   // de ville d'un code tapé avant n'a plus lieu d'être.
@@ -1704,10 +1723,13 @@ body .ps-bouton { bottom: 6.5rem; }
       villeChamp.hidden = true;
       villeLibre.hidden = true;
       villesDe = '';
+      cpClient = false;
       // Code effacé pendant que ses villes arrivaient : les lignes d'attente ne restent pas.
       if (!derniere && !attente.hidden) { attente.hidden = true; liste.hidden = true; montrerChoisi(); }
       return;
     }
+    cpClient = true;
+    villeRelaisGardee = '';
     retenir();
     document.getElementById('erreur-position').hidden = true;
     var code = cp.value.trim();
@@ -1767,6 +1789,7 @@ body .ps-bouton { bottom: 6.5rem; }
       fin(true);
       if (cp.value !== cpAvant || relais !== relaisAvant) return; // code tapé ou point choisi entre-temps : il compte (01/01)
       pays.value = 'fr';
+      cpClient = true;
       attente.hidden = false;
       chercher(pos.coords);
       var tape = cp.value;
@@ -1791,7 +1814,7 @@ body .ps-bouton { bottom: 6.5rem; }
   function retenir() {
     try {
       localStorage.setItem(CLE, JSON.stringify({
-        t: Date.now(), p: paiementOuvertLe || undefined, box: CHOIX.box, proche: proche, verifiee: verifiee || undefined, ville: villeProche, cp: cp.value, villeRelais: villeChoisie(), pays: pays.value,
+        t: Date.now(), p: paiementOuvertLe || undefined, box: CHOIX.box, proche: proche, verifiee: verifiee || undefined, ville: villeProche, cp: cp.value, cpClient: cpClient || undefined, villeRelais: villeChoisie(), pays: pays.value,
         relais: relais, nom: destinataire.value, email: champEmail.value, accord: accord.checked, nomProche: champNomProche.value
       }));
     } catch (_) {}
@@ -1809,13 +1832,13 @@ body .ps-bouton { bottom: 6.5rem; }
     if (perime) { try { localStorage.removeItem(CLE); } catch (_) {} viderRestes(); return; }
     paiementOuvertLe = d.p || 0;
     // Offre gardée avec la commande : un retour sans « ?formule » (refus du serveur, page rechargée) ne repasse pas à la carte SIM.
-    if (!q.get('formule') && !document.body.classList.contains('verif-4g') && d.box) CHOIX.box = true;
+    if (!q.get('formule') && !document.body.classList.contains('verif-4g') && typeof d.box === 'boolean') CHOIX.box = d.box;
     montrerFormule();
     if (d.ville && d.ville.insee && !CHOIX.box) demanderRue(d.ville);
     // « box » : ville gardée par la page d'avant le 30/12, 4G jamais vérifiée.
     if (d.proche && d.proche.adresse && d.proche.niveau !== 'box') { proche = d.proche; champAdresse.value = proche.adresse; if (!CHOIX.box) montrerVerdict(); }
     else if (d.verifiee && d.verifiee.properties && !CHOIX.box) aVerifier = d.verifiee;
-    if (d.cp) cp.value = d.cp;
+    if (d.cp) { cp.value = d.cp; cpClient = !!d.cpClient; }
     destinataire.value = d.nom || '';
     champNomProche.value = d.nomProche || '';
     champEmail.value = d.email || '';

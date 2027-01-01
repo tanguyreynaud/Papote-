@@ -1645,6 +1645,98 @@ test('Points relais comme le vrai service les donne : code inconnu dit tout de s
   await ctx.close();
 });
 
+// ---------- 4e passe, 01/01 ----------
+test('Offre changée sur la page : le Retour depuis le paiement ne remet pas celle du lien de l\'accueil', async () => {
+  for (const [lien, prise] of [['wifi', 'sim'], ['sim', 'wifi']]) {
+    const { ctx, page, appels } = await ouvrir(`commande.html?formule=${lien}`);
+    await page.locator(`#formules input[value=${prise}]`).check();
+    await (prise === 'sim' ? remplir(page) : remplirBox(page));
+    await payer(page);
+    await page.waitForURL(/stripe/);
+    assert.match(appels[0], new RegExp(`formule=${prise}`));
+    await page.goBack();
+    await page.waitForFunction(() => document.getElementById('payer').getAttribute('aria-disabled') === 'false');
+    await page.reload(); // Safari et les téléphones pleins rechargent la page au Retour
+    assert.ok(await page.locator(`#formules input[value=${prise}]`).isChecked(), `repassée à « ${lien} »`);
+    assert.match(await page.locator('#payer').getAttribute('href'), new RegExp(`formule=${prise}`));
+    await ctx.close();
+  }
+});
+test('Paiement abandonné au bout de 30 s : sa réponse en retard n\'ouvre plus la page de l\'ancienne commande', async () => {
+  let repondre = null;
+  const { ctx, page } = await ouvrir('commande.html', { commander: (r) => { repondre = () => versStripe(r).catch(() => {}); } });
+  await remplir(page);
+  await page.locator('#payer').tap();
+  await page.locator('#mel-oui:not([aria-disabled])').waitFor();
+  // Tout est programmé d'avance : le navigateur de l'essai n'obéit plus pendant qu'une page s'ouvre. Les 30 s en durent 0,3.
+  await page.evaluate(() => {
+    const vrai = window.setTimeout;
+    window.setTimeout = (f, ms) => vrai(f, ms === 30000 ? 300 : ms);
+    vrai(() => document.querySelectorAll('#points .point')[1].click(), 1500);
+    vrai(() => document.getElementById('mel-oui').click(), 50);
+  });
+  await attends(2200);
+  assert.ok(repondre, 'paiement pas demandé');
+  await repondre();
+  await attends(800);
+  assert.match(page.url(), /commande\.html/, 'paiement ouvert avec l\'ancien point relais');
+  await ctx.close();
+});
+test('Code postal tapé par le client à l\'étape 2 : ni la 4G relancée, ni l\'offre changée, ni la page rechargée ne le remplacent', async () => {
+  const { ctx, page } = await ouvrir('commande.html');
+  let panne = true;
+  await page.route('**/couverture?**', (r) => (panne ? r.fulfill({ status: 500, body: '' }) : r.fulfill(json({ part: 1, eligible: true }))));
+  const positions = [];
+  page.on('request', (r) => { if (/servicepoints.*latitude=/.test(r.url())) positions.push(r.url()); });
+  await page.fill('#adresse', 'lyon');
+  await page.locator('#suggestions .point').first().tap();
+  await page.locator('#verdict .reessayer').waitFor();
+  assert.strictEqual(await page.inputValue('#cp'), '69001', 'rempli par la ville du proche');
+  await page.fill('#cp', '75015');
+  await pointsLa(page);
+  positions.length = 0;
+  const reste = async (quand) => { await attends(300); assert.strictEqual(await page.inputValue('#cp'), '75015', quand); assert.deepStrictEqual(positions, [], quand); };
+  await page.reload();
+  await page.locator('#verdict .reessayer').waitFor();
+  await pointsLa(page);
+  await reste('rechargée');
+  panne = false;
+  await page.locator('#verdict .reessayer').tap();
+  await page.waitForFunction(() => document.querySelector('#verdict.oui'));
+  await reste('Réessayer');
+  await page.locator('#formules .opt').nth(1).tap();
+  await reste('box');
+  await page.locator('#formules .opt').first().tap();
+  await page.waitForFunction(() => document.querySelector('#verdict.oui'));
+  await reste('carte SIM');
+  await ctx.close();
+});
+test('Page rechargée, box puis carte SIM : l\'adresse gardée est de nouveau écrite dans son champ', async () => {
+  const { ctx, page } = await ouvrir('commande.html');
+  await page.fill('#adresse', 'brousse');
+  await page.locator('#suggestions .point').nth(1).tap();
+  await page.getByText('la 4G dépend des rues').waitFor();
+  await page.fill('#adresse', 'fougère');
+  await page.locator('#suggestions .point').nth(1).tap();
+  await page.waitForFunction(() => document.querySelector('#verdict.oui'));
+  await page.reload();
+  await page.locator('#formules .opt').nth(1).tap();
+  await page.locator('#formules .opt').first().tap();
+  await page.waitForFunction(() => document.querySelector('#verdict.oui'));
+  assert.match(await page.inputValue('#adresse'), /Fougère/);
+  await ctx.close();
+});
+test('Vérifier la 4G avec une ville déjà gardée, puis « Commander la tablette » : les points relais sont là', async () => {
+  const { ctx, page } = await ouvrir('commande.html');
+  await page.fill('#adresse', 'lyon');
+  await page.locator('#suggestions .point').first().tap();
+  await page.waitForFunction(() => document.querySelector('#verdict.oui'));
+  await page.goto(page.url().replace(/commande\.html.*/, 'commande.html?verifier=4g'));
+  await page.locator('#continuer').tap();
+  await pointsLa(page);
+  await ctx.close();
+});
+
 // Tanguy, 31/12 : aucun petit texte d'explication dans le formulaire. Deux avaient été retirés le matin, d'autres oubliés.
 test('Petits textes : aucun dans le formulaire, sauf celui de la pièce d\'identité', () => {
   const html = require('node:fs').readFileSync(require('node:path').join(__dirname, '../../vitrine/commande.html'), 'utf8');
