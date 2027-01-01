@@ -3098,6 +3098,8 @@ async function paiementAPart(type, objet) {
     if (echec && (await stripe().invoices.retrieve(objet.id)).status === 'paid') return;
     await ref.update({
       'dernierMois.statut': echec ? 'echec' : 'fait',
+      // Notée ici aussi : la réponse de Stripe a pu se perdre à l'arrêt, et une annulation doit retrouver ce mois pour le rendre.
+      'dernierMois.facture': objet.id,
       'dernierMois.erreur': echec ? erreurPaiement(objet.last_finalization_error || null) || 'Prélèvement refusé par la banque' : FieldValue.delete(),
     });
     if (echec) {
@@ -4023,6 +4025,14 @@ async function relancesSepa() {
   return { n };
 }
 
+// Tablette reçue depuis moins de 30 jours → date voulue du premier prélèvement (ms), sinon null.
+function aRecaler(c, maintenant) {
+  const recue = regles.receptionDe(c);
+  if (c.expedition !== 'envoyee' || !c.envoyeeLe || recue == null || c.retractation) return null;
+  const fin = regles.limiteRetractation(regles.enMillis(c.creeLe), regles.enMillis(c.envoyeeLe), recue);
+  return fin > maintenant + 60 * 60 * 1000 ? fin : null;
+}
+
 // Commande payée, tablette pas encore partie ou colis pas encore retiré, premier prélèvement dans moins de 7 jours (A4) : repoussé, et Tanguy
 // le voit dans « À faire » (premierRepousseLe). Lancée chaque matin avec restitutions.
 async function premiersPrelevementsRepousses() {
@@ -4030,11 +4040,21 @@ async function premiersPrelevementsRepousses() {
   const enAttente = await db.collection('commandes').where('expedition', 'in', ['a-preparer', 'paiement-en-attente', 'envoyee']).get();
   for (const snap of enAttente.docs) {
     if (!snap.id.startsWith('sub_') || snap.get('offerte')) continue;
-    if (snap.get('expedition') === 'envoyee' && !(colisPasRetire(snap.data()) && regles.colisEncoreAttendu(snap.data(), maintenant))) continue;
+    // Reçue, et Stripe coupé à ce moment-là (debutApresReception) : la date est restée celle estimée à l'envoi, trop tôt.
+    const recue = aRecaler(snap.data(), maintenant);
+    if (!recue && snap.get('expedition') === 'envoyee' && !(colisPasRetire(snap.data()) && regles.colisEncoreAttendu(snap.data(), maintenant))) continue;
     try {
       const abo = await stripe().subscriptions.retrieve(snap.id);
       if (abo.cancel_at) continue; // arrêt déjà demandé : sa date ne bouge pas
-      const nouveau = regles.premierARepousser(snap.data(), regles.premierPrelevementDe(abo, maintenant), maintenant);
+      const premier = regles.premierPrelevementDe(abo, maintenant);
+      if (recue) {
+        // Jamais avancée : une date plus lointaine a pu être choisie dans Stripe.
+        if (!premier || recue - premier < 60 * 60 * 1000) continue;
+        await stripe().subscriptions.update(snap.id, { trial_end: Math.ceil(recue / 1000), proration_behavior: 'none' });
+        logger.warn(`Commande ${snap.id} : premier prélèvement recalé sur la réception, au ${new Date(recue).toISOString()}.`);
+        continue;
+      }
+      const nouveau = regles.premierARepousser(snap.data(), premier, maintenant);
       if (!nouveau) continue;
       await stripe().subscriptions.update(snap.id, { trial_end: Math.ceil(nouveau / 1000), proration_behavior: 'none' });
       await snap.ref.update({ premierRepousseLe: maintenant, premierRepousseAu: Timestamp.fromMillis(nouveau) });
