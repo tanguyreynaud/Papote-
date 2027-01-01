@@ -3784,6 +3784,15 @@ async function restitutions() {
       logger.warn(`Commande ${snap.id} : retour attendu mais tablette jamais envoyée, rien prélevé.`);
       continue;
     }
+    if (statuts.remplacanteJamaisPartie(snap.data())) {
+      if (!r.sansFraisLe) {
+        await snap.ref.update({ 'restitution.sansFraisLe': FieldValue.serverTimestamp() });
+        await prevenirPapote(`Rien prélevé, la tablette de remplacement est chez vous : ${snap.get('nom') || snap.get('email') || snap.id}`, snap,
+          ['Sur la commande, toucher « Matériel reçu », sans rien cocher : la tablette revient au stock.', 'L\'abonnement s\'est arrêté avant le départ de la tablette de remplacement. Le client n\'a rien à payer pour elle.'])
+          .catch((e) => logger.warn(`Commande ${snap.id} : Papote non prévenu`, e.message));
+      }
+      continue;
+    }
     // Colis de retour déjà déposé au point relais (QR scanné) : la tablette est en route, rien n'est prélevé ;
     // « Matériel reçu » clôt le retour à son arrivée. Suivi illisible : on réessaie la nuit suivante.
     const colis = colisDeRetour(snap.data());
@@ -3924,6 +3933,9 @@ exports.tabletteRendue = onCall({ secrets: [STRIPE_SECRET, MAIL_MOT_DE_PASSE] },
   verifierAdmin(request, 'tabletteRendue');
   const { commande, manquants, retrouves } = request.data || {};
   const vol = (request.data || {}).vol === true && (manquants || []).includes('tablette');
+  // Colis de retour déposé par le client puis perdu par le transporteur (3e semaine jouée, 31/12) : rien ne lui est
+  // facturé. Avant, la seule façon de clore ce retour était de lui prélever la tablette.
+  const perduEnRoute = (request.data || {}).perduEnRoute === true && (manquants || []).includes('tablette');
   if (typeof commande !== 'string' || !commande) throw new HttpsError('invalid-argument', 'Commande manquante.');
   if (manquants != null && (!Array.isArray(manquants) || manquants.some((m) => !regles.PRIX_MATERIEL[m]))) {
     throw new HttpsError('invalid-argument', 'Éléments manquants invalides.');
@@ -3941,7 +3953,8 @@ exports.tabletteRendue = onCall({ secrets: [STRIPE_SECRET, MAIL_MOT_DE_PASSE] },
   const cassee = (snap.get('casse') || {}).statut;
   const double = cassee && !['annulee', 'remboursee'].includes(cassee) && liste.find((m) => (snap.get('casse.elements') || []).includes(m));
   if (double) throw new HttpsError('failed-precondition', `La casse est déjà facturée pour cet élément (${regles.NOMS_MATERIEL[double]}) : annulez-la d'abord, ou décochez-le.`);
-  const montant = regles.montantManquants(snap.data(), liste, { vol });
+  if (perduEnRoute && !colisDeRetour(snap.data()).length) throw new HttpsError('failed-precondition', 'Aucun colis de retour sur cette commande : il ne peut pas être perdu par le transporteur.');
+  const montant = perduEnRoute ? 0 : regles.montantManquants(snap.data(), liste, { vol });
   // recueLe : le matériel est chez Papote, même si le prélèvement de ce qui manque est refusé ensuite.
   const restitution = { statut: 'rendue', recueLe: Date.now(), majLe: FieldValue.serverTimestamp() };
   // Tablette arrivée après le prélèvement des 200 € (colis en route à la date limite) : remboursés d'office.
@@ -4002,6 +4015,7 @@ exports.tabletteRendue = onCall({ secrets: [STRIPE_SECRET, MAIL_MOT_DE_PASSE] },
       throw new HttpsError('unavailable', `Impossible de vérifier chez Stripe ce qui a déjà été prélevé (${e.message}) : réessayez.`);
     }
   }
+  if (perduEnRoute) Object.assign(restitution, { manquants: liste, montant: 0, perduEnRoute: true });
   if (montant > 0) {
     restitution.manquants = liste;
     restitution.montant = montant;
@@ -4040,7 +4054,9 @@ exports.tabletteRendue = onCall({ secrets: [STRIPE_SECRET, MAIL_MOT_DE_PASSE] },
     try {
       const fiches = await db.collection('stock').where('commande', '==', snap.id).get();
       for (const t of fiches.docs.filter((x) => x.get('simId'))) {
-        await gestion.enregistrerSim(t.get('simId'), { statut: 'suspendue', tablette: null }, request.auth.token.email || 'admin');
+        // Partie avec la tablette perdue : si elle est retrouvée, sa carte la suit (perdreSim).
+        if (liste.includes('tablette')) await gestion.perdreSim(t.id, request.auth.token.email || 'admin');
+        else await gestion.enregistrerSim(t.get('simId'), { statut: 'suspendue', tablette: null }, request.auth.token.email || 'admin');
       }
     } catch (e) {
       logger.warn(`Commande ${snap.id} : carte SIM non rendue pas suspendue dans le stock (${e.message}) : à faire dans Stock, Cartes SIM.`);
@@ -4587,7 +4603,7 @@ async function finirRetour(snap) {
   if (!c.email || c.offerte) return;
   try {
     await envoyerMail(c.email, mail.tabletteRecue({
-      compte: carteAttendue.compteDe(c), nom: c.nom, rembourse, manquants: (r.manquants || []).map((m) => regles.NOMS_MATERIEL[m] || m), montant: r.montant || 0, retenue: r.retenue || 0,
+      compte: carteAttendue.compteDe(c), nom: c.nom, rembourse, manquants: (r.manquants || []).map((m) => regles.NOMS_MATERIEL[m] || m), montant: r.montant || 0, retenue: r.retenue || 0, perduEnRoute: r.perduEnRoute === true,
       deces: c.motif === 'deces', dette: await require('./dette').pourMail(ref, c),
     }));
   } catch (e) {
@@ -4736,6 +4752,9 @@ exports.tabletteVolee = onCall({ maxInstances: 1 }, async (request) => {
     horodatage: () => FieldValue.serverTimestamp(),
   }, request.data || {});
   if (!r.ok) throw new HttpsError('failed-precondition', r.erreur);
+  // Sa carte SIM est partie avec elle.
+  const fiche = (await db.collection('stock').where('serieAndroid', '==', request.data.serie.trim()).limit(1).get()).docs[0];
+  if (fiche) await gestion.perdreSim(fiche.id, request.auth.token.email || request.auth.uid).catch((e) => logger.error(`Tablette ${request.data.serie} : carte SIM pas suspendue`, e.message));
   logger.warn(`Tablette ${request.data.serie} révoquée par ${request.auth.uid} : ${JSON.stringify(r)}`);
   return r;
 });

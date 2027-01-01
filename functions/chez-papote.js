@@ -184,7 +184,9 @@ async function arriver({ db, logger }, fid, cle, le) {
           ...(d.preparation && d.preparation.recuLe ? {} : { 'preparation.recuLe': le, 'preparation.recuPar': 'tablette allumée' }),
         });
       } else {
-        tx.update(cRef, { alerteDepot: FieldValue.delete(), ...(d.remplacement ? { 'remplacement.arriveeLe': le } : {}), ...((d.remplacement || {}).statut === 'reparation' ? { 'remplacement.statut': 'fait' } : {}) });
+        tx.update(cRef, { alerteDepot: FieldValue.delete(), ...(d.remplacement ? { 'remplacement.arriveeLe': le } : {}),
+          // Première tablette de la famille : l'autre, en panne dès l'arrivée, n'y était jamais entrée.
+          ...(d.tabletteRelieeLe ? {} : { tabletteRelieeLe: Timestamp.fromMillis(le), allumeeLe: d.allumeeLe || le }), ...((d.remplacement || {}).statut === 'reparation' ? { 'remplacement.statut': 'fait' } : {}) });
       }
     }
     if (s && s.exists && ['preparee', 'envoyee', 'en-retour'].includes(s.get('etat'))) {
@@ -272,7 +274,7 @@ async function encoreIci({ db }, commande, qui, maintenant = Date.now()) {
     const c = cSnap.exists ? cSnap.data() : null;
     if (!c || !c.fid) return non('Aucune tablette dans la famille de cette commande.');
     const r = c.remplacement || {};
-    const repart = !!r.nouvelle && ['fait', 'reparation'].includes(r.statut);
+    const repart = !!r.nouvelle && ['fait', 'reparation', 'preleve'].includes(r.statut);
     const famRef = db.doc(`families/${c.fid}`);
     const sRef = repart ? db.doc(`stock/${r.nouvelle}`) : null;
     const [fam, fiche] = await Promise.all([tx.get(famRef), sRef ? tx.get(sRef) : null]);

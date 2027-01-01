@@ -39,6 +39,17 @@ function remplacementAEnvoyer(c) {
   return Boolean(c && c.remplacement && c.remplacement.nouvelle && materielParti(c));
 }
 
+// Tablette réparée ou de remplacement encore chez Papote : « Colis déposé » pas touché, pas allumée chez le client
+// (semaine jouée du 31/12 : rien ne le rappelait, et la nuit la notait « Chez le client »). Prélèvement refusé après
+// coup (echec) : à part, elle ne part pas. fiche : sa fiche du stock, si on l'a (déjà notée chez le client : partie).
+const REMPLACEMENT_A_PARTIR = ['fait', 'reparation', 'preleve'];
+function remplacementAPartir(c, fiche = null) {
+  const r = (c && c.remplacement) || {};
+  if (!remplacementAEnvoyer(c) || c.expedition === 'annulee' || (c.restitution && c.restitution.statut)) return false;
+  if (!REMPLACEMENT_A_PARTIR.includes(r.statut) || r.renvoyeeLe || r.arriveeLe) return false;
+  return !fiche || !['chez-client', 'perdue', 'hors-service'].includes(fiche.etat);
+}
+
 // Deuxième étiquette pour le même sens alors qu'une étiquette payée existe (double clic, vieil onglet) : refusée,
 // sauf si l'ancienne a servi (colis livré) ou date de plus de 30 jours (annulée par la nuit si pas déposée).
 const ETIQUETTE_JOURS = 30;
@@ -171,6 +182,21 @@ function refusRemplacement(c) {
   return '';
 }
 
+// « Colis perdu » d'une tablette réparée ou de remplacement : partie, pas arrivée, et c'est bien elle (kit).
+function refusRemplacementPerdu(c, kit) {
+  const refus = refusRemplacement(c);
+  if (refus) return refus;
+  const r = c.remplacement || {};
+  return r.nouvelle && r.nouvelle === kit && r.renvoyeeLe && !r.arriveeLe ? '' : 'Aucune tablette de remplacement n\'est en route pour cette commande : rechargez la page.';
+}
+
+// Contrat fini avant le départ de la tablette réparée ou de remplacement : elle est toujours chez Papote, le client n'a rien
+// à rendre à sa place (3e semaine jouée, 31/12 : 200 € prélevés pour elle).
+function remplacanteJamaisPartie(c) {
+  const r = (c && c.remplacement) || {};
+  return !!r.nouvelle && REMPLACEMENT_A_PARTIR.includes(r.statut) && !r.renvoyeeLe && !r.arriveeLe;
+}
+
 // Étiquette de retour d'un remplacement (panne, casse) restée sur la commande au début d'une fin de contrat
 // (2e passe, 10/12). Ce n'est pas le retour de la fin de contrat : gardée telle quelle, elle faisait croire à la
 // tâche des restitutions que la tablette était « en route » (jamais de 150 €), bloquait le QR code de
@@ -221,6 +247,6 @@ function refusSuppressionSim(ligne, tablette) {
 module.exports = { refusReprise,
   refusEnvoiSansSim, refusSimSansNumero, refusAutreTablette, BLOCAGES_SIM, blocagesManquants,
   CASE_HORS_FORFAIT, horsForfaitBloque, phraseHorsForfait,
-  refusEtiquette, refusEtiquetteEnDouble, remplacementAEnvoyer, refusEnvoi, refusReception, refusRetourMateriel, refusLienCommande,
-  refusStatutSim, refusRecharge, refusSuppressionSim, SUITES_SIM, RESTITUTION_EN_COURS, refusRemplacement, retourAuDebutDeRestitution,
+  refusEtiquette, refusEtiquetteEnDouble, remplacementAEnvoyer, remplacementAPartir, refusEnvoi, refusReception, refusRetourMateriel, refusLienCommande,
+  refusStatutSim, refusRecharge, refusSuppressionSim, SUITES_SIM, RESTITUTION_EN_COURS, refusRemplacement, refusRemplacementPerdu, remplacanteJamaisPartie, retourAuDebutDeRestitution,
 };
