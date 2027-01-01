@@ -159,6 +159,12 @@ function enGras(p, mot) {
   }
 }
 
+// Fenêtres qui parlent à la tablette d'une famille (extra.tablette : redémarrer, caméra, écran d'accueil, couper un réglage…) :
+// l'appli passe à une autre famille (notification touchée), elles partent avec la première (01/01). Restées ouvertes, leur
+// bouton agissait sur la tablette de l'autre famille.
+const fenetresTablette = new Set();
+export function fermerFenetresTablette() { for (const f of [...fenetresTablette]) f(); }
+
 // Exportée pour l'admin (19/12) : ses fenêtres reprennent celles de l'appli des proches (dialogue.js, fenetreApp).
 export function dialog(message, buttons, extra = null) {
   return new Promise((resolve) => {
@@ -263,6 +269,7 @@ export function dialog(message, buttons, extra = null) {
         return;
       }
       clearTimeout(brefMs);
+      fenetresTablette.delete(oublier);
       ouvertes.splice(ouvertes.indexOf(demanderFermer), 1);
       back.classList.add('closing');
       setTimeout(() => back.remove(), 150);
@@ -270,6 +277,9 @@ export function dialog(message, buttons, extra = null) {
       if (!fenetreDuDessus()) rendreLaMain(origine, back);
       resolve(value);
     };
+    let oubliee = false;
+    const oublier = () => { oubliee = true; close(false, true); };
+    if (extra?.tablette) fenetresTablette.add(oublier);
     // Boutons changés juste après un toucher sur un bouton de cette fenêtre (api.boutons) : le 2e toucher d'un double
     // appui sur l'ancien bouton tomberait sur le nouveau au même endroit ; ignoré pendant une demi-seconde. Un
     // changement venu d'ailleurs (la tablette, le serveur) ne bloque rien, même juste après un toucher ailleurs dans
@@ -404,7 +414,7 @@ export function dialog(message, buttons, extra = null) {
       (row.firstChild || croix)?.focus({ preventScroll: true });
     };
     const faite = (titre, phrase = '', { bref = false, sobre = false, garde = false } = {}) => {
-      if (back.classList.contains('closing')) { fenetreFaite(titre, phrase); return; }
+      if (back.classList.contains('closing')) { if (!oubliee) fenetreFaite(titre, phrase); return; }
       // sobre : ni coche ni vert (arrêt après un décès). garde : pas de réseau, ce sera fait à son retour ; jamais « fait ».
       reponse(titre, phrase, { icone: garde ? 'sans-reseau' : sobre ? '' : 'check', classe: sobre || garde ? 'dialog-sobre' : `dialog-fait${bref ? ' bref' : ''}`, boutons: bref ? [] : [{ label: 'OK', value: true, cls: 'primary' }] });
       if (bref) brefMs = setTimeout(() => close(true), window.__papoteBrefMs || BREF_MS);
@@ -668,7 +678,7 @@ const DESSINS = [
   [/^(Appeler|Rappeler) .* par téléphone/, 'phone'], [/^Appeler|^Rappeler/, 'call'],
   [/^Redémarrer/, 'tablette'], [/^La tablette ne s'allume plus/, 'plug'], [/^La tablette .* va (sonner|parler)/, 'son'],
   [/^Couper la lecture/, 'voix'], [/^Enlever le prochain rappel/, 'agenda'], [/^Couper ces rappels/, 'photo'],
-  [/^Enlever le bouton « Raccrocher »/, 'phone'], [/^Enlever les jeux/, 'jeux'],
+  [/^Enlever le bouton « Raccrocher »/, 'phone'], [/^Enlever les (jeux|loisirs)/, 'jeux'],
   [/^Continuer sans photo/, 'camera'], [/^Continuer sans/, 'phone'],
   [/^(Une|La|Votre) (photo|vidéo).* déjà téléchargé|est déjà téléchargé/, 'download'],
   // La connexion d'abord : c'est elle qu'il faut regarder, quoi qu'on ait voulu faire.
@@ -783,7 +793,7 @@ export function fenetreCamera(etat) {
   let boutons = etat.boutons.map((b) => b.label).join('|');
   const poser = (e) => { api.classe('attente', e.attente); api.classe('bien', e.bien); };
   const fin = dialog(etat.texte, etat.boutons, {
-    title: etat.titre, icone: 'camera', stack: true, croix: true, cls: 'dialog-camera', api: (a) => { api = a; },
+    title: etat.titre, icone: 'camera', stack: true, croix: true, tablette: true, cls: 'dialog-camera', api: (a) => { api = a; },
   });
   poser(etat);
   return {
@@ -820,7 +830,7 @@ export function fenetreReglage(titre, form, { retenir, fondInerte = false }) {
 /** Fenêtre « La tablette va bien » : le titre, une phrase, puis une ligne par sujet. Croix, « OK » ou toucher à côté. */
 export function fenetreEtatTablette(etat) {
   return dialog(etat.texte, [{ label: 'OK', value: true, cls: 'primary' }],
-    { title: etat.titre, icone: etat.ok ? 'check' : 'tablette', etat: etat.lignes, after: etat.apres, cls: 'dialog-etat-tablette' });
+    { tablette: true, title: etat.titre, icone: etat.ok ? 'check' : 'tablette', etat: etat.lignes, after: etat.apres, cls: 'dialog-etat-tablette' });
 }
 
 /**
@@ -837,7 +847,7 @@ export function fenetreForfait(etat, appel = '') {
 /** « Voir l'écran de la tablette » : la photo de son écran, l'heure, « OK ». Croix ou toucher à côté ferment aussi. */
 export function fenetreEcranTablette(image, heure) {
   return dialog(`Photo prise à ${heure}. Elle n'est gardée nulle part.`, [{ label: 'OK', value: true, cls: 'primary' }],
-    { title: 'L\'écran de la tablette', image, imageAlt: 'Ce que la tablette affiche en ce moment', cls: 'dialog-ecran-tablette', croix: true });
+    { tablette: true, title: 'L\'écran de la tablette', image, imageAlt: 'Ce que la tablette affiche en ce moment', cls: 'dialog-ecran-tablette', croix: true });
 }
 
 /**
@@ -849,7 +859,7 @@ export function fenetreDepanner(titre, texte, { reessayer = false, ok = false } 
   return dialog(texte, reessayer
     ? [{ label: 'Fermer', value: false, cls: 'secondary' }, { label: 'Réessayer', value: true, cls: 'primary' }]
     : [{ label: 'OK', value: false, cls: 'primary' }],
-  { title: titre, icone: ok ? 'check' : /[Vv]érifiez la connexion/.test(texte) ? 'sans-reseau' : 'tablette', cls: 'dialog-etat-tablette', croix: true });
+  { tablette: true, title: titre, icone: ok ? 'check' : /[Vv]érifiez la connexion/.test(texte) ? 'sans-reseau' : 'tablette', cls: 'dialog-etat-tablette', croix: true });
 }
 
 /** Appel très long : « Continuer » (principal) ou « Raccrocher ». true = raccrocher ; croix ou Retour = continuer. */
@@ -1222,7 +1232,7 @@ export function choisirAccueil(actuel, loisirs = false) {
   return dialog('', [
     { label: 'Annuler', value: false, cls: 'secondary' },
     { label: 'Enregistrer', value: true, cls: 'primary' },
-  ], { title: 'Écran d\'accueil', cls: 'dialog-accueil', croix: true, corps }).then((ok) => (ok ? choix : null));
+  ], { tablette: true, title: 'Écran d\'accueil', cls: 'dialog-accueil', croix: true, corps }).then((ok) => (ok ? choix : null));
 }
 
 /**
