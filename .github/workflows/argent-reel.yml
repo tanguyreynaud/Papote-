@@ -1,0 +1,69 @@
+# Argent, vrai Stripe (functions/parcours/argent-4e-agent.reel.js) : les situations rares d'argent rejouées avec le vrai Stripe
+# de test et ses horloges. Même secret que « Vraie commande » (bac à sable sans webhook). Rien ne part en ligne chez Papote.
+# Son groupe à lui : il n'annule jamais « Vraie commande » ni « Prélèvements mensuels ». Lancé quand ce fichier change
+# (la liste des essais ci-dessous) ou à la main.
+name: Argent, vrai Stripe
+
+on:
+  push:
+    paths: ['.github/workflows/argent-reel.yml']
+  workflow_dispatch:
+
+concurrency:
+  group: argent-reel-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  TZ: Europe/Paris
+
+jobs:
+  argent:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        include:
+          - { fichier: argent-4e-agent, cas: 'J' }
+          - { fichier: argent-4e-agent, cas: 'K' }
+          - { fichier: argent-4e-agent, cas: 'L' }
+    defaults:
+      run:
+        working-directory: functions
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: functions/package-lock.json
+      - name: Java 21
+        run: |
+          echo "JAVA_HOME=$JAVA_HOME_21_X64" >> "$GITHUB_ENV"
+          echo "$JAVA_HOME_21_X64/bin" >> "$GITHUB_PATH"
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/firebase/emulators
+          key: emulateurs-firebase-14
+      - run: npm ci
+      - name: Chromium (Playwright, hors du dépôt)
+        working-directory: /tmp
+        run: mkdir -p pw && cd pw && npm init -y >/dev/null && npm i --no-audit --no-fund playwright@1.63.0 && npx playwright install --with-deps chromium
+      - name: Essais ${{ matrix.fichier }} ${{ matrix.cas }}
+        env:
+          STRIPE_REEL: ${{ secrets.STRIPE_BAC_A_SABLE }}
+          NODE_PATH: /tmp/pw/node_modules
+          TRACES_VRAI_STRIPE: ${{ runner.temp }}/vrai-stripe
+        run: |
+          npx --yes firebase-tools@14 emulators:exec --only firestore,auth --project demo-papote --config parcours/firebase.json \
+            "node --test --test-concurrency=1 --test-timeout=3300000 --test-name-pattern='^(${{ matrix.cas }})\.' --test-reporter=spec parcours/${{ matrix.fichier }}.reel.js"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pages-${{ strategy.job-index }}
+          path: ${{ runner.temp }}/vrai-stripe
+          if-no-files-found: ignore

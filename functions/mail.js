@@ -1322,17 +1322,18 @@ function avantEffacement({ nom, famille, le, deces, lien }) {
 // retenue : part de ce montant retirée du remboursement (changement d'avis) au lieu d'être prélevée.
 // deces : sans point d'exclamation, avec un mot pour la famille (2e passe du 09/12).
 // dette : { montant, lien } des mois d'abonnement encore impayés (dette.js) : jamais « plus rien ne sera prélevé » alors.
-function tabletteRecue({ nom, rembourse, manquants, montant, retenue = 0, echec, deces = false, dette = null, compte = {} }) {
+function tabletteRecue({ nom, rembourse, manquants, montant, retenue = 0, echec, deces = false, dette = null, compte = {}, perduEnRoute = false }) {
   const du = dette && dette.montant > 0;
   const reste = du && !deces; // après un décès, Papote décide : rien n'est réclamé ni promis ici
-  const liste = manquants && manquants.length ? manquants.map(echapper).join(', ') : '';
+  const liste = !perduEnRoute && manquants && manquants.length ? manquants.map(echapper).join(', ') : '';
   const preleve = montant - retenue;
   const deduit = !retenue ? '' : `${deces ? ' ' : ' Comme prévu, '}<b>${euros(retenue)}</b> ${deces ? 'ont été' : 'sont'} retirés de votre remboursement.`;
   const sansTablette = (manquants || []).includes('tablette');
-  return message(sansTablette ? 'Nous avons bien reçu votre colis' : 'Nous avons bien reçu la tablette', [
+  return message(perduEnRoute ? 'Votre colis de retour s\'est perdu, rien ne vous est facturé' : sansTablette ? 'Nous avons bien reçu votre colis' : 'Nous avons bien reçu la tablette', [
     bonjour(nom),
     // Colis revenu sans la tablette (24/12) : « La tablette est bien revenue. Il manquait : tablette » se contredisait.
-    sansTablette ? `<b>Votre colis est bien arrivé chez nous.</b>${deces ? ' Merci d\'avoir pris ce temps.' : ''}`
+    perduEnRoute ? '<b>Mondial Relay a perdu votre colis de retour. La tablette ne vous est pas facturée.</b>'
+      : sansTablette ? `<b>Votre colis est bien arrivé chez nous.</b>${deces ? ' Merci d\'avoir pris ce temps.' : ''}`
       : deces ? '<b>La tablette est bien revenue chez nous.</b> Merci d\'avoir pris ce temps.' : '<b>La tablette est bien revenue chez nous. Merci !</b>',
     liste
       ? { encadre: `Il manquait dans le colis : <b>${liste}</b>.${deduit}${retenue && !preleve ? '' : echec
@@ -1448,7 +1449,9 @@ const NOMS_CASSE = { tablette: 'la tablette', chargeur: 'le chargeur', cable: 'l
 const quoiCasse = (elements) => elements.map((e) => NOMS_CASSE[e]).join(', ').replace(/, ([^,]*)$/, ' et $1');
 const accordCasse = (elements) => (elements.length > 1 ? 's' : elements[0] === 'tablette' ? 'e' : '');
 const revenuCasse = (elements) => `nous ${elements.length > 1 ? 'sont' : 'est'} revenu${accordCasse(elements)} abîmé${accordCasse(elements)}`;
-function casseAnnoncee({ nom, montant, elements = ['tablette'], cas = [], date, lien, photos = 1, precision = '' }) {
+// retenue : part retirée de la somme à rendre (changement d'avis), rendu : ce qui est remboursé tout de suite, manque :
+// { noms, montant } des éléments absents du colis, retirés eux aussi (centimes).
+function casseAnnoncee({ nom, montant, elements = ['tablette'], cas = [], date, lien, photos = 1, precision = '', retenue = 0, rendu = 0, manque = null }) {
   const quoi = quoiCasse(elements);
   const images = Array.from({ length: photos }, (_, i) => `<img src="cid:casse-${i + 1}@papote" alt="Photo ${i + 1} des dégâts" width="520" style="display:block;width:100%;max-width:520px;height:auto;margin:0 0 12px;border-radius:12px;border:1px solid ${C.ligne}">`).join('\n');
   const titre = elements.includes('tablette') ? 'Votre tablette Papote nous est revenue abîmée'
@@ -1461,29 +1464,37 @@ function casseAnnoncee({ nom, montant, elements = ['tablette'], cas = [], date, 
     precision ? `<i>${echapper(String(precision).slice(0, 300))}</i>` : null,
     { html: `<p style="margin:0 0 10px">${photos > 1 ? 'Les photos prises à l\'arrivée du colis' : 'La photo prise à l\'arrivée du colis'}&nbsp;:</p>\n${images}`,
       texte: photos > 1 ? 'Les photos prises à l\'arrivée du colis sont jointes à cet e-mail.' : 'La photo prise à l\'arrivée du colis est jointe à cet e-mail.' },
-    { encadre: `Comme le prévoient nos conditions de vente, <b>${euros(montant)} seront prélevés le ${dateEnClair(date)}</b> sur le moyen de paiement de votre abonnement. Rien n'est prélevé avant cette date.` },
-    `Vous n'êtes pas d'accord&nbsp;? Dites-le-nous avant le ${dateEnClair(date)}, avec le bouton ci-dessous ou en répondant à cet e-mail : <b>rien ne sera prélevé tant que nous n'en avons pas parlé ensemble.</b>`,
+    manque ? `Il manquait aussi dans le colis : <b>${manque.noms.map(echapper).join(', ')}</b>. ${euros(manque.montant)} sont retirés de votre remboursement pour cela.` : null,
+    retenue ? { encadre: `Comme le prévoient nos conditions de vente, le matériel abîmé est facturé <b>${euros(montant)}</b>. ${montant > retenue
+      ? `<b>${euros(retenue)} sont retirés de votre remboursement</b> et le reste, <b>${euros(montant - retenue)}, sera prélevé le ${dateEnClair(date)}</b> sur le moyen de paiement de votre abonnement. Rien n'est prélevé avant cette date.`
+      : '<b>Cette somme est retirée de votre remboursement</b> : rien ne sera prélevé.'}` }
+      : { encadre: `Comme le prévoient nos conditions de vente, <b>${euros(montant)} seront prélevés le ${dateEnClair(date)}</b> sur le moyen de paiement de votre abonnement. Rien n'est prélevé avant cette date.` },
+    rendu ? `Nous vous remboursons les autres sommes versées, <b>${euros(rendu)}</b>, sous 5 à 10 jours.` : null,
+    `Vous n'êtes pas d'accord&nbsp;? Dites-le-nous avant le ${dateEnClair(date)}, avec le bouton ci-dessous ou en répondant à cet e-mail : ${retenue && montant <= retenue
+      ? '<b>nous en parlons ensemble, et la somme vous est rendue si nous nous sommes trompés.</b>'
+      : `<b>rien ne sera prélevé tant que nous n'en avons pas parlé ensemble.</b>${retenue ? ` Si nous nous sommes trompés, les ${euros(retenue)} vous sont rendus aussi.` : ''}`}`,
   ], { texte: 'Je ne suis pas d\'accord', lien }, { apercu: `${quoi.charAt(0).toUpperCase() + quoi.slice(1)} ${revenuCasse(elements)} : photos, et ce qui est prévu.` });
 }
-function cassePrelevee({ nom, montant, elements = ['tablette'] }) {
+function cassePrelevee({ nom, montant, retenue = 0, elements = ['tablette'] }) {
   return message(`Matériel abîmé : prélèvement de ${euros(montant)}`, [
     bonjour(nom),
     // Vrai que la banque ait déjà payé ou non (SEPA « en attente de la banque ») : jamais « ont été prélevés ».
-    { encadre: `Comme annoncé dans notre e-mail avec les photos, le prélèvement de <b>${euros(montant)}</b> pour ${quoiCasse(elements)} abîmé${accordCasse(elements)} est lancé sur votre compte. Il peut mettre quelques jours à apparaître.` },
+    { encadre: `Comme annoncé dans notre e-mail avec les photos, le prélèvement de <b>${euros(montant)}</b> pour ${quoiCasse(elements)} abîmé${accordCasse(elements)} est lancé sur votre compte. ${retenue ? `C'est le reste des ${euros(montant + retenue)}, après les ${euros(retenue)} retirés de votre remboursement. ` : ''}Il peut mettre quelques jours à apparaître.` },
     'Vous pensez qu\'il y a une erreur ? Répondez à cet e-mail : nous regardons tout de suite.',
   ]);
 }
-function casseAnnulee({ nom }) {
+function casseAnnulee({ nom, rendu = 0 }) {
   return message('Rien ne sera prélevé pour le matériel', [
     bonjour(nom),
     '<b>Le prélèvement annoncé pour le matériel abîmé est annulé.</b> Vous n\'avez rien à payer ni rien à faire.',
+    rendu ? `Nous vous remboursons aussi les <b>${euros(rendu)}</b> retirés de votre remboursement : la somme apparaît sur votre compte sous 5 à 10 jours.` : null,
     'Merci pour votre patience, et merci d\'avoir fait confiance à Papote.',
   ], null, { sansQuestion: true });
 }
-function casseRemboursee({ nom, montant }) {
+function casseRemboursee({ nom, montant, retenue = 0 }) {
   return message(`${euros(montant)} vous sont remboursés`, [
     bonjour(nom),
-    `<b>Nous vous remboursons les ${euros(montant)}</b> prélevés pour le matériel abîmé. L'argent revient sur votre compte sous 5 à 10 jours, selon votre banque.`,
+    `<b>Nous vous remboursons les ${euros(montant)}</b> ${retenue ? 'payés' : 'prélevés'} pour le matériel abîmé. L'argent revient sur votre compte sous 5 à 10 jours, selon votre banque.`,
     'Merci pour votre patience.',
   ], null, { sansQuestion: true });
 }
