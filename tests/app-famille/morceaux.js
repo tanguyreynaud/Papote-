@@ -132,6 +132,7 @@ const MORCEAUX = [
     'code-promo-gratuit.test.js', // 30/12 (code promo tout gratuit dans l'appli)
     'famille-profil-2e-passe.test.js', // 31/12 (la famille et l'abonnement, à deux en même temps)
     'famille-profil-3e-passe.test.js', // 01/01 (deux familles : chaque question reste à la sienne)
+    'famille-profil-4e-passe.test.js', // 01/01 (retour de la page de paiement, rôle retiré pendant une question)
     'admin-paiement-verifier.test.js', // 30/12 (paiement à vérifier avant l'envoi)
   ],
 ];
