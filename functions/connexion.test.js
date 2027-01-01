@@ -417,14 +417,21 @@ test('billet : faux, mal formé, trop vieux ou remplacé par un plus récent, ri
   assert.ok(!b.comptes['julie@exemple.fr'], 'aucun compte créé');
 });
 
-test('boîte prouvée : la marque « billet » tombe, les autres restent, les connexions d\'avant sont fermées', async () => {
-  const b = bancBillet({ comptes: { 'julie@exemple.fr': { uid: 'u1', email: 'julie@exemple.fr', customClaims: { billet: true, billetFid: 'F1', admin: true } } } });
-  const f = connexion.creerBoiteProuvee({ auth: b.auth, logger: { error: () => {} } });
-  const jeton = (par) => ({ auth: { uid: 'u1', token: { email: 'julie@exemple.fr', email_verified: true, firebase: { sign_in_provider: par } } } });
-  assert.deepStrictEqual(await f(jeton('custom')), { ok: false }, 'la connexion par billet ne prouve rien');
+test('boîte prouvée : la marque « billet » tombe, les autres restent, mot de passe et connexions d\'avant partent', async () => {
+  const b = bancBillet({ comptes: { 'julie@exemple.fr': { uid: 'u1', email: 'julie@exemple.fr', customClaims: { billet: true, billetFid: 'F1', admin: true },
+    providerData: [{ providerId: 'password' }, { providerId: 'google.com', email: 'paul@exemple.fr' }, { providerId: 'phone' }] } } });
+  const compte = b.comptes['julie@exemple.fr'];
+  b.auth.updateUser = async (uid, c) => { b.faits.push(['entrees', uid, c]); };
+  const f = connexion.creerBoiteProuvee({ db: b.base, auth: b.auth, logger: { error: () => {}, warn: () => {} } });
+  const jeton = (par, data = {}) => ({ data, auth: { uid: 'u1', token: { email: 'julie@exemple.fr', email_verified: true, firebase: { sign_in_provider: par } } } });
+  for (const par of ['custom', 'anonymous', 'password', 'google.com', 'facebook.com', undefined]) assert.deepStrictEqual(await f(jeton(par)), { ok: false }, String(par));
   assert.deepStrictEqual(await f({}), { ok: false });
-  assert.strictEqual(b.faits.length, 0);
-  assert.deepStrictEqual(await f(jeton('password')), { jeton: 'jeton-u1' });
-  assert.deepStrictEqual(b.faits, [['marques', 'u1', { admin: true }], ['fermer', 'u1']]);
-  assert.deepStrictEqual(await f(jeton('password')), { ok: false }, 'déjà fait');
+  assert.strictEqual(b.faits.length, 0, 'rien n\'a bougé');
+  compte.providerData[1].email = 'Julie@exemple.fr';
+  assert.deepStrictEqual(await f(jeton('google.com')), { jeton: 'jeton-u1' });
+  assert.deepStrictEqual(b.faits.map((x) => x[0]), ['entrees', 'fermer', 'marques']);
+  assert.ok(b.faits[0][2].password.length >= 40);
+  assert.deepStrictEqual(b.faits[0][2].providersToUnlink, ['phone'], 'son compte Google reste');
+  assert.deepStrictEqual(b.faits[2], ['marques', 'u1', { admin: true }]);
+  assert.deepStrictEqual(await f(jeton('google.com')), { ok: false }, 'déjà fait');
 });
