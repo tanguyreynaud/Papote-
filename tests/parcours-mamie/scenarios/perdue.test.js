@@ -177,3 +177,36 @@ test('Retrouvée éteinte, réinstallée par câble dans la MÊME famille avant 
   }, 'tablette et appels dans la famille, comptes neufs', 90_000);
   finir(mamie);
 });
+
+// 1er janvier, 6e passe : « Verrouiller » puis « Déverrouiller » touchés pendant qu'elle est éteinte. Firestore les rend
+// dans l'ordre de leurs noms, tirés au hasard : les noms choisis ici sont le cas où l'ordre s'inverse.
+const ordreAdmin = (fid, tab, nom, type, le) => s.db.doc(`families/${fid}/commands/${nom}`)
+  .set({ type, target: tab.tabletUid, serie: tab.serie, state: 'pending', createdBy: 'x', createdAt: new Date(le) });
+
+test('Verrouillée puis déverrouillée pendant qu\'elle est éteinte : rallumée, elle marche', { timeout: 300_000 }, async () => {
+  const { mamie, tab, fid } = await chezElle();
+  await mamie.reseau(false);
+  await ordreAdmin(fid, tab, 'b', 'verrouiller', Date.now() - 60_000);
+  await ordreAdmin(fid, tab, 'a', 'deverrouiller', Date.now() - 30_000);
+  await s.db.doc(`families/${fid}`).update({ rev: s.FieldValue.increment(1) });
+  await mamie.rallumer();
+  await mamie.reseau(true);
+  const etats = async () => (await s.db.collection(`families/${fid}/commands`).get()).docs.filter((d) => ['a', 'b'].includes(d.id)).map((d) => d.get('state'));
+  await g.attendreBase(async () => (await etats()).every((e) => e === 'done'), 'les deux ordres suivis', 60_000);
+  assert.strictEqual(await mamie.pont('perdue'), false, 'le dernier ordre demandé gagne');
+  assert.strictEqual((await mamie.pont('reglages')).fid, fid);
+  assert.ok(photos(mamie).length > 0, 'photos gardées');
+});
+
+test('« Déverrouiller » jamais reçu, puis « Tout couper » : elle reste verrouillée', { timeout: 300_000 }, async () => {
+  const { mamie, tab, fid } = await chezElle();
+  await mamie.reseau(false);
+  await ordreAdmin(fid, tab, 'zzzz', 'deverrouiller', Date.now() - 60_000);
+  await volee(tab);
+  await s.calme();
+  await mamie.rallumer();
+  await mamie.reseau(true);
+  await verrouilleeEtVide(mamie, tab, 60_000);
+  assert.strictEqual(await mamie.pont('perdue'), true);
+  finir(mamie);
+});

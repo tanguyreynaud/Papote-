@@ -4746,7 +4746,7 @@ const ORDRES = [
 // Ordres qui exigent le n° de série de la tablette (elle refuse sinon) : l'admin le retape pour confirmer.
 const AVEC_SERIE = {
   usine: (t) => `Remettre ${nomTablette(t)} à zéro ?\n\n**Tout est effacé** sur la tablette. Elle revient comme neuve, à réinstaller.`,
-  verrouiller: (t) => `Verrouiller ${nomTablette(t)} ?\n\nElle affiche « Cette tablette est verrouillée » et ne répond plus, **ni appels ni SOS**. Les photos de la famille restent gardées.`,
+  verrouiller: (t) => `Verrouiller ${nomTablette(t)} ?\n\nElle affiche « Cette tablette est verrouillée » et ne reçoit plus d'appels. **Le SOS reste possible.** Les photos de la famille restent gardées.`,
   deverrouiller: (t) => `Déverrouiller ${nomTablette(t)} ?\n\nPapote revient tel quel.`,
 };
 // Canal de versions remonté par la tablette (fiche de membre, maj.canal) : 'stable', 'test', ou null (version d'avant,
