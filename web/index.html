@@ -193,6 +193,7 @@
       <p class="splash-name">Papote</p>
       <div class="splash-dots"><span></span><span></span><span></span></div>
       <p class="splash-note" id="splash-note" aria-live="polite"></p>
+      <button type="button" id="splash-reessayer" class="primary" hidden>Réessayer</button>
     </div>
     <script>
       // Au bout de 4 s de démarrage (réseau lent), un mot pour dire que ça avance (Tanguy, 2/11).
@@ -217,6 +218,80 @@
             window.__papoteBloquee = true;
           }, 3000);
         } catch (e) { /* pas d'IndexedDB : l'appli démarre comme elle peut */ }
+      })();
+      // Chargement sans fin avec un bon réseau (un proche, 01/01) : la sonde ci-dessus n'ouvre qu'une mémoire à elle.
+      // Si celle du compte ou des messages ne répond pas, ou si un script n'arrive jamais, rien ne bougeait plus. Ici, dans
+      // la page et pas dans un module : une relance toute seule, puis un mot clair et « Réessayer ». Rien n'est effacé.
+      (function () {
+        var vu = 0, calme = 0, scripts = 0, muettes = [], fini = false;
+        var garde = function (cle, v) { try { if (v === undefined) return sessionStorage.getItem(cle); if (v === null) sessionStorage.removeItem(cle); else sessionStorage.setItem(cle, v); } catch (e) { return '1'; } return null; };
+        var chargement = document.getElementById('loading');
+        // Une connexion en cours (lien reçu par e-mail, retour de Google) ne sert qu'une fois : jamais relancée toute seule.
+        var unique = /[?&](oobCode|billet)=/.test(location.search);
+        try { unique = unique || Object.keys(sessionStorage).some(function (c) { return c.indexOf('pendingRedirect') >= 0; }); } catch (e) { /* rien */ }
+        function ouverte() {
+          if (fini || !chargement.hidden) return;
+          fini = true;
+          clearInterval(minuterie);
+          guetteur.disconnect();
+          var bouton = document.getElementById('splash-reessayer'); if (bouton) bouton.hidden = true;
+          // Ce qui bloquait part au relevé des incidents, une fois l'appli ouverte.
+          var trace = garde('papote.relance');
+          if (trace && trace !== '1' && window.__papoteNoter) window.__papoteNoter('ouverture bloquée, rouverte : ' + trace);
+          garde('papote.relance', null);
+          garde('papote.sans-memoire', null);
+        }
+        function sonder() {
+          if (!window.indexedDB || !indexedDB.databases) return;
+          // Seulement des mémoires qui existent déjà : en créer une vide ici gênerait Firebase.
+          indexedDB.databases().then(function (liste) {
+            liste.forEach(function (b) {
+              if (!/^(firebaseLocalStorageDb|firestore\/)/.test(b.name || '')) return;
+              var nom = b.name.indexOf('firestore') === 0 ? 'messages' : 'compte';
+              muettes.push(nom);
+              var oter = function () { var i = muettes.indexOf(nom); if (i >= 0) muettes.splice(i, 1); };
+              var r = indexedDB.open(b.name);
+              r.onsuccess = function () { oter(); try { r.result.close(); } catch (e) { /* rien */ } };
+              r.onerror = r.onblocked = oter;
+            });
+          }).catch(function () { /* rien */ });
+        }
+        function bloquee() {
+          clearInterval(minuterie);
+          var trace = (muettes.length ? 'mémoire ' + muettes.join(' et ') : 'cause inconnue') + ', ' + vu + ' s, ' + scripts + ' scripts';
+          if (!unique && !garde('papote.relance')) {
+            garde('papote.relance', trace);
+            // La mémoire des messages est muette : l'appli s'ouvre une fois sans elle, avec le réseau (js/firebase.js).
+            if (muettes.indexOf('messages') >= 0) garde('papote.sans-memoire', '1');
+            garde('papote.discret', '1');
+            if (garde('papote.relance')) { location.reload(); return; }
+          }
+          window.__papoteBloquee = true;
+          document.getElementById('splash-note').textContent = 'Papote n\'arrive pas à s\'ouvrir. Fermez cette page, puis rouvrez Papote.';
+          document.querySelector('#loading .splash-dots').hidden = true;
+          reessayer();
+        }
+        function reessayer() {
+          clearInterval(minuterie);
+          if (window.__papoteTropAncien) return;
+          var bouton = document.getElementById('splash-reessayer');
+          bouton.hidden = false;
+          bouton.onclick = function () { location.reload(); };
+        }
+        var guetteur = new MutationObserver(ouverte);
+        guetteur.observe(chargement, { attributes: true, attributeFilter: ['hidden'] });
+        // Une seconde comptée = une seconde à l'écran, réseau présent, sans nouveau script arrivé (réseau lent : on attend).
+        var minuterie = setInterval(function () {
+          if (window.__papoteBloquee) { reessayer(); return; } // déjà dit par la sonde ci-dessus
+          var coupe = document.getElementById('hors-ligne');
+          if (document.visibilityState !== 'visible' || window.__papoteTropAncien || (coupe && !coupe.hidden)) return;
+          if (window.papoteConnexion && !window.papoteConnexion.enLigne()) return;
+          var n = performance.getEntriesByType('resource').filter(function (r) { return r.name.indexOf(location.origin + '/js/') === 0; }).length;
+          vu += 1;
+          if (n > scripts) { scripts = n; calme = 0; } else calme += 1;
+          if (calme === 5) sonder();
+          if ((calme >= 9 && muettes.length && !unique) || calme >= (unique ? 40 : 15)) bloquee();
+        }, 1000);
       })();
     </script>
     <!-- Téléphone trop ancien (iPhone 6 et 5s restés en iOS 12, Android 4 à 6 avec un vieux Chrome) : l'appli est écrite
