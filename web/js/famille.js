@@ -10704,6 +10704,16 @@ function noterReponse(repond) {
   renderRemote();
 }
 
+// De quoi arrêter un ordre dès qu'on le demande, aussi pendant qu'il part (réseau lent, 10 s au plus) : refermé ou refait à ce
+// moment-là, il est retiré dès qu'il arrive (01/01 ; avant, il restait, et le Wi-Fi changeait fenêtre fermée).
+// poser reçoit la fonction qui arrête ; rend « arret » d'ordreTablette. retirer : l'ordre est-il encore à effacer ?
+function arretDesLeDepart(poser, retirer = () => true) {
+  let voulu = false;
+  let stop = null;
+  poser(() => { voulu = true; stop?.(retirer()); });
+  return (s) => { stop = s; if (voulu) s(true); };
+}
+
 /**
  * Écrit un ordre pour la tablette et attend sa réponse, 15 s au plus.
  * Rend { etat: 'pas-partie' | 'muette' | 'repondu' | 'arrete', cmd }. « suite » reçoit chaque réponse de la tablette
@@ -10872,7 +10882,8 @@ $('btn-verif-camera').addEventListener('click', () => { verifierCamera(); });
 // Dépanner (Tanguy, 14/12 : « une popup à chaque fois ») : les boutons gardent leur nom, tournent pendant l'attente
 // (15 s au plus), puis la réponse ou l'échec s'ouvre dans une fenêtre ; plus aucun texte sous les boutons.
 // Une réponse arrivée quand on est parti ailleurs n'ouvre rien par-dessus (la ligne d'état du haut suffit).
-const depannerVisible = () => $('remote-card').open && !!$('remote-card').getClientRects().length;
+// Ni par-dessus un SOS : sa fenêtre passe avant tout (01/01).
+const depannerVisible = () => !sosFen && $('remote-card').open && !!$('remote-card').getClientRects().length;
 // « La tablette a redémarré. Papote est de retour. » : la 1re phrase en titre, la suite en dessous.
 function fenetreTexte(phrase, opts) {
   const m = /^(.+?)[.!]\s+(\S[\s\S]*)$/.exec(String(phrase || ''));
@@ -10920,7 +10931,7 @@ async function sendCommand(type, dansFenetre = false) {
   const r = await ordreTablette(type, {
     // Un redémarrage sans réponse est retiré tout de suite ; une vérification peut encore recevoir sa réponse.
     tardifMs: type === 'restart' ? 0 : TARDIF_MS,
-    arret: (stop) => { stopCommand = stop; },
+    arret: arretDesLeDepart((stop) => { stopCommand = stop; }),
     suite: fin,
   });
   if (dansFenetre) {
@@ -10980,7 +10991,7 @@ async function voirEcran() {
     rateEcran(cmd.result);
   };
   // Le bouton tourne tant qu'on attend (15 s au plus) : c'est le seul signe d'attente, rien n'est écrit en bas.
-  const r = await ordreTablette('ecran', { tardifMs: TARDIF_MS, arret: (stop) => { stopCommand = stop; }, suite: montrer });
+  const r = await ordreTablette('ecran', { tardifMs: TARDIF_MS, arret: arretDesLeDepart((stop) => { stopCommand = stop; }), suite: montrer });
   if (r.etat === 'pas-partie' || r.etat === 'muette') rateEcran(r.etat);
 }
 $('btn-ecran').addEventListener('click', () => voirEcran());
@@ -11088,7 +11099,7 @@ async function connecter(r, password, statut) {
     extra: { ssid: r.ssid, security: r.security },
     secret: r.security !== 'open' ? { password, createdBy: session.uid, expireAt: new Date(Date.now() + 3_600_000) } : null,
     // Fenêtre fermée avant que la tablette prenne l'ordre : il est retiré avec le mot de passe.
-    arret: (stop) => { stopWifi = () => { clearTimeout(timer); stop(!pris); }; },
+    arret: arretDesLeDepart((stop) => { stopWifi = () => { clearTimeout(timer); stop(); }; }, () => !pris),
     suite: (cmd) => {
       if (cmd.state === 'running') {
         if (pris) return;
@@ -11256,7 +11267,9 @@ async function chercherReseaux() {
     $('wifi-list').replaceChildren(...reseaux.map((r) => ligneReseau(r, r.ssid === actuel)));
   };
   // La recherche elle-même prend quelques secondes sur la tablette : une réponse arrivée juste après les 15 s est encore montrée.
-  const r = await ordreTablette('wifiScan', { tardifMs: TARDIF_MS, arret: (stop) => { stopScan = stop; }, suite: montrer });
+  let moi;
+  const r = await ordreTablette('wifiScan', { tardifMs: TARDIF_MS, arret: arretDesLeDepart((stop) => { stopScan = moi = stop; }), suite: montrer });
+  if (stopScan !== moi) return; // fenêtre refermée, ou une autre recherche l'a remplacée
   if (r.etat === 'pas-partie' || r.etat === 'muette') {
     info.textContent = '';
     if (r.etat === 'muette') rateScan('La tablette ne répond pas', SANS_REPONSE);
@@ -11270,8 +11283,10 @@ async function rateScan(titre, texte) {
   if (!$('sheet-wifi') || $('sheet-wifi').hidden) return;
   $('btn-wifi-scan').textContent = 'Chercher à nouveau';
   $('btn-wifi-scan').hidden = false;
+  if (sosFen) { $('wifi-scan-info').textContent = `${titre}.`; return; } // jamais par-dessus un SOS
   if (await fenetreDepanner(titre, texte, { reessayer: true })) retoucher($('btn-wifi-scan'));
-  else if (!$('sheet-wifi').hidden && !$('wifi-list').children.length) $('wifi-close')?.click();
+  // Pas par un « retour » : un SOS ouvert entre-temps le prenait pour lui et se fermait tout seul (01/01).
+  else if (!$('sheet-wifi').hidden && !$('wifi-list').children.length) refermer('sheet');
 }
 $('btn-wifi-scan').addEventListener('click', chercherReseaux);
 
@@ -12882,6 +12897,7 @@ Prénom : ${session.member.name}`;
   $('btn-delete-family').href = `mailto:contact@mapapote.fr?subject=${encodeURIComponent(sujet)}&body=${encodeURIComponent(corps)}`;
 });
 
+let responsableDe = null; // la famille dont j'étais responsable au dernier affichage
 function applyFamily() {
   renderAbonnement();
   renderRemote();
@@ -12889,10 +12905,16 @@ function applyFamily() {
   renderTabletOwnerNote();
   // Plus responsable pendant qu'un réglage de la tablette est ouvert : sa fenêtre se ferme et on dit pourquoi (01/01 ;
   // « Enregistrer » y répondait « Vérifiez la connexion de ce téléphone »).
+  // Le Wi-Fi et les questions de ces réglages aussi, au moment où le rôle est retiré.
+  const plusResponsable = !admin && responsableDe === session.fid;
+  responsableDe = admin ? session.fid : null;
   if (!admin) {
     const ouverts = [...fenetresReglage.keys()].filter((c) => $('group-tablet').contains(c));
     ouverts.forEach(closeSetting);
-    if (ouverts.length) toast('Vous n\'êtes plus responsable : ce réglage n\'a pas changé.', 5000);
+    const questions = plusResponsable ? fermerFenetresTablette() : 0;
+    const wifi = plusResponsable && !$('sheet-wifi').hidden;
+    if (wifi) refermer('sheet');
+    if (ouverts.length || questions || wifi) toast('Vous n\'êtes plus responsable : ce réglage n\'a pas changé.', 5000);
   }
   // Un responsable ne quitte pas sa famille (il pourrait ne plus jamais revenir).
   $('btn-leave').hidden = admin;
