@@ -2677,7 +2677,7 @@ details.rg[open] > :not(summary), .faq details[open] > :not(summary) { animation
    rejoindre) arrive en fondu ; les autres lignes ne bougent pas (voir fonduNouveaux dans ui.js). */
 .arrive { animation: arrive .3s ease-out backwards; } /* backwards : invisible pendant son délai (arrivée l'une après l'autre) */
 @keyframes arrive { from { opacity: 0; transform: translateY(6px); } }
-.notif.notif-arrive { animation: arrive .3s ease-out both; }
+.notif.notif-arrive { animation: fade-in .3s ease-out both; } /* fondu seul : aucune ligne ne bouge (notifs-historique) */
 @media (prefers-reduced-motion: reduce) { .notif.notif-arrive { animation: none; } }
 @media (prefers-reduced-motion: reduce) { .arrive { animation: none; } }
 
