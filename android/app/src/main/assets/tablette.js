@@ -2235,6 +2235,17 @@
     return e && (!e.h || marqueVaut(e.h, r)) ? e : null;
   }
 
+  // Un rappel de fin de soirée peut être encore à l'écran après minuit : il reste celui de la veille (passe du 01/01/2027).
+  // Son jour, et la minute d'aujourd'hui comptée depuis ce jour-là (0 h 01 devient 1441).
+  function jourDe(key) { var p = key.split('-'); return new Date(+p[0], p[1] - 1, +p[2]); }
+  function minuteDepuis(key, nowMin) { return key < dateKey(new Date()) ? nowMin + 24 * 60 : nowMin; }
+  // Ce que la famille lit (« confirmé à… », « vu à… »), daté du jour du rappel. « C'est fait » touché à 0 h 01 datait du
+  // lendemain : le médicament du lendemain soir passait pour déjà pris, et ne sonnait pas.
+  function heureDuRappel(key) {
+    var now = new Date();
+    return key < dateKey(now) ? key + ' 23:59' : dateKey(now) + ' ' + pad(now.getHours()) + ':' + pad(now.getMinutes());
+  }
+
   function kindIcon(kind) {
     return ICONS[kind === 'medicament' ? 'pill' : kind === 'rdv' ? 'doctor' : 'pin'];
   }
@@ -2331,9 +2342,10 @@
     if (alerting) {
       var frais = null;
       for (var f = 0; f < reminders.length; f++) if (reminders[f].id === alerting.r.id) frais = reminders[f];
-      if (!frais || !happensOn(frais, now)) {
+      var minRappel = minuteDepuis(alerting.key, nowMin);
+      if (!frais || !happensOn(frais, jourDe(alerting.key))) {
         if (alerting.hidden) alerting = null; else closeReminder();
-      } else if (frais.time !== alerting.r.time && minutesOf(frais.time) > nowMin) {
+      } else if (frais.time !== alerting.r.time && minutesOf(frais.time) > minRappel) {
         // Déplacé plus tard par la famille pendant qu'il est ouvert ou mis de côté : il revient à sa nouvelle heure.
         if (alerting.hidden) alerting = null; else closeReminder();
       }
@@ -2356,7 +2368,10 @@
       var waiting = alerting;
       alerting = null;
       // Coupé par un appel : il revient pour une durée entière, sans compter un essai de plus.
-      if (!isDone(waiting.r, waiting.key)) openReminder(waiting.r, waiting.key, nowMin, waiting.early && nowMin < minutesOf(waiting.r.time), !waiting.early);
+      if (!isDone(waiting.r, waiting.key)) {
+        var minAttente = minuteDepuis(waiting.key, nowMin);
+        openReminder(waiting.r, waiting.key, minAttente, waiting.early && minAttente < minutesOf(waiting.r.time), !waiting.early);
+      }
       return;
     }
     var items = [];
@@ -2365,11 +2380,11 @@
     showNextReminder(items, nowMin, key);
 
     if (alerting) {
-      var late = nowMin - minutesOf(alerting.r.time);
+      var late = minuteDepuis(alerting.key, nowMin) - minutesOf(alerting.r.time);
       if (isDone(alerting.r, alerting.key) || late > REMINDER_WINDOW_MIN + callMinutesSince(alerting.key, minutesOf(alerting.r.time))) {
         closeReminder();
       } else if (alerting.early && late >= 0) {
-        openReminder(alerting.r, key, nowMin, false); // l'annonce devient « C'est l'heure ! »
+        openReminder(alerting.r, alerting.key, minuteDepuis(alerting.key, nowMin), false); // l'annonce devient « C'est l'heure ! »
       } else if (alerting.early) {
         // Annonce longtemps à l'avance (avanceMin) : le « Dans… » suit l'heure.
         $('reminder-when').textContent = 'Dans ' + inLabel(-late);
@@ -2433,8 +2448,7 @@
     // Visage vu : la famille voit « vu » ; sans « C'est fait », le rappel se ferme sans dire que c'est fait.
     watchSeen('reminder', function () {
       if (!alerting || alerting.r !== r) return;
-      var now = new Date();
-      if (android() && android().seenReminder) android().seenReminder(r.id, dateKey(now) + ' ' + pad(now.getHours()) + ':' + pad(now.getMinutes()));
+      if (android() && android().seenReminder) android().seenReminder(r.id, heureDuRappel(key));
       speakOnce('rappel|' + r.id + '|' + key + (alerting.early ? '|avant' : ''), r.title);
     }, function () {
       if (!alerting) return;
@@ -2469,11 +2483,10 @@
     var id = alerting.r.id + '|' + alerting.key;
     // « C'est fait » dès l'annonce « Dans 15 minutes » : c'est fait pour aujourd'hui, il ne sonne plus à l'heure ni
     // ensuite, et la famille le voit comme à l'heure (Tanguy, 11/12 : « ça sert à rien de rappeler à nouveau »).
-    var now = new Date();
     if (alerting.early) announced[id] = alerting.r.time;
     // Un rendez-vous noté puis repoussé par la famille est annoncé à sa nouvelle heure ; un médicament pris, jamais.
     handled[id] = alerting.r.kind === 'rdv' ? alerting.r.time : true;
-    if (android()) android().ackReminder(alerting.r.id, dateKey(now) + ' ' + pad(now.getHours()) + ':' + pad(now.getMinutes()));
+    if (android()) android().ackReminder(alerting.r.id, heureDuRappel(alerting.key));
     saveMarks();
     closeReminder();
     setTimeout(checkReminders, 500);
@@ -6604,6 +6617,22 @@
     while (marche.nextNode()) if (marche.currentNode.data.indexOf('-') >= 0) noeuds.push(marche.currentNode);
     for (i = 0; i < noeuds.length; i++) garderEntier(noeuds[i]);
   }
+  // Écrans d'appel et de SOS : un prénom long (« Marie-Bernadette ») débordait de la carte et se perdait sur la photo. Il
+  // rapetisse jusqu'à tenir, à chaque texte posé et à chaque écran montré ; un prénom court garde la grande taille.
+  function tenirTitres() {
+    var titres = document.querySelectorAll('.call-out:not(.picker) .call-title, .call-ring .call-title, .call-wait .call-title');
+    for (var i = 0; i < titres.length; i++) {
+      var t = titres[i];
+      t.style.fontSize = '';
+      if (!t.clientWidth || t.scrollWidth <= t.clientWidth + 1) continue;
+      var taille = parseFloat(getComputedStyle(t).fontSize);
+      for (var k = 0; k < 20 && t.scrollWidth > t.clientWidth + 1; k++) t.style.fontSize = (taille *= 0.94) + 'px';
+    }
+  }
+  function toucheUnTitre(rec) {
+    var e = rec.target.nodeType === 1 ? rec.target : rec.target.parentNode;
+    return !!(e && e.closest && e.closest('.call-out, .call-screen'));
+  }
   if (window.MutationObserver) {
     garderEntiers(document.body);
     new MutationObserver(function (recs) {
@@ -6611,8 +6640,9 @@
         if (recs[i].type === 'characterData') { garderEntier(recs[i].target); continue; }
         for (var j = 0; j < recs[i].addedNodes.length; j++) if (document.body.contains(recs[i].addedNodes[j])) garderEntiers(recs[i].addedNodes[j]);
       }
+      if (recs.some(toucheUnTitre)) tenirTitres();
     }).observe(document.body, { subtree: true, childList: true, characterData: true });
-    new MutationObserver(douxCouches).observe(document.body, { attributes: true, attributeFilter: ['hidden'], subtree: true });
+    new MutationObserver(function (recs) { douxCouches(recs); if (recs.some(toucheUnTitre)) tenirTitres(); }).observe(document.body, { attributes: true, attributeFilter: ['hidden'], subtree: true });
   }
 
   start();

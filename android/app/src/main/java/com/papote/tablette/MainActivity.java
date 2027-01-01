@@ -1494,7 +1494,7 @@ public class MainActivity extends Activity implements Sync.Listener {
         };
         for (int[] l : levels) {
             try {
-                am.setStreamVolume(l[0], am.getStreamMaxVolume(l[0]) * l[1] / 100, 0);
+                am.setStreamVolume(l[0], Sons.cran(am.getStreamMaxVolume(l[0]), l[1]), 0);
             } catch (Exception e) {
                 Log.w(TAG, "Volume " + l[0], e);
             }
@@ -1636,7 +1636,7 @@ public class MainActivity extends Activity implements Sync.Listener {
             // « voix » et « appel » : une phrase dite par la voix de la tablette (flux des médias), au niveau
             // de la barre choisie ; « sonnerie » : le flux de la sonnerie.
             int flux = "sonnerie".equals(quoi) ? AudioManager.STREAM_RING : AudioManager.STREAM_MUSIC;
-            am.setStreamVolume(flux, am.getStreamMaxVolume(flux) * pourcent / 100, 0);
+            am.setStreamVolume(flux, Sons.cran(am.getStreamMaxVolume(flux), pourcent), 0);
         }
         @Override public boolean sonnerie(boolean on) { return callAudio.ring(on); }
         @Override public void parler(String texte, String id) {
@@ -1731,6 +1731,9 @@ public class MainActivity extends Activity implements Sync.Listener {
     private static boolean prechauffeFait;
     private boolean ttsReady;
     private boolean ttsFailed;
+    private long ttsEchecLe;      // dernier démarrage raté du moteur de voix (elapsedRealtime)
+    private boolean ttsRelance;   // phrase refusée par le moteur : il est refait une fois pour elle
+    private static final long TTS_REESSAI_MS = 60_000;
     private String ttsPending;
     private String ttsPendingNom = "papote";
     private boolean ttsPendingGuide;
@@ -1747,6 +1750,7 @@ public class MainActivity extends Activity implements Sync.Listener {
             ttsReady = status == android.speech.tts.TextToSpeech.SUCCESS;
             if (!ttsReady) {
                 ttsFailed = true;
+                ttsEchecLe = SystemClock.elapsedRealtime();
                 Journal.log(this, "Lecture à voix haute indisponible");
                 if (ttsPending != null) { ttsPending = null; voixDEssai(ttsPendingNom, false, false); speechState("done"); }
                 return;
@@ -1802,11 +1806,33 @@ public class MainActivity extends Activity implements Sync.Listener {
     /** nom : « papote », ou VOIX_ESSAI suivi de l'ordre pour un essai du son (voixDEssai). */
     private void speakNow(String text, String nom) {
         text = Emojis.sans(text); // affichés à l'écran, jamais lus
+        // Un démarrage raté (moteur de voix en pleine mise à jour) n'est pas définitif : nouvel essai une minute après.
+        // Avant le 01/01/2027, plus rien n'était lu à voix haute jusqu'à la relance de Papote.
+        if (ttsFailed && SystemClock.elapsedRealtime() - ttsEchecLe >= TTS_REESSAI_MS) refaireTts();
         if (text == null || text.trim().isEmpty() || ttsFailed) { voixDEssai(nom, false, false); speechState("done"); return; }
         if (tts == null || !ttsReady) { ttsPending = text; ttsPendingNom = nom; prepareTts(); return; }
         ttsPendingGuide = false;
         lectureEnCours = true;
-        if (tts.speak(text, android.speech.tts.TextToSpeech.QUEUE_FLUSH, null, nom) != android.speech.tts.TextToSpeech.SUCCESS) voixDEssai(nom, false, false);
+        if (tts.speak(text, android.speech.tts.TextToSpeech.QUEUE_FLUSH, null, nom) == android.speech.tts.TextToSpeech.SUCCESS) {
+            ttsRelance = false;
+            return;
+        }
+        // Phrase refusée : Android a coupé le moteur de voix (mise à jour, mémoire). Il est refait une fois, et la phrase
+        // redite ; encore refusée, la page le sait (« Un instant… » s'arrête), et la prochaine lecture réessaiera.
+        lectureEnCours = false;
+        refaireTts();
+        if (!ttsRelance) { ttsRelance = true; ttsPending = text; ttsPendingNom = nom; prepareTts(); return; }
+        ttsRelance = false;
+        voixDEssai(nom, false, false);
+        speechState("done");
+    }
+
+    /** Oublie le moteur de voix : le prochain prepareTts en démarre un neuf. */
+    private void refaireTts() {
+        if (tts != null) { try { tts.shutdown(); } catch (Exception ignored) { } }
+        tts = null;
+        ttsReady = false;
+        ttsFailed = false;
     }
 
     /** Chargeur branché ou débranché : la famille est prévenue tout de suite (fiche de la tablette). */

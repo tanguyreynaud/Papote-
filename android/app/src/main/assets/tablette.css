@@ -1879,7 +1879,7 @@ html .call-out:not(.picker)::before, html .call-ring::before, html .call-wait::b
 }
 /* Le texte dans la carte */
 html .call-out:not(.picker) .call-title, html .call-ring .call-title, html .call-wait .call-title {
-  grid-column: 1; grid-row: 3; z-index: 1; margin: 0 6vmin; font-family: 'Atkinson Hyperlegible', sans-serif;
+  grid-column: 1; grid-row: 3; z-index: 1; margin: 0 4vmin; max-width: calc(100% - 8vmin); /* au-delà, il rapetisse : tenirTitres */ font-family: 'Atkinson Hyperlegible', sans-serif;
   font-size: calc(11vmin * var(--ts, 1)); font-weight: 700; line-height: 1.05; color: #312e81; overflow-wrap: normal;
 }
 html .call-out:not(.picker) .call-sub, html .call-ring .call-sub, html .call-wait .call-sub {
@@ -2035,6 +2035,7 @@ html .overlay.bday .ln-actions { -webkit-justify-content: center; justify-conten
 html .home-frame:has(.frame-rdv:not([hidden])) #frame-img, html .home-frame:has(.frame-rdv:not([hidden])) #frame-img-b { visibility: hidden; }
 html .overlay.bday .ln-btn.bday-call { background: #15803d; color: #fff; margin-right: 4vmin; padding: 0 7vmin; }
 html .overlay.bday .ln-btn.bday-call[hidden] { display: none; }
+html .overlay.bday .ln-btn.ok { margin: 0; } /* « OK » seul : bien au milieu, sous la carte */
 /* Anniversaire : le gâteau dans la carte, au-dessus du texte (plus de petit dessin isolé en dessous). */
 html .overlay.bday .bday-gateau { display: block; width: 16vmin; height: 16vmin; margin: 0 auto 2vmin; }
 /* Avec la radio, deux boutons côte à côte dans la colonne plus étroite : un peu plus petits pour tenir. */

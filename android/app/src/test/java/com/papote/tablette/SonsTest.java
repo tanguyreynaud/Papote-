@@ -27,4 +27,13 @@ public class SonsTest {
         assertFalse(Sons.appelConnu(null));
         assertFalse(Sons.arriveeConnue("tablette"));
     }
+
+    @Test
+    public void lePlusPetitReglageSEntendEncore() {
+        assertEquals(1, Sons.cran(7, 10)); // 0 avant le 01/01/2027 : sonnerie muette
+        assertEquals(2, Sons.cran(15, 10));
+        assertEquals(6, Sons.cran(7, 85));
+        assertEquals(7, Sons.cran(7, 100));
+        assertEquals(15, Sons.cran(15, 100));
+    }
 }

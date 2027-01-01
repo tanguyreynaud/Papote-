@@ -16,6 +16,14 @@ final class Sons {
 
     private Sons() { }
 
+    /**
+     * Cran de volume pour un réglage en %, arrondi au plus proche et jamais muet : sur 7 crans, 10 % donnait le cran 0,
+     * une sonnerie que personne n'entendait (passe du 01/01/2027). Même règle que CallAudio pour la voix des appels.
+     */
+    static int cran(int max, int pourcent) {
+        return Math.min(max, Math.max(1, Math.round(max * pourcent / 100f)));
+    }
+
     static boolean appelConnu(String son) {
         return dans(APPEL, son);
     }

@@ -242,6 +242,7 @@ public class AppelGsm extends InCallService {
             if (courant != null) Journal.log(this, "Appel téléphone : fin jamais dite par Android, oublié");
             courant = null;
             attente = null;
+            dernierEtat = null; // sinon rejoué à l'écran suivant comme un appel en cours (ecouter)
         }
         super.onDestroy();
     }

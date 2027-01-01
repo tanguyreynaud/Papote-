@@ -1613,6 +1613,8 @@ async function answer() {
   } catch (e) {
     console.error(e);
     if (enReponse === id) enReponse = null;
+    // Le micro refusé alors que la caméra de la sonnerie est ouverte : elle restait allumée (passe du 01/01/2027).
+    if (stream) stream.getTracks().forEach((t) => t.stop());
     reportCallIncident('camera', `${e && e.name}: ${e && e.message}`, id);
     setStatus('La caméra ne répond pas.');
     updateDoc(callRef, { state: 'ended', endedAt: serverTimestamp() }).catch(() => {});
