@@ -33,7 +33,7 @@ import { listeReactions, ligneReactions, fenetreQuiAReagi, barreReactions, reagi
 import { montrerCoeur, montrerEnvoi, montrerAdore, monterBulle, hauteurMontee, coeursBulle, fermerEnvol } from './envols.js';
 import { feteAMontrer, montrerFete } from './fete.js';
 import { habillerCarte, sceneInstaller, sceneDemande, sceneNumero, sceneCode, sceneContact, scenePhoto, sceneNotifs, scenePrelevement, scenePaiementRegle, sceneCarteExpire } from './scenes.js';
-import { choisirAccueil, ACCUEILS, fenetreEtapes, fenetreReessayer, fenetreAutoriser, askConfirm, demanderSuppression, notice, noticeAide, avantDePartir, chooseAction, fenetreFamilles, choisirPhoto, fermerFenetre, toujoursEnAppel, demanderQuitter, fenetreSos, fenetreSosSuivie, lireEtatTablette, fenetreEtatTablette, fenetreCamera, fenetreReglage, fenetreEcranTablette, fenetreDepanner, direReponseTablette, queFaireTablette, etapesInstaller, fonduNouveaux, glisserDebut, listeCourte, ligneVisible, refermerListe, replier, boutonReessayer, partir, heureFr, deOuD, hauteurDouce, voileSortie, appuiLong, fenetreForfait, fenetreChamp, fenetreContinuerSans, tenirLaMain, fenetreFaite, questionFaire, questionAnnulation, Rate, GARDE } from './ui.js';
+import { choisirAccueil, ACCUEILS, fenetreEtapes, fenetreReessayer, fenetreAutoriser, askConfirm, demanderSuppression, notice, noticeAide, avantDePartir as poserAvantDePartir, chooseAction, fenetreFamilles, choisirPhoto, fermerFenetre, fermerQuestions, toujoursEnAppel, demanderQuitter, fenetreSos, fenetreSosSuivie, lireEtatTablette, fenetreEtatTablette, fenetreCamera, fenetreReglage, fenetreEcranTablette, fenetreDepanner, direReponseTablette, queFaireTablette, etapesInstaller, fonduNouveaux, glisserDebut, listeCourte, ligneVisible, refermerListe, replier, boutonReessayer, partir, heureFr, deOuD, hauteurDouce, voileSortie, appuiLong, fenetreForfait, fenetreChamp, fenetreContinuerSans, tenirLaMain, fenetreFaite, questionFaire as poserQuestion, questionAnnulation as poserAnnulation, Rate, GARDE } from './ui.js';
 import { guideVu, guideDejaVu, premierEnvoiEnCours, premierEnvoiOuvert } from './guide.js';
 import { poserScene, poserTitre, repondreScene, suivreMoi, erreurDouce, peindreCases } from './premiers-pas.js';
 import { habillerLesListes, fermerListeOuverte } from './listes.js';
@@ -975,9 +975,12 @@ function renderSansAbo() {
   document.querySelectorAll('.sans-abo-nom').forEach((e) => { e.textContent = session.family.nomAChoisir ? 'votre proche' : session.family.name; });
   document.querySelectorAll('.sans-abo-admin').forEach((e) => { e.hidden = !admin; });
   $('sans-abo-membre').hidden = admin;
+  $('sans-abo-changer').hidden = myFamilies.length < 2; // sinon plus aucun chemin vers l'autre famille
   // Un seul bouton plein par écran : « J'ai déjà un abonnement » pour un responsable, sinon « Poser une question ».
   $('sans-abo-aide').className = admin ? 'secondary wide' : 'primary wide';
 }
+
+$('sans-abo-changer').addEventListener('click', () => $('family-switch').click());
 
 // Deux choix, un seul volet ouvert à la fois.
 for (const quoi of ['deja', 'prendre']) {
@@ -1809,6 +1812,19 @@ function canDelete(post) {
 function amOwner() {
   return !!session?.family && session.family.createdBy === session.uid;
 }
+
+// Une question parle de la famille ouverte au moment où elle est posée. Famille changée entre-temps (notification de
+// l'autre touchée, retiré de celle-ci) : son bouton n'agit plus, ni tout de suite ni par « Réessayer » (01/01).
+function pourCetteFamille(faire) {
+  const fid = session?.fid;
+  return async (...a) => {
+    if (session?.fid !== fid) throw new Rate('Rien n\'a changé', 'Papote est maintenant ouvert sur une autre famille.', { reessayer: false });
+    return faire(...a);
+  };
+}
+const questionFaire = (message, faire, ...reste) => poserQuestion(message, pourCetteFamille(faire), ...reste);
+const questionAnnulation = (message, faire, qui) => poserAnnulation(message, pourCetteFamille(faire), qui);
+const avantDePartir = (contenu, faire) => poserAvantDePartir(contenu, pourCetteFamille(faire));
 
 function amFamilyAdmin() {
   const f = session?.family;
@@ -7936,6 +7952,7 @@ function ouvrirSansRecharger(url) {
     sosPending = sosDe(new URL(url, location.origin).searchParams);
     // Appel d'une autre famille (passe notifications, 10/12) : on bascule, puis on répond comme à l'ouverture.
     const cidAutre = new URL(url, location.origin).searchParams.get('appel');
+    fermerQuestions(); // elles parlaient de l'autre famille
     saveFamilyId(famille);
     enterApp();
     if (cidAutre) answerOnArrival(cidAutre);
@@ -8496,7 +8513,8 @@ $('members').addEventListener('click', (e) => {
 async function setFamilyAdmin(uid, on) {
   // arrayUnion / arrayRemove, pas la liste entière : deux responsables qui en nomment chacun un au même instant
   // gardent les deux (audit du 19/11 : la liste écrite par l'un effaçait le choix de l'autre).
-  await enregistrerIci(() => ecrireMaintenant((tx) => tx.update(doc(db, 'families', session.fid), { admins: on ? arrayUnion(uid) : arrayRemove(uid) })),
+  const { fid } = session;
+  await enregistrerIci(() => ecrireMaintenant((tx) => tx.update(doc(db, 'families', fid), { admins: on ? arrayUnion(uid) : arrayRemove(uid) })),
     'Rien n\'a changé');
 }
 
@@ -8514,9 +8532,10 @@ async function retirerProche(m) {
   // Jamais gardé pour plus tard (24/12) : ce proche aurait été retiré à la réouverture de l'appli, sans prévenir.
   // Son rôle de responsable part avec sa fiche, d'un seul coup : resté noté (réseau coupé entre les deux), il revenait tout
   // seul le jour où cette personne était réinvitée (31/12).
+  const { fid, family } = session;
   await enregistrerIci(() => ecrireMaintenant((tx) => {
-    tx.delete(doc(db, 'families', session.fid, 'members', m.id));
-    if ((session.family.admins || []).includes(m.id)) tx.update(doc(db, 'families', session.fid), { admins: arrayRemove(m.id) });
+    tx.delete(doc(db, 'families', fid, 'members', m.id));
+    if ((family.admins || []).includes(m.id)) tx.update(doc(db, 'families', fid), { admins: arrayRemove(m.id) });
   }), `${m.name} est toujours dans la famille`);
   return [`${m.name} ne fait plus partie de la famille`];
 }
@@ -9753,6 +9772,7 @@ function dateArret(abo) {
 }
 
 $('btn-resilier').addEventListener('click', async () => {
+  const { fid } = session;
   const nom = session.family.name;
   // Décès du proche : un choix de « Résilier l'abonnement » (Tanguy, 18/12), plus un lien à part sur la page.
   // La croix ferme sans rien résilier.
@@ -9793,7 +9813,7 @@ $('btn-resilier').addEventListener('click', async () => {
       return ['Résiliation enregistrée', `Papote s'arrêtera le ${dateLongue(le) || quand || 'dernier jour du mois en cours'}.\nUn e-mail de confirmation part à l'adresse de la commande.`];
     });
   });
-  if (!confirme) toast('Merci de rester avec Papote.');
+  if (!confirme && session?.fid === fid) toast('Merci de rester avec Papote.');
 });
 
 // Décès du proche (audit « mauvais jours », 5/11) : pas d'« Avant de partir » ni de « Merci de rester », un seul
@@ -12535,6 +12555,7 @@ function applyFamily() {
   if (!admin) $('invitations-carte').hidden = true;
   $('btn-new-code').hidden = !admin || !CHANGE_CODE_READY;
   if (admin && !stopInvitations) watchInvitations();
+  else if (!admin && (stopInvitations || invitationsRecues)) watchInvitations(); // rôle retiré : liste oubliée, relue s'il revient
   if (!$('view-settings').hidden) renderSettings();
   // Pas encore de nom (famille préparée) : « Votre espace famille », « votre proche » en minuscules dans les
   // phrases, jamais « Pour Votre proche » ni « la tablette de Votre proche » (testeur, V7 du 17/11).
@@ -12974,6 +12995,7 @@ async function quitterFamilleRetire(fid) {
   if (departVoulu === fid) { await finirDepart(fid); return; }
   quitteEnCours = true;
   const nom = session.family?.name || '';
+  fermerQuestions(); // « Retirer Paul ? », un réglage ouvert : plus rien à y faire
   stopSession();
   if (savedFamilyId() === fid) saveFamilyId(null);
   // Retiré : plus rien de cette famille ne reste sur ce téléphone, ni dans la page (même caché), ni dans la copie
@@ -14118,6 +14140,7 @@ function oublierChat() {
   }
 }
 function oublierCompte() {
+  familleLue = null;
   oublierChat();
   zipOublier();
   for (const cle of [PRENOM_KEY, GENRE_KEY, VISAGE_KEY, ANNIV_KEY, TEL_KEY, MOI_A_ECRIRE_KEY, MOI_DE_KEY,
@@ -14483,12 +14506,13 @@ async function renommerMonAnniversaire(name) {
 
 // Famille ouverte : le genre choisi sur ce téléphone rejoint ma fiche si elle n'en a pas.
 function appliquerGenre() {
-  // Photo choisie à l'inscription : elle rejoint ma fiche si je n'en ai pas, ou si je viens de la changer dans
+  // Photo choisie à l'inscription : elle rejoint ma fiche si je n'en ai jamais eu (null : retirée exprès, peut-être
+  // depuis un autre téléphone, elle revenait à chaque ouverture ; 01/01), ou si je viens de la changer dans
   // « Vos informations » (de même le prénom et le genre, plus bas).
   const forcer = moiAEcrire() && session?.member && session.member.role !== 'tablette';
   try { localStorage.removeItem(MOI_A_ECRIRE_KEY); } catch (e) { /* rien */ }
   const v = visageGarde();
-  if (session?.member && v && (!session.member.face || (forcer && session.member.face !== v))) {
+  if (session?.member && v && ((!session.member.face && session.member.face !== null) || (forcer && session.member.face !== v))) {
     session.member.face = v;
     saveFace(v).catch((err) => console.warn('Photo non enregistrée', err));
   }
@@ -15155,7 +15179,7 @@ document.querySelectorAll('[data-action=logout]').forEach((btn) => btn.addEventL
     const gardes = session ? (await mesEnvoisGardes()).length : 0;
     const reste = !gardes ? '' : gardes > 1 ? `\n${gardes} envois ne sont pas encore partis. Ils partiront quand vous vous reconnecterez ici.`
       : '\n1 envoi n\'est pas encore parti. Il partira quand vous vous reconnecterez ici.';
-    await questionFaire(`Se déconnecter de Papote sur ce téléphone ?${reste}`, async () => {
+    await poserQuestion(`Se déconnecter de Papote sur ce téléphone ?${reste}`, async () => {
       const uid = session?.uid || authUser?.uid;
       const fids = [...new Set([...myFamilies.map((f) => f.fid), session?.fid].filter(Boolean))];
       // Pas encore de famille et arrivé par un lien d'invitation (mauvaise adresse, on se déconnecte pour en changer) :
@@ -15456,6 +15480,24 @@ async function enterApp() {
   }
   return undefined;
 }
+// Autre famille que la dernière ouverte : ses membres, ses invitations et la fin de sa commande ne servent pas pour
+// celle-ci en attendant le serveur (01/01 : « Annuler ma commande » de l'une restait sur la page de l'autre, et ses
+// membres décidaient quelles invitations étaient devenues inutiles).
+let familleLue = null;
+function oublierFamilleLue() {
+  allMembers = [];
+  tabletMembers = [];
+  membresDuCache = true;
+  faces = {};
+  myFace = null;
+  membresOuverts = false;
+  invitationsRecues = null;
+  invitationsAffichees = null;
+  finCle = null;
+  finInfo = null;
+  for (const id of ['members', 'invitations-sent']) $(id).replaceChildren();
+  for (const id of ['invitations-carte', 'btn-retracter', 'retract-info', 'btn-reprendre', 'retour-box']) $(id).hidden = true;
+}
 async function entrerDansLAppli() {
   stopSession();
   show('loading');
@@ -15570,6 +15612,7 @@ async function entrerDansLAppli() {
   // « Rejoindre une famille » seulement si le serveur a répondu ; sinon enterApp réessaie, puis le dit (25/12).
   if (!session && illisible) throw illisible;
   if (!session) { showJoin(false); return; }
+  if (familleLue !== session.fid) { familleLue = session.fid; oublierFamilleLue(); }
   // Mon numéro, s'il manque à ma fiche : écrit seulement s'il n'est celui d'aucun autre proche de la famille.
   if (!urgent) {
     if (await telALEntree()) return;
