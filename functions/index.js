@@ -594,6 +594,8 @@ exports.lienConnexion = onCall({ secrets: [MAIL_MOT_DE_PASSE], maxInstances: 2 }
   db, auth: {
     generateSignInWithEmailLink: (email, reglages) => admin.auth().generateSignInWithEmailLink(email, reglages),
     createCustomToken: (uid) => admin.auth().createCustomToken(uid), // sa présence permet l'e-mail à code (iPhone)
+    getUserByEmail: (e) => admin.auth().getUserByEmail(e), updateUser: (uid, c) => admin.auth().updateUser(uid, c),
+    revokeRefreshTokens: (uid) => admin.auth().revokeRefreshTokens(uid),
   },
   envoyerMail: (a, contenu) => mail.expedier({
     smtp: MAIL_SMTP.value(), expediteur: MAIL_EXPEDITEUR.value(), motDePasse: MAIL_MOT_DE_PASSE.value(), a, contenu,

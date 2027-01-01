@@ -12,6 +12,7 @@ function fausseBase() {
   return {
     docs,
     doc(chemin) { return { chemin, get: async () => snap(chemin), set: async (d) => { docs.set(chemin, d); }, collection: (c) => ({ doc: (id) => this.doc(`${chemin}/${c}/${id}`) }) }; },
+    collectionGroup: () => ({ where: () => ({ get: async () => ({ docs: [] }) }) }),
     runTransaction: async (f) => {
       const ecritures = [];
       const r = await f({
@@ -32,6 +33,7 @@ function banc() {
   const liens = [];
   const journal = [];
   const auth = {
+    getUserByEmail: async () => { throw Object.assign(new Error('inconnu'), { code: 'auth/user-not-found' }); },
     generateSignInWithEmailLink: async (email, reglages) => {
       liens.push({ email, reglages });
       return `https://papote-famille.firebaseapp.com/__/auth/action?mode=signIn&oobCode=CODE${liens.length}&continueUrl=${encodeURIComponent(reglages.url)}`;
@@ -292,6 +294,24 @@ test('code à 6 chiffres : un compte ouvert d\'avance par un autre à cette adre
   await b.entrer({ email: 'paul@exemple.fr', code: b.codeRecu() });
   assert.strictEqual(b.comptes.get('paul@exemple.fr').password, undefined);
   assert.deepStrictEqual(b.fermes, ['piege']);
+});
+
+// 4e passe de sécurité (01/01). Un compte jamais vérifié est remis à neuf avant l'envoi d'un lien ; celui d'une tablette,
+// jamais vérifié lui non plus, garde son mot de passe : sinon n'importe qui pourrait la couper en demandant un lien.
+test('lien de connexion : compte jamais vérifié repris avant l\'envoi, jamais celui d\'une tablette ni un compte vérifié', async () => {
+  const b = banc();
+  const comptes = [
+    { uid: 'attente', email: 'julie@exemple.fr', emailVerified: false, providerData: [{ providerId: 'password' }, { providerId: 'google.com', email: 'paul@exemple.fr' }] },
+    { uid: 'tablette', email: 'tablette-abc@tablettes.papote-famille.web.app', emailVerified: false },
+    { uid: 'nadia', email: 'nadia@exemple.fr', emailVerified: true },
+  ];
+  const touches = [];
+  b.auth.getUserByEmail = async (e) => comptes.find((c) => c.email === e);
+  b.auth.updateUser = async (uid, c) => { touches.push([uid, c.providersToUnlink, c.password.length >= 40]); };
+  b.auth.revokeRefreshTokens = async (uid) => { touches.push([uid, 'fermé']); };
+  for (const c of comptes) assert.deepStrictEqual(await b.appeler({ email: c.email, retour: RETOUR }), { ok: true });
+  assert.deepStrictEqual(touches, [['attente', ['google.com'], true], ['attente', 'fermé']]);
+  assert.strictEqual(b.envois.length, 3, 'le lien part toujours');
 });
 
 test('code à 6 chiffres : compte de démonstration des examinateurs Apple/Google (reglages/compte-demo), et lui seul', async () => {
