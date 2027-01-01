@@ -254,6 +254,7 @@ export function barreReactions(carte, actuel, actions = []) {
       if (fini) return;
       fini = true;
       relacher();
+      passeDevant.disconnect();
       document.removeEventListener('keydown', echap, true);
       document.removeEventListener('scroll', suivre, true);
       voile.classList.add('ferme');
@@ -295,6 +296,15 @@ export function barreReactions(carte, actuel, actions = []) {
     voile.addEventListener('click', (e) => { if (e.target === voile || e.target === copie || copie.contains(e.target)) fermer(); });
     document.addEventListener('keydown', echap, true);
     const relacher = garderOuverte(fermer);
+    // Mamie appelle, SOS, ou une fenêtre qui s'ouvre : ce menu se ferme. Il est au-dessus de tout et les couvrait (01/01).
+    const passeDevant = new MutationObserver(() => {
+      if (document.querySelector('.dialog-back:not(.closing), #incoming:not([hidden]), #call:not([hidden])')) fermer();
+    });
+    passeDevant.observe(document.body, { childList: true });
+    for (const id of ['incoming', 'call']) {
+      const ecran = document.getElementById(id);
+      if (ecran) passeDevant.observe(ecran, { attributes: true, attributeFilter: ['hidden'] });
+    }
     document.body.append(voile);
     placer(barre);
     placerMenu();
