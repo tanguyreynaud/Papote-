@@ -2306,6 +2306,8 @@ details.card.rg > p:last-child { margin-bottom: 16px; }
 /* Page vide : un dessin et deux lignes, au lieu d'une phrase grise perdue. */
 .empty.vide { padding: 18vh 32px 0; }
 .empty.vide[hidden] { display: none; }
+/* Petit écran ou texte agrandi : « Envoyer une photo » cachait la phrase (01/01). */
+@media (max-height: 620px) { #photos-empty { padding-top: 5vh; } }
 .vide-icone { display: inline-flex; align-items: center; justify-content: center; width: 76px; height: 76px; margin-bottom: 16px; border-radius: 24px; color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, transparent); }
 .vide-icone[hidden] { display: none; }
 .vide-icone svg { width: 36px; height: 36px; }
