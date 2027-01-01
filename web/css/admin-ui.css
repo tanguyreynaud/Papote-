@@ -2292,13 +2292,6 @@ html .admin-body .carte-a-faire .a-faire-actions > :is(button, a),
 html .admin-body .carte-a-faire .a-faire-actions > .bouton-message > button { min-height: 52px !important; font-size: 17px; font-weight: 700; }
 /* Tous les boutons d'une carte « À faire » à la même hauteur (E-mail, Stripe, Copier l'adresse comprises). */
 html .admin-body .carte-a-faire :is(button:not(.link), a.primary, a.secondary) { min-height: 52px !important; }
-/* Démonstration pour Apple et Google (Réglages > Personnes) */
-.demo-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
-.demo-ligne { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 0; text-align: left; }
-.demo-ligne > span { display: grid; min-width: 0; }
-.demo-ligne:last-child { margin-bottom: 12px; }
-.demo-ligne strong { font-size: .88rem; overflow-wrap: anywhere; user-select: all; }
-
 /* Réglages > Automatique (29/12, « plus gros, moins de choses ») : trois boutons, une ligne par tâche (taches-admin.js). */
 .taches-auto { max-width: 860px; }
 html .admin-body .ta-parties { display: flex; gap: 10px; margin: 6px 0 18px; }

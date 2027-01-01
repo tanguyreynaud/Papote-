@@ -104,26 +104,11 @@ test('Rechargée sans réseau : la page reste, « Pas de connexion » ; elle rep
   assert.strictEqual(await julie.page.locator('#rafraichir-coupe').count(), 0);
   banc.tolerer(julie, /ERR_FAILED|Failed to load resource|access control checks|script non chargé/i);
 
-  // Un toucher : la même page, ouverte sur ce que le téléphone a gardé, avec le bandeau (31/12).
-  await julie.page.evaluate(() => sessionStorage.setItem('essai.coupe', '1'));
-  await julie.page.reload();
-  await julie.page.locator('#view-messages').waitFor();
-  await julie.page.locator('#rafraichir-coupe').click();
-  await julie.page.locator('#hors-ligne-bandeau').waitFor();
-  assert.strictEqual(await julie.page.locator('#hors-ligne').isVisible(), false);
-  await julie.page.locator('#message-text').click({ trial: true });
-  // Le réseau revient : le bandeau part, sans recharger.
-  await julie.page.evaluate(() => { window.__memePage = true; sessionStorage.removeItem('essai.coupe'); dispatchEvent(new Event('online')); });
-  await julie.page.locator('#hors-ligne-bandeau').waitFor({ state: 'hidden' });
-  assert.strictEqual(await julie.page.evaluate(() => window.__memePage), true);
-
-  // L'appli elle-même n'arrive pas : un toucher mène à l'écran « Pas de connexion internet », avec « Réessayer ».
-  await julie.page.route('**/js/famille.js*', (r) => r.abort());
+  // Un toucher : l'écran « Pas de connexion internet », avec « Réessayer ».
   await julie.page.evaluate(() => sessionStorage.setItem('essai.coupe', '1'));
   await julie.page.reload();
   await julie.page.locator('#rafraichir-coupe').click();
   await julie.page.locator('#hors-ligne-reessayer').click({ trial: true });
-  banc.tolerer(julie, /ERR_FAILED|Failed to load resource|access control checks|script non chargé/i);
 });
 
 test('Photo arrivée pendant le rechargement : en premier, sur la même page', async () => {

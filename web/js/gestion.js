@@ -4346,7 +4346,7 @@ function afficherServices() {
   $('l-services').replaceChildren(...[
     credits.length ? h('div', { class: 'cr-cartes' }, credits.map(carteCredit)) : null,
     autres.length ? h('div', { class: 'cr-bloc' }, enVue.map(ligne), deplie ? calmes.map(ligne)
-      : h('button', { type: 'button', class: 'cr-ligne cr-plus', onclick: () => { tousLesServices = true; afficherServices(); } },
+      : h('button', { type: 'button', class: 'cr-ligne cr-plus', onclick: () => { tousLesServices = true; afficherServices(); const b = $('l-services').querySelector('.cr-bloc'); if (b) b.classList.add('arrive-tout'); } },
         `Voir les ${calmes.length} autres`, h('span', { class: 'cr-fleche', 'aria-hidden': 'true' }, '›'))) : null,
   ].filter(Boolean));
 }
