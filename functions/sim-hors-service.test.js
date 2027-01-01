@@ -71,16 +71,24 @@ test('lignes « À faire » et e-mails : le cas est dit', () => {
   assert.match(mail.alerteSimHorsService({ nom: 'Mamie', motif: 'service', depuis: T0, duree: '3 h', revenu: true }).subject, /^Carte SIM revenue/);
 });
 
-test('deciderBlocage : tout de suite, une fois par blocage, débloquée, carte retirée', () => {
+test('deciderBlocage : au 2e rapport, une fois par blocage, débloquée, carte retirée', () => {
   const { deciderBlocage } = require('./sim-hors-service');
   const bloq = (code, minutes) => ({ bloquee: code, service: `code ${code}`, vuLe: Timestamp.fromMillis(T0 + minutes * MIN) });
-  assert.deepStrictEqual(deciderBlocage(fiche(bloq('pin', 0))), { quoi: 'bloquee', code: 'pin', quand: T0 });
-  assert.strictEqual(deciderBlocage(fiche(bloq('pin', 30), { simBloquee: { code: 'pin' } })), null, 'déjà prévenu');
-  assert.strictEqual(deciderBlocage(fiche(bloq('puk', 30), { simBloquee: { code: 'pin' } })).quoi, 'bloquee', 'PIN devenu PUK : nouvelle alerte');
-  assert.strictEqual(deciderBlocage(fiche(sim('ok', 60), { simBloquee: { code: 'pin', depuis: Timestamp.fromMillis(T0) } })).quoi, 'debloquee');
-  assert.strictEqual(deciderBlocage(fiche(null, { simBloquee: { code: 'pin' } })).quoi, 'oublier');
-  assert.strictEqual(deciderBlocage(fiche(sim('hors service', 0))), null);
-  assert.strictEqual(deciderBlocage({ role: 'famille', sim: bloq('pin', 0) }), null);
+  const note = { simBloquee: { code: 'pin', depuis: Timestamp.fromMillis(T0) } };
+  const prevenu = { simBloquee: { ...note.simBloquee, alerteLe: Timestamp.fromMillis(T0 + 30 * MIN) } };
+  const un = fiche(bloq('pin', 0), note);
+  assert.deepStrictEqual(deciderBlocage(null, fiche(bloq('pin', 0))), { quoi: 'aConfirmer', code: 'pin', quand: T0, depuis: T0 });
+  assert.strictEqual(deciderBlocage(un, un), null, 'autre champ de la fiche : pas un nouveau rapport');
+  assert.strictEqual(deciderBlocage(un, fiche(bloq('pin', 5), note)), null, 'deux rapports rapprochés ne confirment rien');
+  assert.deepStrictEqual(deciderBlocage(un, fiche(bloq('pin', 30), note)), { quoi: 'bloquee', code: 'pin', quand: T0 + 30 * MIN, depuis: T0 });
+  assert.strictEqual(deciderBlocage(un, fiche(bloq('pin', 60), note)).quoi, 'bloquee', 'la nuit, un rapport par heure');
+  assert.strictEqual(deciderBlocage(un, fiche(bloq('pin', 600), note)).quoi, 'aConfirmer', 'muette des heures : repart à confirmer');
+  assert.strictEqual(deciderBlocage(null, fiche(bloq('pin', 60), prevenu)), null, 'déjà prévenu');
+  assert.strictEqual(deciderBlocage(null, fiche(bloq('puk', 60), prevenu)).quoi, 'bloquee', 'PIN devenu PUK : nouvelle alerte');
+  assert.strictEqual(deciderBlocage(null, fiche(sim('ok', 60), prevenu)).quoi, 'debloquee');
+  assert.strictEqual(deciderBlocage(null, fiche(null, prevenu)).quoi, 'oublier');
+  assert.strictEqual(deciderBlocage(null, fiche(sim('hors service', 0))), null);
+  assert.strictEqual(deciderBlocage(null, { role: 'famille', sim: bloq('pin', 0) }), null);
   // Le rapport bloqué (service « code pin ») ne compte pas dans les 2 h.
   assert.strictEqual(decider(fiche(sim('hors service', 0)), fiche(bloq('pin', 30))), null);
   assert.match(lignesAFaire({ pannes: { a: { nom: 'Mamie', motif: 'bloquee', code: 'puk', depuis: Timestamp.fromMillis(T0) } } })[0], /^Carte SIM bloquée depuis .*Code PUK demandé/);

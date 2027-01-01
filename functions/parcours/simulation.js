@@ -634,7 +634,7 @@ async function demarrer() {
 
 async function arreter() {
   ecoutes.forEach((stop) => stop());
-  await new Promise((r) => serveur.close(r));
+  if (serveur) await new Promise((r) => serveur.close(r)); // rien démarré : tous les essais du fichier écartés par le filtre
   await Promise.all(admin.apps.map((a) => a.delete()));
 }
 

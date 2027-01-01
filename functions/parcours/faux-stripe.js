@@ -121,7 +121,7 @@ function creerFauxStripe(horloge) {
         // Comme Stripe : seule une page encore ouverte peut être fermée ; l'événement « expired » part ensuite.
         expire: async (x) => {
           const s = lire('sessions', 'checkout.session', x);
-          if (s.status !== 'open') throw new Error('Only Checkout Sessions with a status in ["open"] can be expired.');
+          if (s.status !== 'open') throw Object.assign(new Error('Only Checkout Sessions with a status in ["open"] can be expired.'), { type: 'StripeInvalidRequestError', statusCode: 400 });
           s.status = 'expired';
           evenement('checkout.session.expired', s);
           return copie(s);
@@ -450,6 +450,7 @@ function creerFauxStripe(horloge) {
       status: 'complete', payment_status: sepaEnAttente ? 'unpaid' : 'paid', subscription: a.id, customer: client.id,
       customer_details: { email: email || p.customer_email, name: nom, phone: telephone, address: adresse },
       amount_total: f.amount_due, invoice: f.id,
+      total_details: { amount_discount: unique.reduce((t, l) => t + l.unit_amount, 0) - f.amount_due },
     });
     evenement('customer.subscription.created', a);
     evenement('checkout.session.completed', s);

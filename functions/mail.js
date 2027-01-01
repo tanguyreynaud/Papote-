@@ -433,6 +433,22 @@ function commandeConfirmeeTexte({ nom, code, relais, formule, dejaInstallee, rep
   ], famille ? { texte: 'Ouvrir mon espace famille', lien: famille } : { texte: 'Ouvrir l\'appli Papote', lien: APPLI });
 }
 
+// Payée par prélèvement SEPA, réponse de la banque attendue (31/12) : la commande est bien arrivée, rien à faire.
+function commandeRecue({ nom, code, relais, formule, codePromo, payeAujourdhui }) {
+  const promo = textesCodePromo(codePromo, payeAujourdhui, formule) || {};
+  return message('Votre commande Papote est bien reçue', [
+    bonjour(nom),
+    '<b>Votre banque doit encore confirmer le prélèvement : cela prend quelques jours.</b> Vous n\'avez rien à faire.',
+    'Dès que c\'est fait, vous recevez un e-mail de confirmation, avec le bouton pour entrer dans votre espace famille. Votre tablette part ensuite sous 3 à 5 jours ouvrés.',
+    { fiche: [
+      ['Commande', code ? echapper(code) : null],
+      ['Livraison', relais && relais.transporteur ? `offerte, au point relais ${relaisEnTexte(relais)}` : 'offerte, à l\'adresse indiquée'],
+      ['En cours', `prélèvement de ${promo.regle || '60 € de mise en service'}`],
+      ['Ensuite', promo.ensuite || `${prixMois(formule)} par mois, tout compris, sans engagement. Chaque mois est payé une fois écoulé, à partir du premier allumage de la tablette.`],
+    ] },
+  ]);
+}
+
 // Panier abandonné (functions/relances.js) : depuis le 14/12, seul le texte 2 (lendemain soir) part ; 1 et 3 restent pour l'historique.
 function relancePanier({ etape = 1, nom, formule, lien, desinscription }) {
   const textes = {
@@ -1639,7 +1655,7 @@ function alerteSimHorsService({ nom, famille, ref, operateur, motif, hote, servi
 }
 
 // Carte SIM d'une tablette bloquée par un code (sim.bloquee, tablette 2bfc17b ; sim-hors-service.js) : Tanguy seul,
-// dès le premier rapport, puis un mot quand elle est débloquée. code : 'pin' | 'puk' | 'verrouillee'.
+// quand un 2e rapport le confirme, puis un mot quand elle est débloquée. code : 'pin' | 'puk' | 'verrouillee'.
 function alerteSimBloquee({ nom, famille, ref, code, depuis, duree, debloquee, commande }) {
   const quand = new Date(depuis).toLocaleString('fr-FR', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Paris' }).replace(':', ' h ').replace(/(^| )1 /, '$11er ');
   const tablette = `tablette ${ref ? `${ref} ` : ''}${deOuD(nom || 'Mamie')}${nom || 'Mamie'}`;
@@ -1951,7 +1967,7 @@ async function expedier({ smtp, motDePasse, expediteur, a, contenu, enNombre = f
 module.exports = {
   deOuD, reglagesEnvoi,
   // commande et livraison
-  colisParti, tabletteRemise, commandeConfirmee, nouvelleCommande, relancePanier, listeAttenteConfirmee, lancement, rappelJumelage, sepaRefuse, premierePhoto, envoiEnRetard, tablettesRetenues,
+  colisParti, tabletteRemise, commandeConfirmee, commandeRecue, textesCodePromo, nouvelleCommande, relancePanier, listeAttenteConfirmee, lancement, rappelJumelage, sepaRefuse, premierePhoto, envoiEnRetard, tablettesRetenues,
   // famille
   invitation, lienConnexion, codeConnexion, demandeRejoindre, demandeAcceptee, retireDeLaFamille, installationFinie, appelSansTelephone, telephoneNeSonnePlus, alerteProche, relancePhoto, sosSansProche, tabletteSansProche, forfaitPresqueEpuise,
   // abonnement

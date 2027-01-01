@@ -75,7 +75,7 @@ test('page « Merci » : pas de billet plus d\'une heure après le paiement, ni 
   const email = 'tardif@exemple.fr';
   const { session, abonnement } = await a.commanderEtPayer({ email });
   await s.db.doc(`commandes/${abonnement}`).update({ expedition: 'annulee' });
-  assert.strictEqual(billetDe((await s.requete('codeCommande', { query: { session } })).json.famille), null, 'commande annulée');
+  assert.strictEqual((await s.requete('codeCommande', { query: { session } })).json.famille, null, 'commande annulée : ni billet ni lien');
   await s.db.doc(`commandes/${abonnement}`).update({ expedition: 'a-preparer' });
   assert.ok(billetDe((await s.requete('codeCommande', { query: { session } })).json.famille));
   s.stripe.etat.sessions.get(session).created = Math.floor(Date.now() / 1000) - 3700;

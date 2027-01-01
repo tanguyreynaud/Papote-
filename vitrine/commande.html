@@ -480,7 +480,7 @@ body .ps-bouton { bottom: 6.5rem; }
     <picture class="tete-tab"><source type="image/avif" srcset="tablette-famille.avif?v=1deeca15"><img src="tablette-famille.webp?v=e8de9076" alt="" width="640" height="400"></picture>
   </div>
   <p class="alerte calme" id="reprise" hidden>Votre commande vous attend.<small>Tout est déjà rempli, il ne reste que le paiement.</small></p>
-  <p class="alerte calme" id="paye" role="status" hidden>Votre commande est bien payée.<small>Tout est dans l'e-mail de confirmation. Pour commander une autre tablette, remplissez de nouveau cette page.</small></p>
+  <p class="alerte calme" id="paye" role="status" hidden>Votre commande est bien enregistrée.<small>Tout est dans l'e-mail de confirmation. Pour commander une autre tablette, remplissez de nouveau cette page.</small></p>
   <p class="alerte" id="avis" role="alert" hidden></p>
   <div id="stock-patience" role="status" aria-label="Chargement"><i></i><i></i><i></i></div>
 
@@ -1574,6 +1574,16 @@ body .ps-bouton { bottom: 6.5rem; }
   // si le paiement a été fait : la page repart vide plutôt que de proposer de payer une deuxième fois).
   // merci.html l'efface dès que la commande est payée. Rien de bancaire n'y est jamais (le paiement est chez Stripe).
   var CLE = 'papote-commande';
+  // Commande déjà passée, dit le serveur (?deja=1, 01/01) : le retour vers « Merci » s'est perdu (4G coupée) et « Payer » a
+  // été retouché. Comme après « Merci » : la commande gardée s'en va et la page dit qu'elle est enregistrée.
+  if (q.get('deja') === '1') {
+    try { localStorage.setItem('papote-paye', String(Date.now())); localStorage.removeItem(CLE); } catch (_) {}
+    try { sessionStorage.removeItem(CLE); sessionStorage.removeItem('papote-paiement'); } catch (_) {}
+    try { history.replaceState(null, '', location.pathname); } catch (_) {}
+  }
+  // Deux tablettes pour deux proches appelés pareil (« Mamie » des deux côtés), même point relais : remplir de nouveau la
+  // page à l'identique ramenait ici, sans fin. La page dit comment en sortir (3e passe, 01/01).
+  if (q.get('deja') === '1') document.querySelector('#paye small').textContent = 'Tout est dans l\'e-mail de confirmation. Pour commander une autre tablette, donnez un autre nom à votre proche (par exemple « Mamie Jeanne »).';
   var paiementOuvertLe = 0;
   function retenir() {
     try {
