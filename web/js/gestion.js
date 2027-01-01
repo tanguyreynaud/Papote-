@@ -2203,7 +2203,7 @@ async function reprendreColis(c) {
 // déposée ou arrivée depuis moins de 30 jours. Le premier colis déjà noté parti passe par « Reprendre le colis ».
 function encoreChezMoiPossible(c) {
   const r = c.remplacement || {};
-  const repart = r.nouvelle && ['fait', 'reparation'].includes(r.statut);
+  const repart = r.nouvelle && ['preleve', 'fait', 'reparation'].includes(r.statut);
   if (repart && (r.renvoyeeLe || r.arriveeLe)) return !r.arriveeLe || Date.now() - r.arriveeLe < 30 * 86400e3;
   return c.alerteDepot === true && (repart || c.expedition !== 'envoyee');
 }
