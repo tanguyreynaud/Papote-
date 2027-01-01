@@ -138,10 +138,9 @@ function ecrireVu() {
     .catch((err) => console.warn('Notifications vues non enregistrées', err));
 }
 
-// L'appli revient à l'écran sur cette page : ce qui est arrivé entre-temps est vu, et « 18 h » d'hier devient « hier, 18 h ».
-document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'visible' && $('view-notifs')?.hidden === false) render();
-});
+// L'appli revient à l'écran : ce qui est arrivé entre-temps sur la page ouverte est vu (ici, ou dans Photos, Messages…,
+// 01/01 : la cloche l'annonçait encore de retour sur l'accueil), et « 18 h » d'hier devient « hier, 18 h ».
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') render(); });
 
 // Page ouverte quand on touche la notification (famille.js) : ce dont elle parle.
 const PAGE = {
