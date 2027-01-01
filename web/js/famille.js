@@ -53,7 +53,7 @@ import { reglerReceptionSim, startCall, watchTabletBusy, watchIncomingCalls, ans
 import { demanderMedia, autorisationManquante, bloqueParLeTelephone, messageMedia, messageNotifications, etapesCourtes, appareil, appareilPhotoNoirPossible, etatCamera } from './autorisations.js';
 import { pushSupported, pushAllowed, pushRefused, enablePush, closeCallNotification, rememberNativeToken, inNativeApp, launchFromAndroidApp, inIosApp, appliIosPrete, nativeNotificationsOff, forgetThisPhone, sonnerieAVerifier, noterSonnerieVerifiee, jetonCeTelephone, raisonEchecPush, notifsNativesAutorisees } from './push.js';
 import { prepareVideo, unlockVideo, apercuVideo } from './video.js';
-import { startAgenda, stopAgenda, bloquerAgendaSi, fermerAgendaPar, limiteDuJour, agendaCommence, pageAgendaCommence, ongletAgenda, majAnniversaireSoi, rouvrirAgendaCommence, oublierAgendaCommence } from './agenda.js';
+import { startAgenda, stopAgenda, bloquerAgendaSi, fermerAgendaPar, limiteDuJour, agendaCommence, pageAgendaCommence, ongletAgenda, majAnniversaireSoi, rouvrirAgendaCommence, oublierAgendaCommence, oublierAgendaPartout, brouillonDeCetteFamille, oublierBrouillons } from './agenda.js';
 import {
   isRealAccount, myEmail, signInGoogle, finishRedirect, sendEmailLink, isEmailLink, completeEmailLink, completeBillet, prouverBoite, pendingEmail, adresseDuLien, lienPourAppli, codePossible, codeAttendu, completeCode, oublierCode, attendreCode, logOut,
   myMemberships, familyBrief, tagLegacyMember, myInvitations, acceptInvitation,
@@ -2971,8 +2971,7 @@ const MESSAGE_BROUILLON_KEY = 'papote-message-brouillon';
 function garderBrouillonMessage() {
   if (!session) return;
   const texte = $('message-text').value;
-  // Champ vide ici : le message commencé pour une autre de mes familles l'attend toujours.
-  if (!texte.trim()) { const b = brouillonLire(MESSAGE_BROUILLON_KEY, session.uid); if (b && b.fid !== session.fid) return; }
+  brouillonDeCetteFamille(MESSAGE_BROUILLON_KEY, session); // celui commencé pour une autre de mes familles l'attend toujours
   brouillonEcrire(MESSAGE_BROUILLON_KEY, texte.trim() ? { uid: session.uid, fid: session.fid, texte } : null);
 }
 // Autre famille ouverte (01/01) : le message commencé pour Mamie Emma restait dans le champ et pouvait partir chez Papi
@@ -2984,11 +2983,10 @@ function messagesDeCetteFamille() {
   const autre = !!messagesFamille && messagesFamille !== session.fid;
   if (autre) {
     messagesAilleurs.set(messagesFamille, $('message-text').value);
+    brouillonDeCetteFamille(MESSAGE_BROUILLON_KEY, session);
     const garde = messagesAilleurs.get(session.fid);
-    $('message-text').value = garde || '';
-    // Appli fermée entre-temps : son texte est encore sur le téléphone, reprendreBrouillonMessage le remet (01/01 : ce
-    // champ vide l'effaçait).
-    if (garde === undefined) compterMessage(); else updateCount();
+    $('message-text').value = (garde ?? brouillonLire(MESSAGE_BROUILLON_KEY, session.uid)?.texte) || '';
+    if (garde === undefined) compterMessage(); else updateCount(); // relu du téléphone : il garde l'heure où il a été écrit
     $('messages').replaceChildren();
     $('messages-empty').hidden = true;
     messagesDessines = null;
@@ -3000,6 +2998,7 @@ function messagesDeCetteFamille() {
 /** Remet le message commencé dans son champ. Rend true s'il vient d'être écrit (moins d'une heure). */
 function reprendreBrouillonMessage() {
   try { sessionStorage.removeItem(MESSAGE_BROUILLON_KEY); } catch (e) { /* version d'avant */ }
+  brouillonDeCetteFamille(MESSAGE_BROUILLON_KEY, session);
   const b = brouillonLire(MESSAGE_BROUILLON_KEY, session.uid);
   if (!b || b.fid !== session.fid || typeof b.texte !== 'string' || $('message-text').value) return false;
   $('message-text').value = b.texte.slice(0, 160);
@@ -4264,7 +4263,8 @@ function syncAddSheet() {
 }
 
 
-function closeSheets() {
+// garder : on change de famille (notification touchée), le rappel commencé attend dans la sienne.
+function closeSheets(garder = false) {
   if (!$('sheet-post').hidden) {
     notePhoto(`fermée${pendingPhotos.length ? ` avec ${pendingPhotos.length} photo(s)` : ''}`);
     choixAttendu = 0;
@@ -4291,7 +4291,7 @@ function closeSheets() {
   $('video-go').hidden = true;
   preparationVideo(null);
   $('form-post').classList.remove('video-attend');
-  if (!$('sheet-reminder').hidden) oublierAgendaCommence();
+  if (!$('sheet-reminder').hidden && !garder) oublierAgendaCommence();
   $('sheet-reminder').hidden = true;
   $('sheet-wifi').hidden = true;
   $('sheet-zip').hidden = true;
@@ -6249,6 +6249,7 @@ async function lancerEssai() {
     console.warn('Essai de sonnerie', e);
     r = { ok: false, raison: 'reseau' };
   }
+  if (session !== ouverte && essai.etat === 'envoi') { essai.etat = 'repos'; if (session) renderEssaiSonnerie(); }
   if (session !== ouverte || essai.etat !== 'envoi') return;
   if (r.ok) {
     essai.etat = 'attente';
@@ -7716,12 +7717,15 @@ $('tile-call').addEventListener('click', async () => {
     await Promise.race([membresServeur, new Promise((r) => { setTimeout(r, 8000); })]);
     tuile.classList.remove('tile-attente');
     tuile.removeAttribute('aria-busy');
+    const confirme = appelConfirme;
+    appelConfirme = false; // abandonné ici : le prochain toucher redemande
     // Déconnecté, autre famille, autre page ou appel arrivé pendant l'attente : on ne lance rien dans le dos.
     if (!session || session.fid !== ouverte.fid || $('view-home').hidden || currentCall || callStarting || !$('incoming').hidden) return;
     // Le serveur n'a toujours pas répondu (8 s) : c'est la connexion, pas la tablette (Tanguy, 07/12).
     if (appelEnAttente() && sansInternet()) { appelSansReseau(); return; }
     if (appelEnAttente()) { notice('La connexion est lente. Réessayez dans un instant.'); return; }
     if (tuile.classList.contains('tile-off')) { direAppelImpossible(); return; }
+    appelConfirme = confirme;
   }
   if (tabletteOccupee()) { appelConfirme = false; direOccupee(); return; }
   callStarting = true;
@@ -8253,9 +8257,11 @@ function quandSos(ms) {
 // est connue (la tuile reste grisée tant que sa fiche n'est pas arrivée).
 let appelDuLien = false; // il attend la tablette : aucune fenêtre ne s'ouvre d'elle-même devant lui
 async function appelerDesQuePossible() {
+  const ici = session?.fid;
   appelDuLien = true;
-  for (let i = 0; i < 60 && appelImpossible() && !sansInternet(); i++) await new Promise((r) => setTimeout(r, 250));
+  for (let i = 0; i < 60 && (!session || session.fid === ici) && appelImpossible() && !sansInternet(); i++) await new Promise((r) => setTimeout(r, 250));
   appelDuLien = false;
+  if (session?.fid !== ici) return; // autre famille ouverte pendant l'attente : ce n'est pas elle qu'on voulait appeler (01/01)
   if (sansInternet()) { appelSansReseau(appelerDesQuePossible); return; }
   if (appelImpossible()) {
     notice(`La tablette ${deOuD(session.family.name)}${session.family.name} ne peut pas recevoir d'appel pour le moment.`);
@@ -8302,6 +8308,8 @@ function ouvrirSansRecharger(url) {
   // Appel à prendre ou à rendre, l'appli ouverte mais pas encore dans la famille (page d'invitation, « Vos
   // informations », chargement) : la page repart avec cet appel, comme à l'ouverture (30/12 : rien ne se passait).
   if (url && !session && /[?&](appel|rappeler)=/.test(url) && isRealAccount(auth.currentUser)) { location.assign(url); return; }
+  // De même toute notification touchée pendant le chargement : Papote s'ouvrait sur l'autre famille, sans la photo (01/01).
+  if (url && !session && !$('loading').hidden && /[?&]famille=/.test(url) && isRealAccount(auth.currentUser)) { location.assign(url); return; }
   // Notification d'une autre famille, l'appli déjà ouverte : on bascule dessus. Même si elle n'est pas dans la liste
   // lue à l'ouverture (acceptée depuis, 30/12) : l'entrée relit ses familles, et reste dans une des siennes sinon.
   const famille = url && new URL(url, location.origin).searchParams.get('famille');
@@ -8328,8 +8336,9 @@ function ouvrirSansRecharger(url) {
     const cidAutre = new URL(url, location.origin).searchParams.get('appel');
     // Fenêtre d'envoi ou photo en grand de la famille d'avant : refermées tout de suite, ce qui est commencé est gardé. « Envoyer »
     // touché pendant le changement partait dans la nouvelle famille (1/01).
-    closeSheets();
+    closeSheets(true);
     closeViewer();
+    try { if (window.papoteChat?.estOuvert?.()) window.papoteChat.fermer(); } catch (e) { /* bulle pas chargée */ } // elle parlait de l'autre tablette
     fermerQuestions(); // elles parlaient de l'autre famille
     saveFamilyId(famille);
     enterApp();
@@ -9462,6 +9471,7 @@ async function envoyerInvitationVraiment(email) {
     // Abonnement arrêté pendant que l'onglet était ouvert (6e passe, 10/12) : le serveur dit pourquoi ; avant, on
     // lisait « Invitation prête » et le partage s'ouvrait pour une invitation qui ne mène plus à rien.
     if (code.endsWith('failed-precondition') && messageServeur(err)) throw new Rate('L\'invitation n\'est pas partie', messageServeur(err), { reessayer: false });
+    if (session?.fid !== fid) return false; // autre famille ouverte depuis : son lien n'est pas celui-là
     $('invite-email').value = '';
     if (navigator.share) {
       navigator.share({
@@ -13537,6 +13547,8 @@ async function quitterFamilleRetire(fid) {
   // locale de la base, ni dans les photos gardées en taille réelle (question de Tanguy, 03/12).
   viderEcransFamille();
   oublierChat();
+  oublierBrouillons(MESSAGE_BROUILLON_KEY, fid);
+  oublierAgendaPartout(fid);
   // Sans dire « un responsable vous a retiré » (25/12) : la fiche a pu partir autrement (départ demandé sur un autre
   // téléphone, famille effacée). Mêmes mots que l'e-mail (functions/mail.js retireDeLaFamille).
   // Le message d'abord, le ménage pendant qu'il est lu. Avant (vrai iPhone, 03/12) le ménage passait en premier : il
@@ -14577,6 +14589,7 @@ async function telPrisPar(tel) {
 async function telALEntree() {
   const tel = telGarde();
   if (!session?.member || session.member.role === 'tablette' || telPropre(session.member.telephone) || telAVerifier() || !tel) return false;
+  const ici = session;
   let pris;
   try {
     pris = await telPrisPar(tel);
@@ -14584,6 +14597,7 @@ async function telALEntree() {
     console.warn('Numéros de la famille illisibles : numéro écrit à la prochaine ouverture', err);
     return false;
   }
+  if (session !== ici) return false;
   if (!pris) {
     // Gardé « à vérifier » par le serveur, code envoyé par SMS par Papote (17/12) : la carte de l'accueil attend le code.
     // Déjà confirmé à l'étape d'après « Vos informations » : posé tout de suite ; sinon le code encore valable reste
@@ -14710,8 +14724,9 @@ function oublierCompte() {
     try { localStorage.removeItem(cle); } catch (e) { /* rien */ }
   }
   // Ce qui était commencé (message, « Vos informations », photo choisie, rappel) ne reste pas pour le compte suivant.
-  for (const cle of [MESSAGE_BROUILLON_KEY, MOI_BROUILLON_KEY]) brouillonEcrire(cle, null);
-  oublierAgendaCommence();
+  brouillonEcrire(MOI_BROUILLON_KEY, null);
+  oublierBrouillons(MESSAGE_BROUILLON_KEY);
+  oublierAgendaPartout();
   oublierBrouillonEnvoi();
   $('message-text').value = '';
   $('join-code').value = ''; // le code tapé par ce compte
@@ -15068,9 +15083,10 @@ for (const id of ['in-moi-camera', 'in-moi-gallery']) $(id).addEventListener('ch
 async function ajouterMonAnniversaire() {
   const a = savedAnniv();
   if (!session?.fid || !a?.day || !a?.month) return;
+  const ici = session;
   const ref = doc(db, 'families', session.fid, 'birthdays', `membre-${session.uid}`);
   try {
-    if ((await getDoc(ref)).exists()) return;
+    if ((await getDoc(ref)).exists() || session !== ici) return; // autre famille ouverte : à sa prochaine ouverture
     const batch = writeBatch(db);
     batch.set(ref, {
       name: (session.member?.name || savedPrenom()).slice(0, 40), day: a.day, month: a.month,
@@ -15294,6 +15310,7 @@ function stopSession() {
   stopNotifs();
   clearTimeout(sosRetardMinuterie);
   session = null;
+  appelConfirme = false; // « Rappeler » l'une ne dispense pas de demander avant d'appeler l'autre (01/01)
   sosRetardAvantFiche = null;
   sosRetardFen?.fermer();
   // Autre compte ou autre famille ensuite : ses invitations seront recalculées.
@@ -15319,6 +15336,7 @@ function oublierFamilleAvant() {
   if (!change) return;
   sosFen?.fermer();
   regleAttendu = 0;
+  carteAjouteeLe = 0;
   finInfo = null;
   finCle = null;
 }
@@ -16272,7 +16290,9 @@ async function entrerDansLAppli() {
   if (familleLue !== session.fid) { familleLue = session.fid; oublierFamilleLue(); }
   // Mon numéro, s'il manque à ma fiche : écrit seulement s'il n'est celui d'aucun autre proche de la famille.
   if (!urgent) {
+    const entree = session;
     if (await telALEntree()) return;
+    if (session !== entree) return; // autre famille touchée entre-temps : c'est elle qui s'ouvre
     forgetInviteCode();
   }
   mediasDeCetteFamille();
@@ -16333,7 +16353,7 @@ async function entrerDansLAppli() {
     setTimeout(() => { if (session === ouverte) annoncerFete(); }, 700);
   }
   // Là où l'on en était (04/12) : la feuille d'envoi, le rappel ou le message commencés reviennent à l'écran.
-  if (!parLien) reprendreEcran(messageRecent);
+  if (!parLien) reprendreEcran(messageRecent, familleChangee);
   else if (!sharedPending && !envoyerPending) chargerCommences(); // mis de côté : là quand on rouvrira la fenêtre (01/01)
   if (sharedPending) {
     sharedPending = false;
@@ -16425,7 +16445,7 @@ function ouvrirAvis(essai = 0) {
 
 // Revenu sur l'appli après une fermeture ou un rechargement : l'écran où l'on écrivait se rouvre. Un seul à la fois,
 // dans cet ordre : la photo ou la vidéo prête à partir, le rappel en cours, le message commencé (dans l'heure).
-async function reprendreEcran(messageRecent) {
+async function reprendreEcran(messageRecent, familleChangee) {
   const ouverte = session;
   const libre = () => session === ouverte && !$('view-home').hidden && $('sheet-post').hidden && $('sheet-reminder').hidden
     && !document.querySelector('.dialog-back:not(.closing), .guide-back') && $('call').hidden && $('incoming').hidden;
@@ -16433,7 +16453,7 @@ async function reprendreEcran(messageRecent) {
   if (!session || sansAbonnement() || !abonnementOk(session.family) || window.PapoteNatif) return;
   if (await rouvrirEnvoiCommence()) return;
   if (!libre()) return;
-  if (agendaCommence(session, REPRISE_ECRAN_MS)) { openPage(pageAgendaCommence(session)); rouvrirAgendaCommence(); return; }
+  if (!familleChangee && agendaCommence(session, REPRISE_ECRAN_MS)) { openPage(pageAgendaCommence(session)); rouvrirAgendaCommence(); return; }
   if (messageRecent && $('message-text').value) openPage('messages');
 }
 

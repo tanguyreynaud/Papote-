@@ -765,7 +765,27 @@ $('add-birthday').addEventListener('click', () => { if (!bloque()) ouvrirAjout('
 // dans l'heure, sinon elle se retrouve remplie au prochain « + »). Oublié dès que c'est ajouté ou que la fenêtre est
 // refermée. Seulement pour un ajout : une modification repart de ce qui est enregistré.
 const BROUILLON_CLE = 'papote-agenda-brouillon';
+/** Deux familles sur ce téléphone (01/01) : ce qui est commencé pour l'autre est rangé à son nom, ce qui attendait pour
+ *  celle-ci revient. Avant, le rappel (ou le message) commencé dans l'une effaçait celui de l'autre. */
+export function brouillonDeCetteFamille(cle, { uid, fid }) {
+  try {
+    const b = JSON.parse(localStorage.getItem(cle) || 'null');
+    if (b?.uid === uid && b.fid === fid) return;
+    if (b?.uid === uid && b.fid) localStorage.setItem(`${cle}.${b.fid}`, JSON.stringify(b));
+    const ici = localStorage.getItem(`${cle}.${fid}`);
+    if (ici) { localStorage.setItem(cle, ici); localStorage.removeItem(`${cle}.${fid}`); } else localStorage.removeItem(cle);
+  } catch (e) { /* mémoire du téléphone indisponible ou pleine */ }
+}
+/** Déconnexion : rien de commencé ne reste, dans aucune famille. fid : seulement cette famille (retirée). */
+export function oublierBrouillons(cle, fid = '') {
+  try {
+    const b = JSON.parse(localStorage.getItem(cle) || 'null');
+    if (!fid || b?.fid === fid) localStorage.removeItem(cle);
+    for (const k of Object.keys(localStorage)) if (fid ? k === `${cle}.${fid}` : k.startsWith(`${cle}.`)) localStorage.removeItem(k);
+  } catch (e) { /* rien */ }
+}
 function lireBrouillon(current = session, age = 24 * 3600 * 1000) {
+  if (current) brouillonDeCetteFamille(BROUILLON_CLE, current);
   try {
     const b = JSON.parse(localStorage.getItem(BROUILLON_CLE) || 'null');
     if (!b || !current || b.uid !== current.uid || b.fid !== current.fid || !(Date.now() - b.le < 24 * 3600 * 1000)) {
@@ -793,6 +813,7 @@ function garderBrouillon() {
   try {
     const titre = $('rem-title').value;
     const nom = $('bday-name').value;
+    brouillonDeCetteFamille(BROUILLON_CLE, session);
     if (!titre.trim() && !nom.trim()) { localStorage.removeItem(BROUILLON_CLE); return; }
     localStorage.setItem(BROUILLON_CLE, JSON.stringify({
       uid: session.uid, fid: session.fid, le: Date.now(), seg, titre, nom,
@@ -847,16 +868,20 @@ export function agendaCommence(current, age) { return !!lireBrouillon(current, a
 export function pageAgendaCommence(current) { return pageDe(lireBrouillon(current)?.seg); }
 /** Rouvre « Nouveau rappel » ou « Nouvel anniversaire », rempli comme il avait été laissé. */
 export function rouvrirAgendaCommence() { if ($('sheet-reminder').hidden) ouvrirAjout(lireBrouillon()?.seg === 'birthday' ? 'birthday' : 'reminder'); }
-/** Fenêtre refermée, ajout enregistré ou déconnexion : plus rien à reprendre. */
-export function oublierAgendaCommence() { try { localStorage.removeItem(BROUILLON_CLE); } catch (e) { /* rien */ } }
+/** Déconnexion (ou retrait de la famille fid) : rien de commencé ne reste. */
+export const oublierAgendaPartout = (fid) => oublierBrouillons(BROUILLON_CLE, fid);
+/** Fenêtre refermée ou ajout enregistré : plus rien à reprendre. */
+export function oublierAgendaCommence() { if (session) brouillonDeCetteFamille(BROUILLON_CLE, session); try { localStorage.removeItem(BROUILLON_CLE); } catch (e) { /* rien */ } }
 
 // Son anniversaire : sur la fiche de la famille, avec le marqueur que la tablette relit (rev), en une écriture.
 async function enregistrerSoi({ day, month, year }) {
   $('btn-reminder').disabled = true;
   const ouverture = feuilleNo;
   try {
+    const ici = session;
     const ecriture = updateDoc(doc(db, 'families', session.fid), { naissance: { day, month, year }, rev: increment(1) });
     if (!await ecrireSansAttendre(ecriture)) toastAgenda(GARDE_SANS_RESEAU); else toastAgenda('Anniversaire enregistré');
+    if (session !== ici) return; // autre famille ouverte depuis : sa liste à elle n'a rien à voir
     if (feuilleNo === ouverture) editing = null;
     // Déjà ajoutée dans la liste comme un proche (avant le 21/12) : le dire, pour qu'elle n'y soit pas deux fois.
     const nom = String(session.family.name || '').trim().toLowerCase();
@@ -1157,6 +1182,7 @@ $('form-reminder').addEventListener('submit', async (e) => {
   const ouverture = feuilleNo;
   let dejaFait = null;
   const cible = editing; // null : un ajout
+  const ici = session;
   try {
     const batch = writeBatch(db);
     if (cible) {
@@ -1194,7 +1220,7 @@ $('form-reminder').addEventListener('submit', async (e) => {
     else toastAgenda(seg === 'reminder' ? 'Rappel ajouté' : 'Anniversaire ajouté');
     if (dejaFait) setTimeout(() => notice(dejaFait), 400);
     if (feuilleNo !== ouverture) return; // une autre fenêtre est ouverte depuis : on n'y touche pas
-    if (!cible) oublierAgendaCommence();
+    if (!cible && session === ici) oublierAgendaCommence(); // autre famille ouverte depuis : son rappel commencé reste
     editing = null;
     $('rem-title').value = '';
     $('bday-name').value = '';
