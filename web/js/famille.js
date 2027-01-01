@@ -3118,7 +3118,7 @@ function bullesGardees(attente) {
     if (item.kind !== 'message' || !item.pid || bullesEnRoute.some((b) => b.pid === item.pid)) continue;
     // En train de partir (réseau lent) : sa vraie carte « Envoi… » est déjà dans la liste (01/01 : il y était deux fois).
     if ($('messages').querySelector(`[data-post="${CSS.escape(item.pid)}"]`)) continue;
-    const b = { text: item.text, li: bulleEnRoute(item.text, etatEnAttente()), depuis: Date.now(), fid: item.fid, pid: item.pid, gardee: true };
+    const b = { text: item.text, li: bulleEnRoute(item.text, etatEnAttente()), depuis: Date.now(), uid: session.uid, fid: item.fid, pid: item.pid, gardee: true };
     poubelleEnAttente(b, item.id);
     bullesEnRoute.push(b);
     plus = true;
