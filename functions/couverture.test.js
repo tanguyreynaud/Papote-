@@ -145,3 +145,9 @@ test('commune nouvelle, IGN en panne : l\'annuaire des communes donne le contour
   assert.deepStrictEqual(vus, ['data.geopf.fr', 'geo.api.gouv.fr']);
   await assert.rejects(c.verifierCommune('69997', { chercher: async () => ({ ok: false, status: 503 }) }), /503/);
 });
+
+test('les fonctions qui lisent les cartes 4G ont 512 Mo : à 256, Google les relançait (alerte du 01/01/2027)', () => {
+  process.env.GCLOUD_PROJECT = process.env.GCLOUD_PROJECT || 'demo-papote';
+  const f = require('./index');
+  for (const nom of ['couverture', 'commander', 'stripeWebhook']) assert.strictEqual(f[nom].__endpoint.availableMemoryMb, 512, nom);
+});

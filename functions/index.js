@@ -974,7 +974,8 @@ async function fermerPaiement(r) {
   await stock.remplacer(db, r.doc);
 }
 
-exports.commander = onRequest({ secrets: [STRIPE_SECRET, MAIL_MOT_DE_PASSE] }, async (req, res) => {
+// 512 Mo : elle relit les cartes 4G (voir « couverture »).
+exports.commander = onRequest({ secrets: [STRIPE_SECRET, MAIL_MOT_DE_PASSE], memory: '512MiB' }, async (req, res) => {
   if (req.method === 'OPTIONS') { res.status(204).end(); return; } // signe de garde-au-chaud.js : rien d'autre à faire
   if (!commandePermise(req)) {
     // Commandes pas encore ouvertes (COMMANDES_OUVERTES=non) : l'accueil le dit calmement et propose
@@ -2364,8 +2365,9 @@ exports.rattacherCommande = onCall({ secrets: [STRIPE_SECRET, MAIL_MOT_DE_PASSE]
 
 // ---------- Stripe ----------
 
+// 512 Mo : elle lit les cartes 4G pour noter la carte SIM à mettre (voir « couverture »).
 exports.stripeWebhook = onRequest(
-  { secrets: [STRIPE_SECRET, STRIPE_WEBHOOK_SECRET, MAIL_MOT_DE_PASSE] },
+  { secrets: [STRIPE_SECRET, STRIPE_WEBHOOK_SECRET, MAIL_MOT_DE_PASSE], memory: '512MiB' },
   async (req, res) => {
     let event;
     try {
@@ -3249,7 +3251,8 @@ async function noterPanier(sessionId, { email, accord, formule, relais, query })
 // ?lat&lon : l'adresse exacte ; ?insee : une commune seule (part de sa surface bien couverte).
 // Réveillée par garde-au-chaud.js : les cartes sont lues tout de suite, la première adresse n'attend pas (29/12).
 if (process.env.K_SERVICE === 'couverture') setImmediate(() => { try { couverture.prechauffer(); } catch (e) { logger.warn('Cartes 4G', e.message); } });
-exports.couverture = onRequest({ cors: [/mapapote\.fr$/, /papote\.web\.app$/], maxInstances: 3 }, async (req, res) => {
+// 512 Mo : avec les cartes Bouygues et Free, les 256 Mo d'origine débordaient et Google relançait la fonction (alerte du 01/01).
+exports.couverture = onRequest({ cors: [/mapapote\.fr$/, /papote\.web\.app$/], maxInstances: 3, memory: '512MiB' }, async (req, res) => {
   if (req.query.insee) {
     const v = await couverture.verifierCommune(String(req.query.insee)).catch((e) => { logger.warn('Couverture', e.message); return undefined; });
     if (v === undefined) { res.status(503).json({ erreur: 'indisponible' }); return; }
