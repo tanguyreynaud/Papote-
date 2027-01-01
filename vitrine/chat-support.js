@@ -273,6 +273,7 @@
   var gardeSure = true;     // false : rien ne s'écrit sur cet appareil, la conversation ne vit que dans la page
   function lireConversation() {
     var brut = null;
+    familleGardee = null;
     try { brut = localStorage.getItem(CLE); } catch (e) { /* navigation privée */ }
     if (!brut) { try { brut = sessionStorage.getItem(CLE); } catch (e) { /* navigation privée */ } }
     try {
@@ -287,23 +288,27 @@
       });
     } catch (e) { return []; }
   }
+  function familleOuverte() {
+    try { var f = typeof window.papoteFamille === 'function' ? window.papoteFamille() : null; return f ? String(f) : null; } catch (e) { return null; }
+  }
+  // La conversation garde la famille où elle a commencé, même si une réponse arrive après un changement de famille.
+  function autreFamille() { var f = familleOuverte(); return !!(f && familleGardee && f !== familleGardee); }
   function ecrireConversation() {
-    try {
-      var f = typeof window.papoteFamille === 'function' ? window.papoteFamille() : null;
-      if (f) familleGardee = String(f);
-    } catch (e) { /* appli pas prête */ }
+    if (!familleGardee) familleGardee = familleOuverte();
     if (!historique.length) {
       familleGardee = null;
       try { localStorage.removeItem(CLE); } catch (e) { /* rien */ }
       try { sessionStorage.removeItem(CLE); } catch (e) { /* rien */ }
       return;
     }
-    var texte = JSON.stringify({ le: Date.now(), f: familleGardee, m: historique.slice(-20) });
+    var texte = JSON.stringify({ le: Date.now(), f: familleGardee, m: historique.slice(-40) }); // plus que les 24 messages envoyés au serveur
     try {
       localStorage.setItem(CLE, texte);
       gardeSure = true;
       try { sessionStorage.removeItem(CLE); } catch (e) { /* rien */ }
     } catch (e) {
+      // Plus de place : la version d'avant ne doit pas être relue à la place de celle-ci.
+      try { localStorage.removeItem(CLE); } catch (e3) { /* rien */ }
       try { sessionStorage.setItem(CLE, texte); gardeSure = true; } catch (e2) { gardeSure = false; }
     }
   }
@@ -512,6 +517,7 @@
       fil.scrollTop = haut;
     }
     function enBas() { allerA(fil.scrollHeight); }
+    function carteOuverte() { return fil.querySelector('.ps-decl, .ps-rappel'); }
     function allerSur(n) { allerA(n.getBoundingClientRect().top - fil.getBoundingClientRect().top + fil.scrollTop - 10); }
     // Une réponse vient d'arriver : si elle tient à l'écran avec ce qui la suit, on va en bas ; sinon on s'arrête sur
     // sa première ligne (avant, on arrivait à la fin d'une longue réponse et il fallait remonter pour la lire, 07/12).
@@ -603,7 +609,9 @@
     // personne, montré avant. Fenêtre redessinée entre-temps (carte déjà retirée) : tout y est déjà.
     function confirmer(carte, merci, dit) {
       var finir = function () {
-        if (!carte.parentNode) return;
+        // « Retour » touché pendant l'envoi : la carte n'est plus là, la conversation se redessine avec la coche verte
+        // (sinon « Contacter l'équipe » restait, comme si rien n'était parti).
+        if (!carte.parentNode) { if (panneau.classList.contains('ps-ouvert') && !carteOuverte()) contenu(true); return; }
         carte.remove();
         Array.prototype.forEach.call(fil.querySelectorAll('.ps-aller-remarque'), function (b) { b.remove(); });
         Array.prototype.forEach.call(fil.querySelectorAll('.ps-ia'), function (b) { if (REMPLISSEZ.test(b.textContent)) b.remove(); });
@@ -667,7 +675,7 @@
         setTimeout(function () {
           if (!attente.isConnected || vues.ecrit) return;
           attente.appendChild(el('small', 'ps-patience', PATIENCE));
-          enBas();
+          if (!carteOuverte()) enBas();
         }, 4000);
       }
       // Réponse vraiment longue (réseau faible, beaucoup de monde) : une phrase, au lieu de points qui tournent sans fin.
@@ -675,7 +683,7 @@
         if (!attente.isConnected || vues.ecrit) return;
         var mot = attente.querySelector('.ps-patience') || attente.appendChild(el('small', 'ps-patience'));
         mot.textContent = 'C’est un peu plus long que d’habitude. La réponse arrive.';
-        enBas();
+        if (!carteOuverte()) enBas();
       }, 15000);
       // Nouvel essai après une coupure : la ligne repart, sans rester sur « Papote écrit… ».
       attente.reprendre = function () { vues = {}; changer('Papote réfléchit…'); };
@@ -745,10 +753,14 @@
     // « Être rappelé par Tanguy » : prénom, nom, téléphone, e-mail et l'accord (case jamais pré-cochée)
     // pour recevoir les nouvelles de Papote. La fiche rejoint les contacts, puis la demande part avec la conversation.
     // voulu : la personne vient de toucher « Être rappelé » (le clavier peut s'ouvrir, même sur téléphone).
+    // Le même formulaire revient tant qu'il n'est pas parti : fenêtre fermée puis rouverte, rien n'est à retaper, et un
+    // envoi en route ne se refait pas.
+    var rappel = null;
     function proposerRappel(voulu) {
+      if (rappel) { fil.appendChild(rappel); enBas(); return; }
       var ancien = fil.querySelector('.ps-rappel');
       if (ancien) ancien.remove();
-      var form = el('form', 'ps-rappel');
+      var form = rappel = el('form', 'ps-rappel');
       form.noValidate = true;
       // Tirée une fois par formulaire : « Réessayer » après une réponse perdue ne crée pas une 2e demande.
       var cle = '';
@@ -764,7 +776,7 @@
       lCase.appendChild(accord);
       var texteCase = el('span');
       texteCase.appendChild(el('b', '', 'Oui, je veux les bons plans Papote'));
-      texteCase.appendChild(document.createTextNode(' : offres, nouveautés et idées pour garder le lien avec vos proches, par e-mail.'));
+      texteCase.appendChild(document.createTextNode(' : offres, nouveautés et idées pour garder le lien avec vos proches, par e\u2011mail.'));
       texteCase.appendChild(el('small', '', 'Pas de spam. Désinscription en un clic.'));
       lCase.appendChild(texteCase);
       var mention = el('p', 'ps-mention', 'Vos coordonnées servent à vous répondre et à vous recontacter si besoin. ');
@@ -831,12 +843,16 @@
         while (conversation.length && conversation[conversation.length - 1].role !== 'user') conversation.pop();
         poster({ inscription: { prenom: v.prenom, nom: v.nom, telephone: v.telephone, email: v.email, marketing: accord.checked } })
           .then(function () {
-            contact = v;
-            v.le = Date.now();
-            try { localStorage.setItem(CLE_CONTACT, JSON.stringify(v)); } catch (e) { /* navigation privée */ }
+            if (rappel === form) { // sinon : déconnexion entre-temps (oublier), rien ne reste sur ce téléphone
+              contact = v;
+              v.le = Date.now();
+              try { localStorage.setItem(CLE_CONTACT, JSON.stringify(v)); } catch (e) { /* navigation privée */ }
+            }
             return poster({ messages: conversation, contact: { nom: v.prenom + ' ' + v.nom, telephone: v.telephone, email: v.email, cle: cle } });
           })
           .then(function () {
+            if (rappel !== form) return;
+            rappel = null;
             var merci = 'C’est envoyé ! Nous vous répondons sous 48 h, par téléphone ou par e-mail.';
             historique.push({ role: 'user', content: '(Demande de rappel envoyée)' });
             historique.push({ role: 'assistant', content: merci });
@@ -1166,6 +1182,17 @@
       enBas();
     }
 
+    // Une autre famille est ouverte dans l'appli : la conversation d'avant s'efface, réponse en route comprise.
+    function repartirSiAutreFamille() {
+      if (PAGE !== 'appli' || !autreFamille()) return false;
+      numero++;
+      if (enAttente) { enAttente.attente.remove(); if (enAttente.controle) enAttente.controle.abort(); enAttente = null; }
+      historique = [];
+      garderImage(null);
+      sauver();
+      return true;
+    }
+
     var depart = null; // animation de la fenêtre qui se referme, s'il y en a une en cours
     // Téléphone (fenêtre en plein écran) : la page derrière ne défile plus sous le doigt, et la fenêtre suit la
     // hauteur vraiment visible : clavier ouvert, l'en-tête (et sa croix) et le champ restent à l'écran, y compris
@@ -1232,10 +1259,7 @@
         bouton.style.display = 'none';
         // Un autre onglet a pu continuer la conversation ; dans l'appli, un autre compte ne retrouve pas celle d'avant.
         if (!enAttente && gardeSure && !etait) historique = lireConversation();
-        try {
-          var f = PAGE === 'appli' && typeof window.papoteFamille === 'function' ? window.papoteFamille() : null;
-          if (f && familleGardee && String(f) !== familleGardee && !enAttente) { historique = []; sauver(); }
-        } catch (e) { /* appli pas prête */ }
+        repartirSiAutreFamille();
         filPose = false;
         majLigneRemarque();
         contenu();
@@ -1280,7 +1304,7 @@
       });
       // Question avec une image : la mention en tête (le serveur ne joint l'image qu'à un message qui la porte).
       return liste.slice(-24).map(function (m) {
-        var c = m.image ? (MENTION_IMAGE + ' ' + m.content).trim().slice(0, 2000) : m.content.slice(-2000);
+        var c = m.image ? (MENTION_IMAGE + ' ' + m.content.slice(-1980)).trim() : m.content.slice(-2000);
         return { role: m.role, content: c };
       });
     }
@@ -1314,6 +1338,7 @@
         eclairerZone();
         return;
       }
+      if (repartirSiAutreFamille()) contenu(); // famille changée, chat resté ouvert
       var dernier = historique[historique.length - 1];
       // La même question renvoyée pendant l'attente (double toucher, Entrée en plus) : elle ne part pas deux fois.
       if (enAttente && dernier && dernier.role === 'user' && dernier.content === question) { zone.value = ''; hauteurZone(); brouillon(); majSaisie(); return; }
@@ -1341,6 +1366,7 @@
 
     // Question avec une image : même chemin, l'image part avec elle (gardée jusqu'à la réponse, pour « Réessayer »).
     function poserAvecImage(question, image) {
+      if (repartirSiAutreFamille()) contenu();
       var idees = fil.querySelector('.ps-idees');
       if (idees) idees.remove();
       ['.ps-rappel', '.ps-decl', '.ps-reessayer', '.ps-rouvrir'].forEach(function (c) { var n = fil.querySelector(c); if (n) n.remove(); });
@@ -1538,6 +1564,10 @@
         .then(function (d) {
           if (!actuelle()) return; // une demande plus récente est partie : c'est sa réponse qui s'affichera
           if (d.coupure && partie) { moi.morte = true; return; }
+          if (repartirSiAutreFamille()) { if (panneau.classList.contains('ps-ouvert')) contenu(); return; }
+          // Une remarque s'écrit pendant ce temps : la réponse se pose au-dessus, la carte ne bouge pas sous les doigts.
+          var carte = carteOuverte();
+          var hautCarte = carte ? carte.getBoundingClientRect().top : 0;
           enAttente = null;
           attente.remove();
           var entree;
@@ -1562,16 +1592,25 @@
             if (!d.coupure) entree.indispo = true;
           }
           historique.push(entree);
+          if (carte) filPose = false; // aucun glissement
           var bulle = ajouter('assistant', entree.contact ? sansRenvoi(entree.content) : entree.content, 'ps-sur-place', true);
           sauver();
           majSaisie();
           grandir(bulle);
           suites(entree);
-          montrer(bulle);
+          if (carte) {
+            while (carte.nextSibling) fil.insertBefore(carte.nextSibling, carte);
+            var ecart = carte.getBoundingClientRect().top - hautCarte;
+            // Il y avait de la place sous la carte : elle la garde, sinon le fil ne peut pas défiler assez.
+            var manque = ecart - (fil.scrollHeight - fil.clientHeight - fil.scrollTop);
+            if (manque > 0) carte.style.marginBottom = Math.ceil(manque) + 'px';
+            fil.scrollTop += ecart;
+            filPose = true;
+          } else montrer(bulle);
           // Téléphone : le clavier ne remonte pas tout seul sur la réponse (il s'est rangé à l'envoi de la question).
-          if (!entree.contact && !TACTILE) zone.focus();
+          if (!carte && !entree.contact && !TACTILE) zone.focus();
           // Les boutons proposés sous la réponse arrivent en fondu quand elle a fini de s'écrire, pas avant elle.
-          for (var suite = bulle.nextElementSibling; suite; suite = suite.nextElementSibling) {
+          for (var suite = bulle.nextElementSibling; suite && suite !== carte; suite = suite.nextElementSibling) {
             suite.classList.add('ps-suite');
             suite.style.animationDelay = bulle.psFin + 'ms';
           }
@@ -1719,8 +1758,11 @@
       sauver();
       contact = null;
       suite = null;
+      rappel = null;
       [CLE_CONTACT, CLE_SUITE].forEach(function (c) { try { localStorage.removeItem(c); } catch (e) { /* rien */ } });
+      // Demande et remarque commencées (réponses, mots, photos) : même règle.
       if (window.PapoteDeclaration && window.PapoteDeclaration.oublierRemarque) window.PapoteDeclaration.oublierRemarque();
+      ['papote-support-demande', 'papote-support-remarque'].forEach(function (c) { try { sessionStorage.removeItem(c); } catch (e) { /* rien */ } });
       zone.value = '';
       hauteurZone();
       brouillon();
