@@ -8890,6 +8890,9 @@ function requestCard(m) {
   card.addEventListener('click', () => fenetreDemande(m));
   return card;
 }
+// Rôle de responsable retiré pendant que la fenêtre était ouverte : ce n'est pas la connexion (01/01).
+const plusResponsable = (fid) => session?.fid === fid && !amFamilyAdmin();
+const PLUS_RESPONSABLE = ['Vous n\'êtes plus responsable', 'Un responsable de la famille peut répondre à cette demande.'];
 async function fenetreDemande(m) {
   const fid = session?.fid;
   if (!fid) return;
@@ -8909,6 +8912,7 @@ async function fenetreDemande(m) {
         try { await acceptMember(fid, m.id); api.faite(`${m.name} a rejoint la famille`); } catch (err) {
           // Demande refusée entre-temps par un autre responsable : rien à accepter.
           // Sans réseau, rien à relire : la lecture attendait jusqu'à 12 s avant de dire l'échec.
+          if (plusResponsable(fid)) { api.ratee(...PLUS_RESPONSABLE); return; }
           const parti = err?.code === 'not-found'
             || (err?.name !== 'PasDeReseauError' && !(await getDoc(ref).then((d) => d.exists()).catch(() => true)));
           if (parti) { api.ratee('Demande déjà déclinée', `Un autre responsable a déjà répondu à ${m.name}.`); return; }
@@ -8942,6 +8946,7 @@ async function refuserDemande(m, ref) {
     return ['Demande non acceptée', `${m.name} ne voit rien de la famille.`];
   } catch (err) {
     if (err instanceof Rate) throw err;
+    if (plusResponsable(ref.parent.parent.id)) throw new Rate(...PLUS_RESPONSABLE, { reessayer: false });
     console.error(err);
     throw new Rate('Votre réponse n\'est pas partie', VERIFIER_RESEAU);
   }
@@ -9571,8 +9576,9 @@ for (const id of Object.keys(TEXTES_PORTAIL)) {
 let toutRegle = false;
 let regleAttendu = 0;
 async function reglerRetard() {
-  const suite = await payerRetard(session.fid);
-  if (suite === 'page') return;
+  const { fid } = session;
+  const suite = await payerRetard(fid);
+  if (suite === 'page' || session?.fid !== fid) return; // autre famille ouverte entre-temps
   toutRegle = true;
   finCle = null;
   renderAbonnement();
@@ -13671,10 +13677,15 @@ $('tile-phone').addEventListener('click', (e) => {
   if (!telAVerifier()) { fenetreMonNumero(); return; }
   // Numéro à vérifier pour lequel aucun code n'est encore parti : il est demandé maintenant, puis la fenêtre du code.
   if (codeTelADemander()) {
-    if ($('tile-phone').dataset.occupe) return;
-    $('tile-phone').dataset.occupe = '1';
-    demanderCodeTel(telAVerifier()).then((erreur) => { if (erreur) toast(erreur, 5000); else fenetreCodeTel(); })
-      .finally(() => { $('tile-phone').dataset.occupe = ''; });
+    const tuile = $('tile-phone');
+    if (tuile.dataset.occupe) return;
+    const { fid } = session;
+    tuile.dataset.occupe = '1';
+    // Le toucher se voit, comme sur « Appel vidéo » : réseau lent, rien ne bougeait pendant 20 s (01/01).
+    tuile.classList.add('tile-attente');
+    tuile.setAttribute('aria-busy', 'true');
+    demanderCodeTel(telAVerifier()).then((erreur) => { if (session?.fid !== fid) return; if (erreur) toast(erreur, 5000); else fenetreCodeTel(); })
+      .finally(() => { tuile.dataset.occupe = ''; tuile.classList.remove('tile-attente'); tuile.removeAttribute('aria-busy'); });
     return;
   }
   fenetreCodeTel();
@@ -13717,19 +13728,20 @@ function texteErreurCodeTel(err) {
 }
 // Demande un code pour ce numéro. '' si le SMS est parti, sinon le message à montrer.
 async function demanderCodeTel(tel, { entree = false } = {}) {
+  const ici = session; // autre famille ouverte pendant l'attente : le numéro et son code restent ceux de celle-ci (01/01)
   try {
-    const r = (await fonctionCodeTel('demanderCodeTelephone', { fid: session.fid, tel, entree, code: inviteCode() || null })).data || {};
+    const r = (await fonctionCodeTel('demanderCodeTelephone', { fid: ici.fid, tel, entree, code: inviteCode() || null })).data || {};
     if (r.deja) {
-      session.member.telephone = r.telephone;
-      session.member.telephoneVerifieLe = true;
-      delete session.member.telephoneAVerifier;
-      delete session.member.telephoneCodeLe;
+      ici.member.telephone = r.telephone;
+      ici.member.telephoneVerifieLe = true;
+      delete ici.member.telephoneAVerifier;
+      delete ici.member.telephoneCodeLe;
       rememberTel(r.telephone);
       renderContact();
     } else {
       if (r.envoye) codeEnvoyeLe = Date.now();
-      session.member.telephoneAVerifier = telPropre(tel);
-      session.member.telephoneCodeLe = true;
+      ici.member.telephoneAVerifier = telPropre(tel);
+      ici.member.telephoneCodeLe = true;
     }
     renderTel();
     renderTuileTelephone();
@@ -13738,7 +13750,7 @@ async function demanderCodeTel(tel, { entree = false } = {}) {
     console.warn('Code du numéro', err);
     // OVH refuse l'envoi (23/12) : c'est Papote qui est en panne, pas le proche. Une fenêtre le dit, avec « Réessayer »
     // (le serveur a déjà prévenu Papote et n'a rien compté). Pas à l'entrée dans la famille (demande faite en silence).
-    if (String(err?.code || '').endsWith('internal') && err.details?.raison === 'ovh' && !entree) {
+    if (String(err?.code || '').endsWith('internal') && err.details?.raison === 'ovh' && !entree && session?.fid === ici.fid) {
       if (await askConfirm(TEXTE_SMS_PANNE, 'Réessayer', 'Fermer')) return demanderCodeTel(tel);
       return 'Le SMS n\'est pas parti. Réessayez dans un moment.';
     }
@@ -13808,16 +13820,17 @@ $('tel-encart').addEventListener('click', () => {
 async function verifierCodeTel(saisi) {
   const code = String(saisi || '').replace(/\D/g, '');
   if (code.length !== 6) return 'Le code a 6 chiffres.';
+  const ici = session;
   try {
-    const r = (await fonctionCodeTel('verifierCodeTelephone', { fid: session.fid, code })).data || {};
+    const r = (await fonctionCodeTel('verifierCodeTelephone', { fid: ici.fid, code })).data || {};
     if (!r.ok) {
       return r.restants > 0 ? `Code incorrect. Encore ${r.restants} essai${r.restants > 1 ? 's' : ''}.`
         : 'Code incorrect. Touchez « Renvoyer un code ».';
     }
-    session.member.telephone = r.telephone;
-    session.member.telephoneVerifieLe = true;
-    delete session.member.telephoneAVerifier;
-    delete session.member.telephoneCodeLe;
+    ici.member.telephone = r.telephone;
+    ici.member.telephoneVerifieLe = true;
+    delete ici.member.telephoneAVerifier;
+    delete ici.member.telephoneCodeLe;
     rememberTel(r.telephone);
     renderTel();
     renderTuileTelephone();
@@ -14006,9 +14019,11 @@ async function fenetreMonNumero() {
         if (!tel) { showError(err, champ.value.trim() ? TEL_INVALIDE : TEL_MANQUANT); return; }
         const pris = await telPrisPar(tel).catch(() => '');
         if (pris) { showError(err, telDouble(pris)); return; }
+        const fid = session?.fid;
         const erreur = await demanderCodeTel(tel);
         if (erreur) { showError(err, erreur); return; }
         rememberTel(tel);
+        if (session?.fid !== fid) { api.fermer(false); return; } // une notification a ouvert l'autre famille
         if (telAVerifier()) api.fermer('code'); else api.faite(...NUMERO_VERIFIE());
       }) },
     ], 'phone', { scene: sceneNumero({ nom, photo: photoTablette() }) });
@@ -14082,6 +14097,7 @@ async function fenetreConfirmerNumero() {
       showError(err, '');
       const erreur = await demanderCodeTel(tel);
       if (erreur) showError(err, erreur);
+      else if (session?.fid !== ouverte?.fid) api.fermer(false);
       else if (telAVerifier()) api.fermer('code');
       else api.faite(...NUMERO_VERIFIE()); // déjà confirmé à l'inscription, sur un autre téléphone : posé tout de suite
     }) },
@@ -15735,7 +15751,11 @@ $('family-switch').addEventListener('click', async () => {
   clearTimeout(attente);
   if (!choix || choix === ici) return;
   saveFamilyId(choix);
-  enterApp();
+  const nom = lignes.find((l) => l.fid === choix)?.nom;
+  // Retiré de celle-là entre-temps : Papote rouvre l'autre ; sans un mot, le toucher semblait ne rien faire (01/01).
+  enterApp().then(() => {
+    if (session && session.fid !== choix && !myFamilies.some((f) => f.fid === choix)) notice(`Vous ne faites plus partie de la famille${nom ? ` ${deOuD(nom)}${nom}` : ''}.`);
+  });
 });
 
 function showLogin(legacy) {

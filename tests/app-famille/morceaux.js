@@ -29,7 +29,7 @@ const MORCEAUX = [
     'proches.test.js', 'retrait-certain.test.js', 'connexion-passe-2.test.js', 'connexion-passe-3.test.js', 'reglages.test.js', 'reseau.test.js', 'sos-ordre.test.js', 'sos-rappel.test.js',
   ],
   [
-    'accueil.test.js', 'accueil-3e-passe.test.js', 'admin-hors-forfait.test.js', 'admin-journee.test.js', 'agenda.test.js',
+    'accueil.test.js', 'accueil-3e-passe.test.js', 'accueil-4e-passe.test.js', 'admin-hors-forfait.test.js', 'admin-journee.test.js', 'agenda.test.js',
     'alerte-pas-vue.test.js', 'badges.test.js', 'chat-aller.test.js', 'clavier-bas.test.js',
     'debordement.test.js', 'installation.test.js', 'largeur.test.js', 'mauvais-jours.test.js',
     'mes-informations.test.js', 'retour-balayage.test.js', 'wifi.test.js',
