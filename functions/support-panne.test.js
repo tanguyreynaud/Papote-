@@ -54,6 +54,20 @@ test('demande de rappel sans conversation lisible (photo sans un mot) : elle par
   assert.strictEqual((await appeler({ messages: [] })).statut, 400);
 });
 
+test('compteur en panne au moment d\'envoyer ses coordonnées : « Réessayer », pas l\'e-mail ni une limite inventée', async () => {
+  transaction = async () => { throw new Error('contention'); };
+  const contact = { nom: 'Odile', telephone: '06 12 34 56 78', email: 'odile@exemple.fr' };
+  for (const corps of [{ messages: question, contact }, { inscription: { prenom: 'Odile', nom: 'Petit', telephone: contact.telephone, email: contact.email } }]) {
+    const r = await appeler(corps);
+    assert.strictEqual(r.statut, 503);
+    assert.match(r.corps.erreur, /Réessayer/);
+  }
+  const { declarer } = require('./declaration')._test;
+  const d = await declarer({ qui: { uid: 'u1', fid: 'f1' }, corps: { cle: 'abcdefghijkl1234', motif: 'panne', message: 'Écran noir' }, db: fausse });
+  assert.strictEqual(d.status, 503);
+  assert.doesNotMatch(d.corps.erreur, /plusieurs demandes/);
+});
+
 test('site muet : attente bornée ; le texte déjà lu sert encore, sans rappeler le site à chaque question', async () => {
   const vrai = global.fetch;
   let appels = 0;

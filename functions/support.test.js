@@ -641,6 +641,18 @@ test('« rappelez-moi » : l\'objet d\'abord, sans bouton ; le bouton dès la de
   assert.strictEqual(filetQuelquUn(parti, u('Mon écran est cassé', 'Rappelez-moi'), 'appli', true, 'envoyee'), parti);
 });
 
+// ───── 5e passe (1er janvier) ─────
+test('5e passe : « donnez-moi le numéro » dans l\'appli, la réponse sur la tablette reste ; celui de l\'équipe, le bouton', () => {
+  const { filetQuelquUn } = require('./support')._test;
+  const u = (...t) => t.flatMap((c, i) => [...(i ? [{ role: 'assistant', content: 'Oui ?' }] : []), { role: 'user', content: c }]);
+  const lu = { reponse: 'Il est dans « La famille ».', contact: false, actions: ['numero'] };
+  assert.strictEqual(filetQuelquUn(lu, u('Je ne reconnais pas ses appels', 'Donnez-moi le numéro'), 'appli', true, ''), lu);
+  for (const t of [['Mon écran est cassé', 'votre numéro de téléphone'], ['Rappelez-moi', 'donnez-moi le numéro']]) {
+    assert.strictEqual(filetQuelquUn(lu, u(...t), 'appli', true, '').contact, true, t[1]);
+  }
+  assert.strictEqual(filetQuelquUn(lu, u('Une panne', 'Donnez-moi le numéro'), 'site', false, '').contact, true);
+});
+
 // ───── 4e passe (31/12) ─────
 test('4e passe : le bouton « Contacter l\'équipe » revient dès que la réponse le cite ou que la personne accepte', () => {
   const { filetQuelquUn } = require('./support')._test;

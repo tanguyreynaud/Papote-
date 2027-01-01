@@ -524,7 +524,11 @@ function filetQuelquUn(lu, messages, page, declaration, etat) {
   if (demande === 'premiere' && lu.contact) return { reponse: `${debut} Dites-moi d\u2019abord ce qu\u2019il vous faut.`, contact: false };
   const [avant, dernier] = (messages || []).slice(-2);
   if (!lu.contact && !lu.choix && etat === 'proposee' && dernier && ACCEPTE.test(simple(dernier.content)) && etatMain([avant]) === 'proposee') return { ...lu, contact: true };
-  if (demande === 'encore' && !lu.contact) return { reponse: avecLe15(`${debut}\n\n${phraseMain(page, declaration)}`, messages), contact: true };
+  // Dans l'appli, « donnez-moi le numéro » est le plus souvent celui de la tablette : la réponse de l'IA reste.
+  const mots = simple(dernier && dernier.content);
+  const leNumero = page === 'appli' && /\bnumero\b/.test(mots) && !/\b(?:votre|vous|r?app?el\w*)\b/.test(mots)
+    && !(messages || []).slice(0, -1).some((m) => m && m.role === 'user' && DEMANDE_QUELQU_UN.test(simple(m.content)));
+  if (demande === 'encore' && !lu.contact && !leNumero) return { reponse: avecLe15(`${debut}\n\n${phraseMain(page, declaration)}`, messages), contact: true };
   return lu;
 }
 // Requête envoyée à Anthropic. Ordre fixe, du plus stable au plus changeant, pour que le cache serve :
@@ -779,6 +783,8 @@ function messageRemarque(phrase, prenom) {
   return `Bonjour,\n\n${String(phrase).trim()}\n\nCordialement,${p ? `\n${p}` : ''}`;
 }
 
+// Compteur en panne : ce n'est pas la limite du jour, le même envoi peut passer dans un instant.
+const ENVOI_IMPOSSIBLE = { status: 503, corps: { erreur: 'Envoi impossible pour le moment. Touchez « Réessayer » dans un instant.' } };
 async function demandeDeRappel(ip, messages, contact) {
   const nom = String(contact.nom || '').trim().slice(0, 60);
   // Téléphone ET e-mail : selon la demande, l'équipe rappelle ou répond par e-mail.
@@ -793,7 +799,9 @@ async function demandeDeRappel(ip, messages, contact) {
   const cle = typeof contact.cle === 'string' && /^[\w-]{12,64}$/.test(contact.cle) ? contact.cle : null;
   const ref = cle ? demandes.doc(crypto.createHash('sha256').update(`${cle}:${coord.email || coord.telephone}`).digest('hex').slice(0, 24)) : demandes.doc();
   if (cle && (await ref.get()).exists) return { status: 200, corps: { ok: true } };
-  if (!(await quotaOk(ip, 'rappels'))) {
+  const quota = await compterQuota(ip, 'rappels');
+  if (quota === 'panne') return ENVOI_IMPOSSIBLE;
+  if (quota !== 'ok') {
     return { status: 429, corps: { erreur: `Écrivez-nous à ${EMAIL_SUPPORT}.` } };
   }
   await ref.set({
@@ -836,7 +844,9 @@ function inscriptionValide(d) {
 async function inscrire(ip, d) {
   const v = inscriptionValide(d);
   if (!v) return { status: 400, corps: { erreur: 'Indiquez votre prénom, votre nom, votre téléphone et votre e-mail.' } };
-  if (!(await quotaOk(ip, 'inscriptions'))) return { status: 429, corps: { erreur: `Écrivez-nous à ${EMAIL_SUPPORT}.` } };
+  const quota = await compterQuota(ip, 'inscriptions');
+  if (quota === 'panne') return ENVOI_IMPOSSIBLE;
+  if (quota !== 'ok') return { status: 429, corps: { erreur: `Écrivez-nous à ${EMAIL_SUPPORT}.` } };
   // Même clé que gestion.js (cleContact) : une seule fiche par e-mail.
   const ref = base().doc(`contacts/${crypto.createHash('sha256').update(v.email).digest('hex').slice(0, 32)}`);
   const maintenant = Date.now();

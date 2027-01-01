@@ -1187,6 +1187,271 @@ for (const nom of NAVIGATEURS) {
       await contexte.close();
     });
 
+    // ---------- 5e passe (1er janvier) ----------
+    const PHRASE = 'Si vous voulez que l’équipe s’en occupe, touchez « Contacter l’équipe » juste en dessous : elle vous répond sous 48 h, par téléphone ou par e-mail.';
+    const demandes = async (contexte, faire) => contexte.route(API.replace('supportChat', 'declarationChat'), (r) => (r.request().method() === 'OPTIONS'
+      ? r.fulfill({ status: 204, headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' } }) : faire(r)));
+    const passe = (motif) => ({ reponse: PHRASE, contact: true, motif });
+
+    test('déconnexion ou retrait : la demande commencée (réponses, mots, photos) part aussi, même en route', async () => {
+      const { p, contexte } = await ouvrir(navigateur, nom, { crochets: APPLI, repondre: (req, route) => json(route, passe('paiement')) });
+      let lacher;
+      await demandes(contexte, (r) => { lacher = () => json(r, { ok: true }); });
+      await envoyerQuestion(p, 'On m’a prélevé deux fois');
+      await p.locator('.ps-contacter').click();
+      await p.locator('.ps-d-choix button').first().click();
+      await p.locator('.ps-decl textarea').fill('Secret de famille');
+      const oublier = async () => {
+        await p.evaluate(() => { window.papoteChat.oublier(); window.papoteFamille = () => 'famille-456'; });
+        const reste = await p.evaluate(() => Object.keys(localStorage).concat(Object.keys(sessionStorage)).filter((k) => k.startsWith('papote-support')));
+        assert.deepStrictEqual(reste, []);
+      };
+      await oublier();
+      await bulle(p);
+      await envoyerQuestion(p, 'Une question de facture');
+      await p.locator('.ps-contacter').click();
+      assert.strictEqual(await p.locator('.ps-decl textarea').inputValue(), '', 'rien de la personne d\'avant');
+      assert.strictEqual(await p.locator('.ps-d-choix button[aria-pressed=true]').count(), 0);
+      await p.locator('.ps-d-choix button').first().click();
+      await p.locator('.ps-d-envoyer').click();
+      await p.waitForTimeout(200);
+      await oublier();
+      lacher();
+      await p.waitForTimeout(400);
+      assert.strictEqual(await p.evaluate(() => localStorage.getItem('papote-support')), null, 'rien ne revient après');
+      await contexte.close();
+    });
+
+    test('famille changée : la demande commencée ne part pas au nom de l\'autre famille, la réponse en route non plus', async () => {
+      let tardive;
+      const { p, contexte, recues } = await ouvrir(navigateur, nom, { crochets: APPLI, repondre: (req, route) => {
+        if (recues.length === 2) return new Promise((ok) => { tardive = () => { json(route, { reponse: 'La tablette de la famille 123 est éteinte.' }); ok(); }; });
+        return json(route, passe('panne'));
+      } });
+      await envoyerQuestion(p, 'La tablette est en panne');
+      await p.locator('.ps-contacter').click();
+      await p.locator('.ps-decl textarea').fill('Écran noir chez Mamie');
+      await p.locator('.ps-d-fermer').click();
+      await envoyerQuestion(p, 'Toujours rien');
+      await p.waitForTimeout(150);
+      await p.evaluate(() => { window.papoteChat.fermer(); window.papoteFamille = () => 'famille-456'; });
+      tardive();
+      await p.waitForTimeout(900);
+      await bulle(p);
+      assert.strictEqual(await p.locator('.ps-moi').count(), 0, 'conversation de l\'autre famille');
+      assert.strictEqual(await p.getByText('est éteinte').count(), 0);
+      await envoyerQuestion(p, 'Ma tablette est en panne');
+      await p.locator('.ps-contacter').click();
+      assert.strictEqual(await p.locator('.ps-decl textarea').inputValue(), '');
+      assert.strictEqual(recues[2].corps.famille, 'famille-456');
+      assert.strictEqual(recues[2].corps.messages.length, 1, 'rien de l\'autre famille envoyé à l\'assistant');
+      await contexte.close();
+    });
+
+    test('Retour pendant l\'envoi de la demande : la coche verte arrive, pas de bouton pour l\'envoyer encore', async () => {
+      const { p, contexte } = await ouvrir(navigateur, nom, { crochets: APPLI, repondre: (req, route) => json(route, passe('arreter')) });
+      let lacher;
+      await demandes(contexte, (r) => { lacher = () => json(r, { ok: true }); });
+      await envoyerQuestion(p, 'Je veux arrêter');
+      await p.locator('.ps-contacter').click();
+      await p.locator('.ps-d-choix button').first().click();
+      await p.locator('.ps-d-envoyer').click();
+      await p.waitForTimeout(200);
+      await p.evaluate(() => window.papoteChat.retour());
+      await p.locator('.ps-contacter').waitFor();
+      lacher();
+      await p.locator('.ps-fait').waitFor({ timeout: 3000 });
+      assert.strictEqual(await p.locator('.ps-contacter').count(), 0);
+      await contexte.close();
+    });
+
+    test('demande de rappel : fenêtre fermée puis rouverte, rien à retaper ; envoi en route, une seule demande', async () => {
+      let lacher;
+      const { p, contexte, recues } = await ouvrir(navigateur, nom, { hote: 'mapapote.fr', repondre: (req, route) => {
+        if (req.corps.inscription) return new Promise((ok) => { lacher = () => { json(route, { ok: true }); ok(); }; });
+        return json(route, req.corps.contact ? { ok: true } : { reponse: 'L’équipe peut vous aider.', contact: true });
+      } });
+      const rouvrir = async () => { await p.locator('.ps-tete button').click(); await bulle(p); };
+      await envoyerQuestion(p, 'Je veux être rappelé');
+      await p.locator('.ps-contacter').click();
+      const champs = p.locator('.ps-rappel input:not([type=checkbox])');
+      for (const [i, v] of ['Léa', 'Martin', '06 12 34 56 78', 'lea@exemple.fr'].entries()) await champs.nth(i).fill(v);
+      await rouvrir();
+      assert.deepStrictEqual(await champs.evaluateAll((l) => l.map((x) => x.value)), ['Léa', 'Martin', '06 12 34 56 78', 'lea@exemple.fr']);
+      await p.locator('.ps-rappel button[type=submit]').click();
+      await p.waitForTimeout(200);
+      await rouvrir();
+      assert.ok(await p.locator('.ps-rappel button[type=submit]').isDisabled(), 'l\'envoi continue, il ne se refait pas');
+      lacher();
+      await p.locator('.ps-fait').waitFor({ timeout: 3000 });
+      assert.strictEqual(recues.filter((x) => x.corps.contact).length, 1);
+      assert.strictEqual(await p.locator('.ps-rappel').count(), 0);
+      await contexte.close();
+    });
+
+    test('remarque en cours d\'écriture : la réponse arrive au-dessus, la carte ne bouge pas', async () => {
+      let lacher;
+      const { p, contexte } = await ouvrir(navigateur, nom, { crochets: APPLI, repondre: (req, route) => new Promise((ok) => { lacher = () => { json(route, { reponse: 'Voici une longue réponse. '.repeat(60), actions: ['meteo'] }); ok(); }; }) });
+      await p.evaluate(() => { window.papoteAller = () => true; });
+      await envoyerQuestion(p, 'Comment régler la météo ?');
+      await p.locator('.ps-remarque').click();
+      await p.locator('.ps-remarque-carte textarea').fill('J’aimerais');
+      await p.waitForTimeout(700);
+      const haut = () => p.evaluate(() => Math.round(document.querySelector('.ps-remarque-carte').getBoundingClientRect().top));
+      const avant = await haut();
+      lacher();
+      await p.getByText('Voici une longue réponse').waitFor();
+      await p.waitForTimeout(600);
+      assert.ok(Math.abs(await haut() - avant) <= 2, `la carte a bougé : ${avant} → ${await haut()}`);
+      assert.ok(await p.evaluate(() => document.querySelector('.ps-fil').lastElementChild.classList.contains('ps-remarque-carte') && document.activeElement.closest('.ps-remarque-carte')));
+      await contexte.close();
+    });
+
+    test('demande ouverte sans rien remplir, puis un autre souci : elle s\'ouvre sur le nouveau sujet ; remplie, elle reste', async () => {
+      const motifs = ['chargeur', 'vol', 'appels'];
+      const { p, contexte, recues } = await ouvrir(navigateur, nom, { crochets: APPLI, repondre: (req, route) => json(route, passe(motifs[recues.length - 1])) });
+      const titre = () => p.locator('.ps-decl h3').textContent();
+      await envoyerQuestion(p, 'Chargeur perdu');
+      await p.locator('.ps-contacter').click();
+      assert.match(await titre(), /Chargeur/);
+      await p.locator('.ps-d-fermer').click();
+      await envoyerQuestion(p, 'On nous a volé la tablette');
+      await p.locator('.ps-contacter').click();
+      assert.match(await titre(), /volée/);
+      await p.locator('.ps-d-choix button').first().click();
+      await p.locator('.ps-d-fermer').click();
+      await envoyerQuestion(p, 'Et les appels');
+      await p.locator('.ps-contacter').click();
+      assert.match(await titre(), /volée/);
+      await contexte.close();
+    });
+
+    test('téléphone plein : la conversation relue est la dernière, pas une ancienne', async () => {
+      const { p, contexte } = await ouvrir(navigateur, nom, { hote: 'mapapote.fr' });
+      await envoyerQuestion(p, 'Première');
+      await p.getByText('Réponse 1').waitFor();
+      await p.evaluate(() => { const vrai = Storage.prototype.setItem; Storage.prototype.setItem = function (...a) { if (this === localStorage) throw new Error('plein'); return vrai.apply(this, a); }; });
+      await envoyerQuestion(p, 'Deuxième');
+      await p.getByText('Réponse 2').waitFor();
+      await p.locator('.ps-tete button').click();
+      await bulle(p);
+      assert.strictEqual(await p.locator('.ps-moi').count(), 2);
+      await contexte.close();
+    });
+
+    // ---------- 6e passe (1er janvier, soir) ----------
+    const dernierMot = (r) => r.corps.messages[r.corps.messages.length - 1].content;
+
+    test('« Réessayer » après une panne repose la question, même si une remarque est partie entre-temps', async () => {
+      const { p, contexte, recues } = await ouvrir(navigateur, nom, { crochets: APPLI, repondre: (req, route) => json(route, recues.length === 1 ? {} : { reponse: 'Me revoilà.' }) });
+      await demandes(contexte, (r) => json(r, { ok: true }));
+      await envoyerQuestion(p, 'Comment régler la météo ?');
+      await p.locator('.ps-reessayer').waitFor();
+      await p.locator('.ps-remarque').click();
+      await p.locator('.ps-remarque-carte textarea').fill('Le chat est en panne');
+      await p.locator('.ps-remarque-carte .ps-d-envoyer').click();
+      await p.locator('.ps-fait').waitFor();
+      await p.locator('.ps-reessayer').click();
+      await p.getByText('Me revoilà.').waitFor({ timeout: 4000 });
+      assert.strictEqual(dernierMot(recues[1]), 'Comment régler la météo ?');
+      assert.strictEqual(await p.locator('.ps-moi').count(), 2);
+      await contexte.close();
+    });
+
+    test('remarque partie pendant une attente qui échoue : « Réessayer » repose la question, page rechargée aussi', async () => {
+      let lacher;
+      const { p, contexte, recues } = await ouvrir(navigateur, nom, { crochets: APPLI, repondre: (req, route) => (recues.length === 1 ? new Promise((ok) => { lacher = () => { json(route, {}); ok(); }; }) : json(route, { reponse: 'Me revoilà.' })) });
+      await demandes(contexte, (r) => json(r, { ok: true }));
+      await envoyerQuestion(p, 'Comment régler la météo ?');
+      await p.locator('.ps-remarque').click();
+      await p.locator('.ps-remarque-carte textarea').fill('Un peu lent');
+      await p.locator('.ps-remarque-carte .ps-d-envoyer').click();
+      await p.locator('.ps-fait').waitFor();
+      const garde = await p.evaluate(() => JSON.parse(localStorage.getItem('papote-support')).m.map((m) => m.content));
+      assert.strictEqual(garde[garde.length - 1], 'Comment régler la météo ?', 'rechargée ici, la page repose la question');
+      lacher();
+      await p.locator('.ps-reessayer').click();
+      await p.getByText('Me revoilà.').waitFor({ timeout: 4000 });
+      assert.strictEqual(dernierMot(recues[1]), 'Comment régler la météo ?');
+      await contexte.close();
+    });
+
+    test('famille changée : la remarque commencée ne part pas au nom de l\'autre famille, ni ne s\'écrit dans sa conversation', async () => {
+      const { p, contexte } = await ouvrir(navigateur, nom, { crochets: APPLI });
+      const envois = [];
+      let lacher;
+      await demandes(contexte, (r) => { envois.push(JSON.parse(r.request().postData())); lacher = () => json(r, { ok: true }); });
+      const famille = (f) => p.evaluate((x) => { window.papoteChat.fermer(); window.papoteFamille = () => x; }, f);
+      await p.locator('.ps-remarque').click();
+      await p.locator('.ps-remarque-carte textarea').fill('Chez Mamie, le son est trop fort');
+      await famille('famille-456');
+      await bulle(p);
+      assert.strictEqual(await p.locator('.ps-remarque-carte').count(), 0);
+      await p.locator('.ps-remarque').click();
+      assert.strictEqual(await p.locator('.ps-remarque-carte textarea').inputValue(), '');
+      await p.locator('.ps-remarque-carte textarea').fill('Mot de la famille 456');
+      await p.locator('.ps-remarque-carte .ps-d-envoyer').click();
+      await p.waitForTimeout(200);
+      await famille('famille-123');
+      lacher();
+      await p.waitForTimeout(400);
+      assert.strictEqual(envois[0].famille, 'famille-456');
+      assert.strictEqual(await p.evaluate(() => localStorage.getItem('papote-support')), null);
+      await bulle(p);
+      assert.strictEqual(await p.getByText('Mot de la famille 456').count(), 0);
+      await contexte.close();
+    });
+
+    test('réponse perdue, texte complété, « Réessayer » : le texte complété part vraiment ; inchangé, même demande', async () => {
+      const { p, contexte } = await ouvrir(navigateur, nom, { crochets: APPLI, repondre: (req, route) => json(route, passe('paiement')) });
+      const envois = [];
+      await demandes(contexte, (r) => { envois.push(JSON.parse(r.request().postData())); return envois.length % 3 ? r.abort() : json(r, { ok: true }); });
+      await envoyerQuestion(p, 'On m’a prélevé deux fois');
+      await p.locator('.ps-contacter').click();
+      await p.locator('.ps-d-choix button').first().click();
+      const envoi = p.locator('.ps-d-envoyer');
+      const encore = () => p.locator('.ps-d-envoyer', { hasText: 'Réessayer' }).waitFor();
+      await envoi.click(); await encore();
+      await envoi.click(); await encore();
+      await p.locator('.ps-decl textarea').fill('Le 5 et le 6');
+      await envoi.click();
+      await p.locator('.ps-fait').waitFor();
+      assert.strictEqual(envois[0].cle, envois[1].cle, 'rien de changé : la même demande');
+      assert.notStrictEqual(envois[2].cle, envois[1].cle, 'complétée : le serveur ne la prend pas pour la première');
+      await p.locator('.ps-remarque').click();
+      const mot = p.locator('.ps-remarque-carte textarea');
+      await mot.fill('Trop petit');
+      await envoi.click(); await encore();
+      await mot.fill('Trop petit, surtout les boutons');
+      await envoi.click(); await encore();
+      assert.notStrictEqual(envois[3].cle, envois[4].cle);
+      await contexte.close();
+    });
+
+    test('danger possible : le 15 est dit pendant l\'attente, sans inviter à attendre', async () => {
+      const { p, contexte } = await ouvrir(navigateur, nom, { crochets: APPLI, repondre: () => new Promise(() => {}) });
+      await envoyerQuestion(p, 'Maman est tombée, elle ne répond plus');
+      await p.getByText(/appelez le 15 ou le 112/).waitFor({ timeout: 2000 });
+      await p.waitForTimeout(4500);
+      assert.strictEqual(await p.getByText(/Les suivantes sont plus rapides/).count(), 0);
+      await contexte.close();
+    });
+
+    test('deux onglets sur deux familles : la conversation de l\'autre famille ne s\'affiche pas', async () => {
+      const { p, contexte } = await ouvrir(navigateur, nom, { crochets: APPLI });
+      await envoyerQuestion(p, 'Question de la famille 123');
+      await p.getByText('Réponse 1').waitFor();
+      const q = await contexte.newPage();
+      await q.goto('https://app.mapapote.fr/');
+      await q.evaluate(() => { window.papoteFamille = () => 'famille-456'; });
+      await bulle(q);
+      await envoyerQuestion(q, 'Secret de la famille 456');
+      await q.getByText('Réponse 2').waitFor();
+      await p.waitForTimeout(200);
+      assert.strictEqual(await p.getByText('Secret de la famille 456').count(), 0);
+      await contexte.close();
+    });
+
     // L'appli en sombre (Tanguy, 31/12) : la bulle et la demande à l'équipe suivent, « Automatique » compris ; choisi
     // « Clair », ou sur le site, elle reste claire. Tous les mots restent lisibles (contraste 4,5).
     test('couleurs : sombre comme l\'appli, demande à l\'équipe comprise ; le site reste clair', async () => {
