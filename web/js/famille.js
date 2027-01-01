@@ -14625,7 +14625,8 @@ function viderEcransFamille() {
 // retiré). Les clés sont effacées ici aussi, pour que rien ne reste même si la bulle n'est pas chargée (hors ligne).
 function oublierChat() {
   try { window.papoteChat?.oublier?.(); } catch (e) { /* bulle pas chargée */ }
-  for (const cle of ['papote-support', 'papote-support-suite', 'papote-support-contact', 'papote-support-brouillon']) {
+  for (const cle of ['papote-support', 'papote-support-suite', 'papote-support-contact', 'papote-support-brouillon',
+    'papote-support-demande', 'papote-support-remarque', 'papote-support-image']) {
     try { localStorage.removeItem(cle); } catch (e) { /* rien */ }
     try { sessionStorage.removeItem(cle); } catch (e) { /* rien */ }
   }

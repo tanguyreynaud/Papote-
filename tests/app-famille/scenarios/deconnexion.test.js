@@ -40,6 +40,7 @@ test('Se déconnecter retire le jeton du téléphone ; un double appui ne fait q
   await julie.page.evaluate(() => {
     localStorage.setItem('papote-support', JSON.stringify({ le: Date.now(), f: 'x', m: [{ role: 'user', content: 'Mon prélèvement ?' }, { role: 'assistant', content: 'Le 12.' }] }));
     localStorage.setItem('papote-support-contact', JSON.stringify({ nom: 'Julie', tel: '06 12 34 56 78' }));
+    for (const c of ['demande', 'remarque', 'image']) sessionStorage.setItem(`papote-support-${c}`, 'x');
   });
   // Double appui : deux touchers coup sur coup sur « Se déconnecter » (avant que la fenêtre ne couvre le bouton).
   await julie.page.evaluate(() => {
