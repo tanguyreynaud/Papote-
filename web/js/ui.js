@@ -163,7 +163,7 @@ function enGras(p, mot) {
 // l'appli passe à une autre famille (notification touchée), elles partent avec la première (01/01). Restées ouvertes, leur
 // bouton agissait sur la tablette de l'autre famille.
 const fenetresTablette = new Set();
-export function fermerFenetresTablette() { for (const f of [...fenetresTablette]) f(); }
+export function fermerFenetresTablette() { const n = fenetresTablette.size; for (const f of [...fenetresTablette]) f(); return n; }
 
 // Exportée pour l'admin (19/12) : ses fenêtres reprennent celles de l'appli des proches (dialogue.js, fenetreApp).
 export function dialog(message, buttons, extra = null) {
