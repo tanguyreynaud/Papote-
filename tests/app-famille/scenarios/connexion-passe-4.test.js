@@ -54,6 +54,7 @@ test('Marc se déconnecte dans une fenêtre, Anne se connecte : l\'autre fenêtr
   await un.bringToFront();
   await g.attendreVue(t, 'view-home');
   await un.locator('#family-title', { hasText: 'Pour Papi Jean' }).waitFor();
+  if (process.env.IMG) await un.screenshot({ path: `${process.env.IMG}/fenetre-suit.png` });
   await g.ouvrirTuile(t, 'messages');
   await un.fill('#message-text', 'Coucou Papi');
   await un.click('#btn-message');
@@ -87,6 +88,7 @@ test('« Vos informations » de Marc ouvertes dans une fenêtre, Anne se connect
   assert.strictEqual(await compte(un), 'anne.p4b@exemple.fr');
   assert.strictEqual(await un.evaluate(() => localStorage.getItem('papote.prenom')), 'Anne');
   await un.waitForTimeout(600);
+  if (process.env.IMG) await un.screenshot({ path: `${process.env.IMG}/infos-suivent.png` });
   await un.click('#invited-rejoindre');
   await g.attendreVue(t, 'view-home');
   const fiche = (await g.liste('families/fam-p4-jean/members')).find((m) => m.email === 'anne.p4b@exemple.fr');
