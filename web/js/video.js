@@ -204,7 +204,10 @@ export async function prepareVideo(file, onProgress, maxSeconds = MAX_SECONDS, d
     setTimeout(surVisibilite, 800);
   });
   recorder.start(500);
-  draw();
+  // Vidéo abîmée en son milieu : la lecture s'arrête net, l'anneau restait bloqué sans fin. Arrêtée, la feuille le dit (1/01).
+  const abimee = () => { if (!done) { annulee = true; draw(); } };
+  video.addEventListener('error', abimee);
+  if (video.error) abimee(); else draw();
   await stopped;
   document.removeEventListener('visibilitychange', surVisibilite);
 

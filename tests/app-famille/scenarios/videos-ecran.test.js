@@ -268,3 +268,207 @@ test('En grand, vidéo qui charge : son image ne recouvre ni la légende ni les 
   laisser();
   banc.tolerer(julie, /essai0|ERR_|Failed to load|Load failed|access control/);
 });
+
+// 4e passe (1/01) : une longue vidéo en attente, refusée un moment par le serveur, était effacée avec « trop longue ».
+test('Longue vidéo en attente, refusée un moment par le serveur : gardée, puis envoyée une seule fois', async () => {
+  const julie = await banc.telephone('Julie', { largeur: 390, hauteur: 740, android: true });
+  const { fid } = await g.familleInstallee(julie, { email: 'julie.videos6@exemple.fr', prenom: 'Julie' });
+  const p = julie.page;
+  const uid = (await g.liste(`families/${fid}/members`)).find((m) => m.role !== 'tablette').id;
+  const refuser = (r) => r.fulfill({ status: 401, contentType: 'application/json', body: '{"error":{"code":401,"message":"x"}}', headers: { 'access-control-allow-origin': '*' } });
+  await julie.context.route(/\/v0\/b\/[^/]+\/o/, refuser);
+  const essayer = async () => {
+    const refus = p.waitForResponse((r) => /\/v0\/b\/[^/]+\/o/.test(r.url()), { timeout: 15_000 });
+    await p.evaluate(() => window.dispatchEvent(new Event('online')));
+    await refus;
+    await p.waitForTimeout(1200);
+  };
+  const enAttente = (ajout) => p.evaluate((x) => new Promise((ok, ko) => {
+    const q = indexedDB.open('papote-envois', 1);
+    q.onupgradeneeded = () => q.result.createObjectStore('envois', { keyPath: 'id', autoIncrement: true });
+    q.onerror = ko;
+    q.onsuccess = () => {
+      const tx = q.result.transaction('envois', 'readwrite');
+      const s = tx.objectStore('envois');
+      if (x) s.add({ kind: 'video', text: 'Vacances', ...x, author: { authorUid: x.uid, authorName: 'Julie' }, video: { blob: new Blob([new Uint8Array(9e6)], { type: 'video/webm' }), mime: 'video/webm', thumb: 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAAAAAAALAAAAAABAAEAAAIBRAA7', duration: 58 } });
+      const lu = s.getAll();
+      tx.oncomplete = () => { q.result.close(); ok(lu.result.map((i) => i.pid)); };
+    };
+  }), ajout);
+  await enAttente({ fid, uid, pid: 'longue1' });
+  for (let i = 0; i < 2; i++) { // le deuxième essai : Storage déjà mis de côté par le premier refus
+    await essayer();
+    assert.deepStrictEqual(await enAttente(), ['longue1'], 'toujours gardée');
+    assert.strictEqual(await p.locator('.dialog', { hasText: 'trop longue' }).count(), 0);
+  }
+  await julie.context.unroute(/\/v0\/b\/[^/]+\/o/, refuser);
+  await p.evaluate(() => window.dispatchEvent(new Event('online')));
+  await g.attendreBase(async () => (await g.liste(`families/${fid}/posts`)).find((x) => x.type === 'video' && x.videoUrl), 'vidéo partie');
+  await g.attendreBase(async () => !(await enAttente()).length, 'plus rien en attente');
+  assert.strictEqual((await g.liste(`families/${fid}/posts`)).filter((x) => x.type === 'video').length, 1);
+  banc.tolerer(julie, /401|storage\/|Storage|Envoi gardé/);
+});
+
+// 4e passe : la 2e vidéo qui n'arrivait pas (ou « Réessayer ») ne le disait plus ; la page sautait à l'arrivée d'une vidéo ;
+// la flèche du clavier sur la barre de lecture changeait de vidéo ; un fichier effacé s'enregistrait quand même.
+test('Liste et lecture : chaque attente est dite ; une vidéo qui arrive ne décale pas ; barre au clavier ; fichier absent', SANS_IPHONE, async () => {
+  const julie = await banc.telephone('Julie', { largeur: 390, hauteur: 740, android: true });
+  const { fid } = await g.familleInstallee(julie, { email: 'julie.videos7@exemple.fr', prenom: 'Julie' });
+  const { refs } = await enregistrees(julie, fid, 5, 2);
+  const p = julie.page;
+  await g.ouvrirTuile(julie, 'videos');
+  await p.locator('#videos li.shot').nth(4).waitFor();
+  await p.evaluate(() => scrollTo(0, 700));
+  await p.waitForTimeout(400);
+  const repere = () => p.evaluate((id) => Math.round(document.querySelector(`#videos [data-post="${id}"]`).getBoundingClientRect().top), refs[2].id);
+  const avant = await repere();
+  await banc.s.db.collection(`families/${fid}/posts`).add({ ...(await refs[0].get()).data(), createdAt: banc.s.Timestamp.now() });
+  await p.locator('#videos li.shot').nth(5).waitFor();
+  await p.waitForTimeout(500);
+  assert.ok(Math.abs(await repere() - avant) <= 2, 'la vidéo regardée n\'a pas bougé');
+
+  await p.evaluate(() => scrollTo(0, 0));
+  await p.locator('#videos .shot-frame').nth(1).click();
+  await p.waitForFunction(() => document.getElementById('viewer-video').currentTime > 0.2);
+  const rang = () => p.locator('#viewer-rang').innerText();
+  const ici = await rang();
+  await p.focus('#viewer-temps');
+  await p.keyboard.press('ArrowRight');
+  await p.waitForTimeout(600);
+  assert.strictEqual(await rang(), ici);
+
+  const absent = (r) => r.fulfill({ status: 404, contentType: 'application/json', body: '{}', headers: { 'access-control-allow-origin': '*' } });
+  await julie.context.route(/essai\d\.webm/, absent);
+  await p.click('#viewer-save');
+  await p.locator('.dialog', { hasText: 'n\'a pas pu être enregistrée' }).waitFor();
+  await g.repondre(julie, 'OK');
+  await julie.context.unroute(/essai\d\.webm/, absent);
+  await p.click('#viewer-close');
+  await p.locator('#viewer').waitFor({ state: 'hidden' });
+
+  await julie.context.route(/essai\d\.webm/, () => {}); // plus rien n'arrive
+  await p.evaluate(() => { const s = window.setTimeout; window.setTimeout = (f, ms, ...a) => s(f, ms === 12_000 ? 1500 : ms, ...a); });
+  const dit = () => p.locator('#viewer-caption .viewer-rate', { hasText: 'n\'arrive pas' }).waitFor({ timeout: 6000 });
+  await p.waitForTimeout(600);
+  await p.locator('#videos .shot-frame').nth(2).click();
+  await dit();
+  await p.click('#viewer-caption button');
+  await p.locator('#viewer-caption .viewer-rate').waitFor({ state: 'detached' });
+  await dit();
+  await p.locator('#viewer-apres').evaluate((e) => e.click());
+  await p.waitForTimeout(500);
+  await dit();
+  banc.tolerer(julie, /404|essai/);
+});
+
+test('Vidéo abîmée, illisible fenêtre refermée, ou en attente de réseau : toujours dit', SANS_IPHONE, async () => {
+  const julie = await banc.telephone('Julie', { largeur: 390, hauteur: 740, android: true });
+  await g.familleInstallee(julie, { email: 'julie.videos8@exemple.fr', prenom: 'Julie' });
+  const p = julie.page;
+  await g.ouvrirTuile(julie, 'videos');
+  await p.click('#view-videos .fab');
+  const bonne = await g.video({ secondes: 2 });
+  // La lecture s'arrête net au milieu (erreur de décodage) : la préparation restait bloquée.
+  await p.evaluate(() => {
+    const play = HTMLMediaElement.prototype.play;
+    HTMLMediaElement.prototype.play = function () { window.enPreparation = this; return play.call(this); };
+  });
+  await p.setInputFiles('#in-video-gallery', bonne);
+  await p.waitForFunction(() => window.enPreparation?.currentTime > 0.5);
+  await p.evaluate(() => window.enPreparation.dispatchEvent(new Event('error')));
+  await p.locator('#post-status', { hasText: 'ne s\'ouvre pas' }).waitFor({ timeout: 4000 });
+
+  await p.evaluate(() => {
+    const d = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, 'src');
+    window.remettreSrc = () => Object.defineProperty(HTMLMediaElement.prototype, 'src', d);
+    Object.defineProperty(HTMLMediaElement.prototype, 'src', { ...d, set(v) { setTimeout(() => d.set.call(this, v), 2000); } });
+  });
+  await p.setInputFiles('#in-video-gallery', { name: 'x.mp4', mimeType: 'video/mp4', buffer: Buffer.from('pas une vidéo') });
+  await p.waitForTimeout(400);
+  await p.goBack();
+  await g.toast(julie, 'Cette vidéo ne s\'ouvre pas');
+  await p.evaluate(() => window.remettreSrc());
+
+  await p.click('#view-videos .fab');
+  await p.setInputFiles('#in-video-gallery', bonne);
+  await g.visible(julie, '#btn-send').waitFor({ timeout: 20_000 });
+  await g.reseau(julie, true);
+  await p.click('#btn-send');
+  await p.locator('#view-videos .outbox', { hasText: '1 envoi en attente' }).waitFor();
+  assert.ok(await p.locator('#videos-empty').isHidden(), 'pas « Aucune vidéo » à côté');
+  await g.reseau(julie, false);
+  await p.locator('#videos li.shot').first().waitFor({ timeout: 20_000 });
+  banc.tolerer(julie, /préparation annulée|AbortError|Event|ERR_|Failed to load|hors ligne|attente/);
+});
+
+// 4e passe (1/01), deux familles sur le même téléphone : « Vidéo envoyée à Papi Jean » alors qu'elle partait chez Mamie Emma ;
+// les vidéos de l'une restaient à l'écran chez l'autre ; la vidéo commencée était jetée ; « Envoyer » touché pendant le
+// changement de famille l'envoyait dans la mauvaise.
+test('Deux familles : chaque vidéo reste dans la sienne, pendant l\'envoi, la préparation et le changement', SANS_IPHONE, async () => {
+  const julie = await banc.telephone('Julie', { largeur: 390, hauteur: 740, android: true });
+  const { fid: emma } = await g.familleInstallee(julie, { email: 'julie.videos9@exemple.fr', prenom: 'Julie' });
+  const p = julie.page;
+  const jean = 'famille-papi-jean';
+  await enregistrees(julie, emma, 2, 2);
+  await banc.s.db.doc(`families/${jean}`).set({ ...(await banc.s.db.doc(`families/${emma}`).get()).data(), name: 'Papi Jean', code: 'JEANJEAN' });
+  for (const { id, ...m } of await g.liste(`families/${emma}/members`)) await banc.s.db.doc(`families/${jean}/members/${m.role === 'tablette' ? 'tablette-jean' : id}`).set(m);
+  await g.rechargerAccueil(julie, 30_000);
+  const passer = async (nom) => {
+    await p.click('#family-switch');
+    await g.repondre(julie, nom);
+    await p.locator('#family-switch', { hasText: `Pour ${nom}` }).waitFor({ timeout: 15_000 });
+    await g.attendreVue(julie, 'view-home');
+    await p.waitForTimeout(700);
+  };
+  const ouvrirEnvoi = async () => { await g.ouvrirTuile(julie, 'videos'); await p.click('#view-videos .fab'); await p.waitForTimeout(400); };
+  const accueil = async () => { await p.goBack(); await p.waitForTimeout(500); await p.goBack(); await g.attendreVue(julie, 'view-home'); await p.waitForTimeout(300); };
+  const videos = async (fid) => (await g.liste(`families/${fid}/posts`)).filter((x) => x.type === 'video').length;
+  const fichier = await g.video({ secondes: 2 });
+
+  // Envoi lent pour Mamie Emma ; on passe chez Papi Jean pendant ce temps.
+  let laisser;
+  const attendre = new Promise((r) => { laisser = r; });
+  await julie.context.route(/\/v0\/b\/[^/]+\/o\?name=/, async (r) => { await attendre; await r.continue(); });
+  await ouvrirEnvoi();
+  await p.setInputFiles('#in-video-gallery', fichier);
+  await g.visible(julie, '#btn-send').waitFor({ timeout: 20_000 });
+  await p.click('#btn-send');
+  await p.waitForTimeout(500);
+  await accueil();
+  await passer('Papi Jean');
+  laisser();
+  await g.toast(julie, 'Vidéo envoyée à Mamie Emma');
+  assert.deepStrictEqual([await videos(emma), await videos(jean)], [3, 0]);
+
+  // Réseau coupé : la page de Papi Jean ne montre pas les vidéos de Mamie Emma.
+  await g.reseau(julie, true);
+  await p.locator('.tile[data-page="videos"]').click();
+  await p.waitForTimeout(600);
+  assert.strictEqual(await p.locator('#videos li.shot').count(), 0);
+  await g.reseau(julie, false);
+  await p.goBack();
+  await g.attendreVue(julie, 'view-home');
+
+  // Commencée pour Mamie Emma : pas chez Papi Jean, et toujours là au retour, même Papote rechargé entre-temps.
+  await passer('Mamie Emma');
+  await ouvrirEnvoi();
+  await p.setInputFiles('#in-video-gallery', fichier);
+  await p.waitForTimeout(600);
+  await accueil();
+  await passer('Papi Jean');
+  await g.toast(julie, 'Votre vidéo pour Mamie Emma est prête');
+  await ouvrirEnvoi();
+  assert.ok(await p.locator('#btn-send').isHidden(), 'rien de Mamie Emma chez Papi Jean');
+  await accueil();
+  await g.rechargerAccueil(julie, 30_000);
+  await passer('Mamie Emma');
+  await ouvrirEnvoi();
+  await g.visible(julie, '#btn-send').waitFor({ timeout: 5000 });
+
+  // Notification de l'autre famille touchée, fenêtre d'envoi ouverte : elle se ferme, rien ne part au mauvais endroit.
+  await p.evaluate((fid) => navigator.serviceWorker.dispatchEvent(new MessageEvent('message', { data: { type: 'appel-ouvert', url: `${location.origin}/?famille=${fid}` } })), jean);
+  assert.ok(await p.locator('#sheet-post').isHidden());
+  await p.locator('#family-switch', { hasText: 'Pour Papi Jean' }).waitFor({ timeout: 15_000 });
+  assert.deepStrictEqual([await videos(emma), await videos(jean)], [3, 0]);
+  banc.tolerer(julie, /ERR_|Failed to load|offline|status of 40/);
+});

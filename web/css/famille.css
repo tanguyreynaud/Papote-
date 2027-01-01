@@ -4290,8 +4290,8 @@ body:has(.dialog-back:not(.closing):not(.sous-appel)) .call-forfait { visibility
   :root .shot-meta .del { order: 1; }
   :root .shot-meta .read-badge { order: 2; margin-left: 48px; margin-right: 60px; }
 }
-/* Photo pas encore partie : la ligne « 1 envoi en attente » suffit. */
-#photos-empty.photo-attend { display: none; }
+/* Photo ou vidéo pas encore partie : la ligne « 1 envoi en attente » suffit. */
+#photos-empty.photo-attend, #videos-empty.video-attente { display: none; }
 /* Envoi parti : ce qui ne répond plus ne se propose plus (croix des photos, Oui / Non, « Annuler »), sans que la fenêtre bouge. */
 .busy .preview button { display: none; }
 .busy .garder-choix { opacity: .5; pointer-events: none; }

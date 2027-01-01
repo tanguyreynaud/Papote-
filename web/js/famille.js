@@ -1821,11 +1821,12 @@ function confirmDelete(post, quoi, ligne = null) {
   // Un envoi de plusieurs photos part en entier : la question le dit (31/12 ; avant, « cette photo » en effaçait 5).
   const plusieurs = post.type === 'photo' && post.photos?.length > 1;
   const what = plusieurs ? `ces ${post.photos.length} photos` : quoi;
+  const { fid } = session; // la question peut rester ouverte pendant qu'on change de famille
   return questionFaire(`Supprimer ${what} de la tablette ?`, async () => {
     const depart = partir(ligne);
     try {
       await depart.fini;
-      await removePost(post);
+      await removePost(post, fid);
     } catch (err) {
       depart.revenir();
       console.error(err);
@@ -2072,8 +2073,13 @@ function renderPhotos(posts) {
 function renderVideos(posts) {
   dernieresVideos = posts;
   visionneuseSuivre(posts);
+  // Comme les photos : une vidéo qui arrive ou s'en va ne décale pas la page descendue plus bas (1/01).
+  const glisser = glisserDebut($('videos'));
+  const replacer = window.scrollY > 120 ? garderPlace($('videos')) : null;
   $('videos').replaceChildren(...posts.map((p) => galleryItem(p, 'cette vidéo', () => openVideo(p))));
   fonduNouveaux($('videos'), posts.map((p) => p.id));
+  replacer?.();
+  glisser();
   $('videos-empty').hidden = posts.length > 0;
   annoncerCoeur();
 }
@@ -2258,8 +2264,12 @@ function preparerVoisines(post) {
 
 // Pose une photo ou une vidéo dans la visionneuse déjà ouverte (à l'ouverture, puis à chaque glissement).
 // depuis : reprise d'une vidéo dont le chargement s'était arrêté en route (secondes).
+let roueLente = 0; // « La vidéo n'arrive pas », 12 s après le début de l'attente
 async function viewerMontrer(post, depuis = 0) {
   viewerEchec = null;
+  // Chaque vidéo montrée, « Réessayer » compris, a ses 12 s : après la première, la roue tournait sans fin (1/01).
+  clearTimeout(roueLente);
+  roueLente = 0;
   viewerPost = post;
   const v = $('viewer-video');
   v.pause();
@@ -2492,6 +2502,7 @@ function openVideo(post) { openViewer(post); }
   $('viewer-apres').addEventListener('click', () => aller(1));
   document.addEventListener('keydown', (e) => {
     if (boite.hidden || document.querySelector('dialog[open], .dialog-back:not([hidden])')) return;
+    if (e.target === $('viewer-temps')) return; // la barre de lecture tient les flèches : elles avancent dans la vidéo
     if (e.key === 'ArrowLeft') aller(-1);
     else if (e.key === 'ArrowRight') aller(1);
   });
@@ -2529,16 +2540,15 @@ $('viewer-close').addEventListener('click', () => history.back());
   for (const ev of ['play', 'pause', 'ended', 'emptied', 'timeupdate', 'loadedmetadata', 'durationchange', 'seeked']) v.addEventListener(ev, maj);
   // Réseau lent : la vidéo doit partir mais n'est pas encore là, une roue le dit (31/12 ; avant, une image figée).
   // Au bout de 12 s, on le dit, avec « Réessayer » : réseau coupé en pleine lecture, la roue tournait sans fin (31/12).
-  let lente = 0;
   const roue = () => {
     const attend = v.parentElement.classList.toggle('attend', !v.hidden && !v.paused && !v.ended && v.readyState < 3);
     if (attend) {
       const post = viewerPost;
-      lente ||= setTimeout(() => { rateViewer(post, 'La vidéo n\'arrive pas. Vérifiez votre connexion.', true); }, 12_000);
+      roueLente ||= setTimeout(() => { rateViewer(post, 'La vidéo n\'arrive pas. Vérifiez votre connexion.', true); }, 12_000);
       return;
     }
-    clearTimeout(lente);
-    lente = 0;
+    clearTimeout(roueLente);
+    roueLente = 0;
     if (viewerEchec?.lente && !v.paused) { viewerEchec = null; viewerHabiller(viewerPost); } // elle est repartie
   };
   for (const ev of ['play', 'waiting', 'seeking', 'playing', 'canplay', 'timeupdate', 'pause', 'ended', 'emptied', 'error']) v.addEventListener(ev, roue);
@@ -2626,7 +2636,10 @@ $('viewer-save').addEventListener('click', async () => {
     }
     let blob;
     try {
-      blob = await (await fetch(src)).blob();
+      const reponse = await fetch(src);
+      // Fichier effacé entre-temps : la page d'erreur était rangée comme une vidéo, « Enregistré » à l'appui (1/01).
+      if (!reponse.ok) { notice(`${video ? 'La vidéo' : 'La photo'} n'a pas pu être enregistrée.`); return; }
+      blob = await reponse.blob();
     } catch (err) {
       // Storage refuse la lecture depuis la page (réglage CORS absent) : on ouvre le fichier,
       // un appui long permet alors de l'enregistrer.
@@ -4570,7 +4583,7 @@ function onVideoChosen(e) {
 // Une préparation (photos, vidéo) appartient à un envoi commencé. vivant : il n'a été ni retiré, ni envoyé, ni remplacé
 // (déconnexion, 24 h passées) ; ici : il est en plus à l'écran, dans la fenêtre ouverte (rouverte compte aussi).
 function suiviCommence(b) {
-  const vivant = () => !!b && commences[b.kind] === b && !b.fini;
+  const vivant = () => !!b && (commences[b.kind] === b || commencesAilleurs.get(cleAilleurs(b)) === b) && !b.fini;
   return { vivant, ici: () => vivant() && commence === b && !$('sheet-post').hidden };
 }
 
@@ -4657,7 +4670,11 @@ async function addVideoFile(file) {
     if (!vivant()) return; // retirée, ou échec après un envoi : plus rien à dire
     console.error(err);
     if (ici()) direVideoRatee();
-    else b.erreur = VIDEO_RATEE;
+    else {
+      // « Gardé pour plus tard », puis plus rien à la réouverture : on dit qu'elle n'a pas pu l'être (1/01).
+      b.erreur = VIDEO_RATEE;
+      if (session) toast(`${VIDEO_RATEE} Choisissez-en une autre, ou filmez-la de nouveau.`, 7000);
+    }
   } finally {
     clearTimeout(lente);
     b.enCours = false;
@@ -4670,7 +4687,8 @@ async function addVideoFile(file) {
     } else if (vivant()) {
       if (aDuContenu(b)) ecrireCommence(b, true);
       else oublierCommence(b);
-      if (b.video && session) toast(page === 'videos' ? 'Votre vidéo est prête. Touchez « Envoyer une vidéo » pour l\'envoyer.' : 'Votre vidéo est prête. Elle attend dans « Vidéos ».', 5000);
+      if (b.video && session && b.fid !== session.fid) toast(`Votre vidéo pour ${b.pour || 'l\'autre famille'} est prête. Elle attend dans ses « Vidéos ».`, 5000);
+      else if (b.video && session) toast(page === 'videos' ? 'Votre vidéo est prête. Touchez « Envoyer une vidéo » pour l\'envoyer.' : 'Votre vidéo est prête. Elle attend dans « Vidéos ».', 5000);
     }
   }
 }
@@ -4731,6 +4749,7 @@ $('form-post').addEventListener('submit', async (e) => {
   const text = $('post-text').value.trim();
   // « Juste pour dire bonjour » : garder: false voyage avec l'auteur jusqu'au document de l'envoi.
   const kind = addMode;
+  if (!session) return; // famille en train de changer
   const author = { authorUid: session.uid, authorName: session.member.name, ...(garderChoisi() ? {} : { garder: false }) };
   setStatus('');
   if (kind === 'video' ? !pendingVideo : !pendingPhotos.length) return;
@@ -4747,6 +4766,7 @@ $('form-post').addEventListener('submit', async (e) => {
   const items = kind === 'video'
     ? [{ kind, text, video: pendingVideo, author, pid: brouillonPid }]
     : [{ kind, text, photos: pendingPhotos.slice(0, MAX_PHOTOS), author, pid: brouillonPid }];
+  noterOrigine(items[0]); // à qui il part, même si on change de famille pendant l'envoi
   const photosEnvoyees = pendingPhotos.slice(0, MAX_PHOTOS); // l'envoi vide sa liste au fur et à mesure
   let sent = 0;
   // Feuille fermée pendant « Envoi… » (croix, retour du téléphone) : l'envoi continue derrière. Il ne doit alors plus
@@ -4766,10 +4786,10 @@ $('form-post').addEventListener('submit', async (e) => {
       if (await serveurMuet(envoi)) {
         fermer();
         toast(TOAST_SERVEUR_MUET);
-        envoi.then(() => pruneOld(kind)).catch(async (err) => {
+        envoi.then(() => pruneOld(kind, item.fid)).catch(async (err) => {
           console.warn('Envoi mis en attente', err);
           if (/trop lourde/.test(err.message)) await oublierEnvoi(item);
-          else { item.reseauBloque = !!err.reseauBloque; item.photosEnAttente = !!err.photosEnAttente; item.photosRefusees = !!err.photosRefusees; item.refuse = err.code === 'permission-denied'; await queue(item); }
+          else { item.reseauBloque = !!err.reseauBloque; item.photosEnAttente = !!err.photosEnAttente; item.photosRefusees = !!err.photosRefusees; item.refuse = refusServeur(err); await queue(item); }
         });
         return;
       }
@@ -4781,14 +4801,14 @@ $('form-post').addEventListener('submit', async (e) => {
     fermer();
     // Dit quoi et à qui, et reste 5 s : en 2,5 s, une personne qui lit lentement ou voit mal le ratait et croyait
     // que rien n'était parti (banc utilisateurs du 19/11).
-    const qui = session?.family?.name || 'la tablette';
+    const qui = items[0].pour || 'la tablette'; // pas la famille ouverte maintenant : « envoyée à Papi Jean » pour Mamie (1/01)
     // Forfait de la tablette à 95 % (sur la carte SIM) : la vidéo est bien partie, mais la tablette ne la télécharge
     // qu'au retour du Wi-Fi ou du forfait (Forfait.java). Le dire tout de suite (Tanguy, 07/12 : sinon « pas vu » sans raison).
-    const attente = kind === 'video' ? videosEnAttenteWifi(Date.now()) : null;
+    const attente = kind === 'video' && items[0].fid === session?.fid ? videosEnAttenteWifi(Date.now()) : null;
     if (attente) toast(texteAttenteVideo(attente, 'envoi'), 7000);
     else if (depuis && montrerEnvoi({ kind, image: apercu, texte: text, auteur: session?.member?.name || '', nom: qui, nombre: photosEnvoyees.length, depuis })) { /* l'animation le dit */ }
     else toast(kind === 'video' ? `Vidéo envoyée à ${qui}` : (items[0]?.photos?.length || 0) > 1 ? `Photos envoyées à ${qui}` : `Photo envoyée à ${qui}`, 4000);
-    pruneOld(kind);
+    pruneOld(kind, items[0].fid);
   } catch (err) {
     if (ici()) setBusy('');
     if (/trop lourde/.test(err.message)) {
@@ -4807,7 +4827,7 @@ $('form-post').addEventListener('submit', async (e) => {
       return;
     }
     console.warn('Envoi mis en attente', err);
-    for (const item of items.slice(sent)) { item.reseauBloque = !!err.reseauBloque; item.photosEnAttente = !!err.photosEnAttente; item.photosRefusees = !!err.photosRefusees; item.refuse = err.code === 'permission-denied'; await queue(item); }
+    for (const item of items.slice(sent)) { item.reseauBloque = !!err.reseauBloque; item.photosEnAttente = !!err.photosEnAttente; item.photosRefusees = !!err.photosRefusees; item.refuse = refusServeur(err); await queue(item); }
     // Notée dans les envois en attente : elle partira de là. L'envoi commencé, lui, s'efface, sinon la même photo revenait
     // dans la fenêtre à la réouverture, comme si elle n'était pas partie (30/12).
     if (items.slice(sent).every((item) => item.id != null)) oublierCommence(commenceEnvoye);
@@ -4858,12 +4878,31 @@ function brouillons(mode, fn) {
   return op;
 }
 function nouveauCommence(kind) {
-  return { kind, uid: session?.uid, fid: session?.fid, pid: nouvelIdEnvoi(), le: Date.now(), titre: '', text: '', garder: true,
+  return { kind, uid: session?.uid, fid: session?.fid, pour: session?.family?.name || '', pid: nouvelIdEnvoi(), le: Date.now(), titre: '', text: '', garder: true,
     photos: [], video: null, aPreparer: 0, enCours: false, prep: null, toucher: null, erreur: '', ouverte: false, fini: false };
 }
 const commenceValable = (b) => !!b && !!session && b.uid === session.uid && b.fid === session.fid && Date.now() - b.le < BROUILLON_MS;
+// Deux familles sur le même téléphone (1/01) : l'envoi commencé pour l'une attend pendant qu'on est dans l'autre. Avant,
+// ouvrir « Envoyer une vidéo » dans la deuxième jetait celui de la première, gardé « pour plus tard ».
+const commencesAilleurs = new Map(); // famille/sorte → envoi commencé
+const cleAilleurs = (b) => `${b.fid}/${b.kind}`;
+function rangerCommences() {
+  if (!session) return;
+  for (const kind of ['photo', 'video']) {
+    const b = commences[kind];
+    if (b && !b.fini && b.uid === session.uid && b.fid !== session.fid) {
+      if (aDuContenu(b)) commencesAilleurs.set(cleAilleurs(b), b); else b.fini = true;
+      commences[kind] = null;
+    }
+    const cle = cleAilleurs({ fid: session.fid, kind });
+    const garde = commencesAilleurs.get(cle);
+    if (garde && (!commences[kind] || commences[kind].fini)) commences[kind] = garde;
+    if (garde) commencesAilleurs.delete(cle);
+  }
+}
 /** L'envoi commencé de cette sorte pour ce compte et cette famille, ou un neuf. */
 function commenceDe(kind) {
+  rangerCommences();
   const b = commences[kind];
   if (commenceValable(b) && !b.fini) return b;
   if (b) b.fini = true; // 24 h passées, autre compte ou autre famille : ses préparations s'arrêtent
@@ -4880,15 +4919,21 @@ function lireFeuilleDans(b) {
   b.garder = garderChoisi();
   b.titre = $('post-title').textContent;
 }
-// Une ligne par sorte (envoi-photo, envoi-video) ; l'ancienne ligne unique (« envoi », avant le 22/12) est remplacée.
+// Une ligne par sorte et par famille (envoi-video-<famille>) ; les anciennes (« envoi », avant le 22/12 ; sans la famille,
+// avant le 1/01) sont remplacées.
+function effacerSiPareil(store, cle, pid) {
+  const req = store.get(cle);
+  req.onsuccess = () => { if (req.result?.pid === pid) store.delete(cle); };
+}
 function ecrireCommence(b, avecMedias) {
   if (!b || b.fini || !b.uid) return;
-  const meta = { cle: `envoi-${b.kind}`, uid: b.uid, fid: b.fid, kind: b.kind, pid: b.pid, le: b.le, text: b.text, titre: b.titre,
-    garder: b.garder, ouverte: b.ouverte };
-  const lourd = avecMedias ? { cle: `envoi-medias-${b.kind}`, pid: b.pid, photos: b.photos.slice(0, MAX_PHOTOS), video: b.video } : null;
+  const meta = { cle: `envoi-${b.kind}-${b.fid}`, uid: b.uid, fid: b.fid, kind: b.kind, pid: b.pid, le: b.le, text: b.text, titre: b.titre,
+    garder: b.garder, ouverte: b.ouverte, pour: b.pour };
+  const lourd = avecMedias ? { cle: `envoi-medias-${b.kind}-${b.fid}`, pid: b.pid, photos: b.photos.slice(0, MAX_PHOTOS), video: b.video } : null;
   brouillons('readwrite', (store) => {
     store.delete('envoi');
     store.delete('envoi-medias');
+    for (const cle of [`envoi-${b.kind}`, ...(lourd ? [`envoi-medias-${b.kind}`] : [])]) effacerSiPareil(store, cle, b.pid);
     store.put(meta);
     if (lourd) store.put(lourd);
   }).catch(() => {});
@@ -4915,18 +4960,18 @@ function oublierCommence(b) {
   if (!b) return Promise.resolve();
   b.fini = true;
   if (commences[b.kind] === b) commences[b.kind] = null;
+  if (commencesAilleurs.get(cleAilleurs(b)) === b) commencesAilleurs.delete(cleAilleurs(b));
   if (commence === b) clearTimeout(brouillonEnvoiTimer);
   return brouillons('readwrite', (store) => {
-    for (const cle of [`envoi-${b.kind}`, `envoi-medias-${b.kind}`, 'envoi', 'envoi-medias']) {
-      const req = store.get(cle);
-      req.onsuccess = () => { if (req.result?.pid === b.pid) store.delete(cle); };
-    }
+    for (const cle of [`envoi-${b.kind}-${b.fid}`, `envoi-medias-${b.kind}-${b.fid}`, `envoi-${b.kind}`, `envoi-medias-${b.kind}`, 'envoi', 'envoi-medias']) effacerSiPareil(store, cle, b.pid);
   }).catch(() => {});
 }
 /** Oublie tous les envois commencés (déconnexion). */
 function oublierBrouillonEnvoi() {
   clearTimeout(brouillonEnvoiTimer);
   for (const kind of ['photo', 'video']) { if (commences[kind]) commences[kind].fini = true; commences[kind] = null; }
+  for (const b of commencesAilleurs.values()) b.fini = true;
+  commencesAilleurs.clear();
   commence = null;
   brouillonPid = null;
   return brouillons('readwrite', (store) => store.clear()).catch(() => {});
@@ -4946,14 +4991,17 @@ async function chargerCommences() {
   const partis = await outbox('readonly', (store) => store.getAll()).catch(() => []);
   if (session !== ouverte) return [];
   const charges = [];
+  rangerCommences();
   for (const meta of lignes) {
-    if (!meta || !/^envoi(-photo|-video)?$/.test(meta.cle) || !['photo', 'video'].includes(meta.kind)) continue;
+    if (!meta || !/^envoi(?!-medias)/.test(meta.cle) || !['photo', 'video'].includes(meta.kind)) continue;
     const medias = lignes.find((l) => l && /^envoi-medias/.test(l.cle) && l.pid === meta.pid) || null;
     const b = { ...nouveauCommence(meta.kind), uid: meta.uid, fid: meta.fid, pid: meta.pid, le: meta.le, titre: meta.titre || '',
-      text: String(meta.text || '').slice(0, LEGENDE_MAX), garder: meta.garder !== false, ouverte: meta.ouverte !== false };
+      text: String(meta.text || '').slice(0, LEGENDE_MAX), garder: meta.garder !== false, ouverte: meta.ouverte !== false, pour: meta.pour || '' };
     b.photos = Array.isArray(medias?.photos) ? medias.photos.filter((ph) => ph && typeof ph.full === 'string').slice(0, MAX_PHOTOS) : [];
     b.video = meta.kind === 'video' && medias?.video?.blob instanceof Blob ? medias.video : null;
-    if (!commenceValable(b) || pidsPartis.has(b.pid) || (partis || []).some((i) => i.pid === b.pid)) { oublierCommence(b); continue; }
+    const ailleurs = b.uid === session.uid && b.fid !== session.fid; // il attend qu'on revienne dans sa famille
+    if (!commenceValable(ailleurs ? { ...b, fid: session.fid } : b) || pidsPartis.has(b.pid) || (partis || []).some((i) => i.pid === b.pid)) { oublierCommence(b); continue; }
+    if (ailleurs) { if (!commencesAilleurs.has(cleAilleurs(b))) commencesAilleurs.set(cleAilleurs(b), b); continue; }
     // Déjà en mémoire (fenêtre ouverte ou fermée depuis le chargement de la page) : c'est la plus récente.
     if (commences[b.kind] && !commences[b.kind].fini) continue;
     commences[b.kind] = b;
@@ -5096,6 +5144,7 @@ async function outbox(mode, fn) {
 // Storage bloqué par le réseau : seules les vidéos assez légères pour la base passent (50 s environ ; on dit 40 pour
 // garder de la marge). La vidéo reste en attente (Tanguy, 04/12).
 const TEXTE_RESEAU_BLOQUE = 'Ce réseau ne laisse passer que les vidéos de moins de 40 secondes. La vôtre partira toute seule dès qu\'un autre réseau le permettra.';
+const refusServeur = (err) => err?.code === 'permission-denied' || !!err?.videoRefusee; // le serveur, pas le réseau
 async function queue(item) {
   let id = null;
   try {
@@ -5139,6 +5188,7 @@ async function renderOutbox() {
     : count && attente.every((item) => item.refuse) ? ', nouvel essai automatique…' : ' de réseau…';
   // Une photo attend de partir : « Aucune photo pour l'instant » faisait croire qu'elle était perdue (31/12).
   $('photos-empty').classList.toggle('photo-attend', attente.some((item) => item.kind === 'photo'));
+  $('videos-empty').classList.toggle('video-attente', attente.some((item) => item.kind === 'video'));
   // Sur l'accueil et sur les pages d'envoi : un message envoyé sans réseau ne doit pas sembler perdu.
   document.querySelectorAll('.outbox').forEach((e) => {
     e.hidden = !count;
@@ -5229,7 +5279,7 @@ async function flushOutbox() {
         // Ce qui est déjà fait (photos transférées ou parties) est gardé pour le prochain essai.
         // Pas le réseau (abonnement en pause, Storage qui repousse) : noté, et les envois suivants partent quand même
         // (24/12 : un seul envoi repoussé arrêtait toute la file).
-        item.refuse = err?.code === 'permission-denied';
+        item.refuse = refusServeur(err);
         await outbox('readwrite', (store) => store.put(item)).catch(() => {});
         if (navigator.onLine && (item.refuse || err?.reseauBloque || err?.photosEnAttente)) {
           console.warn('Envoi gardé, nouvel essai plus tard', err);
@@ -5617,6 +5667,8 @@ async function sendVideo(video, text, author, silencieux, pid, fid) {
   const ext = video.mime.includes('mp4') ? 'mp4' : 'webm';
   // Trop lourde pour passer par la base (plus de 50 s environ) : elle ne peut partir que par Storage.
   const lourde = video.blob.size * 4 / 3 > MAX_VIDEO_CHUNKS * VIDEO_CHUNK;
+  // Storage fermé après un refus : rouvert, elle n'a pas d'autre chemin (1/01).
+  if (lourde && !storage && !storageCoupe) try { ouvrirStorage(bucketUrl()); } catch (e) { /* toujours indisponible */ }
   const st = storage || (lourde ? storageCoupe : null);
   if (st) {
     try {
@@ -5632,7 +5684,11 @@ async function sendVideo(video, text, author, silencieux, pid, fid) {
       // Le réseau n'a pas laissé passer la vidéo et elle est trop lourde pour la base : elle attend et repartira
       // par Storage (avant : « trop longue… gardez-la sous 30 secondes », alors que seul le réseau était en cause).
       // reseauBloque : on le dit en clair (voir queue).
-      if (storageSansReponse(err) && lourde) { err.reseauBloque = true; throw err; }
+      const coupure = storageSansReponse(err);
+      if (coupure && lourde) { err.reseauBloque = true; throw err; }
+      // Refusée un moment (iPhone revenu avec une connexion périmée, abonnement en pause) : elle attend aussi. Avant, elle
+      // était effacée de l'attente avec « trop longue » (1/01).
+      if (lourde) { err.videoRefusee = true; throw err; }
     }
   }
   const base64 = await toBase64(video.blob);
@@ -5642,16 +5698,16 @@ async function sendVideo(video, text, author, silencieux, pid, fid) {
   });
 }
 
-async function removePost(post) {
+async function removePost(post, fid = session.fid) {
   // Sans réseau : dit tout de suite, et rien n'est supprimé plus tard tout seul (25/12 : le toucher restait sans réponse).
   if (horsReseau()) throw new PasDeReseauError();
   try {
-    await deletePost(session.fid, post);
+    await deletePost(fid, post);
     envoiRetire(post.id);
   } catch (err) {
     // Déjà supprimé par un autre proche au même instant : les règles refusent d'effacer ce qui n'existe plus,
     // mais le résultat voulu est là (inspection 5, 3/11).
-    if (err?.code === 'permission-denied' && !(await getDoc(doc(db, 'families', session.fid, 'posts', post.id))).exists()) return;
+    if (err?.code === 'permission-denied' && !(await getDoc(doc(db, 'families', fid, 'posts', post.id))).exists()) return;
     throw err;
   }
   // Les fichiers après, jamais avant : suppression refusée, la photo restait affichée mais ses fichiers étaient déjà
@@ -5859,10 +5915,11 @@ $('face-nudge').addEventListener('click', async () => {
 const KEEP = { photo: 1000, video: 150 };
 const WEEK = 7 * 86_400_000;
 
-async function pruneOld(type) {
-  if (!KEEP[type] || !amFamilyAdmin()) return;
+async function pruneOld(type, fid = session?.fid) {
+  // Famille changée pendant l'envoi : le ménage de l'une ne se fait pas avec les droits de l'autre.
+  if (!KEEP[type] || !amFamilyAdmin() || fid !== session.fid) return;
   try {
-    const posts = collection(db, 'families', session.fid, 'posts');
+    const posts = collection(db, 'families', fid, 'posts');
     const count = (await getCountFromServer(query(posts, where('type', '==', type)))).data().count;
     const excess = count - KEEP[type];
     if (excess <= 0) return;
@@ -5870,7 +5927,7 @@ async function pruneOld(type) {
     for (const d of oldest.docs) {
       const post = { id: d.id, ...d.data() };
       if (!post.createdAt || Date.now() - toDate(post.createdAt).getTime() < WEEK) break;
-      await removePost(post);
+      await removePost(post, fid);
     }
   } catch (err) {
     console.warn('Nettoyage des anciens envois impossible', err);
@@ -7936,6 +7993,10 @@ function ouvrirSansRecharger(url) {
     sosPending = sosDe(new URL(url, location.origin).searchParams);
     // Appel d'une autre famille (passe notifications, 10/12) : on bascule, puis on répond comme à l'ouverture.
     const cidAutre = new URL(url, location.origin).searchParams.get('appel');
+    // Fenêtre d'envoi ou photo en grand de la famille d'avant : refermées tout de suite, ce qui est commencé est gardé. « Envoyer »
+    // touché pendant le changement partait dans la nouvelle famille (1/01).
+    closeSheets();
+    closeViewer();
     saveFamilyId(famille);
     enterApp();
     if (cidAutre) answerOnArrival(cidAutre);
@@ -14670,6 +14731,10 @@ function stopSession() {
   stopAgenda();
   stopNotifs();
   clearTimeout(sosRetardMinuterie);
+  // Photos et vidéos de cette famille : sur un réseau lent, elles restaient à l'écran dans la famille suivante (1/01).
+  for (const id of ['photos', 'videos']) { $(id).replaceChildren(); $(`${id}-empty`).hidden = true; }
+  dernieresPhotos = [];
+  dernieresVideos = [];
   session = null;
   sosRetardAvantFiche = null;
   sosRetardFen?.fermer();
