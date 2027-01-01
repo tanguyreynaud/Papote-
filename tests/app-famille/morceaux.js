@@ -24,7 +24,7 @@ const path = require('node:path');
 
 const MORCEAUX = [
   [
-    'admin-colis-en-route.test.js', 'admin-etat.test.js', 'admin-remplacement.test.js', 'admin-sim-installation.test.js',
+    'admin-colis-en-route.test.js', 'admin-tablette-perdue.test.js', 'admin-etat.test.js', 'admin-remplacement.test.js', 'admin-sim-installation.test.js',
     'changement-compte.test.js', 'deux-proches.test.js', 'envois.test.js', 'limites.test.js', 'natif.test.js',
     'proches.test.js', 'retrait-certain.test.js', 'connexion-passe-2.test.js', 'connexion-passe-3.test.js', 'connexion-passe-4.test.js', 'reglages.test.js', 'reseau.test.js', 'sos-ordre.test.js', 'sos-rappel.test.js',
   ],
