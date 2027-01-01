@@ -8718,13 +8718,14 @@ async function renvoyerVraiment(inv, cle) {
   dessinerInvitations();
   let parti = false;
   let erreur = null;
+  const { fid, family, member } = session; // famille changée pendant l'envoi : l'invitation reste celle de la première
   try {
-    await inviterParEmail(session.fid, email);
+    await inviterParEmail(fid, email);
     parti = true;
     // La date de l'invitation devient celle de ce renvoi (« Envoyée aujourd'hui ») et ses 30 jours repartent
     // (firestore.rules : « update » = renvoyer). Invitation préparée par la commande : la base refuse de la réécrire,
     // l'e-mail est parti quand même.
-    await inviteByEmail(session.fid, session.family, email, session.member.name).catch(() => {});
+    await inviteByEmail(fid, family, email, member.name).catch(() => {});
   } catch (err) {
     console.warn('E-mail d\'invitation non renvoyé', err);
     erreur = err;
@@ -8963,12 +8964,13 @@ async function annulerInvitation(inv, li) {
   await questionFaire("Annuler l'invitation ? Son lien ne marchera plus.", () => retirerInvitation(inv, li), 'Oui, annuler', 'Garder', inv.email);
 }
 async function retirerInvitation(inv, li) {
+  const { fid } = session;
   li.style.height = `${li.offsetHeight}px`;
   li.offsetHeight; // la hauteur de départ est posée avant le repli
   li.classList.add('invitation-part');
   if (!SANS_ANIMATION()) await new Promise((r) => setTimeout(r, 260));
   try {
-    await cancelInvitation(session.fid, inv.email);
+    await cancelInvitation(fid, inv.email);
     return ['Invitation annulée'];
   } catch (err) {
     console.error(err);
@@ -9024,14 +9026,15 @@ async function envoyerInvitation(email) {
 
 /** Enregistre l'invitation et envoie l'e-mail. true : parti ; false : le lien est à partager soi-même ; sinon lance Rate. */
 async function envoyerInvitationVraiment(email) {
+  const { fid, family, member } = session; // la même famille jusqu'au bout, même si l'on en change pendant l'envoi
   try {
-    await inviteByEmail(session.fid, session.family, email, session.member.name);
+    await inviteByEmail(fid, family, email, member.name);
   } catch (err) {
     // Déjà invitée (on renvoie l'e-mail parce qu'elle ne l'a pas reçu, ou un autre responsable l'a invitée au même
     // instant) : la base refuse de réécrire l'invitation, mais elle existe ; on renvoie seulement l'e-mail, au lieu de
     // « n'a pas pu être enregistrée » sous une invitation bien affichée (audit du 19/11).
     const deja = err?.code === 'permission-denied'
-      && await getDoc(doc(db, 'families', session.fid, 'invitations', email.toLowerCase())).then((d) => d.exists()).catch(() => false);
+      && await getDoc(doc(db, 'families', fid, 'invitations', email.toLowerCase())).then((d) => d.exists()).catch(() => false);
     if (!deja) {
       console.error(err);
       throw new Rate('L\'invitation n\'est pas partie', VERIFIER_RESEAU);
@@ -9039,7 +9042,7 @@ async function envoyerInvitationVraiment(email) {
   }
   // Un vrai e-mail part de Papote ; si l'envoi n'est pas possible, on partage le lien soi-même.
   try {
-    await inviterParEmail(session.fid, email);
+    await inviterParEmail(fid, email);
     $('invite-email').value = '';
     return true;
   } catch (err) {
@@ -9832,8 +9835,9 @@ async function resilierDeces(annulation = null) {
     ? `Nous sommes sincèrement désolés. Papote s'arrête tout de suite, sans autre démarche ni justificatif, et rien n'est prélevé.\n${chezLui ? `${garder}${tablette}${rendu}` : rendu.trim()}`
     : `Nous sommes sincèrement désolés. Papote s'arrêtera ${quand ? `le ${quand}` : 'à la fin du mois en cours'}, sans autre démarche ni justificatif.\n${garder}${tablette}`;
   await questionFaire(question, () => aboIci('Ce n\'est pas encore enregistré', async () => {
-    await resilier(session.fid, { motif: 'deces' });
-    if (annulation) { finCle = null; await renderFinDeContrat(session.family.abonnement); }
+    const { fid } = session;
+    await resilier(fid, { motif: 'deces' });
+    if (annulation && session?.fid === fid) { finCle = null; await renderFinDeContrat(session.family.abonnement); }
     return ['C\'est noté', 'Toutes nos pensées vous accompagnent.', { sobre: true }];
   }), 'Arrêter Papote', annulation ? 'Retour' : 'Annuler'); // « Annuler » tout court : la commande, ou la fenêtre ?
 }
@@ -10133,12 +10137,14 @@ $('btn-renvoyer').addEventListener('click', async () => {
   b.disabled = true;
   b.replaceChildren(Object.assign(document.createElement('span'), { className: 'spinner-inline' }), 'Un instant…');
   await withAboError(async () => {
+    const { fid } = session;
     try {
-      await renvoyerTablette(session.fid, adresse);
+      await renvoyerTablette(fid, adresse);
     } catch (err) {
       if (err?.details?.adresse) ouvrirAdresse();
       throw err;
     }
+    if (session?.fid !== fid) return;
     finCle = null;
     await renderFinDeContrat(session.family.abonnement);
   });
@@ -10175,11 +10181,11 @@ $('btn-retracter').addEventListener('click', async () => {
   let mener = false;
   const qui = session.family.nomAChoisir || !session.family.name ? 'Votre proche' : session.family.name;
   const fait = await questionAnnulation(`Annuler votre commande ? Votre abonnement s'arrête tout de suite.${montant}`, () => aboIci('Votre commande n\'est pas annulée', async () => {
-    const res = await retracter(session.fid);
+    const { fid } = session;
+    const res = await retracter(fid);
     // Relu tout de suite : une lecture partie pendant l'annulation était jetée, et « Je renvoie la tablette » manquait
     // jusqu'à la réouverture de l'appli (24/12).
-    finCle = null;
-    await renderFinDeContrat(session.family.abonnement);
+    if (session?.fid === fid) { finCle = null; await renderFinDeContrat(session.family.abonnement); }
     if (res?.remboursement === 'fait') return ['Commande annulée', res.montant ? `${euros(res.montant)} vous sont remboursés.` : ''];
     mener = true;
     return ['Commande annulée', 'Quand le colis est prêt, touchez « Je renvoie la tablette » : le retour est offert, et vous êtes remboursé dès sa réception.'];

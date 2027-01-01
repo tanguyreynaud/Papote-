@@ -165,3 +165,33 @@ test('Une des deux familles sans abonnement : on revient à l\'autre', async () 
   await ouverteSur(julie, 'Mamie Emma');
   assert.ok(fid);
 });
+
+test('Famille changée pendant l\'envoi d\'une invitation : la personne n\'est invitée que dans la première', async () => {
+  const { julie, fid, p } = await deuxFamilles();
+  const TANTE = 'tante@exemple.fr';
+  await inviter(fid, TANTE, 'Mamie Emma');
+  await s.db.doc(`families/${fid}/invitations/${TANTE}`).update({ createdAt: new Date(Date.now() - 2 * 864e5) });
+  await g.ouvrir(julie, `?famille=${fid}`);
+  await ouverteSur(julie, 'Mamie Emma');
+  await g.ouvrirFamille(julie);
+  await p.click('#btn-invite-famille');
+  await g.attendreVue(julie, 'view-invite');
+  const appels = [];
+  let lacher;
+  const attendre = new Promise((ok) => { lacher = ok; });
+  await p.route(/\/inviterParEmail$/, async (r) => {
+    if (r.request().method() !== 'POST') return r.continue();
+    appels.push(r.request().postDataJSON().data.fid);
+    await attendre;
+    return r.fulfill({ json: { result: {} }, headers: { 'access-control-allow-origin': '*' } });
+  });
+  await p.locator('#invitations-sent li button', { hasText: 'Renvoyer' }).click();
+  await g.repondre(julie, 'Renvoyer', { suite: true });
+  await g.attendreBase(async () => appels.length === 1, 'envoi en route');
+  await toucherNotification(julie, '/?famille=papi&voir=photos');
+  await p.waitForTimeout(3000);
+  lacher();
+  await p.waitForTimeout(2500);
+  assert.deepStrictEqual(appels, [fid]);
+  assert.ok(!(await g.lire(`families/papi/invitations/${TANTE}`)), 'pas invitée chez Papi Jean');
+});
