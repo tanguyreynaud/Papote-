@@ -5,6 +5,7 @@
 
 /* ---------- La page : titre, saisie, scène, boutons ---------- */
 .pas { position: relative; display: flex; flex-direction: column; box-sizing: border-box; min-height: 100vh; min-height: 100dvh; padding: calc(44px + env(safe-area-inset-top)) 0 calc(14px + env(safe-area-inset-bottom)); overflow: hidden; text-align: center; color: var(--text); background: var(--lueur-fond); isolation: isolate; }
+main > .pas { min-height: calc(100vh - var(--bandeau, 0px)); min-height: calc(100dvh - var(--bandeau, 0px)); } /* « Pas de connexion » poussait le bouton du bas hors de l'écran */
 .pas[hidden] { display: none; }
 .pas::before { content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none; background: radial-gradient(420px 380px at 100% 0, var(--lueur-a), transparent), radial-gradient(420px 380px at 0 100%, var(--lueur-b), transparent); }
 @media (min-width: 560px) {

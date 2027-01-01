@@ -353,7 +353,7 @@ export async function joinFamily(rawCode, name, role = 'famille', suite = {}) {
   // Demande déjà envoyée, code retapé : elle attend toujours, rien à écrire (30/12 : les règles refusent d'y toucher,
   // et l'appli disait de vérifier la connexion).
   if (fiche?.status === 'pending') suite.status = 'pending';
-  else if (fiche) await updateDoc(memberRef, { name });
+  else if (fiche) await ecrireMaintenant((tx) => tx.update(memberRef, { name }));
   else {
     const base = {
       name, role, code, joinedAt: serverTimestamp(), uid: user.uid, email: (user.email || '').toLowerCase(),
@@ -364,19 +364,22 @@ export async function joinFamily(rawCode, name, role = 'famille', suite = {}) {
       try {
         // Le propriétaire qui revient dans sa famille (ou un invité par e-mail) entre directement…
         // L'invitation à son adresse est effacée dans la même écriture : la règle Firestore l'exige, elle ne sert qu'une fois.
-        const batch = writeBatch(db);
-        batch.set(memberRef, { ...fiches[i], status: 'active' });
-        if (user.email) batch.delete(doc(db, 'families', fid, 'invitations', user.email.toLowerCase()));
-        await batch.commit();
+        // Maintenant ou jamais (01/01) : réseau coupé au moment de toucher « Rejoindre », « Un instant… » restait sans fin.
+        await ecrireMaintenant((tx) => {
+          tx.set(memberRef, { ...fiches[i], status: 'active' });
+          if (user.email) tx.delete(doc(db, 'families', fid, 'invitations', user.email.toLowerCase()));
+        }, { repere: memberRef, fait: (d) => d.exists() && d.data().status === 'active' });
         suite.status = 'active';
         break;
       } catch (e) {
+        if (e instanceof PasDeReseauError || e?.code === 'unavailable') throw e;
         try {
           // … sinon il arrive en attente : un responsable doit l'accepter.
-          await setDoc(memberRef, { ...fiches[i], status: 'pending' });
+          await ecrireMaintenant((tx) => tx.set(memberRef, { ...fiches[i], status: 'pending' }), { repere: memberRef });
           suite.status = 'pending';
           break;
         } catch (err) {
+          if (err instanceof PasDeReseauError || err?.code === 'unavailable') throw err;
           if (i === fiches.length - 1) throw err;
         }
       }

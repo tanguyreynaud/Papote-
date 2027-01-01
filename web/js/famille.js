@@ -13456,16 +13456,27 @@ function codeMoiMort(mort) {
   $('moi-code-renvoyer').className = mort ? 'primary' : 'link';
 }
 function erreurCodeMoi(texte) { erreurDouce($('moi-code-error'), $('moi-code').closest('.code-cases'), texte); }
+let envoiCodeMoi = null; // { tel, fini } : demande de SMS en route
 async function envoyerCodeMoi(encore = true) {
   erreurCodeMoi('');
   const b = $('moi-code-renvoyer');
+  const tel = moiTel;
+  // Numéro corrigé pendant que le SMS du premier partait encore (réseau lent) : aucun code ne partait au bon numéro, et
+  // la page disait le contraire (01/01). La demande d'avant finit d'abord : le dernier code demandé est le seul valable.
+  while (envoiCodeMoi) {
+    if (envoiCodeMoi.tel === tel) return;
+    await envoiCodeMoi.fini;
+    if (moiTel !== tel || $('view-moi-tel').hidden) return;
+  }
   // Numéro corrigé pendant la minute d'attente : le décompte du numéro d'avant ne bloque pas le nouveau.
-  if (b.dataset.attente && b.dataset.tel !== b.dataset.envoyeA) { b.disabled = false; codeEnvoyeLe = 0; }
+  if (b.dataset.tel !== b.dataset.envoyeA) { if (b.dataset.attente) b.disabled = false; codeEnvoyeLe = 0; }
   b.dataset.envoyeA = b.dataset.tel;
+  let finie;
+  envoiCodeMoi = { tel, fini: new Promise((ok) => { finie = ok; }) };
   const erreur = await occupe(b, 'Envoi…', async () => {
     try {
-      await fonctionCodeTel('demanderCodeTelephone', { fid: session?.fid || fidFicheMoi || null, tel: moiTel, code: inviteCode() || null });
-      codeEnvoyeLe = Date.now();
+      await fonctionCodeTel('demanderCodeTelephone', { fid: session?.fid || fidFicheMoi || null, tel, code: inviteCode() || null });
+      if (moiTel === tel) codeEnvoyeLe = Date.now();
       return '';
     } catch (err) {
       console.warn('Code du numéro', err);
@@ -13476,7 +13487,8 @@ async function envoyerCodeMoi(encore = true) {
       if (c === 'already-exists') return telDejaPris(err.message);
       return texteErreurCodeTel(err);
     }
-  });
+  }).finally(() => { envoiCodeMoi = null; finie(); });
+  if (moiTel !== tel) return; // réponse pour le numéro d'avant
   if (erreur === SANS_FAMILLE) { if (!$('view-moi-tel').hidden) apresTelMoi(); return; }
   if (erreur === undefined || $('view-moi-tel').hidden) return;
   // Une sortie si le SMS n'arrive pas : « Je le ferai plus tard », après un nouvel envoi ou un envoi raté.
@@ -13527,6 +13539,7 @@ $('form-moi-tel').addEventListener('submit', async (e) => {
   erreurCodeMoi('');
   let mort = false;
   let essaye = false;
+  const demande = moiTel;
   const erreur = await occupe($('moi-code-valider'), 'Vérification…', async () => {
     const code = $('moi-code').value.replace(/\D/g, '');
     if (!code) return 'Tapez le code reçu par SMS';
@@ -13545,7 +13558,7 @@ $('form-moi-tel').addEventListener('submit', async (e) => {
       return mort ? 'Ce code n\'est plus valable' : 'Le code n\'a pas pu être vérifié. Vérifiez la connexion, puis réessayez.';
     }
   });
-  if (erreur === undefined || $('view-moi-tel').hidden) return;
+  if (erreur === undefined || $('view-moi-tel').hidden || moiTel !== demande) return;
   if (erreur) {
     codeMoiMort(mort);
     // Mauvais code : les cases se vident, sinon les chiffres retapés ne s'y mettaient pas (comme le code par e-mail).
@@ -14190,8 +14203,35 @@ function connaitMoi(memberships) {
     if (!savedVisage()) rememberVisage(SANS_VISAGE);
     return true;
   }
-  return !!savedPrenom() && !!savedGenre() && !!savedVisage() && !!savedAnniv()?.year && !!savedTel();
+  return infosMoiGardees();
 }
+const infosMoiGardees = () => !!savedPrenom() && !!savedGenre() && !!savedVisage() && !!savedAnniv()?.year && !!savedTel();
+// « Vos informations » finies dans une autre fenêtre (le lien de l'e-mail en ouvre une nouvelle, et celle d'avant entre
+// aussi toute seule) : revenu ici, tout était redemandé (01/01). On entre avec ce qui vient d'être donné. Ouvertes avec
+// tout déjà rempli (numéro refusé, à changer) : rien ne bouge.
+let moiAFinir = false;
+function moiFiniAilleurs() {
+  if (!moiAFinir || document.hidden || ($('view-moi').hidden && $('view-moi-tel').hidden) || fenetreMoiOuverte()) return;
+  let de = null;
+  try { de = localStorage.getItem(MOI_DE_KEY); } catch (e) { return; }
+  if (!authUser?.uid || de !== authUser.uid || !infosMoiGardees()) return;
+  moiAFinir = false;
+  enterApp();
+}
+const fenetreMoiOuverte = () => !!document.querySelector('.dialog-back:not(.closing)');
+// De même l'invitation acceptée, ou la demande faite, dans l'autre fenêtre : celle-ci la proposait encore.
+let rejointAilleurs = false;
+function suivreAutreFenetre() {
+  moiFiniAilleurs();
+  if (!rejointAilleurs || document.hidden) return;
+  rejointAilleurs = false;
+  if (!session && authUser && !fenetreMoiOuverte() && (!$('view-invited').hidden || !$('view-join').hidden)) enterApp();
+}
+document.addEventListener('visibilitychange', suivreAutreFenetre);
+addEventListener('storage', (e) => {
+  if (e.key === 'papote.fid' && e.newValue) rejointAilleurs = true;
+  setTimeout(suivreAutreFenetre, 300);
+});
 // « Vos informations » de ce téléphone, pour la fiche créée par une demande (joinFamily) : genre, photo, et « moi »
 // (numéro et date de naissance). Le numéro n'est pas écrit dans « telephone » : il n'y entre qu'à l'arrivée dans la
 // famille, une fois vérifié qu'aucun autre proche ne l'a (telALEntree).
@@ -14213,6 +14253,7 @@ function profilPourLaFiche() {
 let telCommande = '';
 // propose, tel : prénom et numéro de celui qui a payé, donnés à la commande (invitation préparée) ; ils restent modifiables.
 function showMoi(propose = '', tel = '') {
+  moiAFinir = !infosMoiGardees();
   telCommande = savedTel() ? '' : telPropre(tel);
   $('moi-prenom').value = (savedPrenom() || defaultName() || propose).replace(HORS_PRENOM, '').trim().slice(0, 40);
   marquerGenre($('form-moi'), savedGenre() || GENRE_PAR_DEFAUT);
@@ -14226,7 +14267,8 @@ function showMoi(propose = '', tel = '') {
   // Page rechargée pendant qu'on lisait le SMS : la page du code, directement.
   const tape = telPropre($('moi-tel').value);
   if (b?.page === 'code' && tape && b.codeTel === tape && lienFamilleIci() && telVerifieIci() !== tape) { pageMoi = 'tel'; showMoiTel(tape); return; }
-  allerPageMoi(PAGES_MOI[b?.page] ? b.page : 'prenom');
+  // Rechargée pendant que le SMS partait encore : le numéro, pas tout depuis le prénom.
+  allerPageMoi(PAGES_MOI[b?.page] ? b.page : b?.page === 'code' && tape ? 'tel' : 'prenom');
 }
 
 // Une question par page (Tanguy, 29/12) : prénom, photo, numéro (puis son code SMS, view-moi-tel), anniversaire.
@@ -14348,6 +14390,7 @@ function apresTelMoi() {
   return allerPageMoi('anniv');
 }
 function finirMoi() {
+  moiAFinir = false;
   const tel = telPropre($('moi-tel').value);
   if (!visageGarde()) rememberVisage(SANS_VISAGE);
   rememberAnniv({ day: Number($('moi-jour').value), month: Number($('moi-mois').value), year: Number($('moi-annee').value) });
@@ -14993,7 +15036,7 @@ $('form-code').addEventListener('submit', async (e) => {
     // Le message du serveur, sans le « [403] » technique que le téléphone peut y coller (vrai iPhone, 03/12).
     const mot = String(err?.message || '').replace(/\s*\[\d+\]\s*$/, '');
     const clair = ['permission-denied', 'not-found', 'resource-exhausted', 'invalid-argument'].includes(refus) && /^[^[\]{}<>]{5,160}$/.test(mot);
-    erreurCodeMail(clair ? mot.replace(/^(Ce n'est pas le bon code)\. .*$/, '$1') : "La connexion n'a pas pu se faire. Vérifiez la connexion internet, puis réessayez.");
+    erreurCodeMail(clair ? mot.replace(/^(Ce n'est pas le bon code)\. .*$/, '$1').replace('« Recevoir un nouveau code »', '« Renvoyer un code »') : "La connexion n'a pas pu se faire. Vérifiez la connexion internet, puis réessayez.");
     // Pas de réseau : le code reste, « Valider » le renvoie. Refusé : les cases se vident et le bouton redevient gris.
     if (clair) { $('login-code').value = ''; $('btn-code').classList.add('incomplet'); }
     peindreCases($('login-code'));
@@ -15121,6 +15164,12 @@ $('form-link-email').addEventListener('submit', async (e) => {
     await enterApp();
   } catch (err) {
     console.error(err);
+    // Réseau coupé à ce moment-là : le lien n'a pas servi, le même bouton le renvoie (avant : retour à la connexion, et
+    // l'e-mail à rouvrir).
+    if (/network|unavailable|timeout/i.test(String(err?.code || '')) && !isRealAccount(auth.currentUser)) {
+      showError($('link-error'), 'Vérifiez la connexion internet, puis réessayez.');
+      return;
+    }
     // Une autre adresse que celle qui a reçu le lien : le lien marche toujours, on reste ici pour corriger.
     if (/invalid-email/.test(String(err?.code || '')) && $('link-direct').hidden) {
       $('link-error').textContent = "Ce n'est pas l'adresse qui a reçu le lien. Vérifiez-la, puis réessayez.";
@@ -15845,7 +15894,13 @@ async function start() {
   // (iPhone qui reprend l'onglet après l'arrière-plan, essai du 02/12). On entre, sans redemander l'adresse.
   // Adresse encore mémorisée ou non : le code du lien est déjà utilisé, le redonner afficherait « ne fonctionne plus ».
   if (isEmailLink() && isRealAccount(await currentUser().catch(() => null))) {
+    // Lien d'une autre adresse (téléphone partagé, deuxième adresse) : on entrait dans le compte d'ici sans un mot, et
+    // Anne écrivait sous le nom de Marc (01/01). Le lien n'a pas servi : il marche encore une fois déconnecté.
+    const autre = adresseDuLien();
     history.replaceState(null, '', location.pathname);
+    if (autre && autre.toLowerCase() !== myEmail()) {
+      await notice(`Ce téléphone est déjà connecté avec ${myEmail()}.\nPour entrer avec ${autre}, déconnectez-vous dans Réglages, puis touchez de nouveau le bouton de l'e\u2011mail.`);
+    }
   } else if (isEmailLink()) {
     // L'adresse voyage dans le lien (Tanguy, 03/12) : connexion directe, sur n'importe quel téléphone ou navigateur.
     // Seule exception : lien demandé depuis l'appli de l'écran d'accueil d'un iPhone, à copier pour l'appli.
