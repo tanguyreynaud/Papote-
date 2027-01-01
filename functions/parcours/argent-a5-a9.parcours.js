@@ -506,6 +506,48 @@ test('tablette remplacée pour vol, ou notée « Perdue » à la main : ordre de
   await verifierCoupee(b.t, b.fid);
 });
 
+// 1er janvier, 5e passe : réponse perdue puis nouvel appui, ou tablette éteinte. L'ordre doit rester lisible.
+test('« Tout couper » deux fois, puis « Perdue » et remplacée : un seul ordre, compte actif et carte SIM gardés jusqu\'à la réponse', async () => {
+  const paul = await s.compte('Paul', 'paul@exemple.fr');
+  const { id, fid, t } = await familleAbonnee(paul);
+  await a.simSurTablette(t);
+  const { simId } = await fiche(t);
+  const [r1, r2] = await Promise.all([1, 2].map(() => s.appeler('tabletteVolee', { serie: t.serie }, a.TANGUY)));
+  assert.ok(r1.ordre);
+  assert.strictEqual(r2.ordre, r1.ordre);
+  const r3 = await s.appeler('tabletteVolee', { serie: t.serie, effacer: true }, a.TANGUY);
+  assert.strictEqual(r3.ordre, r1.ordre);
+  await s.calme();
+  const ordres = (await s.db.collection(`families/${fid}/commands`).where('target', '==', t.tabletUid).get()).docs.map((d) => d.data());
+  assert.deepStrictEqual(ordres.map((o) => [o.type, o.state]), [['usine', 'pending']]);
+  for (const r of [r1, r2, r3]) {
+    assert.ok(!r.desactives.includes(t.tabletUid) && !r.erreurs.some((e) => e.startsWith(t.tabletUid) && !/no user record/.test(e)));
+    assert.ok(r.attente, 'son compte reste actif pour lire l\'ordre');
+  }
+  const n1 = await a.tablettePreparee();
+  await a.simSurTablette(n1);
+  await s.appeler('gestionStock', { action: 'remplacer', commande: id, element: 'tablette', nouveau: n1.fiche, raison: 'vol', motif: 'plainte' }, a.TANGUY);
+  const sim = await s.lire(`sims/${simId}`);
+  assert.strictEqual(sim.statut, 'suspendue');
+  assert.strictEqual(sim.attendVerrou.tablette, t.fiche);
+  // Retrouvée : la carte n'attend plus rien.
+  await s.appeler('gestionStock', { action: 'modifier', id: t.fiche, champs: { etat: 'revenue' } }, a.TANGUY);
+  assert.strictEqual((await s.lire(`sims/${simId}`)).attendVerrou, null);
+});
+
+test('fin d\'abonnement, tablette et carte SIM volées : la carte attend le verrouillage de la tablette', async () => {
+  const paul = await s.compte('Paul', 'paul@exemple.fr');
+  const { id, fid, t } = await finDeContrat(paul);
+  await a.simSurTablette(t);
+  const { simId } = await fiche(t);
+  await s.appeler('tabletteRendue', { commande: id, manquants: ['tablette', 'sim'], vol: true }, a.TANGUY);
+  await s.appeler('gestionStock', { action: 'modifier', id: t.fiche, champs: { etat: 'perdue' } }, a.TANGUY);
+  await s.calme();
+  await verifierCoupee(t, fid);
+  const sim = await s.lire(`sims/${simId}`);
+  assert.deepStrictEqual([sim.statut, sim.attendVerrou && sim.attendVerrou.tablette], ['suspendue', t.fiche]);
+});
+
 test('étiquette d\'envoi du remplacement : Sendcloud en panne puis nouvel essai : une étiquette, pas de blocage', async () => {
   const paul = await s.compte('Paul', 'paul@exemple.fr');
   const { id } = await familleAbonnee(paul);

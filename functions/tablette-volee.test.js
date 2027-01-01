@@ -28,6 +28,7 @@ function fausseBase(docs) {
     ecrits,
     doc: ref,
     collection: (col) => ({ ...requete(col, []), doc: () => ref(`${col}/ordre${++n}`) }),
+    runTransaction: async (f) => f({ get: (r) => r.get(), set: (r, v) => r.set(v), update: (r, v) => r.update(v) }),
   };
 }
 
@@ -274,4 +275,60 @@ test('ordre suivi : noté sur la fiche, sa carte SIM n\'attend plus ; refusé, e
     assert.deepStrictEqual(maj[0], ['stock/T-007', { 'revocation.suivi': state, 'revocation.suiviLe': 5 }]);
     assert.deepStrictEqual(maj.slice(1), attend ? [] : [['sims/s1', { attendVerrou: null }]]);
   }
+});
+
+// 1er janvier, 5e passe : le même geste deux fois (réponse perdue, page ouverte sur un autre appareil).
+test('« tout couper » refait avant que la tablette ait lu l\'ordre : l\'ordre, son compte et sa clé restent', async () => {
+  const docs = parc();
+  const db = fausseBase(docs);
+  const r1 = await revoquer(deps(db, fauxAuth()), { serie: 'BV123456' });
+  const auth = fauxAuth();
+  const r2 = await revoquer(deps(db, auth), { serie: 'BV123456', effacer: true });
+  assert.strictEqual(r2.ordre, r1.ordre, 'toujours le même ordre');
+  assert.strictEqual(docs['stock/T-007'].revocation.ordre, r1.ordre);
+  assert.ok(!auth.desactives.includes('tab'), 'compte gardé : sans lui, elle ne lirait jamais l\'ordre');
+  assert.ok(docs['clesTablettes/abc'], 'clé gardée aussi');
+  assert.strictEqual(docs[r1.ordre].type, 'usine', 'effacer demandé ensuite : l\'ordre en attente le dit');
+  // Et jamais l'inverse : verrouiller ne retire pas un effacement demandé.
+  await revoquer(deps(db, fauxAuth()), { serie: 'BV123456' });
+  assert.strictEqual(docs[r1.ordre].type, 'usine');
+  // « couperTout » reste un choix : tout part tout de suite.
+  const tout = fauxAuth();
+  await revoquer(deps(db, tout), { serie: 'BV123456', couperTout: true });
+  assert.ok(tout.desactives.includes('tab'));
+  assert.strictEqual(docs['clesTablettes/abc'], undefined);
+});
+
+test('ordre déjà suivi, ou tablette repartie dans une autre famille : un vieil ordre ne sert plus', async () => {
+  const docs = parc();
+  const db = fausseBase(docs);
+  const r1 = await revoquer(deps(db, fauxAuth()), { serie: 'BV123456' });
+  Object.assign(docs['stock/T-007'], { etat: 'chez-client', fid: 'f2', tabletUid: 'neuf', callsUid: 'neuf-app' });
+  const r2 = await revoquer(deps(db, fauxAuth()), { serie: 'BV123456' });
+  assert.notStrictEqual(r2.ordre, r1.ordre);
+  assert.strictEqual(docs[r2.ordre].target, 'neuf');
+  docs[r2.ordre].state = 'done';
+  const auth = fauxAuth();
+  assert.strictEqual((await revoquer(deps(db, auth), { serie: 'BV123456' })).ordre, null);
+  assert.ok(auth.desactives.length);
+});
+
+test('refait une fois la tablette verrouillée : la date du verrouillage reste sur sa fiche', async () => {
+  const docs = parc();
+  const db = fausseBase(docs);
+  const r1 = await revoquer(deps(db, fauxAuth()), { serie: 'BV123456' });
+  docs[r1.ordre].state = 'done';
+  docs['stock/T-007'].revocation = { ...docs['stock/T-007'].revocation, suivi: 'done', suiviLe: 5 };
+  await revoquer(deps(db, fauxAuth()), { serie: 'BV123456' });
+  assert.strictEqual(docs['stock/T-007'].revocation.suivi, 'done');
+});
+
+test('tablette plus rapide que le serveur : sa réponse, déjà notée, n\'est pas effacée par la fin du geste', async () => {
+  const docs = parc();
+  const db = fausseBase(docs);
+  const d = deps(db, fauxAuth());
+  d.auth.revokeRefreshTokens = async () => { docs['stock/T-007'].revocation = { ...docs['stock/T-007'].revocation, suivi: 'done' }; };
+  await revoquer(d, { serie: 'BV123456' });
+  assert.strictEqual(docs['stock/T-007'].revocation.suivi, 'done');
+  assert.ok(docs['stock/T-007'].revocation.ordre);
 });

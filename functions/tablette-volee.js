@@ -44,6 +44,16 @@ function planRevocation(fiche, { effacer, couperTout }) {
   return plan;
 }
 
+// Ordre de coupure déjà envoyé à cette tablette et pas encore suivi (éteinte, sans réseau), ou null. Le refaire ne doit rien
+// couper de plus : sans son compte ni sa clé, elle ne lirait jamais l'ordre et garderait les photos 72 h (1er janvier).
+// uid : son compte d'aujourd'hui s'il est connu ; un autre = réinstallée depuis, le vieil ordre n'est plus pour elle.
+async function ordreEnAttente(db, fiche, uid = fiche.tabletUid, lire = (r) => r.get()) {
+  const r = fiche.revocation;
+  if (!r || !r.ordre || !r.tabletUid || r.suivi || (uid && uid !== r.tabletUid) || (fiche.fid && fiche.fid !== r.fid)) return null;
+  const o = await lire(db.doc(r.ordre));
+  return o.exists && o.get('state') === 'pending' ? { ...r, type: o.get('type') } : null;
+}
+
 // deps : { db, auth, maintenant: () => ms, qui, supprimerChamp: () => FieldValue.delete(),
 //          ajouterHistorique: (x) => FieldValue.arrayUnion(x), horodatage: () => FieldValue.serverTimestamp() }
 async function revoquer(deps, params) {
@@ -60,19 +70,37 @@ async function revoquer(deps, params) {
     const cle = (await db.collection('clesTablettes').where('serie', '==', p.serie).get()).docs.find((c) => c.get('tabletUid'));
     if (cle) fiche.tabletUid = cle.get('tabletUid');
   }
+  const attente = await ordreEnAttente(db, fiche);
+  // Même geste refait (réponse perdue, page ouverte ailleurs) : la fiche a déjà oublié famille et comptes, on les reprend.
+  if (attente) for (const k of ['fid', 'tabletUid', 'callsUid']) fiche[k] = attente[k] || fiche[k];
   const plan = planRevocation(fiche, p);
   // Lu avant d'effacer sa fiche, envoyé après : elle suit l'ordre tout de suite, au lieu d'attendre son prochain tour.
   const reveil = plan.ordre && deps.preparerReveil ? await deps.preparerReveil(plan.fid).catch(() => null) : null;
   const fait = { ordre: null, membres: 0, codes: 0, desactives: [], revoques: [], cles: 0, erreurs: [] };
 
-  if (plan.ordre) {
-    const ref = db.collection(`families/${plan.fid}/commands`).doc();
-    await ref.set({
-      ...plan.ordre, serie: p.serie, state: 'pending', createdBy: deps.qui || 'admin',
-      createdAt: deps.horodatage(), revoquer: true,
-    });
-    fait.ordre = ref.path;
-  }
+  // L'ordre et sa trace sur la fiche, ensemble : la réponse de la tablette (noterSuite) peut arriver avant la fin d'ici.
+  const neuf = plan.ordre ? db.collection(`families/${plan.fid}/commands`).doc() : null;
+  await db.runTransaction(async (tx) => {
+    const deja = plan.ordre ? await ordreEnAttente(db, (await tx.get(doc.ref)).data() || {}, fiche.tabletUid, (r) => tx.get(r)) : null;
+    if (deja) {
+      fait.ordre = deja.ordre;
+      if (p.effacer && deja.type !== 'usine') tx.update(db.doc(deja.ordre), { type: 'usine' });
+      return;
+    }
+    fait.ordre = null;
+    if (neuf) {
+      tx.set(neuf, {
+        ...plan.ordre, serie: p.serie, state: 'pending', createdBy: deps.qui || 'admin',
+        createdAt: deps.horodatage(), revoquer: true,
+      });
+      fait.ordre = neuf.path;
+    }
+    // Rien de neuf à lui dire : la date de son verrouillage reste sur sa fiche.
+    const avant = fiche.revocation;
+    if (!neuf && avant && avant.ordre && (!fiche.tabletUid || fiche.tabletUid === avant.tabletUid)) return;
+    tx.update(doc.ref, { revocation: { le: deps.maintenant(), par: deps.qui || 'admin', fid: plan.fid,
+      tabletUid: fiche.tabletUid || null, callsUid: fiche.callsUid || null, ordre: fait.ordre } });
+  });
   // Codes de cette tablette fermés avant de supprimer ses fiches (fermerCodes, plus bas).
   for (const uid of [fiche.tabletUid, fiche.callsUid].filter(Boolean)) {
     fait.codes += await fermerCodes(db, uid, deps.maintenant());
@@ -90,11 +118,7 @@ async function revoquer(deps, params) {
   }
   if (!plan.ordre || p.couperTout) fait.cles = await retirerCles(db, p.serie);
 
-  const maj = {
-    fid: null, tabletUid: null, callsUid: null, jumeleeLe: deps.supprimerChamp(),
-    revocation: { le: deps.maintenant(), par: deps.qui || 'admin', fid: plan.fid, tabletUid: fiche.tabletUid || null,
-      callsUid: fiche.callsUid || null, ordre: fait.ordre },
-  };
+  const maj = { fid: null, tabletUid: null, callsUid: null, jumeleeLe: deps.supprimerChamp() };
   // ajouterHistorique absent : celui qui appelle note lui-même l'état (« Colis perdu », gestion.js).
   if (fiche.etat !== 'perdue' && deps.ajouterHistorique) {
     maj.etat = 'perdue';

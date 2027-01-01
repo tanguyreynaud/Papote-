@@ -4180,6 +4180,9 @@ exports.tabletteRendue = onCall({ secrets: [STRIPE_SECRET, MAIL_MOT_DE_PASSE] },
       const fiches = await db.collection('stock').where('commande', '==', snap.id).get();
       for (const t of fiches.docs.filter((x) => x.get('simId'))) {
         await gestion.enregistrerSim(t.get('simId'), { statut: 'suspendue', tablette: null }, request.auth.token.email || 'admin');
+        // Tablette manquante aussi : l'admin la note « Perdue » juste après, son ordre de verrouillage passe par cette carte
+        // (gestion.js simDePerdue) : pas encore à arrêter chez l'opérateur.
+        if (liste.includes('tablette') && t.get('fid')) await db.doc(`sims/${t.get('simId')}`).update({ attendVerrou: { tablette: t.id, le: Date.now() } });
       }
     } catch (e) {
       logger.warn(`Commande ${snap.id} : carte SIM non rendue pas suspendue dans le stock (${e.message}) : à faire dans Stock, Cartes SIM.`);

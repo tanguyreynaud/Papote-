@@ -1745,17 +1745,18 @@ async function remplacer(d, qui) {
       etat: 'en-retour', commande: null, remplaceePour: commande, majLe: FieldValue.serverTimestamp(),
       historique: FieldValue.arrayUnion(trace('en-retour', { remplacement: true, raison })),
     });
-    await neuve.ref.update({
-      etat: 'envoyee', enVente: false, commande, accessoires: kit.get('accessoires') || [], majLe: FieldValue.serverTimestamp(),
-      historique: FieldValue.arrayUnion(trace('envoyee', { remplacement: true, raison })),
-    });
-    await articlesRemplacement(d, qui, kit, neuve, commande);
-    // Perdue ou volée : verrouillée, vidée et sortie de la famille tout de suite, sans attendre un autre geste.
+    // Perdue ou volée : verrouillée, vidée et sortie de la famille tout de suite, avant tout le reste : la suite
+    // peut s'arrêter en route, et ce geste ne se refait pas.
     if (perdue && kit.get('fid')) {
       await couperPerdue(kit, qui);
       await retirerDeLaFamille(kit.data(), kit.ref);
       await kit.ref.update({ fid: null, tabletUid: null, callsUid: null, jumeleeLe: FieldValue.delete() });
     }
+    await neuve.ref.update({
+      etat: 'envoyee', enVente: false, commande, accessoires: kit.get('accessoires') || [], majLe: FieldValue.serverTimestamp(),
+      historique: FieldValue.arrayUnion(trace('envoyee', { remplacement: true, raison })),
+    });
+    await articlesRemplacement(d, qui, kit, neuve, commande);
     if (perdue && kit.get('simId')) await simDePerdue(kit, qui);
     else if (kit.get('simId') && !neuve.get('simId')) await enregistrerSim(kit.get('simId'), { tablette: neuve.id }, qui);
     // La nouvelle tablette est notée sur la commande : son étiquette d'envoi est à part (etiquetteRemplacement).
@@ -1947,6 +1948,11 @@ exports.gestionStock = onCall({ secrets: [STRIPE_SECRET, MAIL_MOT_DE_PASSE, SEND
           if (champs.etat === 'perdue') await couperPerdue(snap, qui);
           await retirerDeLaFamille(snap.data(), snap.ref);
           Object.assign(maj, { fid: null, tabletUid: null, callsUid: null, jumeleeLe: FieldValue.delete() });
+        }
+        // Retrouvée : sa carte SIM suspendue n'attend plus un verrouillage, elle se réactive ou se résilie.
+        if (snap.get('etat') === 'perdue') {
+          const cartes = await db().collection('sims').where('attendVerrou.tablette', '==', snap.id).get();
+          for (const c of cartes.docs) await c.ref.update({ attendVerrou: null });
         }
         // Remise en stock : la tablette n'appartient plus à la commande (l'historique la garde).
         // (Sauf à la réception d'une tablette commandée : elle reste réservée à sa commande.)
@@ -5188,8 +5194,10 @@ async function couperPerdue(fiche, qui) {
 // l'ordre est suivi (tablette-volee.js noterSuite).
 async function simDePerdue(t, qui) {
   await enregistrerSim(t.get('simId'), { statut: 'suspendue', tablette: null }, qui);
-  const r = (await t.ref.get()).get('revocation');
-  if (r && r.ordre && !r.suivi) await db().doc(`sims/${t.get('simId')}`).update({ attendVerrou: { tablette: t.id, le: r.le } });
+  await db().runTransaction(async (tx) => { // la tablette peut répondre à cet instant (noterSuite)
+    const r = (await tx.get(t.ref)).get('revocation');
+    if (r && r.ordre && !r.suivi) tx.update(db().doc(`sims/${t.get('simId')}`), { attendVerrou: { tablette: t.id, le: r.le } });
+  });
 }
 
 // Retire une tablette de sa famille (comptes Sync et appels) : elle revient sur l'écran Bienvenue.
