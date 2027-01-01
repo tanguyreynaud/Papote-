@@ -88,7 +88,7 @@ test('Rechargée sans réseau : la page reste, « Pas de connexion » ; elle rep
     Object.defineProperty(navigator, 'onLine', { get: () => sessionStorage.getItem('essai.coupe') !== '1', configurable: true });
   });
   for (const copie of [true, false]) { // l'appli gardée sur le téléphone démarre quand même, ou rien n'arrive
-    if (!copie) await julie.page.route('**/js/famille.js*', (r) => r.abort());
+    if (!copie) banc.absents.add('js/famille.js');
     await julie.page.evaluate(() => sessionStorage.setItem('essai.coupe', '1'));
     await julie.page.reload();
     await julie.page.locator('#rafraichir-coupe').getByText('Pas de connexion. La page se mettra à jour dès son retour.').waitFor();
@@ -98,17 +98,44 @@ test('Rechargée sans réseau : la page reste, « Pas de connexion » ; elle rep
       return [document.elementFromPoint(innerWidth / 2, innerHeight / 2).id, z('rafraichir') > z('hors-ligne')];
     }), ['rafraichir-coupe', true], 'la page d\'avant reste visible, pas le grand écran « Pas de connexion internet »');
   }
-  await julie.page.unroute('**/js/famille.js*');
+  banc.absents.clear();
   await julie.page.evaluate(() => { sessionStorage.removeItem('essai.coupe'); dispatchEvent(new Event('online')); });
   await julie.page.waitForFunction(() => !document.getElementById('rafraichir') && !document.getElementById('view-messages').hidden, null, { timeout: 20_000 });
   assert.strictEqual(await julie.page.locator('#rafraichir-coupe').count(), 0);
   banc.tolerer(julie, /ERR_FAILED|Failed to load resource|access control checks|script non chargé/i);
 
-  // Un toucher : l'écran « Pas de connexion internet », avec « Réessayer ».
+  // Un toucher : la même page, ouverte sur ce que le téléphone a gardé, avec le bandeau (31/12).
+  await julie.page.evaluate(() => sessionStorage.setItem('essai.coupe', '1'));
+  await julie.page.reload();
+  await julie.page.locator('#view-messages').waitFor();
+  await julie.page.locator('#rafraichir-coupe').click();
+  await julie.page.locator('#hors-ligne-bandeau').waitFor();
+  assert.strictEqual(await julie.page.locator('#hors-ligne').isVisible(), false);
+  await julie.page.locator('#message-text').click({ trial: true });
+  // Le réseau revient : le bandeau part, sans recharger.
+  await julie.page.evaluate(() => { window.__memePage = true; sessionStorage.removeItem('essai.coupe'); dispatchEvent(new Event('online')); });
+  await julie.page.locator('#hors-ligne-bandeau').waitFor({ state: 'hidden' });
+  assert.strictEqual(await julie.page.evaluate(() => window.__memePage), true);
+
+  // Touchée avant que l'appli soit prête : elle s'ouvre quand même sur Messages, pas sur l'accueil.
+  await julie.page.route('**/js/famille.js*', async (r) => { await new Promise((ok) => { setTimeout(ok, 2000); }); await r.continue(); });
+  await julie.page.evaluate(() => sessionStorage.setItem('essai.coupe', '1'));
+  await julie.page.reload({ waitUntil: 'commit' });
+  await julie.page.locator('#rafraichir-coupe').click();
+  await julie.page.locator('#hors-ligne-bandeau').waitFor();
+  await julie.page.locator('#view-messages').waitFor();
+  assert.strictEqual(await julie.page.locator('#view-home').isVisible(), false);
+  await julie.page.unroute('**/js/famille.js*');
+
+  // L'appli elle-même n'arrive pas : un toucher mène à l'écran « Pas de connexion internet », avec « Réessayer ».
+  banc.absents.add('js/famille.js');
   await julie.page.evaluate(() => sessionStorage.setItem('essai.coupe', '1'));
   await julie.page.reload();
   await julie.page.locator('#rafraichir-coupe').click();
   await julie.page.locator('#hors-ligne-reessayer').click({ trial: true });
+  assert.strictEqual(await julie.page.locator('#view-messages').isVisible(), false, 'l\'appli n\'a pas démarré');
+  // « Could not reach… » : Firestore note la connexion qu'il rouvrait quand la page est rechargée juste après (WebKit).
+  banc.tolerer(julie, /ERR_FAILED|Failed to load resource|access control checks|script non chargé|Could not reach Cloud Firestore backend/i);
 });
 
 test('Photo arrivée pendant le rechargement : en premier, sur la même page', async () => {
