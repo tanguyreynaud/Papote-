@@ -33,7 +33,7 @@ import { listeReactions, ligneReactions, fenetreQuiAReagi, barreReactions, reagi
 import { montrerCoeur, montrerEnvoi, montrerAdore, monterBulle, hauteurMontee, coeursBulle, fermerEnvol } from './envols.js';
 import { feteAMontrer, montrerFete } from './fete.js';
 import { habillerCarte, sceneInstaller, sceneDemande, sceneNumero, sceneCode, sceneContact, scenePhoto, sceneNotifs, scenePrelevement, scenePaiementRegle, sceneCarteExpire } from './scenes.js';
-import { choisirAccueil, ACCUEILS, fenetreEtapes, fenetreReessayer, fenetreAutoriser, askConfirm, demanderSuppression, notice, noticeAide, avantDePartir, chooseAction, fenetreFamilles, choisirPhoto, fermerFenetre, toujoursEnAppel, demanderQuitter, fenetreSos, fenetreSosSuivie, lireEtatTablette, fenetreEtatTablette, fenetreCamera, fenetreReglage, fenetreEcranTablette, fenetreDepanner, direReponseTablette, queFaireTablette, etapesInstaller, fonduNouveaux, glisserDebut, listeCourte, ligneVisible, refermerListe, replier, boutonReessayer, partir, heureFr, deOuD, hauteurDouce, voileSortie, appuiLong, fenetreForfait, fenetreChamp, fenetreContinuerSans, tenirLaMain, fenetreFaite, questionFaire, questionAnnulation, Rate, GARDE } from './ui.js';
+import { choisirAccueil, fermerFenetresTablette, ACCUEILS, fenetreEtapes, fenetreReessayer, fenetreAutoriser, askConfirm, demanderSuppression, notice, noticeAide, avantDePartir, chooseAction, fenetreFamilles, choisirPhoto, fermerFenetre, toujoursEnAppel, demanderQuitter, fenetreSos, fenetreSosSuivie, lireEtatTablette, fenetreEtatTablette, fenetreCamera, fenetreReglage, fenetreEcranTablette, fenetreDepanner, direReponseTablette, queFaireTablette, etapesInstaller, fonduNouveaux, glisserDebut, listeCourte, ligneVisible, refermerListe, replier, boutonReessayer, partir, heureFr, deOuD, hauteurDouce, voileSortie, appuiLong, fenetreForfait, fenetreChamp, fenetreContinuerSans, tenirLaMain, fenetreFaite, questionFaire, questionAnnulation, Rate, GARDE } from './ui.js';
 import { guideVu, guideDejaVu, premierEnvoiEnCours, premierEnvoiOuvert } from './guide.js';
 import { poserScene, poserTitre, repondreScene, suivreMoi, erreurDouce, peindreCases } from './premiers-pas.js';
 import { habillerLesListes, fermerListeOuverte } from './listes.js';
@@ -1015,6 +1015,7 @@ async function noticeAvecAide(message) {
 // qu'un autre responsable venait de choisir. Réseau qui s'éteint en plein enregistrement : ecrireReglage.
 const TEXTE_REGLAGE_RATE = 'Le réglage n\'a pas pu être enregistré. Vérifiez la connexion de ce téléphone, puis touchez « Réessayer ».';
 async function enregistrerOuReessayer(ecrire, texte = TEXTE_REGLAGE_RATE) {
+  const fid = session?.fid;
   for (;;) {
     try {
       if (horsReseau()) throw new PasDeReseauError();
@@ -1026,6 +1027,7 @@ async function enregistrerOuReessayer(ecrire, texte = TEXTE_REGLAGE_RATE) {
     } catch (err) {
       (err?.code === 'pas-de-reseau' ? console.warn : console.error)(err);
       if (!await askConfirm(texte, 'Réessayer', 'Fermer')) return false;
+      if (session?.fid !== fid) return false; // passé à une autre famille : ce réglage n'est pas pour elle
     }
   }
 }
@@ -1045,7 +1047,7 @@ async function enregistrerIci(ecrire, titre = 'Le réglage n\'a pas changé', ph
 async function couper(el, question, ecrire) {
   el.disabled = true;
   try {
-    if (!await questionFaire(question, () => enregistrerIci(ecrire))) el.checked = true;
+    if (!await questionFaire(question, () => enregistrerIci(ecrire), undefined, undefined, null, { tablette: true })) el.checked = true;
   } finally {
     el.disabled = false;
     if (session?.family) renderOptions(); // un autre responsable a pu y toucher pendant la question
@@ -2574,6 +2576,7 @@ function quitterPleinEcranVideo() {
 }
 function videosSeTaisent() {
   videosEnPause();
+  arreterEcoute(); // la sonnerie essayée dans Réglages aussi (01/01) : elle couvrait l'appel
   quitterPleinEcranVideo();
 }
 for (const id of ['incoming', 'call']) {
@@ -5748,6 +5751,7 @@ async function visageCarre(file) {
 // avant « Enregistrer ».
 async function photoChoisie(carte, file) {
   if (!file) return;
+  const fid = session?.fid;
   let face;
   try {
     face = await visageCarre(file);
@@ -5756,6 +5760,7 @@ async function photoChoisie(carte, file) {
     notice("Cette photo n'a pas pu être ouverte.\nEssayez avec une autre photo.");
     return;
   }
+  if (session?.fid !== fid) return; // passé à une autre famille pendant la préparation de la photo
   mettreEnAttente(carte, face);
 }
 function mettreEnAttente(carte, face) {
@@ -10364,6 +10369,28 @@ function tabletteJoignable() {
   if (tabletteMuette()) return false;
   return tabletteEnLigne() || (!!reponduLe && heureServeur() - reponduLe < 600_000);
 }
+// Famille quittée (autre famille, déconnexion) : rien de ce qu'on réglait ou demandait à sa tablette ne suit (01/01). Avant,
+// « Écran d'accueil », « Redémarrer » ou le Wi-Fi restés ouverts s'adressaient à la tablette de l'autre famille, et une
+// tablette muette rendait muette celle d'à côté.
+function quitterReglagesTablette() {
+  [...fenetresReglage.keys()].forEach(closeSetting);
+  fermerFenetresTablette();
+  $('sheet-wifi').hidden = true;
+  stopScan?.();
+  stopScan = null;
+  arreterSuiviWifi();
+  stopCommand?.();
+  stopCommand = null;
+  clearTimeout(timerRetour);
+  muetteDepuis = 0;
+  reponduLe = 0;
+  if (attenteTablette) {
+    clearTimeout(attenteTablette.timer);
+    if (!attenteTablette.ligne) $('toast').hidden = true;
+    attenteTablette = null;
+  }
+  document.querySelectorAll('#group-tablet .dit').forEach((l) => l.classList.remove('dit'));
+}
 function noterReponse(repond) {
   muetteDepuis = repond ? 0 : heureServeur();
   reponduLe = repond ? heureServeur() : 0;
@@ -10404,6 +10431,8 @@ async function ordreTablette(type, { extra = {}, secret = null, suite = () => {}
     console.warn('Ordre pas parti', err);
     return { etat: 'pas-partie' };
   }
+  // Passé à une autre famille entre-temps : plus personne n'attend la réponse, l'ordre est retiré.
+  if (session?.fid !== fid) { effacer(); return { etat: 'arrete' }; }
   return new Promise((resolve) => {
     let repondu = false;
     let fini = false;
@@ -10606,7 +10635,7 @@ async function sendCommand(type, dansFenetre = false) {
 }
 
 document.querySelectorAll('[data-cmd]').forEach((btn) => btn.addEventListener('click', async () => {
-  if (btn.dataset.cmd === 'restart') { await questionFaire(`Redémarrer la tablette ${deQuiRaccrocher()} ? Elle s'éteint et se rallume toute seule : Papote revient en une à quatre minutes.`, () => sendCommand('restart', true), 'Redémarrer'); return; }
+  if (btn.dataset.cmd === 'restart') { await questionFaire(`Redémarrer la tablette ${deQuiRaccrocher()} ? Elle s'éteint et se rallume toute seule : Papote revient en une à quatre minutes.`, () => sendCommand('restart', true), 'Redémarrer', 'Annuler', null, { tablette: true }); return; }
   // Attendue jusqu'à la réponse de la tablette (15 s au plus) : le bouton tourne et ne se touche plus pendant ce temps.
   await sendCommand(btn.dataset.cmd);
 }));
@@ -10766,6 +10795,7 @@ async function connecter(r, password, statut) {
       const issue = ISSUES_WIFI[cmd.issue] || (cmd.state === 'done' ? ISSUES_WIFI.connectee : ISSUES_WIFI.echec);
       // La tablette écrit « Mot de passe refusé par … » : jamais « refusé » à l'écran (règle de Tanguy).
       dire(String(cmd.result || '').replace(/^Mot de passe refusé/, 'Mot de passe incorrect'), issue.ok ? 'ok' : 'refus', issue.titre);
+      if (issue.ok) marquerConnectee(r.ssid);
       statut.dispatchEvent(new CustomEvent('fini', { detail: { ok: !!issue.ok, garder: ['introuvable', 'sans-internet', 'echec'].includes(cmd.issue) } }));
     },
   });
@@ -10796,25 +10826,18 @@ function ligneReseau(r, actuel) {
   const doublon = () => { const maintenant = Date.now(); const oui = maintenant - toucheLe < 400; if (!oui) toucheLe = maintenant; return oui; };
   // Réseau actuel : touché, il répond par un mot (Tanguy, 17/11 : il ne faisait rien). La tablette ne sait pas
   // oublier un réseau sur ordre (Sync.java : wifi, wifiScan) ; on dit comment en changer, sans rien couper.
-  if (actuel) {
-    li.classList.add('wifi-actuel');
-    b.addEventListener('click', () => {
-      if (doublon()) return;
-      const ouvert = li.querySelector('.wifi-join');
-      document.querySelectorAll('.wifi-join').forEach((x) => x.remove());
-      document.querySelectorAll('.wifi-choice[aria-expanded="true"]').forEach((x) => x.setAttribute('aria-expanded', 'false'));
-      if (ouvert) return;
-      b.setAttribute('aria-expanded', 'true');
-      const info = document.createElement('div');
-      info.className = 'wifi-join wifi-info';
-      info.setAttribute('role', 'status');
-      const p1 = document.createElement('p');
-      p1.textContent = `La tablette est connectée à « ${r.ssid} ». Pour changer de réseau, touchez-en un autre dans la liste : elle ne quitte celui-ci que si le nouveau marche.`;
-      info.append(p1);
-      li.append(info);
-    });
-    return li;
-  }
+  // Relu à chaque toucher : la tablette vient peut-être de changer de réseau (marquerConnectee).
+  li.dataset.ssid = r.ssid;
+  li.classList.toggle('wifi-actuel', actuel);
+  const direActuel = () => {
+    const info = document.createElement('div');
+    info.className = 'wifi-join wifi-info';
+    info.setAttribute('role', 'status');
+    const p1 = document.createElement('p');
+    p1.textContent = `La tablette est connectée à « ${r.ssid} ». Pour changer de réseau, touchez-en un autre dans la liste : elle ne quitte celui-ci que si le nouveau marche.`;
+    info.append(p1);
+    li.append(info);
+  };
   b.addEventListener('click', () => {
     if (doublon()) return;
     const ouvert = li.querySelector('.wifi-join');
@@ -10822,6 +10845,7 @@ function ligneReseau(r, actuel) {
     document.querySelectorAll('.wifi-choice[aria-expanded="true"]').forEach((x) => x.setAttribute('aria-expanded', 'false'));
     if (ouvert) return;
     b.setAttribute('aria-expanded', 'true');
+    if (li.classList.contains('wifi-actuel')) { direActuel(); return; }
     const form = document.createElement('form');
     form.className = 'wifi-join';
     form.innerHTML = (r.security === 'open'
@@ -10885,6 +10909,16 @@ function ligneReseau(r, actuel) {
     form.querySelector('input.mdp-wifi')?.focus();
   });
   return li;
+}
+
+// La tablette a changé de réseau : « Connectée » passe sur la bonne ligne (01/01 ; il restait sur l'ancien réseau, qui
+// répondait encore « La tablette est connectée à… »).
+function marquerConnectee(ssid) {
+  document.querySelectorAll('#wifi-list .wifi-item').forEach((li) => {
+    const oui = li.dataset.ssid === ssid;
+    li.classList.toggle('wifi-actuel', oui);
+    li.querySelector('.wifi-state').textContent = oui ? 'Connectée' : '';
+  });
 }
 
 let stopScan = null;
@@ -11025,8 +11059,22 @@ const REGLAGE_RATE = 'Pas enregistré. Vérifiez la connexion de ce téléphone,
 
 // « Enregistrer » d'un réglage : true s'il est enregistré (false : erreur sous un champ, ou pas de connexion, dite dans
 // la même fenêtre). Sans réseau, rien n'est écrit (voir enregistrerOuReessayer).
+// Pendant que l'écriture attend le serveur (jusqu'à 15 s), la fenêtre tient comme celles des actions (ui.js, tenir) : rien
+// ne s'y change et elle ne se quitte pas (01/01). Avant, une barre bougée pendant ce temps était oubliée sous « ✓ Enregistré »,
+// et la croix proposait « Ne pas enregistrer » pour un réglage déjà parti.
+const reglagesTenus = new Map(); // carte → ses champs et boutons grisés le temps de l'écriture
+function tenirReglage(card) {
+  const champs = [...formes.get(card).querySelectorAll('input, select, textarea, button')].filter((c) => !c.disabled);
+  champs.forEach((c) => { c.disabled = true; });
+  reglagesTenus.set(card, champs);
+}
+function rendreReglage(card) {
+  reglagesTenus.get(card)?.forEach((c) => { c.disabled = false; });
+  reglagesTenus.delete(card);
+}
 async function enregistrerReglage(card) {
   const form = formes.get(card);
+  const fenetre = fenetresReglage.get(card);
   const btn = form.querySelector('button[type=submit]');
   const rate = form.querySelector('.reglage-rate');
   rate.hidden = true;
@@ -11038,14 +11086,18 @@ async function enregistrerReglage(card) {
     if (horsReseau()) throw new PasDeReseauError();
     const avant = reglagesGardes;
     reglageEcrit = card;
-    const rendu = await SETTINGS[card.id].save();
+    const ecriture = SETTINGS[card.id].save(); // lit les champs tout de suite ; une erreur sous un champ y met la main
+    tenirReglage(card);
+    const rendu = await ecriture;
     // 'suite' : pas fini, la suite arrive (code du numéro de portable) ; la fenêtre se ferme sans dire « Enregistré ».
     fait = rendu !== false && rendu !== 'suite' && reglagesGardes === avant;
     // Dit à la fin : il remplace « Volumes enregistrés », qui n'est pas encore vrai.
     if (reglagesGardes !== avant) toast(TOAST_REGLAGE_GARDE, 4000);
-    return rendu !== false;
+    return rendu !== false && fenetresReglage.get(card) === fenetre;
   } catch (err) {
     (err?.code === 'pas-de-reseau' ? console.warn : console.error)(err);
+    // Fenêtre partie entre-temps (une notification touchée ouvre une autre page) : l'échec se dit quand même.
+    if (fenetresReglage.get(card) !== fenetre) { toast(REGLAGE_RATE, 6000); return false; }
     rate.textContent = REGLAGE_RATE;
     rate.hidden = false;
     form.querySelector('.setting-actions').scrollIntoView({ block: 'nearest' });
@@ -11053,9 +11105,12 @@ async function enregistrerReglage(card) {
   } finally {
     clearTimeout(lent);
     reglageEcrit = null;
-    btn.disabled = fait; // enregistré : la fenêtre se ferme, un 2e appui ne fait rien
-    if (!fait) btn.textContent = 'Enregistrer';
-    else montrerEnregistre(card, btn);
+    // Enregistré : tout reste grisé jusqu'à la fermeture (closeSetting), un 2e appui ne fait rien. Fenêtre partie ou
+    // rouverte entre-temps : elle n'est plus à cet enregistrement, on n'y touche pas.
+    if (fenetresReglage.get(card) === fenetre) {
+      if (fait) montrerEnregistre(card, btn);
+      else { rendreReglage(card); btn.disabled = false; btn.textContent = 'Enregistrer'; }
+    }
   }
 }
 // Enregistré (Tanguy, 30/12) : le bouton devient vert, « ✓ Enregistré », puis la fenêtre se ferme et la ligne du réglage
@@ -11116,6 +11171,10 @@ function openSetting(card) {
   const fenetre = fenetreReglage(reglage.titre || card.querySelector('.setting-head h2').textContent.trim(), form, {
     fondInerte: !!reglage.fondInerte,
     retenir: () => {
+      if (reglagesTenus.has(card)) { // en train d'enregistrer : elle bouge à peine, « attendez »
+        if (!matchMedia('(prefers-reduced-motion: reduce)').matches) form.closest('.dialog')?.animate?.([{ transform: 'none' }, { transform: 'scale(1.015)' }, { transform: 'none' }], { duration: 220, easing: 'ease-out' });
+        return true;
+      }
       if (form.classList.contains('quitter') || etatsOuverture.get(card) === etatReglage(card)) return false;
       demanderAvantDePartir(form, true);
       return true;
@@ -11138,6 +11197,7 @@ document.addEventListener('focusin', (e) => {
 function closeSetting(card) {
   const fenetre = fenetresReglage.get(card);
   if (!fenetre) return;
+  rendreReglage(card);
   fenetresReglage.delete(card);
   etatsOuverture.delete(card);
   card.classList.remove('editing');
@@ -11246,7 +11306,9 @@ const reponseReglage = (parti, message, horsLigne = false) => (!parti ? GARDE
   : horsLigne ? [message, 'La tablette est hors ligne : elle prendra ce réglage à son retour.'] : [message, '', { bref: true }]);
 // ou : la ligne du réglage, où la réponse s'écrit ; true : la réponse est rendue pour la fenêtre (couper), rien ne
 // s'affiche ailleurs ; null : en bas de l'écran.
-const saveFamily = (data, message, ou = null) => {
+// fid : la famille du réglage, quand il s'écrit en deux fois (on a pu passer à une autre famille entre les deux).
+const saveFamily = (data, message, ou = null, fid = session.fid) => {
+  if (session?.fid !== fid) return ecrireReglage(updateDoc(doc(db, 'families', fid), { ...data, rev: increment(1) }), false);
   const dansFenetre = ou === true;
   const ligne = dansFenetre ? null : ou;
   const avant = reglagesVus();
@@ -11260,7 +11322,8 @@ const saveFamily = (data, message, ou = null) => {
   // Tablette hors ligne : pas de roue (elle ne répondra pas tout de suite) ni de « envoyé » qui laisse croire que
   // c'est fait. Le réglage est gardé, et on dit qu'elle le prendra à son retour.
   const horsLigne = change && tabletMembers.length > 0 && !membresDuCache && !tabletteEnLigne();
-  return ecrireReglage(updateDoc(doc(db, 'families', session.fid), { ...data, rev: increment(1) }), !dansFenetre).then((parti) => {
+  return ecrireReglage(updateDoc(doc(db, 'families', fid), { ...data, rev: increment(1) }), !dansFenetre).then((parti) => {
+    if (!dansFenetre && session?.fid !== fid) return; // rien à en dire chez l'autre famille
     if (dansFenetre) return reponseReglage(parti, message, horsLigne);
     if (!parti) return; // gardé : ecrireReglage le dit
     if (horsLigne) direSurLigne(ligne, `${String(message).replace(/\.$/, '')}. La tablette est hors ligne : elle prendra ce réglage à son retour.`, 6000);
@@ -11307,6 +11370,7 @@ SETTINGS['family-name-card'] = {
     photoVide('tface', 'family-name');
   },
   async save() {
+    const { fid, family } = session;
     const name = $('family-name').value.trim();
     showError($('family-name-error'), name ? nomRefuse(name) : 'Indiquez le nom de la tablette, par exemple « Mamie Emma ».');
     if (!$('family-name-error').hidden) { $('family-name').focus(); return false; }
@@ -11318,11 +11382,13 @@ SETTINGS['family-name-card'] = {
       // La base a pu répondre pendant l'écriture (photo encore « en attente ») : la carte est redessinée sans la ligne.
       renderTabletFace();
     }
-    const nomChange = (name !== nomDepart && name !== session.family.name) || !!session.family.nomAChoisir;
+    // La famille d'où l'on a touché « Enregistrer », même si on est passé à une autre pendant l'envoi de la photo.
+    const enPlace = session?.fid === fid ? session.family : family;
+    const nomChange = (name !== nomDepart && name !== enPlace.name) || !!enPlace.nomAChoisir;
     if (nomChange) {
       // Famille préparée : le serveur enlève aussi le nom d'attente et renomme la fiche de la tablette.
-      if (session.family.nomAChoisir) await nommerFamillePreparee(session.fid, name);
-      else await ecrireReglage(updateDoc(doc(db, 'families', session.fid), { name }));
+      if (enPlace.nomAChoisir) await nommerFamillePreparee(fid, name);
+      else await ecrireReglage(updateDoc(doc(db, 'families', fid), { name }));
     }
     if (photo || nomChange) direFait(messagePhoto(photo, nomChange, 'Nom enregistré', 'Photo et nom enregistrés'));
     return true;
@@ -11748,6 +11814,7 @@ for (const [id, champ, oui, non, question] of [
     el.disabled = true;
     if (!await enregistrerOuReessayer(() => saveOptions({ [champ]: true }, oui, champ === 'lecture' ? $('opt-lecture-ligne') : null))) el.checked = false;
     el.disabled = false;
+    if (session?.family) renderOptions(); // suit la base, aussi après un changement de famille
   });
 }
 
@@ -11767,6 +11834,7 @@ $('opt-raccrocher').addEventListener('change', async () => {
   el.disabled = true;
   if (!await enregistrerOuReessayer(() => saveFamily({ sansRaccrocher: false }, 'Bouton « Raccrocher » remis sur la tablette'))) el.checked = false;
   el.disabled = false;
+  if (session?.family) renderOptions(); // suit la base, aussi après un changement de famille
 });
 
 // Écran d'accueil de la tablette (14/12, Tanguy) : une ligne toute simple ouvre une fenêtre avec les deux accueils
@@ -11806,6 +11874,7 @@ $('opt-jeux').addEventListener('change', async () => {
   el.disabled = true;
   if (!await enregistrerOuReessayer(() => saveOptions({ jeux }, `${nom} ajoutés sur la tablette`))) el.checked = false;
   el.disabled = false;
+  if (session?.family) renderOptions(); // suit la base, aussi après un changement de famille
 });
 // Durée d'un envoi à l'écran et luminosité du jour : plus réglables (Tanguy, 14/12). La tablette garde 5 minutes
 // (options.dureeAffichage absent, une ancienne valeur est effacée au prochain enregistrement des options) et les 70 %
@@ -12050,14 +12119,15 @@ SETTINGS['sos-ordre-card'] = {
   async save() {
     // L'ordre n'est écrit que s'il a été touché : ouvrir la ligne pour couper ou remettre le bouton ne fige pas l'ordre
     // par défaut. Le bouton non plus : un autre responsable a pu le changer pendant que la fenêtre était ouverte.
+    const { fid } = session;
     const sos = $('opt-sos').checked;
     const ordre = sosOrdreDefautDemande ? { sosOrdre: deleteField() } : sosOrdreTouche ? { sosOrdre: [...sosOrdreEdit] } : null;
     if (sos !== sosDepart) {
       // Les deux à la fois : deux écritures, comme la ville et la météo (les règles refusent les deux dans la même).
-      if (ordre) await ecrireReglage(updateDoc(doc(db, 'families', session.fid), { ...champsOptions({ sos }), rev: increment(1) }));
+      if (ordre) await ecrireReglage(updateDoc(doc(db, 'families', fid), { ...champsOptions({ sos }), rev: increment(1) }));
       else await saveOptions({ sos }, sos ? 'SOS famille activé sur la tablette' : 'SOS famille enlevé de la tablette');
     }
-    if (ordre) await saveFamily(ordre, sosOrdreDefautDemande ? 'Ordre par défaut envoyé à la tablette' : 'Ordre d\'appel envoyé à la tablette');
+    if (ordre) await saveFamily(ordre, sosOrdreDefautDemande ? 'Ordre par défaut envoyé à la tablette' : 'Ordre d\'appel envoyé à la tablette', null, fid);
     return true;
   },
 };
@@ -12471,6 +12541,7 @@ SETTINGS['meteo-card'] = {
       return false;
     }
     const c = villeChoisie;
+    const { fid } = session;
     // La place compte, pas seulement le nom : Saint-Denis (93) et Saint-Denis de La Réunion.
     const v = session.family.meteoVille;
     const nouvelle = !!c && (c.nom.slice(0, 80) !== v?.nom || c.lat !== v?.lat || c.lon !== v?.lon);
@@ -12483,8 +12554,8 @@ SETTINGS['meteo-card'] = {
     }
     // Nouvelle ville ET interrupteur touché : deux écritures. Les règles n'acceptent pas la ville et les options
     // dans la même (vu le 09/12 : « Le réglage n'a pas pu être enregistré » en remettant la météo avec une autre ville).
-    if (bascule) await ecrireReglage(updateDoc(doc(db, 'families', session.fid), { ...champsOptions({ meteo }), rev: increment(1) }));
-    await saveFamily({ meteoVille: { nom: c.nom.slice(0, 80), lat: c.lat, lon: c.lon } }, 'Ville envoyée à la tablette');
+    if (bascule) await ecrireReglage(updateDoc(doc(db, 'families', fid), { ...champsOptions({ meteo }), rev: increment(1) }));
+    await saveFamily({ meteoVille: { nom: c.nom.slice(0, 80), lat: c.lat, lon: c.lon } }, 'Ville envoyée à la tablette', null, fid);
     return true;
   },
 };
@@ -12509,6 +12580,13 @@ function applyFamily() {
   renderRemote();
   const admin = amFamilyAdmin();
   renderTabletOwnerNote();
+  // Plus responsable pendant qu'un réglage de la tablette est ouvert : sa fenêtre se ferme et on dit pourquoi (01/01 ;
+  // « Enregistrer » y répondait « Vérifiez la connexion de ce téléphone »).
+  if (!admin) {
+    const ouverts = [...fenetresReglage.keys()].filter((c) => $('group-tablet').contains(c));
+    ouverts.forEach(closeSetting);
+    if (ouverts.length) toast('Vous n\'êtes plus responsable : ce réglage n\'a pas changé.', 5000);
+  }
   // Un responsable ne quitte pas sa famille (il pourrait ne plus jamais revenir).
   $('btn-leave').hidden = admin;
   majSupprimerCompte();
@@ -14667,6 +14745,7 @@ function stopSession() {
   stopPending?.();
   stopPending = null;
   nomAttendu = false;
+  quitterReglagesTablette();
   stopAgenda();
   stopNotifs();
   clearTimeout(sosRetardMinuterie);
