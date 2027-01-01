@@ -2929,7 +2929,28 @@ const MESSAGE_BROUILLON_KEY = 'papote-message-brouillon';
 function garderBrouillonMessage() {
   if (!session) return;
   const texte = $('message-text').value;
+  // Champ vide ici : le message commencé pour une autre de mes familles l'attend toujours.
+  if (!texte.trim()) { const b = brouillonLire(MESSAGE_BROUILLON_KEY, session.uid); if (b && b.fid !== session.fid) return; }
   brouillonEcrire(MESSAGE_BROUILLON_KEY, texte.trim() ? { uid: session.uid, fid: session.fid, texte } : null);
+}
+// Autre famille ouverte (01/01) : le message commencé pour Mamie Emma restait dans le champ et pouvait partir chez Papi
+// Jean ; et sans réponse du serveur, les messages de l'une s'affichaient chez l'autre. Le texte attend dans sa famille.
+// Rend true si l'on vient de changer de famille.
+let messagesFamille = null;
+const commencesAilleurs = new Map(); // famille → message commencé, tant que l'appli reste ouverte
+function messagesDeCetteFamille() {
+  const autre = !!messagesFamille && messagesFamille !== session.fid;
+  if (autre) {
+    commencesAilleurs.set(messagesFamille, $('message-text').value);
+    $('message-text').value = commencesAilleurs.get(session.fid) || '';
+    updateCount();
+    $('messages').replaceChildren();
+    $('messages-empty').hidden = true;
+    messagesDessines = null;
+    montrerLimiteMessages(null);
+  }
+  messagesFamille = session.fid;
+  return autre;
 }
 /** Remet le message commencé dans son champ. Rend true s'il vient d'être écrit (moins d'une heure). */
 function reprendreBrouillonMessage() {
@@ -3009,7 +3030,7 @@ function poubelleEnAttente(bulle, id) {
     del.disabled = true;
     await questionFaire('Supprimer ce message ? Il ne partira pas.', async () => {
       const encore = await outbox('readonly', (store) => store.get(id));
-      if (!encore) {
+      if (!encore || pidQuiPart === bulle.pid) {
         // Déjà parti entre-temps : il est dans la conversation, avec sa propre poubelle.
         retirerBulleEnRoute(bulle);
         throw new Rate('Ce message venait de partir', 'Vous pouvez le supprimer dans la conversation.', { reessayer: false });
@@ -3036,7 +3057,7 @@ function montrerBullesEnRoute(descendre = true) {
 }
 // Messages encore en attente sur ce téléphone (31/12) : appli fermée puis rouverte sans réseau, ils n'étaient plus dans
 // la liste et semblaient perdus. Leur carte revient, avec sa corbeille ; elle s'en va quand il ne reste rien à envoyer.
-const etatEnAttente = () => (!abonnementOk(session.family) ? 'En attente' : horsReseau() ? 'En attente de réseau' : 'Nouvel essai automatique');
+const etatEnAttente = () => (!abonnementOk(session?.family) ? 'En attente' : horsReseau() ? 'En attente de réseau' : 'Nouvel essai automatique');
 function bullesGardees(attente) {
   for (const b of bullesEnRoute.slice()) if (b.gardee && b.fid === session.fid && !attente.some((x) => x.pid === b.pid)) retirerBulleEnRoute(b);
   if (page !== 'messages') return;
@@ -3045,6 +3066,8 @@ function bullesGardees(attente) {
   let plus = false;
   for (const item of attente) {
     if (item.kind !== 'message' || !item.pid || bullesEnRoute.some((b) => b.pid === item.pid)) continue;
+    // En train de partir (réseau lent) : sa vraie carte « Envoi… » est déjà dans la liste (01/01 : il y était deux fois).
+    if ($('messages').querySelector(`[data-post="${CSS.escape(item.pid)}"]`)) continue;
     const b = { text: item.text, li: bulleEnRoute(item.text, etatEnAttente()), depuis: Date.now(), fid: item.fid, pid: item.pid, gardee: true };
     poubelleEnAttente(b, item.id);
     bullesEnRoute.push(b);
@@ -3070,15 +3093,16 @@ function montrerLimiteMessages(fin) {
   if (fin) montrerLimiteMessages.minuit = setTimeout(() => montrerLimiteMessages(null), Math.min(Math.max(0, fin - Date.now()) + 1000, 2 ** 31 - 1));
 }
 // Lit le compteur du jour (une lecture) : true si la journée est pleine.
-async function verifierLimiteMessages() {
-  if (!session) return false;
-  const fid = session.fid;
+async function verifierLimiteMessages(fid = session?.fid) {
+  if (!fid) return false;
   const fin = await limiteDuJour(fid, 'bloqueJusqua');
   if (session?.fid === fid) montrerLimiteMessages(fin);
   return !!fin;
 }
+// Refusé parce que la journée est pleine, et son texte ne peut pas revenir dans le champ : on le dit, avec le texte.
+const direJourneePleine = (text) => notice(`Votre message « ${text} » n'est pas parti : ${TEXTE_LIMITE_MESSAGES.charAt(0).toLowerCase()}${TEXTE_LIMITE_MESSAGES.slice(1)}`);
 // Écriture refusée : est-ce la limite du jour ?
-const refusParLimite = async (err) => err?.code === 'permission-denied' && verifierLimiteMessages();
+const refusParLimite = async (err, fid = session?.fid) => err?.code === 'permission-denied' && verifierLimiteMessages(fid);
 
 // toutPret : message rapide ; ce qui était en train d'être écrit reste dans le champ (31/12 : il était effacé).
 async function envoyerMessage(text, toutPret = false) {
@@ -3103,7 +3127,7 @@ async function envoyerMessage(text, toutPret = false) {
       retirerBulleEnRoute(bulle);
       toast(TOAST_SERVEUR_MUET);
       envoi.catch(async (err) => {
-        if (await refusParLimite(err)) { oublierEnvoi(item); return; }
+        if (await refusParLimite(err, item.fid)) { oublierEnvoi(item); direJourneePleine(text); return; } // 01/01 : il disparaissait sans un mot
         console.warn('Message mis en attente', err);
         queue(item);
       });
@@ -3115,10 +3139,13 @@ async function envoyerMessage(text, toutPret = false) {
   } catch (err) {
     // Journée pleine : le message n'est pas mis en attente (il serait refusé à chaque essai) ; son texte revient
     // dans le champ, rien n'est perdu.
-    if (await refusParLimite(err)) {
+    // La famille du message, pas celle ouverte maintenant : on a pu en changer pendant l'envoi (01/01).
+    if (await refusParLimite(err, bulle.fid)) {
       await oublierEnvoi(item);
       retirerBulleEnRoute(bulle);
-      if (!toutPret && !$('message-text').value) { $('message-text').value = text; updateCount(); }
+      const ici = session?.fid === bulle.fid;
+      if (!toutPret && ici && !$('message-text').value) { $('message-text').value = text; updateCount(); }
+      else if (!toutPret && (!ici || $('message-text').value !== text)) direJourneePleine(text); // le suivant est déjà commencé
       return;
     }
     console.warn('Message mis en attente', err);
@@ -5269,6 +5296,7 @@ let flushing = false;
 // Envois de fond partis depuis l'ouverture : la fenêtre commencée du même envoi ne se rouvre pas, même si elle est relue
 // juste après qu'il a quitté la file (24/12).
 const pidsPartis = new Set();
+let pidQuiPart = null; // l'envoi que flushOutbox fait partir en ce moment : trop tard pour le retirer de l'attente
 async function flushOutbox() {
   if (flushing || !session || !navigator.onLine) return;
   flushing = true;
@@ -5278,6 +5306,7 @@ async function flushOutbox() {
     let dernierParti = null; // ce qui est parti, pour le dire en clair (Tanguy, 19/12 : « Envoi en attente parti » peu pro)
     const verrous = navigator.locks?.request ? navigator.locks : null;
     for (const item of items) {
+      pidQuiPart = null;
       if (!session) break; // déconnecté pendant l'envoi de fond
       // D'un autre compte de ce téléphone : il l'attend (24/12), sans partir sous le nom de celui-ci.
       if (!envoiAMoi(item)) continue;
@@ -5295,6 +5324,11 @@ async function flushOutbox() {
       }
       // Parti pour de bon juste avant que l'appli ne soit fermée : rien à refaire.
       if (await dejaArrive(item)) { pidsPartis.add(item.pid); await outbox('readwrite', (store) => store.delete(item.id)); continue; }
+      // Message supprimé de l'attente pendant que les précédents partaient (01/01) : il partait quand même.
+      if (item.kind === 'message') {
+        pidQuiPart = item.pid;
+        if (!await outbox('readonly', (store) => store.get(item.id))) continue;
+      }
       const parti = { kind: item.kind, photos: item.photos?.length || 0 }; // avant l'envoi, qui vide item.photos
       item.silencieux = true; // envoi de fond : pas d'avancement sur le bouton Envoyer
       const envoi = sendItem(item);
@@ -5313,7 +5347,7 @@ async function flushOutbox() {
         // essai), et on le dit une fois.
         if (item.kind === 'message' && item.fid === session?.fid && await refusParLimite(err)) {
           await outbox('readwrite', (store) => store.delete(item.id)).catch(() => {});
-          notice(`Votre message « ${item.text} » n'est pas parti : ${TEXTE_LIMITE_MESSAGES.charAt(0).toLowerCase()}${TEXTE_LIMITE_MESSAGES.slice(1)}`);
+          direJourneePleine(item.text);
           continue;
         }
         // Vidéo trop lourde pour partir sans Storage : elle serait refusée à chaque essai, sans un mot. Retirée de
@@ -5345,6 +5379,7 @@ async function flushOutbox() {
     console.warn('Envois en attente : nouvel essai plus tard', err);
   } finally {
     flushing = false;
+    pidQuiPart = null;
     renderOutbox();
   }
 }
@@ -14447,6 +14482,8 @@ function oublierCompte() {
   oublierAgendaCommence();
   oublierBrouillonEnvoi();
   $('message-text').value = '';
+  commencesAilleurs.clear();
+  messagesFamille = null;
   saveFamilyId(null);
   document.querySelectorAll('.genre-choix').forEach((g) => marquerGenre(g, GENRE_PAR_DEFAUT));
   viderEcransFamille();
@@ -15954,6 +15991,7 @@ async function entrerDansLAppli() {
   }
   mediasDeCetteFamille();
   oublierFamilleAvant();
+  const familleChangee = messagesDeCetteFamille();
   applyFamily();
   watchFamily();
   abonnerMembres();
@@ -15994,7 +16032,7 @@ async function entrerDansLAppli() {
   rendreEcran($(VIEWS.find((v) => !$(v).hidden)));
   prechargerQr();
   if (myFamilies.length > 1) lireTablettesDesFamilles(); // photos prêtes avant d'ouvrir « Changer de famille »
-  const messageRecent = reprendreBrouillonMessage();
+  const messageRecent = reprendreBrouillonMessage() && !familleChangee; // revenu sur cette famille : l'accueil, pas Messages
   renderOutbox();
   flushOutbox();
   annoncerDemande();
