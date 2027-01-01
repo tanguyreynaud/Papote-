@@ -853,6 +853,16 @@ function forfaitPresqueEpuise({ nom, type, fin, lien }) {
 // pauseLe : date de la pause si rien n'est réglé (ms). Le bouton ouvre l'appli sur la page Abonnement (?abonnement=1,
 // A4, Tanguy 12/11/2026), là où se trouve « Régler ».
 const LIEN_ABONNEMENT = `${APPLI}/?abonnement=1`;
+// Responsable de deux familles (01/01) : l'appli s'ouvre sur l'abonnement de la famille dont parle l'e-mail, pas sur la
+// dernière ouverte. Le contenu est changé sur place : ses marques (confort, interne) ne se recopient pas.
+function pourFamille(contenu, fid) {
+  if (!contenu || !fid) return contenu;
+  const complet = (et) => (lien) => `${lien}${et}famille=${encodeURIComponent(fid)}`;
+  const motif = /\?abonnement=[a-z0-9]+(?![a-z0-9&])/g;
+  contenu.html = contenu.html.replace(motif, complet('&amp;'));
+  contenu.text = contenu.text.replace(motif, complet('&'));
+  return contenu;
+}
 // deces : un prélèvement refusé après un décès déclaré (5e passe « états de transition », 10/12) : jamais « la tablette
 // se mettra en pause » à une famille en deuil, rien ne presse ; Papote ne met rien en pause de lui-même (prevenirPaiement).
 // carte : payé par carte. Le RIB est proposé pour la suite, après le règlement : il met des jours à passer et ne règle pas
@@ -1965,7 +1975,7 @@ async function expedier({ smtp, motDePasse, expediteur, a, contenu, enNombre = f
 }
 
 module.exports = {
-  deOuD, reglagesEnvoi,
+  deOuD, reglagesEnvoi, pourFamille,
   // commande et livraison
   colisParti, tabletteRemise, commandeConfirmee, commandeRecue, textesCodePromo, nouvelleCommande, relancePanier, listeAttenteConfirmee, lancement, rappelJumelage, sepaRefuse, premierePhoto, envoiEnRetard, tablettesRetenues,
   // famille

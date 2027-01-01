@@ -785,3 +785,15 @@ test('QR code ou bon de retour : les 200 € sans retour sont dits, en gras ; ja
     }
   }
 });
+
+test('deux familles : les boutons « abonnement » d\'un e-mail nomment la famille dont il parle', () => {
+  const m = mail.pourFamille(mail.papoteEnPause({ nom: 'Paul', famille: 'Mamie Emma' }), 'F 1');
+  assert.match(m.text, /\/\?abonnement=1&famille=F%201(\s|$)/);
+  assert.match(m.html, /\/\?abonnement=1&amp;famille=F%201"/);
+  const arret = mail.pourFamille(mail.retardRegle({ nom: 'Paul', avant: Date.now(), lien: 'https://app.mapapote.fr/?abonnement=arreter' }), 'F1');
+  assert.match(arret.text, /abonnement=arreter&famille=F1/);
+  // Sans famille, ou un lien qui n'est pas de l'abonnement : rien ne change.
+  assert.strictEqual(mail.pourFamille(mail.papoteEnPause({ nom: 'Paul' }), null).text, mail.papoteEnPause({ nom: 'Paul' }).text);
+  const regler = mail.paiementEchoue({ nom: 'Paul', pauseLe: 1, lien: 'https://mapapote.fr/regler?c=a&j=b' }).text;
+  assert.strictEqual(mail.pourFamille(mail.paiementEchoue({ nom: 'Paul', pauseLe: 1, lien: 'https://mapapote.fr/regler?c=a&j=b' }), 'F1').text, regler);
+});

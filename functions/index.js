@@ -254,7 +254,7 @@ async function sessionPaiement({ formule, tablette, fid, email, client, relais, 
     // dollars ; l'abonnement naissait en dollars et le prélèvement SEPA (euros seulement) devenait impossible
     // (vu par l'essai vrai Stripe lancé depuis GitHub, aux États-Unis). Papote ne vend qu'en France.
     adaptive_pricing: { enabled: false },
-    success_url: fid ? `${APPLI_FAMILLE}?abonnement=ok`
+    success_url: fid ? `${APPLI_FAMILLE}?abonnement=ok&famille=${encodeURIComponent(fid)}`
       : `${SITE_VITRINE.value()}/merci.html?session={CHECKOUT_SESSION_ID}`,
     cancel_url: fid ? APPLI_FAMILLE : `${SITE_VITRINE.value()}/commande.html?formule=${formule}`,
   };
@@ -898,7 +898,7 @@ async function prevenirPaiement(fid, commandeId, avis, graceJusqua) {
     const deces = (commande.exists && commande.get('motif') === 'deces') || (fam.get('fin') && fam.get('fin').etat === 'deces');
     if (deces) {
       const email = avis === 'impaye' && commande.exists && commande.get('email');
-      if (email) await envoyerMail(email, mail.paiementEchoue({ nom: commande.get('nom'), famille: require('./nom-famille').nomDonne(fam), lien: `${APPLI_FAMILLE}?abonnement=1`, deces: true }));
+      if (email) await envoyerMail(email, mail.pourFamille(mail.paiementEchoue({ nom: commande.get('nom'), famille: require('./nom-famille').nomDonne(fam), lien: `${APPLI_FAMILLE}?abonnement=1`, deces: true }), fid));
       await require('./journal-alertes').noter(db, { genre: avis === 'impaye' ? 'impaye' : 'pause', fid });
       return;
     }
@@ -918,7 +918,7 @@ async function prevenirPaiement(fid, commandeId, avis, graceJusqua) {
     const email = commande.exists && commande.get('email');
     if (email) {
       const infos = { nom: commande.get('nom'), famille: require('./nom-famille').nomDonne(fam), pauseLe, carte, lien: await require('./regler').lienPour(commande.ref).catch(() => undefined) };
-      envois.push(envoyerMail(email, avis === 'impaye' ? mail.paiementEchoue(infos) : mail.papoteEnPause(infos)));
+      envois.push(envoyerMail(email, mail.pourFamille(avis === 'impaye' ? mail.paiementEchoue(infos) : mail.papoteEnPause(infos), fid)));
     }
     (await Promise.allSettled(envois)).filter((r) => r.status === 'rejected')
       .forEach((r) => logger.error(`Famille ${fid} : avis « ${avis} » non envoyé`, r.reason));
@@ -1300,7 +1300,7 @@ exports.payerRetard = onCall({ secrets: [STRIPE_SECRET], maxInstances: 2 }, asyn
   verifierSaCarte(fam);
   const id = fam.abonnement && fam.abonnement.stripeSubscriptionId;
   if (!id) throw new HttpsError('failed-precondition', "Cette famille n'a pas d'abonnement.");
-  const url = await require('./regler').page({ stripe: stripe(), ref: db.doc(`commandes/${id}`), retour: `${APPLI_FAMILLE}?regle=ok`, annule: APPLI_FAMILLE });
+  const url = await require('./regler').page({ stripe: stripe(), ref: db.doc(`commandes/${id}`), retour: `${APPLI_FAMILLE}?regle=ok&famille=${encodeURIComponent(request.data.fid)}`, annule: APPLI_FAMILLE });
   return { url, enRoute: !url && !!(await require('./regler').du(stripe(), id)) };
 });
 
@@ -1322,7 +1322,7 @@ exports.regler = onRequest({ secrets: [STRIPE_SECRET], maxInstances: 2 }, async 
   try {
     // Nouveau payeur, sa carte pas encore ajoutée : il l'ajoute dans l'appli (payerALaPlace), qui règle aussi le retard.
     const fam = snap.get('carteAttendue') && snap.get('fid') ? await db.doc(`families/${snap.get('fid')}`).get() : null;
-    if (fam && carteAttendue.deLaFamille(fam.data())) { res.redirect(303, `${APPLI_FAMILLE}?abonnement=1`); return; }
+    if (fam && carteAttendue.deLaFamille(fam.data())) { res.redirect(303, `${APPLI_FAMILLE}?abonnement=1&famille=${encodeURIComponent(snap.get('fid'))}`); return; }
     const url = await require('./regler').page({ stripe: stripe(), ref: snap.ref, retour: 'https://mapapote.fr/regler?fait=1', annule: lien(c, j) });
     if (url) res.redirect(303, url);
     else if (await require('./regler').du(stripe(), c)) res.status(200).type('html').send(petitePage('C\'est en cours', 'Votre banque traite déjà le prélèvement : comptez quelques jours. Rien d\'autre à faire.'));
@@ -1370,7 +1370,7 @@ exports.passerAuSepa = onCall({ secrets: [STRIPE_SECRET], maxInstances: 2 }, asy
     customer: abo.stripeCustomerId,
     locale: 'fr',
     metadata: { sepa: '1', fid, abonnement: abo.stripeSubscriptionId, code: (await db.doc(`commandes/${abo.stripeSubscriptionId}`).get()).get('code') || '' },
-    success_url: `${APPLI_FAMILLE}?sepa=ok`,
+    success_url: `${APPLI_FAMILLE}?sepa=ok&famille=${encodeURIComponent(fid)}`,
     cancel_url: APPLI_FAMILLE,
   });
   return { url: session.url };
@@ -1405,8 +1405,8 @@ exports.payerALaPlace = onCall({ secrets: [STRIPE_SECRET], maxInstances: 2 }, as
     customer: abo.stripeCustomerId,
     locale: 'fr',
     metadata: { payeur: '1', ...(retard ? { factures: retard.factures } : {}), fid, uid, abonnement: abo.stripeSubscriptionId },
-    success_url: `${APPLI_FAMILLE}?payeur=ok`,
-    cancel_url: `${APPLI_FAMILLE}?abonnement=1`,
+    success_url: `${APPLI_FAMILLE}?payeur=ok&famille=${encodeURIComponent(fid)}`,
+    cancel_url: `${APPLI_FAMILLE}?abonnement=1&famille=${encodeURIComponent(fid)}`,
   });
   return { url: session.url };
 });
@@ -1730,9 +1730,9 @@ async function mailArret(commandeId, fam, faire, auteur = null) {
   const commun = { famille: require('./nom-famille').nomDonne(fam), tablettePretee: fam.abonnement && fam.abonnement.tablette !== 'achetee' };
   for (const d of regles.destinatairesArret(c.exists && c.get('email'), auteur)) {
     try {
-      await envoyerMail(d.email, faire(d.copie
+      await envoyerMail(d.email, mail.pourFamille(faire(d.copie
         ? { ...commun, nom: auteur.prenom || null, copie: true, payeur: nom }
-        : { ...commun, nom, par: d.par }));
+        : { ...commun, nom, par: d.par }), c.exists && c.get('fid')));
     } catch (e) {
       logger.error(`Commande ${commandeId} : e-mail d'arrêt non parti${d.copie ? ' (copie au responsable)' : ''}`, e.message);
     }
