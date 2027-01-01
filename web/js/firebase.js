@@ -272,14 +272,17 @@ export async function ensureSignedIn() {
   throw new Error('Connexion requise');
 }
 
+// Deux onglets sur deux familles (01/01) : chacun garde la sienne. L'onglet rechargé s'ouvrait sur celle de l'autre.
 export function savedFamilyId() {
-  try { return localStorage.getItem(FID_KEY); } catch (e) { return null; }
+  try { return localStorage.getItem(FID_KEY) && (sessionStorage.getItem(FID_KEY) || localStorage.getItem(FID_KEY)); } catch (e) { return null; }
 }
 
 export function saveFamilyId(fid) {
   try {
-    if (fid) localStorage.setItem(FID_KEY, fid);
-    else localStorage.removeItem(FID_KEY);
+    for (const garde of [localStorage, sessionStorage]) {
+      if (fid) garde.setItem(FID_KEY, fid);
+      else garde.removeItem(FID_KEY);
+    }
   } catch (e) { /* stockage indisponible */ }
 }
 
