@@ -467,7 +467,8 @@ test('Deux familles : chaque vidéo reste dans la sienne, pendant l\'envoi, la p
 
   // Notification de l'autre famille touchée, fenêtre d'envoi ouverte : elle se ferme, rien ne part au mauvais endroit.
   await p.evaluate((fid) => navigator.serviceWorker.dispatchEvent(new MessageEvent('message', { data: { type: 'appel-ouvert', url: `${location.origin}/?famille=${fid}` } })), jean);
-  assert.ok(await p.locator('#sheet-post').isHidden());
+  assert.ok(await p.evaluate(() => document.querySelector('#sheet-post').hidden), 'fenêtre refermée tout de suite');
+  await p.locator('#sheet-post').waitFor({ state: 'hidden', timeout: 2000 }); // le temps qu'elle glisse vers le bas
   await p.locator('#family-switch', { hasText: 'Pour Papi Jean' }).waitFor({ timeout: 15_000 });
   assert.deepStrictEqual([await videos(emma), await videos(jean)], [3, 0]);
   banc.tolerer(julie, /ERR_|Failed to load|offline|status of 40/);
