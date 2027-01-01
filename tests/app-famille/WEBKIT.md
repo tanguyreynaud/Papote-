@@ -84,6 +84,10 @@ Raison : Android seulement : l'appareil photo du téléphone que le téléphone 
 rechargé pendant qu'on filme, sont des cas d'Android ; sur iPhone, l'appareil photo resté noir a ses propres essais
 (autorisations)
 
+Partie : la fin de `Vidéo illisible : un encadré dit le fait et quoi faire, puis s'efface` (une bonne vidéo choisie
+ensuite efface l'encadré), même raison. Le fichier abîmé et l'encadré tournent sous WebKit, avec un MediaRecorder de
+façade jamais appelé (la lecture échoue avant tout réencodage).
+
 - `Vidéo : la croix pendant la préparation annule tout ; plein écran avec « Fermer »`
 
 Raison : MediaRecorder de la vidéo d'essai absent du WebKit de Playwright (la croix pendant « Votre vidéo se prépare »

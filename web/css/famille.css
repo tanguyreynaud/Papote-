@@ -4004,6 +4004,8 @@ label.inv-rond:active { background: #e4e1fd; }
 .inv-ico.appels { background: linear-gradient(135deg, #0c4f33, #1f8a55); }
 .inv-ico.envois { background: linear-gradient(135deg, #9d174d, #db2777); }
 .inv-ico.appli { background: linear-gradient(135deg, #8a2c0d, #cf4d14); }
+/* Sujet replié : ses questions ne sont pas là (WebKit les comptait visibles, essai retour 01/01). */
+.faq-sujet:not([open]) > details { display: none; }
 .faq .faq-sujet details { margin: 0; padding: 0; border-radius: 0; background: none; box-shadow: none; }
 .faq .faq-sujet details + details { border-top: 1px solid var(--line); }
 .faq .faq-sujet details > summary { min-height: 50px; box-sizing: border-box; padding: 14px 32px 14px 0; font-size: 17px; font-weight: 400; line-height: 1.3; }

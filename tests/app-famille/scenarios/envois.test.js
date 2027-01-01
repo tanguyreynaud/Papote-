@@ -561,13 +561,19 @@ test('Vidéo illisible : un encadré dit le fait et quoi faire, puis s\'efface',
   await g.ouvrirTuile(julie, 'videos');
   await p.click('.fab[data-add="video"]');
   await g.visible(julie, '#pick-camera').waitFor();
+  // WebKit de Playwright (Linux) n'a pas MediaRecorder, que Safari d'iPhone a depuis iOS 14.3 : sans lui, Papote dirait
+  // « vidéo impossible » avant même de lire le fichier. Un fichier abîmé échoue à la lecture, avant tout réencodage :
+  // un MediaRecorder de façade suffit pour jouer ce cas comme sur un iPhone (il n'est jamais appelé).
+  if (banc.MOTEUR === 'webkit') await p.evaluate(() => { if (typeof window.MediaRecorder !== 'function') window.MediaRecorder = class { static isTypeSupported() { return false; } }; });
   await p.setInputFiles('#in-video-gallery', { name: 'abimee.mp4', mimeType: 'video/mp4', buffer: Buffer.from('pas une vidéo') });
   const mot = p.locator('#post-status.encadre-rate');
   await mot.waitFor({ state: 'visible', timeout: 30_000 });
   assert.strictEqual(await mot.locator('strong').innerText(), 'Cette vidéo ne s\'ouvre pas.');
   assert.match((await mot.innerText()).replace(/\s+/g, ' '), /^Cette vidéo ne s'ouvre pas\. Choisissez-en une autre, ou filmez-la de nouveau\.$/);
   await g.visible(julie, '#pick-camera').waitFor();
+  banc.tolerer(julie, /./); // l'échec de lecture est écrit dans la console
+  // Une bonne vidéo ensuite efface l'encadré : elle se fabrique et se prépare avec MediaRecorder.
+  if (banc.nonCouvert('webkit', 'MediaRecorder absent du WebKit de Playwright (Linux), alors que Safari d\'iPhone l\'a depuis iOS 14.3 : la vidéo préparée dans le téléphone ne peut pas y tourner comme sur un iPhone')) return;
   await p.setInputFiles('#in-video-gallery', await g.video({ secondes: 2, page: p }));
   await p.waitForFunction(() => { const e = document.getElementById('post-status'); return e.hidden && !e.classList.contains('encadre-rate'); }, null, { timeout: 30_000 });
-  banc.tolerer(julie, /./); // l'échec de lecture est écrit dans la console
 });

@@ -368,7 +368,15 @@ document.addEventListener('keydown', (e) => { if (e.key === 'Escape') fermerMenu
 // Tanguy (11/12) : la liste « Actions » d'une tablette, plus haute que l'écran du téléphone, se fermait dès qu'il la
 // faisait défiler. Le défilement de la liste elle-même la laisse ouverte ; celui de la page la ferme toujours. Sur un
 // téléphone, la barre d'adresse qui se cache change la hauteur de la fenêtre : seul un changement de largeur ferme.
-window.addEventListener('scroll', (e) => { if (!menuOuvert || !(e.target instanceof Node) || !menuOuvert.liste.contains(e.target)) fermerMenu(); }, true);
+// Défilement fait par le navigateur quand la page se remplit ailleurs (ancrage du défilement : le bouton ⋮ ne bouge pas
+// à l'écran) : le menu reste ouvert (essai carte-payeur, 01/01 : la fiche famille finissait de se remplir et le
+// fermait avant le toucher).
+window.addEventListener('scroll', (e) => {
+  if (!menuOuvert || (e.target instanceof Node && menuOuvert.liste.contains(e.target))) return;
+  const haut = menuOuvert.bouton.getBoundingClientRect().top;
+  if (menuOuvert.haut != null && Math.abs(haut - menuOuvert.haut) < 2) return;
+  fermerMenu();
+}, true);
 let largeurMenu = window.innerWidth;
 window.addEventListener('resize', () => { if (window.innerWidth !== largeurMenu) { largeurMenu = window.innerWidth; fermerMenu(); } });
 
@@ -488,7 +496,7 @@ export function menuPoints(actions, titre = 'Plus d\'actions', options = {}) {
     liste.hidden = false;
     placerMenu(bouton, liste);
     bouton.setAttribute('aria-expanded', 'true');
-    menuOuvert = { boite, bouton, liste };
+    menuOuvert = { boite, bouton, liste, haut: bouton.getBoundingClientRect().top };
     liste.querySelector('button')?.focus();
   });
   boite.append(bouton, liste);

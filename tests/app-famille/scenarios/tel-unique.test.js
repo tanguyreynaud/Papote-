@@ -148,7 +148,8 @@ test('Admin : « Numéro en double : 06 •• •• •• 78 (Julie, Paul) »
     const { getAuth, signInWithCustomToken } = await import(`${G}firebase-auth.js`);
     if (!getAuth(getApp('admin')).currentUser) await signInWithCustomToken(getAuth(getApp('admin')), j);
   }, { jeton: await banc.admin.auth().createCustomToken(a.TANGUY.uid, { admin: true }), G: GSTATIC });
-  await t.page.locator('#famille-liens h2', { hasText: 'Commande, client et tablette' }).waitFor({ state: 'attached' });
+  // Cadre rempli (fiche en gros du 30/12 : plus de titre, ses lignes, ici « Aucune commande… ») : la relecture est faite.
+  await t.page.locator('#famille-liens', { hasText: 'Aucune commande ni tablette rattachée à cette famille.' }).waitFor({ state: 'attached' });
   await t.page.waitForTimeout(500);
   assert.strictEqual(await t.page.locator('#famille-liens .tel-double').count(), 0);
 });
