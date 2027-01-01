@@ -184,6 +184,7 @@ jobs:
             functions/services.js
             functions/credits.js
             functions/annonces-secours.js
+            functions/interrupteurs.js
           sparse-checkout-cone-mode: false
       - run: rm -rf outil/web && cp -r web outil/web
         working-directory: .
