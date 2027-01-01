@@ -133,7 +133,8 @@ export function creerTachesAdmin({ racine, relire }) {
       el('span', { class: 'ta-etat', role: 'img', 'aria-label': l.ok ? 'Tout va bien' : 'À regarder' }, l.ok ? '✓' : '!'));
   }
 
-  function dessiner() {
+  // fondu : la liste change sous le doigt (autre partie, « Voir plus ») ; elle arrive en fondu (balayage --fluide, 01/01).
+  function dessiner(fondu = false) {
     if (!vues) { racine.replaceChildren(el('p', { class: 'ta-vide' }, 'Liste indisponible pour l\'instant.')); return; }
     const listes = { argent: vues.taches.filter((t) => t.argent), messages: vues.taches.filter((t) => !t.argent), securite: vues.securite };
     const souci = (k) => listes[k].some((x) => (k === 'securite' ? !x.ok : !x.coupee && x.resultat?.erreur));
@@ -145,15 +146,15 @@ export function creerTachesAdmin({ racine, relire }) {
     const montrees = toutVoir === ouvert ? lignes : lignes.filter((x, i) => i < LIGNES || aVoir(x));
     const reste = lignes.length - montrees.length;
     const plus = el('button', { type: 'button', class: 'secondary ta-plus' }, `Voir plus (${reste})`);
-    plus.addEventListener('click', () => { toutVoir = ouvert; dessiner(); racine.querySelectorAll('.ta-nom')[montrees.length]?.focus({ preventScroll: true }); });
+    plus.addEventListener('click', () => { toutVoir = ouvert; dessiner(true); racine.querySelectorAll('.ta-nom')[montrees.length]?.focus({ preventScroll: true }); });
     racine.replaceChildren(...[
       el('div', { class: 'ta-parties', role: 'group', 'aria-label': 'Tâches automatiques' }, ...NIVEAUX.map(([k, nom]) => {
         const b = el('button', { type: 'button', class: 'ta-partie action-directe', 'aria-pressed': String(k === ouvert) }, nom,
           souci(k) ? el('span', { class: 'ta-point', role: 'img', 'aria-label': 'à regarder' }) : null);
-        b.addEventListener('click', () => { choisi = k; toutVoir = null; dessiner(); [...racine.querySelectorAll('.ta-partie')].find((x) => x.getAttribute('aria-pressed') === 'true')?.focus({ preventScroll: true }); });
+        b.addEventListener('click', () => { choisi = k; toutVoir = null; dessiner(true); [...racine.querySelectorAll('.ta-partie')].find((x) => x.getAttribute('aria-pressed') === 'true')?.focus({ preventScroll: true }); });
         return b;
       })),
-      el('ul', { class: 'ta-liste' }, ...montrees.map(ouvert === 'securite' ? ligneSecurite : ligneTache)),
+      el('ul', { class: fondu ? 'ta-liste arrive-tout' : 'ta-liste' }, ...montrees.map(ouvert === 'securite' ? ligneSecurite : ligneTache)),
       reste ? plus : null,
     ].filter(Boolean));
   }

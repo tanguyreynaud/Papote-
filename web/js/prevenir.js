@@ -99,7 +99,7 @@ function creerFormulaire() {
   form = { modifie: false };
   form.titre = h('input', { type: 'text', id: 'pv-titre', maxlength: TITRE_MAX, autocomplete: 'off' });
   form.texte = h('textarea', { id: 'pv-texte', rows: 7, maxlength: TEXTE_MAX });
-  form.apercu = h('div', {}, form.vuTitre = h('h3', {}), form.vuTexte = h('p', { class: 'pv-texte' }));
+  form.apercu = h('div', {}, form.vuTitre = h('h3', {}), form.vuTexte = h('div', { class: 'pv-textes' }));
   form.champs = h('div', { class: 'pv-champs' }, h('label', { for: 'pv-titre' }, 'Titre'), form.titre, h('label', { for: 'pv-texte' }, 'Message'), form.texte);
   form.sos = h('div', { class: 'pv-sos' });
   form.modifier = h('button', { type: 'button', class: 'pv-lien', onclick: () => {
@@ -134,7 +134,8 @@ function dessinerRelire() {
   form.apercu.hidden = form.modifie;
   form.champs.hidden = !form.modifie;
   form.vuTitre.textContent = c.titre;
-  form.vuTexte.textContent = c.texte;
+  // Un paragraphe par bloc du message : un seul bloc de 4 ou 5 lignes se lisait comme un pavé (balayage --mesures, 01/01).
+  form.vuTexte.replaceChildren(...c.texte.split(/\n\s*\n/).map((t) => h('p', { class: 'pv-texte' }, t.trim())));
   // La phrase sur le SOS, ajoutée par le serveur selon la tablette de chaque famille : les deux sont
   // montrées, elles peuvent dire le contraire.
   form.sos.hidden = !s;

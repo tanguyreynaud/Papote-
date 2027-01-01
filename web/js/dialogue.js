@@ -215,7 +215,10 @@ export function confirmerEtFaire(texte, { oui = 'Confirmer', danger = false, enC
   const fin = dialog(texte, [
     { label: 'Annuler', value: false, cls: 'secondary' },
     { label: oui, cls: danger ? 'primary danger-btn' : 'primary', action: () => lancer() },
-  ], { icone: iconeAdmin(texte, { danger }), danger, cls: 'dialog-admin dialog-suivi', api: (a) => { api = a; } }).then(() => reussi);
+  // tenir : pendant le travail, un toucher à côté (le 2e d'un double toucher, le bouton déjà parti), la croix ou Échap ne
+  // ferment pas la fenêtre (balayage --double, Prévenir, 01/01 : fermée en plein envoi, l'écran relisait pour rien).
+  // Au bout de 8 s, « Fermer » revient comme partout.
+  ], { icone: iconeAdmin(texte, { danger }), danger, cls: 'dialog-admin dialog-suivi', tenir: true, api: (a) => { api = a; } }).then(() => reussi);
   mettreEnGras([...document.querySelectorAll('.dialog-back:not(.closing)')].pop());
   echapFerme(() => api, () => false);
   return fin;

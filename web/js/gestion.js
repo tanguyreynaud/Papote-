@@ -3216,6 +3216,10 @@ function afficherSeuil(zone, cle, un, plusieurs, cleLien) {
   zone.hidden = n == null; // serveur pas encore à jour : pas de ligne
   if (n == null) return;
   const lien = (donnees.reglages || {})[cleLien];
+  // Redessinée à chaque filtre de la liste : refaite seulement si elle change (balayage --fluide, 01/01 : elle surgissait).
+  const vu = JSON.stringify([n, lien]);
+  if (zone.dataset.vu === vu && zone.childElementCount) return;
+  zone.dataset.vu = vu;
   const champs = [
     ligneModifiable('Alerte quand il en reste', null, {
       valeur: n, mode: 'numeric', suffixe: plusieurs, aide: '0 = pas d\'alerte',
@@ -4460,6 +4464,9 @@ function remplirPageService(id) {
   ];
   const lignesDepenses = siennes.slice(0, DEPENSES_MONTREES).map((d) => [jour(d.date), `${euros(d.montant)}${d.confirmation ? ', facture attendue' : (d.pieces || []).length || d.justificatif || d.sansFactureVendeur ? '' : ', sans facture'}`, `#depense/${encodeURIComponent(d.id)}`]);
   if (siennes.length > DEPENSES_MONTREES) lignesDepenses.push([`Et ${siennes.length - DEPENSES_MONTREES} plus anciennes`, 'Dans Dépenses', '#compta/depenses']);
+  // #ds-depenses : les dépenses du service, lues par les essais (galerie, admin-saisie).
+  const listeDepenses = grossesLignes(lignesDepenses);
+  if (listeDepenses) listeDepenses.id = 'ds-depenses';
   zone.replaceChildren(
     h('div', { class: 'tete-fiche seul-menu' }, h('h2', {}, x.nom),
       proche ? badge(j < 0 ? 'échéance passée' : `dans ${pluriel(Math.max(j, 0), 'jour')}`, 'ko') : null,
@@ -4472,7 +4479,7 @@ function remplirPageService(id) {
     h('div', { class: 'fg-boutons no-print' },
       h('button', { type: 'button', class: 'secondary fg-bouton', 'data-modifier-service': '', onclick: () => modifierCarte(`Modifier ${x.nom}`, champs.map((c) => c[1])) }, 'Modifier')),
     lignesDepenses.length ? h('h3', { class: 'fg-titre' }, siennes.length > 1 ? 'Ses dépenses' : 'Sa dépense') : null,
-    grossesLignes(lignesDepenses),
+    listeDepenses,
   );
   zone.classList.add('fiche-gros');
 }

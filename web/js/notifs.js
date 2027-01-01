@@ -359,7 +359,10 @@ function sansBouger(dessiner) {
   const rang = reperes.length - 1;
   const cle = reperes[rang]?.dataset.cle;
   const haut = reperes[rang]?.getBoundingClientRect().top;
+  const avant = new Set([...reperes].map((x) => x.dataset.cle));
   dessiner();
+  // Les lignes plus anciennes arrivent en fondu, sous celles déjà là (balayage --fluide, 01/01 : d'un coup).
+  if (avant.size) for (const x of $('notifs').children) if (!avant.has(x.dataset.cle)) x.classList.add('notif-arrive');
   if (!cle || $('view-notifs').hidden) return;
   const li = [...$('notifs').children].find((x) => x.dataset.cle === cle);
   if (li) window.scrollBy(0, li.getBoundingClientRect().top - haut);
