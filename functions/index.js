@@ -375,13 +375,13 @@ async function relierTabletteInstallee(fid, commande, { reprise = false } = {}) 
       const preleve = await db.runTransaction(async (tx) => {
         const r = (await tx.get(d.ref)).get('restitution') || {};
         if (!chezLeProche(r)) return null;
-        const paye = r.statut === 'facturee' && r.paiement ? r.paiement : null;
+        const aRendre = statuts.materielARendre(r, 'reprise');
         tx.update(d.ref, {
           'restitution.statut': 'annulee', 'restitution.motif': 'reprise', 'restitution.reprisePar': commande,
           'restitution.majLe': FieldValue.serverTimestamp(),
-          ...(paye ? { 'restitution.rembourse': { statut: 'a-faire', paiement: paye, motif: 'reprise' } } : {}),
+          ...(aRendre ? { 'restitution.rembourse': aRendre } : {}),
         });
-        return paye;
+        return aRendre;
       });
       if (preleve) await rembourserMaterielRepris(d.ref);
     }
@@ -429,8 +429,19 @@ async function prevenirTablettesRetenues(maintenant = Date.now()) {
 async function rembourserMaterielRepris(ref) {
   const r = (await ref.get()).get('restitution') || {};
   const a = r.rembourse || {};
-  if (a.statut !== 'a-faire' || !a.paiement) return null;
+  if (a.statut !== 'a-faire' || !(a.paiement || a.chercher)) return null;
   try {
+    // Prélèvement tenté sans résultat noté, ou refusé puis relancé dans Stripe : on regarde d'abord s'il est passé.
+    if (!a.paiement) {
+      const passe = await gestion.paiementDejaPasse(ref.id, ref.id, 'restitution');
+      if (!passe) {
+        await ref.update({ 'restitution.rembourse': FieldValue.delete() });
+        return 0;
+      }
+      a.paiement = passe.id;
+      delete a.chercher;
+      await ref.update({ 'restitution.rembourse': a });
+    }
     // Prélèvement SEPA encore à la banque : pas remboursable, nouvel essai demain. Refusé : il n'y a rien à rendre.
     const { status } = await stripe().paymentIntents.retrieve(a.paiement);
     if (status === 'processing') return null;
@@ -1905,9 +1916,15 @@ async function pausesHospitalisation() {
 
 // ---------- Rétractation et fin de contrat ----------
 
-// Factures payées de l'abonnement (mise en service de 60 €, mois déjà prélevés).
+// Factures payées de l'abonnement (mise en service de 60 €, mois déjà prélevés, dernier mois).
 async function facturesPayees(abonnementId) {
   const { data } = await stripe().invoices.list({ subscription: abonnementId, status: 'paid', limit: 100 });
+  // Dernier mois prélevé à l'arrêt (prelevementDernierMois) : facture à part, que la liste de l'abonnement ne contient pas.
+  const aPart = (await db.doc(`commandes/${abonnementId}`).get()).get('dernierMois.facture');
+  if (aPart && !data.some((f) => f.id === aPart)) {
+    const f = await stripe().invoices.retrieve(aPart);
+    if (f.status === 'paid') data.push(f);
+  }
   return data.filter((f) => f.amount_paid > 0 && f.payment_intent);
 }
 
@@ -3147,8 +3164,10 @@ async function moisRefuseApresLaFin(facture) {
 // Commande annulée et remboursée pendant qu'un mois était encore à la banque (SEPA) : il vient d'arriver, il est rendu aussi.
 // Remboursement qui attend le retour de la tablette (« au-retour ») : ce mois en fera partie.
 async function moisPayeApresAnnulation(facture) {
-  const id = abonnementDe(facture);
-  if (!id || facture.billing_reason !== 'subscription_cycle') return;
+  const meta = facture.metadata || {};
+  const dernierMois = meta.dernierMois === '1' && /^sub_[A-Za-z0-9_]{1,80}$/.test(meta.commande || '');
+  const id = dernierMois ? meta.commande : abonnementDe(facture);
+  if (!id || !(dernierMois || facture.billing_reason === 'subscription_cycle')) return;
   const ref = db.doc(`commandes/${id}`);
   const c = (await ref.get()).data();
   if (!c || !(c.retractation || c.expedition === 'annulee')) return;
@@ -4099,7 +4118,8 @@ async function restitutions() {
     // prélèvement est passé (marque « restitution »), pour ne jamais prélever deux fois ni conclure à tort à un refus.
     const tentative = await db.runTransaction(async (tx) => {
       const c = (await tx.get(snap.ref)).get('restitution') || {};
-      if (c.statut !== 'attendue') return null;
+      // Date relue : « Laisser plus de temps » a pu être touché depuis le début de la tâche.
+      if (!regles.restitutionEchue(c, maintenant)) return null;
       if (c.prelevementTenteLe) {
         return c.prelevementTenteLe.toMillis && maintenant - c.prelevementTenteLe.toMillis() >= 60 * 60e3 ? 'reprise' : null;
       }

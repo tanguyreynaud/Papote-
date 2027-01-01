@@ -4910,10 +4910,16 @@ async function arreterEtRembourser(id, motif = 'admin') {
 // { commande, colisRevenu: true } : colis jamais retiré, revenu chez Tanguy (A3, 2026-10-27) : même annulation
 // (tout remboursé, mois prélevé compris), la tablette revient au stock « à vérifier ». Seulement si aucune
 // famille n'est reliée : la tablette n'a jamais servi.
-exports.gestionAnnulerCommande = onCall({ secrets: [STRIPE_SECRET, MAIL_MOT_DE_PASSE, SENDCLOUD_API] }, avecHistorique('gestionAnnulerCommande', async (request) => {
+exports.gestionAnnulerCommande = onCall({ secrets: [STRIPE_SECRET, MAIL_MOT_DE_PASSE, SENDCLOUD_API] }, avecHistorique('gestionAnnulerCommande', (request) => {
   verifierAdmin(request, 'gestionAnnulerCommande');
+  return annulerCommande(request);
+}));
+// perdu : colis perdu par le transporteur alors que le client avait déjà annulé ou arrêté (gestionReprendreColis). Comme un
+// colis revenu, sauf la tablette, notée perdue.
+async function annulerCommande(request, { perdu = false } = {}) {
   const id = texte((request.data || {}).commande, 100);
-  const colisRevenu = (request.data || {}).colisRevenu === true;
+  const colisRevenu = perdu || (request.data || {}).colisRevenu === true;
+  const motif = perdu ? 'colis-perdu' : colisRevenu ? 'colis-revenu' : 'admin';
   if (!id) throw new HttpsError('invalid-argument', 'Commande manquante.');
   const ref = db().doc(`commandes/${id}`);
   if (!colisRevenu && await colisDepose((await ref.get()).data())) {
@@ -4953,7 +4959,7 @@ exports.gestionAnnulerCommande = onCall({ secrets: [STRIPE_SECRET, MAIL_MOT_DE_P
   let stripeIntrouvable = false;
   if (!c.offerte && id.startsWith('sub_')) {
     try {
-      ({ rembourse, conteste } = await arreterEtRembourser(id, colisRevenu ? 'colis-revenu' : 'admin'));
+      ({ rembourse, conteste } = await arreterEtRembourser(id, motif));
     } catch (e) {
       if (e.code === 'resource_missing' || /No such subscription/i.test(e.message || '')) {
         stripeIntrouvable = true;
@@ -4971,18 +4977,20 @@ exports.gestionAnnulerCommande = onCall({ secrets: [STRIPE_SECRET, MAIL_MOT_DE_P
   // revenu. Relu ici : la tâche du matin a pu passer pendant l'appel à Stripe.
   const maintenant = (await ref.get()).data();
   const r = maintenant.restitution || {};
+  const aRendre = statuts.materielARendre(r, motif);
   const retourFini = ['attendue', 'facturee', 'echec'].includes(r.statut) && !r.recueLe
-    ? { 'restitution.statut': 'annulee', 'restitution.motif': 'colis-revenu', 'restitution.majLe': FieldValue.serverTimestamp(),
+    ? { 'restitution.statut': 'annulee', 'restitution.motif': motif, 'restitution.majLe': FieldValue.serverTimestamp(),
       // Matériel déjà prélevé : rendu par la tâche du matin (index.js, rembourserMaterielRepris).
-      ...(r.statut === 'facturee' && r.paiement ? { 'restitution.rembourse': { statut: 'a-faire', paiement: r.paiement, motif: 'colis-revenu' } } : {}) } : {};
+      ...(aRendre ? { 'restitution.rembourse': aRendre } : {}) } : {};
   const attendu = maintenant.remboursement && maintenant.remboursement.statut === 'au-retour';
   await ref.update({
     annulationEnCours: FieldValue.delete(),
-    expedition: 'annulee', annulation: colisRevenu ? 'colis-revenu' : 'admin', annuleeLe: FieldValue.serverTimestamp(), annuleePar: qui,
+    expedition: 'annulee', annulation: motif, annuleeLe: FieldValue.serverTimestamp(), annuleePar: qui,
     ...retourFini,
     ...(rembourse || attendu ? { remboursement: { statut: 'fait', montant: rembourse, le: FieldValue.serverTimestamp() } } : {}),
   });
   if (!colisRevenu) await annulerEtiquetteAller(ref, 'commande annulée');
+  const perdue = perdu ? await perdreColis(id, qui) : null;
   // Tablette mise de côté pour cette commande : de nouveau libre. Colis revenu : elle est « revenue », à vérifier.
   const tablettes = await db().collection('stock').where('commande', '==', id).get();
   for (const t of tablettes.docs.filter((x) => ['en-stock', 'preparee'].includes(x.get('etat')) || (colisRevenu && x.get('etat') === 'envoyee'))) {
@@ -4998,15 +5006,32 @@ exports.gestionAnnulerCommande = onCall({ secrets: [STRIPE_SECRET, MAIL_MOT_DE_P
     try {
       await mail.envoyer({
         smtp: MAIL_SMTP.value(), expediteur: MAIL_EXPEDITEUR.value(), motDePasse: MAIL_MOT_DE_PASSE.value(),
-        a: c.email, contenu: colisRevenu ? mail.colisRevenu({ nom: c.nom, rembourse }) : mail.commandeAnnulee({ nom: c.nom, rembourse }),
+        a: c.email, contenu: colisRevenu && !perdu ? mail.colisRevenu({ nom: c.nom, rembourse }) : mail.commandeAnnulee({ nom: c.nom, rembourse, perdu }),
       });
       mailEnvoye = true;
     } catch (e) {
       logger.error(`Commande ${id} : e-mail d'annulation non parti`, e.message);
     }
   }
-  return { ok: true, rembourse, mailEnvoye, stripeIntrouvable, ...(conteste ? { conteste } : {}) };
-}));
+  return { ok: true, rembourse, mailEnvoye, stripeIntrouvable, ...(perdu ? { perdu: true, annulee: true, tablette: perdue } : {}), ...(conteste ? { conteste } : {}) };
+}
+
+// La tablette partie dans ce colis et ses accessoires sont perdus. → son numéro, ou null.
+async function perdreColis(id, qui) {
+  const tablettes = await db().collection('stock').where('commande', '==', id).get();
+  let perdues = null;
+  // Départ noté mais sortie du stock pas encore faite (réseau coupé, 24/12) : la tablette « Préparée » de la
+  // commande était dans le colis, elle est perdue avec lui.
+  const parties = tablettes.docs.filter((x) => ['envoyee', 'perdue'].includes(x.get('etat')));
+  const dansLeColis = parties.length ? parties : tablettes.docs.filter((x) => x.get('etat') === 'preparee');
+  for (const t of dansLeColis) {
+    await perdreEnRoute(t, { commande: id, qui });
+    await noterPerdus(t.get('articlesPartis') || [], { motif: 'Colis perdu', par: qui, commande: id });
+    await t.ref.update({ articlesPartis: [] });
+    perdues = t.get('ref') || t.get('numero') || t.id;
+  }
+  return perdues;
+}
 
 // « Reprendre le colis » (Tanguy, 09/12) : « Colis déposé » (ou « Tablette remise ») touché trop tôt ou par erreur,
 // le colis est encore chez lui. La commande redevient « à préparer » : la tablette, rallumée chez lui, n'entre pas
@@ -5024,7 +5049,7 @@ exports.gestionAnnulerCommande = onCall({ secrets: [STRIPE_SECRET, MAIL_MOT_DE_P
 // tablette partie passe « Perdue » (elle n'entrera jamais dans une famille), sa carte SIM « suspendue », toutes deux
 // détachées de la commande ; le parcours d'envoi repart de « Choisir la tablette », sans étiquette ni suivi (une nouvelle
 // étiquette est payée, et le nouveau numéro part par e-mail au client : colisRepris.mailSuivi garde l'ancien).
-exports.gestionReprendreColis = onCall({ secrets: [MAIL_MOT_DE_PASSE] }, avecHistorique('gestionReprendreColis', async (request) => {
+exports.gestionReprendreColis = onCall({ secrets: [STRIPE_SECRET, MAIL_MOT_DE_PASSE, SENDCLOUD_API] }, avecHistorique('gestionReprendreColis', async (request) => {
   verifierAdmin(request, 'gestionReprendreColis');
   const id = texte((request.data || {}).commande, 100);
   if (!id) throw new HttpsError('invalid-argument', 'Commande manquante.');
@@ -5037,6 +5062,15 @@ exports.gestionReprendreColis = onCall({ secrets: [MAIL_MOT_DE_PASSE] }, avecHis
   const dernier = (avantPerte.colisPerdu || []).slice(-1)[0];
   if (perdu && avantPerte.expedition === 'a-preparer' && dernier && maintenant - dernier.le < 15 * 60e3) {
     return { ok: true, deja: true, perdu: true };
+  }
+  if (perdu && avantPerte.expedition === 'annulee' && avantPerte.annulation === 'colis-perdu') {
+    await perdreColis(id, qui); // coupé juste avant : la tablette n'était pas encore notée perdue
+    return { ok: true, deja: true, perdu: true };
+  }
+  // Client ayant déjà annulé ou arrêté : aucune autre tablette ne part, il n'a rien à renvoyer et tout lui est rendu.
+  if (perdu && avantPerte.expedition === 'envoyee' && statuts.retourDemande(avantPerte)
+    && !statuts.refusReprise(avantPerte, { dansLaFamille: require('./famille-preparee').regles.tabletteDansLaFamille(avantPerte), perdu })) {
+    return annulerCommande(request, { perdu: true });
   }
   const c = await db().runTransaction(async (tx) => {
     const snap = await tx.get(ref);
@@ -5087,20 +5121,9 @@ exports.gestionReprendreColis = onCall({ secrets: [MAIL_MOT_DE_PASSE] }, avecHis
   });
   // La tablette partie avec ce colis revient « Préparée », toujours réservée à la commande ; ce qui était sorti
   // du stock avec elle y rentre (il ressortira au vrai dépôt).
-  const tablettes = await db().collection('stock').where('commande', '==', id).get();
   let tablette = null;
   if (perdu) {
-    let perdues = null;
-    // Départ noté mais sortie du stock pas encore faite (réseau coupé, 24/12) : la tablette « Préparée » de la
-    // commande était dans le colis, elle est perdue avec lui.
-    const parties = tablettes.docs.filter((x) => ['envoyee', 'perdue'].includes(x.get('etat')));
-    const dansLeColis = parties.length ? parties : tablettes.docs.filter((x) => x.get('etat') === 'preparee');
-    for (const t of dansLeColis) {
-      await perdreEnRoute(t, { commande: id, qui });
-      await noterPerdus(t.get('articlesPartis') || [], { motif: 'Colis perdu', par: qui, commande: id });
-      await t.ref.update({ articlesPartis: [] });
-      perdues = t.get('ref') || t.get('numero') || t.id;
-    }
+    const perdues = await perdreColis(id, qui);
     // Le client le sait tout de suite (Tanguy, 10/12) ; rien pour une commande offerte.
     let mailPerte = false;
     if (c.email && !c.offerte) {
@@ -5116,6 +5139,7 @@ exports.gestionReprendreColis = onCall({ secrets: [MAIL_MOT_DE_PASSE] }, avecHis
     }
     return { ok: true, tablette: perdues, perdu: true, mailDejaParti: !!c.mailEnvoiLe, mailPerte };
   }
+  const tablettes = await db().collection('stock').where('commande', '==', id).get();
   for (const t of tablettes.docs.filter((x) => ['envoyee', 'chez-client'].includes(x.get('etat')))) {
     // Tablette partie avant le 23/12 : seulement les noms, un de chaque.
     const partis = t.get('articlesPartis') || await (async () => {

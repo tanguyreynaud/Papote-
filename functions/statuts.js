@@ -62,6 +62,14 @@ function refusEtiquetteEnDouble(c, sens, maintenant) {
     : 'Une étiquette de retour existe déjà pour cette commande (lien sur la commande) : annulez-la d\'abord pour en refaire une.';
 }
 
+// Retour demandé au client (commande annulée ou abonnement arrêté), rien reçu encore.
+const retourDemande = (c) => !(c.restitution || {}).recueLe && Boolean(c.retractation || ['attendue', 'facturee', 'echec'].includes(restitutionDe(c)));
+
+// Ce qui est noté dans « restitution.rembourse » quand le matériel réclamé n'est plus dû (abonnement repris, colis revenu).
+// chercher : prélèvement tenté sans paiement noté (réponse perdue, refus relancé dans Stripe) : à retrouver chez Stripe.
+const materielARendre = (r, motif) => r.statut === 'facturee' && r.paiement ? { statut: 'a-faire', paiement: r.paiement, motif }
+  : ['attendue', 'echec'].includes(r.statut) && r.prelevementTenteLe && !r.recueLe ? { statut: 'a-faire', paiement: null, chercher: true, motif } : null;
+
 // « Reprendre le colis » (09/12) : « Colis déposé » touché trop tôt ou par erreur, le colis est encore chez Tanguy.
 // La commande redevient « à préparer » : la tablette, rallumée chez lui, n'entre pas dans la famille.
 // Refus (texte affiché) ou ''. dansLaFamille : famille-preparee.js tabletteDansLaFamille.
@@ -73,6 +81,8 @@ function refusReprise(c, { dansLaFamille = false, perdu = false } = {}) {
   // Entrée chez Papote (23/12) et colis jamais noté retiré par le transporteur : allumée ici après « Colis déposé ».
   const allumeeIci = c.tabletteEntreeLe && ['tablette allumée', 'remise en main propre'].includes((c.preparation || {}).recuPar);
   if (dansLaFamille && !(allumeeIci && !perdu)) return 'La tablette est déjà entrée dans sa famille : elle est chez le client. Le colis ne peut plus être repris.';
+  // Commande annulée ou arrêtée pendant que le colis roulait : rien ne repart (colis perdu : gestion.js, gestionReprendreColis).
+  if (!perdu && retourDemande(c)) return 'Le client a annulé ou arrêté son abonnement : rien n\'est à renvoyer. Touchez « Colis revenu » (ou « Matériel reçu » si la tablette a déjà été allumée) : il est remboursé et la tablette rentre au stock.';
   const p = c.preparation || {};
   if (p.recuLe != null && p.recuPar !== 'remise en main propre' && !allumeeIci) {
     return 'Le colis est noté arrivé chez le client : il ne peut plus être repris. S\'il revient chez vous, touchez « Colis revenu ».';
@@ -244,7 +254,7 @@ function refusSuppressionSim(ligne, tablette) {
   return '';
 }
 
-module.exports = { refusReprise,
+module.exports = { refusReprise, retourDemande, materielARendre,
   refusEnvoiSansSim, refusSimSansNumero, refusAutreTablette, BLOCAGES_SIM, blocagesManquants,
   CASE_HORS_FORFAIT, horsForfaitBloque, phraseHorsForfait,
   refusEtiquette, refusEtiquetteEnDouble, remplacementAEnvoyer, remplacementAPartir, refusEnvoi, refusReception, refusRetourMateriel, refusLienCommande,

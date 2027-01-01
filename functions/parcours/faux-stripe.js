@@ -240,6 +240,8 @@ function creerFauxStripe(horloge) {
           throw Object.assign(new Error('Your card has expired.'), { code: 'expired_card', type: 'StripeCardError', statusCode: 402 });
         }
         payer(f, client);
+        // SEPA lent (banqueLente) : facture encore ouverte, la banque répondra (banqueRepond).
+        if (client.banqueLente) { mettreEnRoute(etat.paiements.get(f.payment_intent), f); return copie(f); }
         evenement('invoice.paid', f);
         revenirActif(f);
         return copie(f);

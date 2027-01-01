@@ -1511,10 +1511,11 @@ function panneAnnulee({ nom }) {
 }
 
 // Commande annulée avant l'envoi de la tablette.
-function commandeAnnulee({ nom, rembourse }) {
+// perdu : colis perdu par le transporteur après l'annulation.
+function commandeAnnulee({ nom, rembourse, perdu = false }) {
   return message('Votre commande Papote est annulée', [
     bonjour(nom),
-    '<b>C\'est fait : la tablette ne partira pas.</b>',
+    perdu ? '<b>Mondial Relay a perdu votre colis : vous n\'avez rien à nous renvoyer.</b>' : '<b>C\'est fait : la tablette ne partira pas.</b>',
     rembourse ? `Nous vous avons remboursé <b>${euros(rembourse)}</b> : la somme apparaît sur votre compte sous 5 à 10 jours.` : 'Rien ne vous a été prélevé.',
   ]);
 }
