@@ -1415,6 +1415,11 @@ body .ps-bouton { bottom: 6.5rem; }
     if (cible.focus && cible.tagName === 'INPUT') { if (TACTILE) viser(cible); else cible.focus({ preventScroll: true }); }
   });
 
+  // Le vrai service double les apostrophes : « RUE DE L''HOTEL DE VILLE » (01/01).
+  function apostrophes(p) {
+    ['name', 'street', 'city'].forEach(function (c) { if (typeof p[c] === 'string') p[c] = p[c].replace(/''/g, '\''); });
+    return p;
+  }
   // Le numéro avant la rue, comme sur une enveloppe (31/12 : « Rue Carnot 12 »).
   function rueRelais(p) {
     var rue = String(p.street || '').trim(), n = String(p.house_number || '').trim();
@@ -1425,7 +1430,7 @@ body .ps-bouton { bottom: 6.5rem; }
   function choisir(p) {
     if (!p || !p.id) return;
     compter('relais');
-    relais = p;
+    relais = apostrophes(p);
     relais.adresse = rueRelais(p);
     var dansListe = false;
     liste.querySelectorAll('.point').forEach(function (el) {
@@ -1564,14 +1569,15 @@ body .ps-bouton { bottom: 6.5rem; }
     // Quatre lignes fantômes à la place de la liste : l'attente se voit, et rien ne bouge à l'arrivée (Tanguy, 2/11).
     fantomes();
     attente.hidden = false;
-    var params = new URLSearchParams({ country: pays.value.toUpperCase(), carrier: 'mondial_relay', access_token: SENDCLOUD_CLE });
+    var params = new URLSearchParams({ country: pays.value.toUpperCase(), carrier: 'mondial_relay', radius: '50000', access_token: SENDCLOUD_CLE }); // 50 km au plus : sans cela, 97400 donnait des points en Corse (01/01)
     if (position) { params.set('latitude', position.latitude); params.set('longitude', position.longitude); }
     else params.set('address', adresse);
     fetch('https://servicepoints.sendcloud.sc/api/v2/service-points/?' + params.toString(), { signal: limite(12000) })
-      .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
+      // Code postal qui n'existe pas : le vrai service répond 400, pas une liste vide (01/01).
+      .then(function (r) { if (r.status === 400 && !position) return []; if (!r.ok) throw new Error(r.status); return r.json(); })
       .then(function (d) {
         if (cle !== derniere) return;
-        var points = (Array.isArray(d) ? d : (d && d.results) || []).filter(function (p) { return p && p.id; });
+        var points = (Array.isArray(d) ? d : (d && d.results) || []).filter(function (p) { return p && p.id; }).map(apostrophes);
         if (!points.length) throw new Error('aucun point');
         points.sort(function (x, y) { return (x.distance || 0) - (y.distance || 0); });
         afficher(points.slice(0, 4));

@@ -1624,6 +1624,27 @@ test('Ville de deux lettres (Eu) : trouvée par son nom ; box choisie pendant un
   await ctx.close();
 });
 
+// Vu sur le vrai Sendcloud le 01/01 : code inconnu = erreur 400 ; apostrophes doublées ; des points à 8 000 km sans « radius ».
+test('Points relais comme le vrai service les donne : code inconnu dit tout de suite, apostrophes simples, 50 km au plus', async () => {
+  const { ctx, page } = await ouvrir('commande.html');
+  await carteFausse(page);
+  const rayons = [];
+  await page.route(/servicepoints\.sendcloud\.sc/, (r) => {
+    const q = new URL(r.request().url()).searchParams; rayons.push(q.get('radius'));
+    return /00000/.test(q.get('address')) ? r.fulfill({ ...json({ error: { code: 400 } }), status: 400 })
+      : r.fulfill(json([{ id: 7, name: 'BAR DE L\'\'EUROPE', street: 'RUE DE L\'\'HOTEL DE VILLE', house_number: '48', postal_code: '75004', city: 'PARIS', country: 'FR', distance: 400 }]));
+  });
+  await page.fill('#cp', '00000');
+  for (let i = 0; i < 4; i++) { await page.clock.runFor(1000); await attends(100); }
+  assert.match(await page.locator('#erreur-carte').innerText(), /Aucun point relais trouvé/);
+  assert.ok(!(await page.evaluate(() => window.cartes)));
+  await page.fill('#cp', '75004');
+  await pointsLa(page);
+  assert.match(await page.locator('#points').innerText(), /BAR DE L'EUROPE\s+48 RUE DE L'HOTEL DE VILLE, 75004/);
+  assert.ok(rayons.every((x) => x === '50000'));
+  await ctx.close();
+});
+
 // Tanguy, 31/12 : aucun petit texte d'explication dans le formulaire. Deux avaient été retirés le matin, d'autres oubliés.
 test('Petits textes : aucun dans le formulaire, sauf celui de la pièce d\'identité', () => {
   const html = require('node:fs').readFileSync(require('node:path').join(__dirname, '../../vitrine/commande.html'), 'utf8');
