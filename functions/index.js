@@ -3184,9 +3184,11 @@ async function rendreApresLitige(ref, litige) {
   }
   // Le reste d'une commande annulée se rend au retour de la tablette : rien ici tant qu'elle est attendue.
   if (!paiement || !(c.expedition === 'annulee' || (c.retractation && (c.restitution || {}).statut === 'rendue'))) return null;
+  // Matériel revenu abîmé, casse pas encore annoncée : la somme à rendre attend, comme au retour (casse.js).
+  if (casse.attendAnnonce(c)) return null;
   try {
     const avant = await dejaRembourse(paiement);
-    const total = await rembourser(ref.id, (c.restitution || {}).retenue || 0);
+    const total = await rembourser(ref.id, casse.retenueTotale(c));
     const montant = await dejaRembourse(paiement) - avant;
     if (montant <= 0) return null;
     await ref.update({ remboursement: { statut: 'fait', montant: total, le: FieldValue.serverTimestamp() } });
