@@ -457,10 +457,15 @@ async function inscrire(t, email, prenom, options = {}) {
  * payé y est invité, et la tablette envoyée y entre seule dès qu'elle affiche son code. Seul Papote relie une
  * tablette (Tanguy 12/11, A29) : l'appli n'a plus d'écran d'installation.
  */
+let commandesPassees = 0;
 async function tabletteAllumee({ commande = null } = {}) {
   const tab = await acteurs.tablettePreparee();
   if (commande) {
-    const { abonnement } = await acteurs.commanderEtPayer({ email: commande.email, formule: commande.formule || 'sim' });
+    // Deuxième tablette du même client : un autre point relais. La même commande dans l'heure est prise pour un double
+    // paiement et renvoyée vers « déjà payée » (commander, 01/01).
+    commandesPassees += 1;
+    const proche = commandesPassees > 1 ? { relais: `FR-${String(100000 + commandesPassees)}` } : null;
+    const { abonnement } = await acteurs.commanderEtPayer({ email: commande.email, formule: commande.formule || 'sim', proche });
     await acteurs.preparerEtEnvoyer(abonnement, tab);
     tab.commande = abonnement;
   }
