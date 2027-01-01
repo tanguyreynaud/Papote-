@@ -122,7 +122,7 @@ test('facture d\'un mois déjà clôturé, arrivée après : le registre des ach
 test('mois refait, facture payée trois semaines après la fin du mois : pas de fausse alerte « aucun paiement trouvé »', async () => {
   const f = await abonnee('Lucette');
   s.avancer(30);
-  while (Number(new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Paris' }).slice(8)) < 20) s.avancer(1);
+  while (Number(new Date(Date.now()).toLocaleDateString('sv-SE', { timeZone: 'Europe/Paris' }).slice(8)) < 20) s.avancer(1);
   s.stripe.banqueRefusePrelevement(f.id);
   await s.calme();
   const c = cle(); const le = Date.now();
