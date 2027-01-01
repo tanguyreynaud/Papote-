@@ -6448,6 +6448,7 @@
     if (r.ok) cadre.setAttribute('data-garde', '1'); else cadre.removeAttribute('data-garde');
     var pourcent = typeof r.batterie === 'number' && r.batterie >= 0 ? 'Batterie à ' + r.batterie + '\u00a0%. ' : '';
     if (r.ok) {
+      if (window.PapoteBienvenue && window.PapoteBienvenue.oublierWifi) window.PapoteBienvenue.oublierWifi(); // Android l'oublie aussi
       ligneIdentite(cadre, 'identite-titre', 'Prête pour le colis');
       // Encore sur son chargeur : le dire d'abord (elle part dans le carton sans son câble branché).
       ligneIdentite(cadre, '', (r.branchee ? 'Débranchez-la, puis appuyez' : 'Appuyez') + ' 3 secondes sur le bouton marche/arrêt, sur le côté, puis touchez «\u00a0Éteindre\u00a0».');

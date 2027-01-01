@@ -616,7 +616,9 @@ final class Sync {
                 if (reste > 0) delai = Math.min(delai, reste + 1_000);
             }
             // Premier allumage : le serveur la dit arrivée en quelques secondes ; un message perdu ne la laisse pas attendre.
-            if (!offline && "voyage".equals(ecranChezPapote()) && android.os.SystemClock.elapsedRealtime() < 10 * 60_000L) delai = Math.min(delai, 15_000);
+            if (offline || !"voyage".equals(ecranChezPapote())) arriveeEnLigneDepuis = 0;
+            else if (arriveeEnLigneDepuis == 0) arriveeEnLigneDepuis = android.os.SystemClock.elapsedRealtime();
+            delai = ChezPapote.delaiArrivee(delai, arriveeEnLigneDepuis == 0 ? -1 : android.os.SystemClock.elapsedRealtime() - arriveeEnLigneDepuis);
             delai = delaiJumelageRate(delai, pairingActive() && jumelageRate);
             // Jamais au-delà de l'échéance du signal « en ligne » (batterie à jour toutes les 45 min).
             // Un seul prochain tour, jamais deux (nuit du 02/12) : un réveil arrivé pendant ce tour (push, retour
@@ -641,6 +643,7 @@ final class Sync {
     };
 
     private long horsLigneDepuis;
+    private long arriveeEnLigneDepuis; // écran de l'arrivée, internet là (0 : non)
 
     /** La dernière lecture du jumelage a raté (réseau) : l'écran dit « attend internet », nouvel essai dans la minute. */
     private boolean jumelageRate;

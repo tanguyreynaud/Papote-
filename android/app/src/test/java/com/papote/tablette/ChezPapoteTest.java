@@ -54,6 +54,16 @@ public class ChezPapoteTest {
     }
 
     @Test
+    public void toursRapprochesDepuisInternet() {
+        long push = 45 * 60_000L;
+        assertEquals(15_000, ChezPapote.delaiArrivee(push, 0));
+        assertEquals(15_000, ChezPapote.delaiArrivee(push, 9 * 60_000L));
+        assertEquals("après 10 minutes en ligne", push, ChezPapote.delaiArrivee(push, 10 * 60_000L));
+        assertEquals("pas en ligne, ou chez sa famille", push, ChezPapote.delaiArrivee(push, -1));
+        assertEquals(5_000, ChezPapote.delaiArrivee(5_000, 0));
+    }
+
+    @Test
     public void wifiDeLaMaisonGardePendantUneReparation() {
         java.util.List<String> connus = java.util.Arrays.asList("Livebox-Mamie", "Papote-Atelier", "");
         java.util.Set<String> mamie = java.util.Collections.singleton("Livebox-Mamie");

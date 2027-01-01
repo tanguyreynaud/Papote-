@@ -21,6 +21,9 @@
   // « de » ou « d' » devant un prénom ou une ville : « d'Anne », « de Julie » (audit du 26/11, Tanguy 27/11).
 
   function android() { return window.PapoteAndroid; }
+  // Temps écoulé, jamais l'heure : partie batterie vide, la tablette se remet à l'heure dès qu'internet arrive, et ce saut
+  // disait « C'est plus long que prévu » tout de suite (1/01).
+  function maintenant() { return window.performance.now(); }
   function el(tag, cls, text) {
     var e = document.createElement(tag);
     if (cls) e.className = cls;
@@ -85,11 +88,11 @@
   // pendant 1,5 s, pour ne jamais envoyer deux fois le même ordre à Android (vérifié par node galerie.js --double).
   function button(text, cls, onClick) {
     var b = el('button', 'welcome-btn ' + (cls || ''), text);
-    var dernier = 0;
+    var dernier = -1500;
     // Une touche double n'agit qu'une fois (1,5 s), sauf les flèches de la liste : on peut en passer plusieurs pages de suite.
     var repete = /(^| )page( |$)/.test(cls || '');
     b.addEventListener('click', function (e) {
-      var t = Date.now();
+      var t = maintenant();
       if (!repete && t - dernier < 1500) return;
       dernier = t;
       if (onClick) onClick.call(this, e);
@@ -117,6 +120,11 @@
   var CLE_WIFI = 'papote.wifiDonne';
   function wifiDonne() { try { return localStorage.getItem(CLE_WIFI) === '1'; } catch (e) { return false; } }
   function noterWifi(oui) { try { if (oui) localStorage.setItem(CLE_WIFI, '1'); else localStorage.removeItem(CLE_WIFI); } catch (e) { } }
+
+  // Wi-Fi choisi ici, sur cet écran. « Éteindre pour le colis » oublie tout : c'était celui de Papote (« Reprendre le
+  // colis », 1/01), et le client lisait « Je cherche votre Wi-Fi… » avant d'en avoir donné un.
+  var essaye = '';
+  function oublierWifi() { essaye = ''; noterWifi(false); }
 
   function aInternet(s) { return !!(s.internet && (s.mobile || s.wifi)); }
 
@@ -199,7 +207,7 @@
   function showSearch() {
     art = '';
     clearInterval(wifiTimer);
-    if (!chercheDepuis) chercheDepuis = Date.now();
+    if (!chercheDepuis) chercheDepuis = maintenant();
     chercheDit = '';
     dessineRecherche();
     wifiTimer = setInterval(dessineRecherche, 3000);
@@ -223,12 +231,12 @@
       }
       return;
     }
-    var long = Date.now() - chercheDepuis >= CHERCHE_MS;
+    var long = maintenant() - chercheDepuis >= CHERCHE_MS;
     // Sur box, pareil quand la tablette connaît déjà le Wi-Fi de la maison (déjà donné, ou retour de réparation).
     var box0 = surBox(attenteEnCours);
     var connu = box0 && wifiDonne();
     var attendSim = !s.sim && (s.simAbsente === false || connu || (box0 && attenteEnCours.motif === 'reparation'))
-      && Date.now() - chercheDepuis < SIM_ATTENTE_MS;
+      && maintenant() - chercheDepuis < SIM_ATTENTE_MS;
     var bloquee = !s.sim && !attendSim && !!s.simBloquee;
     var niveau = s.sim ? niveauMobile(s) : attendSim ? 'attend' : bloquee ? 'bloquee' : 'sans carte';
     var cle = (long ? 'long' : 'court') + '|' + niveau;
@@ -316,9 +324,9 @@
   function openNetworks() {
     closeNetworks();
     var veil = el('div', 'welcome-modal');
-    var ouverte = Date.now();
+    var ouverte = maintenant();
     // Pas dans la première seconde : le 2e coup d'un double toucher sur « Retour » la refermait aussitôt.
-    veil.addEventListener('click', function (e) { if (e.target === veil && Date.now() - ouverte >= 1000) closeNetworks(); }, false);
+    veil.addEventListener('click', function (e) { if (e.target === veil && maintenant() - ouverte >= 1000) closeNetworks(); }, false);
     var sheet = el('div', 'welcome-sheet');
     sheet.appendChild(el('h2', 'welcome-sheet-title', 'Choisir un réseau'));
     var corps = el('div', 'welcome-sheet-corps');
@@ -465,6 +473,7 @@
     box.appendChild(el('span', 'boot-spin welcome-spin', ''));
     var impossible = android().wifiConnect(chosen.ssid, password) === false; // Android refuse ce réseau : dit tout de suite
     connexionEnCours = true;
+    essaye = chosen.ssid;
     retenu = null;
     var tries = 0;
     var rate = false;
@@ -553,7 +562,7 @@
   // il restait des heures, tant qu'internet manquait). Pas au premier démarrage sans famille : l'accueil serait vide.
   var REPAIR_MS = 3 * 60000;
   var repairTouche = 0;
-  function noteTouche() { repairTouche = Date.now(); }
+  function noteTouche() { repairTouche = maintenant(); }
   document.addEventListener('touchstart', noteTouche, true);
   document.addEventListener('input', noteTouche, true);
 
@@ -568,7 +577,7 @@
     clearInterval(repairWatch);
     repairWatch = setInterval(function () {
       if (!repair || connexionEnCours) return;
-      if (wifiState().internet || (!premierDemarrage && Date.now() - repairTouche >= REPAIR_MS)) closeRepair();
+      if (wifiState().internet || (!premierDemarrage && maintenant() - repairTouche >= REPAIR_MS)) closeRepair();
     }, 5000);
     // Pas de code : le bouton n'apparaît que lorsqu'internet est déjà coupé, il n'y a rien à casser.
     showWifi();
@@ -611,6 +620,9 @@
     // Pas de code écrit faute d'internet : c'est le même écran que la recherche du réseau (un seul écran « sans
     // réseau » avant l'accueil, Tanguy 09/12). Internet revenu : Android est réveillé et l'attente reprend.
     var horsLigne = sansReseau(s);
+    // Box lente, connectée après « La connexion n'a pas marché » : donné quand même (1/01).
+    var st = wifiState();
+    if (essaye && st.internet && st.wifi === essaye && surBox(s)) noterWifi(true);
     attenteEnCours = horsLigne ? s : null;
     if (horsLigne) pairSince = 0; // la minute compte à partir d'internet
     if (!aInternet(wifiState())) arriveeSince = 0;
@@ -624,13 +636,13 @@
     muet = true;
     // Code écrit, la famille ne l'a pas encore pris : au bout d'une minute, on le dit.
     var attendFamille = s.step === 'pair' && !horsLigne;
-    if (attendFamille && !pairSince) pairSince = Date.now();
-    var longtemps = attendFamille && Date.now() - pairSince >= ATTENTE_MS;
+    if (attendFamille && !pairSince) pairSince = maintenant();
+    var longtemps = attendFamille && maintenant() - pairSince >= ATTENTE_MS;
     if (longtemps) { showSansFamille(); return; }
     // Aussi quand internet est là mais que le serveur de Papote ne répond pas : « une minute » durait sans fin (1/01).
     var attendArrivee = s.step === 'voyage';
-    if (attendArrivee && !arriveeSince) arriveeSince = Date.now();
-    var tarde = attendArrivee && Date.now() - arriveeSince >= ARRIVEE_MS;
+    if (attendArrivee && !arriveeSince) arriveeSince = maintenant();
+    var tarde = attendArrivee && maintenant() - arriveeSince >= ARRIVEE_MS;
     var box = ecranAttente(surBox(s), tarde);
     box.className += ' welcome-prepare';
     box.appendChild(el('span', 'boot-spin welcome-spin', ''));
@@ -641,12 +653,12 @@
     }
     if (attendArrivee && !tarde) {
       var ici = current;
-      pairTimer = setTimeout(function () { if (current === ici) showWaiting(s); }, ARRIVEE_MS - (Date.now() - arriveeSince) + 100);
+      pairTimer = setTimeout(function () { if (current === ici) showWaiting(s); }, ARRIVEE_MS - (maintenant() - arriveeSince) + 100);
     }
     if (attendFamille) {
       derniereAttente = s;
       var cle = current;
-      pairTimer = setTimeout(function () { if (current === cle) showWaiting(s); }, ATTENTE_MS - (Date.now() - pairSince) + 100);
+      pairTimer = setTimeout(function () { if (current === cle) showWaiting(s); }, ATTENTE_MS - (maintenant() - pairSince) + 100);
     }
   }
 
@@ -695,7 +707,7 @@
   // de l'atelier, ChezPapote.java).
   function showAtelier(s) {
     art = '';
-    noterWifi(false); // la prochaine arrivée repart sans Wi-Fi
+    oublierWifi(); // la prochaine arrivée repart sans Wi-Fi
     var nom = String(s.nom || '').trim();
     if (nom === 'Votre proche') nom = '';
     var titre = s.motif === 'reparation' ? 'En réparation' : nom ? 'Prête pour ' + nom : 'Prête à partir';
@@ -773,7 +785,7 @@
     var suivant = button('Commencer', 'primary bonjour-suivant', function () { terminer(); });
     root.appendChild(page);
     var fini = false;
-    var debut = Date.now();
+    var debut = maintenant();
     var attend = null;
     // Relu chaque demi-seconde : au démarrage, Android met un moment à savoir s'il y a une carte SIM, et le Wi-Fi
     // peut se connecter tout seul.
@@ -787,8 +799,8 @@
         sous.textContent = a ? 'Votre famille vous attend. Il reste à relier la tablette à votre box.'
           : 'Votre famille vous souhaite la bienvenue.';
       }
-      if (!a && Date.now() - debut >= BONJOUR_MS) { terminer(); return; }
-      bonjourTimer = setTimeout(regarde, a ? 500 : Math.min(500, BONJOUR_MS - (Date.now() - debut)));
+      if (!a && maintenant() - debut >= BONJOUR_MS) { terminer(); return; }
+      bonjourTimer = setTimeout(regarde, a ? 500 : Math.min(500, BONJOUR_MS - (maintenant() - debut)));
     }
     function terminer() {
       if (fini) return;
@@ -830,7 +842,7 @@
     var dessin = el('span', 'welcome-prise');
     dessin.innerHTML = PRISE;
     box.insertBefore(dessin, box.querySelector('.welcome-title'));
-    var debut = Date.now();
+    var debut = maintenant();
     var fini = false;
     function finir() {
       if (fini) return;
@@ -840,10 +852,10 @@
     }
     var lien = el('button', 'welcome-lien', 'Continuer sans brancher');
     // Pas avant 1 s : un doigt posé sur « Commencer » deux fois de suite ne saute pas l'étape.
-    lien.addEventListener('click', function () { if (Date.now() - debut >= 1000) finir(); }, false);
+    lien.addEventListener('click', function () { if (maintenant() - debut >= 1000) finir(); }, false);
     box.appendChild(lien);
     (function regarde() {
-      if (branchee() || Date.now() - debut >= auPlus) { finir(); return; }
+      if (branchee() || maintenant() - debut >= auPlus) { finir(); return; }
       bonjourTimer = setTimeout(regarde, 500);
     })();
   }
@@ -873,6 +885,7 @@
     wifiOuvert: function () { return repair; },
     bonjour: showBonjour,
     attendSuivant: attendSuivant,
+    oublierWifi: oublierWifi,
     hide: function () {
       if (repair) return; // le réglage du wifi en cours reste affiché
       if (!root) return;

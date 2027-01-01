@@ -82,6 +82,19 @@ final class ChezPapote {
         return arriveeLe > 0 && maintenant > arriveeLe && maintenant - arriveeLe < 10 * 60_000L ? maintenant : arriveeLe;
     }
 
+    /** Premier allumage : tours rapprochés pendant les 10 premières minutes EN LIGNE, au cas où le réveil du serveur se perd. */
+    static final long ARRIVEE_TOUR_MS = 15_000, ARRIVEE_GUET_MS = 10 * 60_000L;
+
+    /**
+     * Attente avant le prochain tour. Compté depuis internet, pas depuis l'allumage (1/01) : trouver le mot de passe de la
+     * box prend souvent plus de 10 minutes, et un réveil perdu la laissait alors 45 minutes sur l'écran d'attente.
+     *
+     * @param depuisMs  temps en ligne sur l'écran de l'arrivée, -1 : pas en ligne ou pas à l'arrivée
+     */
+    static long delaiArrivee(long delai, long depuisMs) {
+        return depuisMs >= 0 && depuisMs < ARRIVEE_GUET_MS ? Math.min(delai, ARRIVEE_TOUR_MS) : delai;
+    }
+
     /** Heure du démarrage : l'heure du serveur moins le temps écoulé depuis l'allumage. */
     static long demarreLe(long maintenant, long ecoule) {
         return maintenant > ecoule && ecoule >= 0 ? maintenant - ecoule : 0;

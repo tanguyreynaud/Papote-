@@ -169,6 +169,7 @@ final class Wifi {
     private volatile String refus = "";
     private volatile String demande = "";
     private volatile int demandeId = -1; // réseau essayé, tant qu'il n'a jamais marché
+    private volatile boolean demandeOuverte; // sans mot de passe : n'a marché que s'il a donné internet
     private android.content.BroadcastReceiver ecouteRefus;
 
     private void ecouterRefus() {
@@ -189,8 +190,10 @@ final class Wifi {
     boolean connect(String ssid, String password) {
         // Réseau d'avant refusé (mot de passe faux, souvent celui du voisin) : oublié. Gardé, et plus fort que la box,
         // relancerConnexion le choisissait à chaque coupure et la tablette ne revenait jamais sur la box (1/01).
-        int aOublier = !refus.isEmpty() && refus.equals(demande) && !demande.equals(ssid) ? demandeId : -1;
+        // Pareil pour un Wi-Fi sans mot de passe qui n'a jamais donné internet (page à accepter) : la tablette y restait.
+        int aOublier = !demande.equals(ssid) && (demandeOuverte || (!refus.isEmpty() && refus.equals(demande))) ? demandeId : -1;
         demandeId = -1;
+        demandeOuverte = password == null || password.isEmpty();
         refus = "";
         demande = ssid;
         // Un réseau essayé avant, au signal plus fort, ne reprend pas la main pendant cette connexion (31/12).
@@ -339,7 +342,8 @@ final class Wifi {
             if ("<unknown ssid>".equals(ssid)) ssid = "";
             j.put("wifi", ssid).put("refus", refus);
             // Déjà reliée à ce réseau : son mot de passe est bon, un refus passager plus tard ne le fait pas oublier (connect).
-            if (!ssid.isEmpty() && ssid.equals(demande) && info.getSupplicantState() == android.net.wifi.SupplicantState.COMPLETED) demandeId = -1;
+            if (demandeId >= 0 && !ssid.isEmpty() && ssid.equals(demande) && info.getSupplicantState() == android.net.wifi.SupplicantState.COMPLETED
+                    && (!demandeOuverte || wifiValide())) demandeId = -1;
             // Qualité du Wi-Fi (0 à 3), dite une fois connectée (29/12).
             if (!ssid.isEmpty()) j.put("niveau", WifiManager.calculateSignalLevel(info.getRssi(), 4));
             boolean internet = false;
