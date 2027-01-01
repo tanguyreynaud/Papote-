@@ -1925,10 +1925,15 @@ async function rembourser(abonnementId, retenue = 0) {
   let total = 0;
   let aRetenir = retenue;
   let conteste = null;
+  const lues = [];
   for (const f of await facturesPayees(abonnementId)) {
     const pi = await stripe().paymentIntents.retrieve(typeof f.payment_intent === 'string' ? f.payment_intent : f.payment_intent.id,
       { expand: ['latest_charge'] });
-    const charge = pi.latest_charge && typeof pi.latest_charge === 'object' ? pi.latest_charge : null;
+    lues.push({ f, pi, charge: pi.latest_charge && typeof pi.latest_charge === 'object' ? pi.latest_charge : null });
+  }
+  // Paiement contesté en dernier : ce qui est retenu l'est d'abord sur l'argent que Papote a encore.
+  lues.sort((x, y) => Boolean(x.charge && x.charge.disputed) - Boolean(y.charge && y.charge.disputed));
+  for (const { f, pi, charge } of lues) {
     const paye = charge ? charge.amount : f.amount_paid;
     const deja = (charge && charge.amount_refunded) || 0;
     const garde = Math.min(aRetenir, paye - deja); // un mois déjà rendu ne peut plus rien garder
@@ -2029,14 +2034,21 @@ async function annulerSurDemande({ id, ref, fid, deces = false }) {
     if (!regles.retractationPossible(c, maintenant)) {
       throw new HttpsError('failed-precondition', 'Le délai de 30 jours pour annuler la commande est dépassé.');
     }
+    // Papote l'annule au même instant dans l'admin (gestionAnnulerCommande) : c'est lui qui rembourse, un seul e-mail part.
+    if (c.annulationEnCours && maintenant - c.annulationEnCours < 5 * 60 * 1000) throw new HttpsError('already-exists', 'L\'annulation est déjà en cours, un instant.');
     // Paiement SEPA pas encore confirmé : la tablette n'est pas partie non plus, rien à rendre.
     const envoyee = regles.materielParti(c);
+    const retour = c.restitution || {};
     const retractation = { le: Timestamp.fromMillis(maintenant), montant: dejaPaye, enCours: maintenant };
     tx.update(ref, envoyee ? {
       ...parti,
       retractation,
       remboursement: { statut: 'au-retour', montant: dejaPaye },
-      ...champsDebutRestitution(c, { statut: 'attendue', motif: 'retractation', avant: versTimestamp(regles.limiteRestitution(maintenant, { deces })) }),
+      // Arrêtée avant par Papote : tablette déjà reçue, rien à redemander ; retour commencé, son QR code reste le bon.
+      ...(retour.recueLe || retour.statut === 'rendue' ? {} : retour.statut === 'attendue' ? {
+        'restitution.motif': 'retractation', 'restitution.anticipe': FieldValue.delete(),
+        'restitution.avant': versTimestamp(Math.max(regles.enMillis(retour.avant) || 0, regles.limiteRestitution(maintenant, { deces }))),
+      } : champsDebutRestitution(c, { statut: 'attendue', motif: 'retractation', avant: versTimestamp(regles.limiteRestitution(maintenant, { deces })) })),
     } : {
       retractation,
       expedition: 'annulee',
@@ -2066,6 +2078,12 @@ async function annulerSurDemande({ id, ref, fid, deces = false }) {
   if (partie) {
     await ref.update({ 'retractation.enCours': FieldValue.delete() });
     if (depose) await gestion.tabletteDeposee(id, maintenant).catch((e) => logger.error(`Commande ${id} : tablette partie, stock pas à jour`, e.message));
+    // Tablette déjà revenue : rendu tout de suite (sinon repris dans l'heure, reprendreCeQuiEstEnPlan).
+    const apres = await ref.get();
+    if (apres.get('restitution.statut') === 'rendue') {
+      await finirRetour(apres).catch((e) => logger.error(`Commande ${id} : remboursement repris plus tard`, e.message));
+      if ((await ref.get()).get('remboursement.statut') === 'fait') return { ok: true, remboursement: 'fait', montant };
+    }
     return { ok: true, remboursement: 'au-retour', montant };
   }
 
@@ -2656,6 +2674,8 @@ async function paiementApresAnnulation(ref, snap, avant = 0) {
     await ref.update({ remboursement: { statut: 'fait', montant: rembourse, le: FieldValue.serverTimestamp() } });
     detail = `${mail.euros(rembourse - avant)} remboursés automatiquement`;
   } catch (e) {
+    // Panne de Stripe, pas un refus : il renvoie son message plus tard, et le remboursement se refait tout seul.
+    if (gestion.stripeSansReponse(e)) throw e;
     logger.error(`Commande ${ref.id} : remboursement après annulation refusé`, e.message);
     await ref.update({ 'remboursement.statut': 'echec', 'remboursement.erreur': e.message });
     detail = 'le remboursement automatique a échoué : à faire à la main dans Stripe';

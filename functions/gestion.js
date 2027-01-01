@@ -4862,9 +4862,10 @@ exports.annulerEtiquetteAller = annulerEtiquetteAller;
 // Abonnement Stripe arrêté (s'il tourne encore) et chaque facture payée remboursée de ce qui reste à rendre.
 // Rejouable : une facture déjà remboursée (ici ou à la main dans Stripe) est sautée.
 async function arreterEtRembourser(id, motif = 'admin') {
-  const abo = await stripe().subscriptions.retrieve(id).catch(() => null);
+  // Stripe muet : rien n'est fait, l'admin réessaie. Continuer laisserait l'abonnement courir sur une commande annulée.
+  const abo = await stripe().subscriptions.retrieve(id);
   // Un abonnement fini (annulé, ou jamais payé : incomplete_expired) ne s'annule plus.
-  if (abo && !['canceled', 'incomplete_expired'].includes(abo.status)) {
+  if (!['canceled', 'incomplete_expired'].includes(abo.status)) {
     // Marque posée chez Stripe avant l'arrêt : le message « abonnement supprimé » la porte, et le dernier mois
     // n'est pas prélevé (index.js, prelevementDernierMois), même s'il arrive avant l'écriture « annulée » ici.
     await stripe().subscriptions.update(id, { metadata: { ...(abo.metadata || {}), annulation: motif } });
