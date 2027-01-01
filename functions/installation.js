@@ -125,6 +125,7 @@ function brancher(deps) {
     if (!require('./droits-admin').peut(request.auth && request.auth.token, 'reserverTablette')) {
       throw new HttpsError('permission-denied', 'La tablette retrouve sa famille toute seule : il n\'y a rien à scanner.');
     }
+    await require('./droits-admin').exigerFiche(request, 'reserverTablette', db, HttpsError);
     const code = normaliserCode(request.data && request.data.code);
     const prenom = texteCourt(request.data && request.data.prenom);
     if (!code) throw new HttpsError('invalid-argument', 'Le code de la tablette a 8 caractères.');
@@ -214,6 +215,7 @@ function brancher(deps) {
     // ne crée plus de famille pour un compte client, même avec une réservation d'avant A29 restée ouverte ; et jamais
     // une deuxième famille pour une tablette dont la commande a déjà la sienne (famille préparée au paiement).
     const admin = require('./droits-admin').peut(request.auth && request.auth.token, 'nommerFamille');
+    if (admin) await require('./droits-admin').exigerFiche(request, 'nommerFamille', db, HttpsError);
     if (!avant.fid && !admin) {
       throw new HttpsError('permission-denied', 'La tablette retrouve sa famille toute seule : il n\'y a rien à installer.');
     }

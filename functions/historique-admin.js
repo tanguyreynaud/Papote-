@@ -153,8 +153,10 @@ function avecHistorique(fonction, handler, logger = console) {
   return async (request) => {
     const d = (request && request.data) || {};
     const admin = !!(request && request.auth && request.auth.token && request.auth.token.admin === true);
-    if (!admin || LECTURES.has(d.action) || (LECTURE_PROPRE[fonction] && LECTURE_PROPRE[fonction](d))) return handler(request);
+    if (!admin) return handler(request);
+    // Même pour lire : le badge d'une personne retirée vit encore une heure.
     await require('./droits-admin').exigerFiche(request, droitDe(fonction), db(), require('firebase-functions/v2/https').HttpsError);
+    if (LECTURES.has(d.action) || (LECTURE_PROPRE[fonction] && LECTURE_PROPRE[fonction](d))) return handler(request);
     let avant = [];
     const lu = {};
     try {

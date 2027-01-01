@@ -254,9 +254,17 @@ function brancherActiver({ db, auth, HttpsError, maintenant = () => Date.now(), 
     const badges = badgesDe(snap.data());
     if (!badges) return { ok: false }; // fiche sans espace valable : aucun droit
     const { uid } = request.auth;
+    const compte = await auth().getUser(uid);
+    const { billet, billetFid, ...marques } = compte.customClaims || {};
+    // Compte ouvert en payant avec cette adresse (connexion.js) : seul le compte Google de la même adresse prouve la boîte,
+    // et ce qu'un autre a pu poser dessus (mot de passe, son compte Google) est retiré.
+    if (billet === true) {
+      const { googleDeLAdresse, menageDesEntrees } = require('./connexion');
+      if (!googleDeLAdresse(compte)) return { ok: false };
+      await auth().updateUser(uid, menageDesEntrees(compte));
+    }
     await auth().revokeRefreshTokens(uid);
     await oublierTelephones(db(), uid);
-    const { billet, billetFid, ...marques } = (await auth().getUser(uid)).customClaims || {}; // boîte prouvée par Google
     await auth().setCustomUserClaims(uid, { ...marques, ...badges });
     await ref.set({ uid, activeLe: maintenant() }, { merge: true });
     await attendre(ATTENTE_FERMETURE_MS);

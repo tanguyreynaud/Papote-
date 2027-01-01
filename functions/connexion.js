@@ -37,6 +37,7 @@ const DOMAINES = ['app.mapapote.fr', 'papote-famille.web.app'];
 
 const MESSAGE_LIMITE = 'Trop de demandes de lien en peu de temps. Attendez une heure, puis réessayez. Pensez à regarder dans les courriers indésirables : le lien y est peut-être déjà.';
 
+const minuscules = (t) => String(t || '').trim().toLowerCase();
 // Même règle que les autres fonctions (index.js, emailValide) : adresse en minuscules, sinon null.
 function adresseValide(e) {
   if (typeof e !== 'string') return null;
@@ -84,6 +85,21 @@ function retourAvecAdresse(retour, email) {
   const u = new URL(retour);
   u.searchParams.set('adresse', email);
   return u.href;
+}
+
+// Un lien de connexion envoyé par Papote : l'empreinte de son code est gardée, pour reconnaître qui l'a vraiment reçu
+// (boiteProuvee, plus bas). L'e-mail part quand même si elle ne peut pas être notée.
+const GARDE_LIEN_MS = 3 * 24 * HEURE_MS;
+const refLien = (db, code) => db.doc(`limites/lien-${hacher(`lien:${code}`)}`);
+async function lienEnvoye({ db, auth, logger = console }, email, url) {
+  const lien = await auth.generateSignInWithEmailLink(email, reglagesLien(url));
+  try {
+    const code = new URL(lien).searchParams.get('oobCode');
+    await refLien(db, code).set({ email: hacher(`lien:${minuscules(email)}`), expireLe: Timestamp.fromMillis(Date.now() + GARDE_LIEN_MS) });
+  } catch (e) {
+    logger.warn('Lien de connexion : empreinte non gardée', e.message);
+  }
+  return lienSurNotreDomaine(lien);
 }
 
 const hacher = (texte) => crypto.createHash('sha256').update(String(texte)).digest('hex').slice(0, 32);
@@ -179,7 +195,7 @@ function creer({ db, auth, envoyerMail, mail, logger, reserveEntamee = async () 
     }
     let lien;
     try {
-      lien = lienSurNotreDomaine(await auth.generateSignInWithEmailLink(email, reglagesLien(retourAvecAdresse(retour, email))));
+      lien = await lienEnvoye({ db, auth, logger }, email, retourAvecAdresse(retour, email));
     } catch (e) {
       logger.error('Lien de connexion : fabrication impossible', e);
       throw new HttpsError('unavailable', 'Le lien n\'a pas pu être préparé. Réessayez dans un instant.');
@@ -383,30 +399,60 @@ function creerParBillet({ db, auth, logger }) {
   };
 }
 
-// La boîte e-mail de ce compte vient d'être prouvée : la marque « billet » tombe (les autres marques restent) et les
-// connexions d'avant sont fermées, avec les téléphones Android enregistrés sous elles (sessions.js). → true si le compte
-// portait la marque.
+// Ce qu'un autre a pu poser sur ce compte avant la vraie personne : un mot de passe, un compte Google à une autre adresse,
+// un téléphone. Le mot de passe est remplacé par un autre que personne ne connaît, le reste est détaché.
+function menageDesEntrees(compte) {
+  const email = minuscules(compte.email);
+  const aRetirer = (compte.providerData || [])
+    .filter((p) => p.providerId !== 'password' && !(p.providerId === 'google.com' && minuscules(p.email) === email))
+    .map((p) => p.providerId);
+  return { password: crypto.randomBytes(32).toString('base64url'), ...(aRetirer.length ? { providersToUnlink: aRetirer } : {}) };
+}
+
+// Le compte Google de ce compte a-t-il la même adresse que lui ? (Un compte Google d'une autre adresse peut y être relié.)
+const googleDeLAdresse = (compte) => !!(compte && compte.email) && (compte.providerData || [])
+  .some((p) => p.providerId === 'google.com' && minuscules(p.email) === minuscules(compte.email));
+
+// La boîte e-mail de ce compte vient d'être prouvée : la marque « billet » tombe (les autres marques restent), les autres
+// façons d'entrer sont retirées et les connexions d'avant sont fermées, avec les téléphones Android enregistrés sous elles
+// (sessions.js). La marque en dernier : coupé au milieu, le geste se refait en entier. → true si le compte la portait.
 async function boiteProuveePour(auth, compte, db = null) {
   const marques = (compte && compte.customClaims) || {};
   if (marques.billet !== true) return false;
   const reste = { ...marques };
   delete reste.billet;
   delete reste.billetFid;
-  await auth.setCustomUserClaims(compte.uid, Object.keys(reste).length ? reste : null);
+  await auth.updateUser(compte.uid, menageDesEntrees(compte));
   await auth.revokeRefreshTokens(compte.uid);
   if (db) await sessions.oublierTelephones(db, compte.uid);
+  await auth.setCustomUserClaims(compte.uid, Object.keys(reste).length ? reste : null);
   return true;
 }
 
-// boiteProuvee  onCall {} -> { jeton } ou { ok: false }. L'appli l'appelle quand un compte marqué « billet » vient
-// d'entrer par un lien d'e-mail ou par Google (preuve de la boîte). Elle reçoit une connexion neuve, les autres tombent.
+// boiteProuvee  onCall { code } -> { jeton } ou { ok: false }. L'appli l'appelle quand un compte marqué « billet » vient
+// d'entrer par un lien d'e-mail ou par Google. Elle reçoit une connexion neuve, les autres tombent. La preuve :
+//   - Google : le compte Google relié a la même adresse que ce compte ;
+//   - lien : le code (oobCode) d'un lien que Papote a envoyé à cette adresse. Firebase dit « password » pour un lien comme
+//     pour un mot de passe, et celui qui est entré par le billet peut en poser un : ce mot seul ne prouve rien.
+// Lien envoyé par Firebase (repli) ou ancienne appli : la marque reste, le compte n'ouvre que la famille de sa commande.
 function creerBoiteProuvee({ db, auth, logger }) {
   return async (request) => {
     const t = request.auth && request.auth.token;
     const par = t && t.firebase && t.firebase.sign_in_provider;
-    if (!t || !t.email || !t.email_verified || !par || par === 'custom' || par === 'anonymous') return { ok: false };
+    if (!t || !t.email || !t.email_verified || !['password', 'google.com'].includes(par)) return { ok: false };
     try {
-      if (!(await boiteProuveePour(auth, await auth.getUser(request.auth.uid), db))) return { ok: false };
+      const compte = await auth.getUser(request.auth.uid);
+      if (((compte && compte.customClaims) || {}).billet !== true) return { ok: false };
+      let ref = null;
+      if (par === 'password') {
+        const { code } = request.data || {};
+        if (typeof code !== 'string' || !code || code.length > 300) return { ok: false };
+        ref = refLien(db, code);
+        const lien = await ref.get();
+        if (!lien.exists || lien.get('email') !== hacher(`lien:${minuscules(compte.email)}`) || lien.get('expireLe').toMillis() <= Date.now()) return { ok: false };
+      } else if (!googleDeLAdresse(compte)) return { ok: false };
+      await boiteProuveePour(auth, compte, db);
+      if (ref) await ref.delete().catch((e) => logger.warn('Lien de connexion : empreinte non effacée', e.message));
       await attendre(ATTENTE_REVOCATION_MS);
       return { jeton: await auth.createCustomToken(request.auth.uid) };
     } catch (e) {
@@ -417,7 +463,7 @@ function creerBoiteProuvee({ db, auth, logger }) {
 }
 
 module.exports = {
-  billetPermis, donnerBillet, creerParBillet, creerBoiteProuvee, boiteProuveePour, empreinteBillet, BILLET_MS, BILLET_APRES_PAIEMENT_MS,
+  billetPermis, donnerBillet, creerParBillet, creerBoiteProuvee, boiteProuveePour, googleDeLAdresse, menageDesEntrees, lienEnvoye, empreinteBillet, BILLET_MS, BILLET_APRES_PAIEMENT_MS,
   creerParCode, nouveauCode, empreinte, CODE_MS, ESSAIS_CODE, VERIFS_PAR_IP, MESSAGE_CODE_FINI, MESSAGE_CODE_FAUX,
   creer, sousPlafondDuJour, adresseValide, enEmulateur, retourPermis, reglagesLien, lienSurNotreDomaine, retourAvecAdresse, compterEnvoi, envoiPermis, adresseAppelant, LIMITES_CONNEXION, MESSAGE_LIMITE, DOMAINES,
 };
