@@ -77,6 +77,8 @@ const materielARendre = (r, motif) => r.statut === 'facturee' && r.paiement ? { 
 function refusReprise(c, { dansLaFamille = false, perdu = false } = {}) {
   if (c.expedition === 'annulee') return 'Cette commande est annulée.';
   if (c.expedition !== 'envoyee') return "Le colis n'est pas noté déposé : rien à reprendre.";
+  // Sinon la commande repart à zéro et sa tablette reste « en retour » pour toujours (4e semaine jouée, 01/01).
+  if ((c.remplacement || {}).statut === 'attente-retour') return 'Une panne est notée pour cette tablette : touchez d\'abord « La tablette remarche ».';
   if (perdu && c.remise === 'main-propre') return 'La tablette a été remise en main propre : il n\'y a pas de colis perdu.';
   // Entrée chez Papote (23/12) et colis jamais noté retiré par le transporteur : allumée ici après « Colis déposé ».
   const allumeeIci = c.tabletteEntreeLe && ['tablette allumée', 'remise en main propre'].includes((c.preparation || {}).recuPar);
@@ -92,7 +94,9 @@ function refusReprise(c, { dansLaFamille = false, perdu = false } = {}) {
 
 // « Colis envoyé » avec un n° de suivi : commande à envoyer, ou déjà envoyée (numéro corrigé).
 // Remise en main propre : seulement une commande à envoyer.
-function refusEnvoi(c, { mainPropre = false } = {}) {
+const ANNULATION_MS = 5 * 60e3; // gestionAnnulerCommande : réservée ce temps-là pendant qu'elle est chez Stripe
+function refusEnvoi(c, { mainPropre = false, maintenant = Date.now() } = {}) {
+  if (c.annulationEnCours && maintenant - c.annulationEnCours < ANNULATION_MS) return 'Cette commande est en train d\'être annulée : ne déposez pas le colis, rechargez la page.';
   if (c.expedition === 'a-preparer') return '';
   if (c.expedition === 'envoyee') return mainPropre ? 'Cette commande est déjà envoyée.' : '';
   if (c.expedition === 'paiement-en-attente') return 'Paiement en attente (SEPA) : la commande ne part pas encore.';

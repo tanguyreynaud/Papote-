@@ -958,6 +958,8 @@ function champsDebutRestitution(c, restitution) {
 // Fin d'un abonnement avec tablette incluse : la tablette est attendue sous 30 jours (60 après un décès).
 async function attendreRestitution(abo) {
   if (abo.status !== 'canceled' || abo.metadata.tablette !== 'incluse') return;
+  // « Colis revenu » : la tablette est déjà chez Papote. Ce message arrive souvent avant que la commande soit notée annulée.
+  if (abo.metadata.annulation === 'colis-revenu') return;
   const ref = db.doc(`commandes/${abo.id}`);
   await db.runTransaction(async (tx) => {
     const snap = await tx.get(ref);
@@ -4133,6 +4135,19 @@ async function restitutions() {
       }
       continue;
     }
+    // Tablette notée « Revenue » sur sa propre page (perdue puis retrouvée), « Matériel reçu » jamais touché : elle est chez
+    // Papote, 200 € partaient quand même (5e semaine jouée, 01/01).
+    const fiches = await db.collection('stock').where('commande', '==', snap.id).get();
+    const ici = fiches.docs.find((t) => ['revenue', 'a-reparer'].includes(t.get('etat')));
+    if (ici) {
+      if (!r.sansFraisLe) {
+        await snap.ref.update({ 'restitution.sansFraisLe': FieldValue.serverTimestamp() });
+        await prevenirPapote(`Rien prélevé, la tablette est chez vous : ${snap.get('nom') || snap.get('email') || snap.id}`, snap,
+          ['Sur la commande, toucher « Matériel reçu » et cocher ce qui est dans le colis.', `La tablette ${ici.get('ref') || ''} est notée revenue dans le stock, mais le retour n'est pas noté sur la commande.`.replace('  ', ' ')])
+          .catch((e) => logger.warn(`Commande ${snap.id} : Papote non prévenu`, e.message));
+      }
+      continue;
+    }
     // Colis de retour déjà déposé au point relais (QR scanné) : la tablette est en route, rien n'est prélevé ;
     // « Matériel reçu » clôt le retour à son arrivée. Suivi illisible : on réessaie la nuit suivante.
     const colis = colisDeRetour(snap.data());
@@ -4706,21 +4721,28 @@ exports.tabletteEnvoyee = onCall(avecHistorique('tabletteEnvoyee', async (reques
   // s'échangent pas (la tablette entre seule dans la famille de SA commande).
   const refusTablette = statuts.refusAutreTablette((request.data || {}).tablette, fiches.docs.map((d) => d.data()));
   if (refusTablette) throw new HttpsError('failed-precondition', refusTablette);
+  // Relu au moment d'écrire : une commande annulée (ou en train de l'être) entre-temps ne part plus (01/01).
+  const noter = (champs) => db.runTransaction(async (tx) => {
+    const c = (await tx.get(ref)).data() || {};
+    const refus = statuts.refusEnvoi(c, { mainPropre: mainPropre === true });
+    if (refus) throw new HttpsError('failed-precondition', refus);
+    tx.update(ref, champs(c));
+  });
   if (mainPropre === true) {
     const maintenant = Date.now();
-    await ref.update({
+    await noter(() => ({
       expedition: 'envoyee', remise: 'main-propre', suivi: FieldValue.delete(),
       envoyeeLe: Timestamp.fromMillis(maintenant), rappels: snap.get('rappels') || 0,
       'preparation.recuLe': maintenant, 'preparation.recuPar': 'remise en main propre',
-    });
+    }));
     return { ok: true, lien: null };
   }
-  await ref.update({
+  await noter((c) => ({
     expedition: 'envoyee',
     suivi,
-    envoyeeLe: snap.get('envoyeeLe') || FieldValue.serverTimestamp(),
-    rappels: snap.get('rappels') || 0,
-  });
+    envoyeeLe: c.envoyeeLe || FieldValue.serverTimestamp(),
+    rappels: c.rappels || 0,
+  }));
   return { ok: true, lien: livraison.lienSuivi(suivi, snap.get('livraison.cp')) };
 }));
 
@@ -4738,6 +4760,9 @@ exports.commandeModifiee = onDocumentUpdated(
     await mailEnvoi(event, avant, apres);
     await tabletteRepartie(event, avant.remplacement || {}, apres);
     await tabletteAuDepart(event, avant, apres);
+    if (apres.expedition === 'annulee' && avant.expedition === 'a-preparer') {
+      await gestion.etiquetteDAnnulee(event.params.id).catch((e) => logger.error(`Commande ${event.params.id} : étiquette d'envoi pas annulée`, e.message));
+    }
     if (reglesFamille.commandeRelie(avant, apres)) await relierTablette(event.params.id, null, event);
     await adresseCorrigee(event, avant, apres);
     await debutApresReception(event, avant, apres);

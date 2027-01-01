@@ -1537,6 +1537,24 @@ async function articlesRemplacement(d, qui, kit, neuve, commande) {
   await kit.ref.update({ articlesPartis: [], ...(Object.keys(poses).length ? { poses } : {}) });
 }
 
+// Remplacement noté, puis serveur arrêté avant la fin (réponse perdue, bouton retouché) : ce qui manque est fait. Sans cela,
+// « déjà fait » laissait l'ancienne dans la famille ou « en route », et sa carte SIM active (5e semaine jouée, 01/01).
+// Rien à finir : rien ne bouge.
+async function finirRemplacement(d, qui, ancienneId, neuve, commande) {
+  const ancienne = ancienneId && ancienneId !== neuve.id ? await db().doc(`stock/${ancienneId}`).get() : null;
+  // Repartie ailleurs depuis : plus rien à voir avec ce remplacement.
+  if (!ancienne || !ancienne.exists || ancienne.get('commande')) return;
+  if (d.raison === 'transport' && ancienne.get('etat') === 'envoyee') await perdreEnRoute(ancienne, { commande, qui });
+  if ((ancienne.get('articlesPartis') || []).length) await articlesRemplacement(d, qui, ancienne, neuve, commande);
+  if (['perdue', 'envoyee'].includes(ancienne.get('etat'))) await perdreSim(ancienne.id, qui);
+  if (d.raison !== 'panne' || ancienne.get('etat') !== 'revenue') return;
+  if (ancienne.get('fid')) {
+    await retirerDeLaFamille(ancienne.data(), ancienne.ref);
+    await ancienne.ref.update({ fid: null, tabletUid: null, callsUid: null, jumeleeLe: FieldValue.delete() });
+  }
+  if (ancienne.get('simId') && !neuve.get('simId')) await enregistrerSim(ancienne.get('simId'), { tablette: neuve.id }, qui);
+}
+
 async function remplacerPanne(d, qui, kit, commande, motif) {
   const ref = db().doc(`commandes/${commande}`);
   const trace = (etat, extra = {}) => ({ le: Date.now(), etat, par: qui, commande, motif, remplacement: true, raison: 'panne', ...extra });
@@ -1559,7 +1577,10 @@ async function remplacerPanne(d, qui, kit, commande, motif) {
   const neuve = await db().doc(`stock/${d.nouveau || '-'}`).get();
   // Rejoué (double clic) : la nouvelle est déjà partie pour cette commande, et l'ancienne n'y est plus.
   const fait = await ref.get().then((c) => c.get('remplacement') || {});
-  if (fait.statut === 'fait' && fait.nouvelle === kit.id && kit.id === d.nouveau) return { ok: true, montant: 0, retour: false, deja: true };
+  if (fait.statut === 'fait' && fait.nouvelle === kit.id && kit.id === d.nouveau) {
+    await finirRemplacement(d, qui, fait.kit, kit, commande);
+    return { ok: true, montant: 0, retour: false, deja: true };
+  }
   if (!neuve.exists || neuve.get('commande') || !['en-stock', 'preparee'].includes(neuve.get('etat'))) {
     throw new HttpsError('failed-precondition', 'Choisissez une tablette disponible du stock.');
   }
@@ -1619,12 +1640,13 @@ async function perdreEnRoute(t, { commande, qui }) {
     if (!r.ok || erreurs.length) logger.error(`Commande ${commande} : colis perdu, tablette ${t.id} pas entièrement fermée`, r.erreur || erreurs.join(' ; '));
   }
   if (t.get('fid')) await retirerDeLaFamille(t.data(), t.ref);
+  // « Perdue » en dernier : arrêté avant, un nouvel appui la retrouve encore sur la commande et finit le reste.
+  await perdreSim(t.id, qui);
   await t.ref.update({
     ...(t.get('fid') ? { fid: null, tabletUid: null, callsUid: null, jumeleeLe: FieldValue.delete() } : {}),
     etat: 'perdue', commande: null, majLe: FieldValue.serverTimestamp(),
     historique: FieldValue.arrayUnion({ le: maintenant, etat: 'perdue', par: qui, commande, motif: 'colis perdu par le transporteur' }),
   });
-  await perdreSim(t.id, qui);
 }
 
 // Colis de la tablette réparée ou de remplacement perdu par le transporteur (3e semaine jouée, 31/12) : « Colis perdu »
@@ -1635,7 +1657,10 @@ async function remplacerColisPerdu(d, qui, kit, commande) {
   const neuve = await db().doc(`stock/${d.nouveau || '-'}`).get();
   const fait = (await ref.get()).get('remplacement') || {};
   // Rejoué (double clic) : l'autre est déjà notée pour cette commande.
-  if (kit.id === d.nouveau && fait.nouvelle === kit.id && (fait.colisPerdus || []).length) return { ok: true, montant: 0, retour: false, deja: true };
+  if (kit.id === d.nouveau && fait.nouvelle === kit.id && (fait.colisPerdus || []).length) {
+    await finirRemplacement(d, qui, fait.colisPerdus.at(-1).kit, kit, commande);
+    return { ok: true, montant: 0, retour: false, deja: true };
+  }
   if (!neuve.exists || neuve.get('fid')) throw new HttpsError('failed-precondition', 'Choisissez une tablette disponible du stock.');
   const refusSim = await refusSimAvantDepart(commande, neuve.data());
   if (refusSim) throw erreurSim(refusSim, neuve.data(), neuve.id);
@@ -1781,6 +1806,18 @@ async function remplacer(d, qui) {
   if (d.element === 'tablette' && d.raison === 'panne') return remplacerPanne(d, qui, kit, commande, motif);
   if (d.element === 'tablette' && d.raison === 'transport') return remplacerColisPerdu(d, qui, kit, commande);
   if (d.element === 'tablette') {
+    // Casse, perte ou vol déjà prélevé, la remplaçante encore chez Papote : réponse perdue (réseau coupé) puis bouton
+    // retouché. Avec une autre tablette choisie, le client payait une 2e fois (4e semaine jouée, 01/01).
+    const c = (await db().doc(`commandes/${commande}`).get()).data() || {};
+    const r = c.remplacement || {};
+    if (r.nouvelle === kit.id && statuts.remplacementAPartir(c, kit.data())) {
+      if (d.nouveau === kit.id && r.raison === d.raison) {
+        await finirRemplacement(d, qui, r.kit, kit, commande);
+        return { ok: true, montant: r.montant || 0, retour: !regles.sansRetour(d.raison), deja: true };
+      }
+      throw new HttpsError('failed-precondition', `La tablette de remplacement${kit.get('ref') ? ` ${kit.get('ref')}` : ''} est déjà notée et n'est pas encore partie : rien de plus n'est prélevé. `
+        + 'Rechargez la page. Si elle est partie, touchez d\'abord « Colis déposé ».');
+    }
     const neuve = await db().doc(`stock/${d.nouveau || '-'}`).get();
     if (!neuve.exists || neuve.get('commande') || !['en-stock', 'preparee'].includes(neuve.get('etat'))) {
       throw new HttpsError('failed-precondition', 'Choisissez une tablette disponible du stock.');
@@ -1801,25 +1838,36 @@ async function remplacer(d, qui) {
         : 'celle de la tablette cassée est encore dedans, chez le client'}).`, neuve.data(), neuve.id);
     }
     if (montant > 0) await preleverRemplacement({ commande, kit: kit.id, raison, montant, cmd, qui });
-    await kit.ref.update(perdue ? {
-      etat: 'perdue', commande: null, majLe: FieldValue.serverTimestamp(),
-      historique: FieldValue.arrayUnion(trace('perdue', { remplacement: true, raison })),
-    } : {
-      etat: 'en-retour', commande: null, remplaceePour: commande, majLe: FieldValue.serverTimestamp(),
-      historique: FieldValue.arrayUnion(trace('en-retour', { remplacement: true, raison })),
-    });
-    await neuve.ref.update({
-      etat: 'envoyee', enVente: false, commande, accessoires: kit.get('accessoires') || [], majLe: FieldValue.serverTimestamp(),
-      historique: FieldValue.arrayUnion(trace('envoyee', { remplacement: true, raison })),
+    // Deux fenêtres au même moment : une seule remplace. L'autre ne bouge plus rien, sinon deux tablettes étaient notées
+    // pour ce client et ses accessoires comptés perdus deux fois.
+    await db().runTransaction(async (tx) => {
+      const [k, n] = await tx.getAll(kit.ref, neuve.ref);
+      if (k.get('commande') !== commande) throw new HttpsError('already-exists', 'Ce remplacement vient d\'être noté ailleurs : rechargez la page.');
+      if (n.get('commande') || !['en-stock', 'preparee'].includes(n.get('etat'))) {
+        throw new HttpsError('failed-precondition', `Cette tablette vient d'être prise pour une autre commande : choisissez-en une autre.${montant > 0 ? ' Le client ne sera pas prélevé deux fois.' : ''}`);
+      }
+      tx.update(kit.ref, perdue ? {
+        etat: 'perdue', commande: null, majLe: FieldValue.serverTimestamp(),
+        historique: FieldValue.arrayUnion(trace('perdue', { remplacement: true, raison })),
+      } : {
+        etat: 'en-retour', commande: null, remplaceePour: commande, majLe: FieldValue.serverTimestamp(),
+        historique: FieldValue.arrayUnion(trace('en-retour', { remplacement: true, raison })),
+      });
+      tx.update(neuve.ref, {
+        etat: 'envoyee', enVente: false, commande, accessoires: kit.get('accessoires') || [], majLe: FieldValue.serverTimestamp(),
+        historique: FieldValue.arrayUnion(trace('envoyee', { remplacement: true, raison })),
+      });
+      // La nouvelle tablette est notée sur la commande : son étiquette d'envoi est à part (etiquetteRemplacement). Dans la
+      // même écriture que les tablettes : notée après, un bouton retouché entre les deux (ou un serveur arrêté là) ne voyait
+      // pas le remplacement déjà payé, et le client était prélevé une 2e fois (5e semaine jouée, 01/01).
+      tx.set(db().doc(`commandes/${commande}`), { remplacement: { kit: kit.id, nouvelle: neuve.id, raison, envoiLe: Date.now(),
+        // Gratuit (commande offerte) : pas de prélèvement noté juste avant. Les dates d'un remplacement d'avant ne comptent plus.
+        ...(montant > 0 ? {} : { statut: 'fait', montant: 0, le: Date.now(), par: qui }),
+        renvoyeeLe: FieldValue.delete(), arriveeLe: FieldValue.delete(), mailDepart: FieldValue.delete() } }, { merge: true });
     });
     await articlesRemplacement(d, qui, kit, neuve, commande);
     // Cassée : sa carte SIM reste notée dessus, elle revient avec elle.
     if (perdue) await perdreSim(kit.id, qui);
-    // La nouvelle tablette est notée sur la commande : son étiquette d'envoi est à part (etiquetteRemplacement).
-    await db().doc(`commandes/${commande}`).set({ remplacement: { kit: kit.id, nouvelle: neuve.id, raison, envoiLe: Date.now(),
-      // Gratuit (commande offerte) : pas de prélèvement noté juste avant. Les dates d'un remplacement d'avant ne comptent plus.
-      ...(montant > 0 ? {} : { statut: 'fait', montant: 0, le: Date.now(), par: qui }),
-      renvoyeeLe: FieldValue.delete(), arriveeLe: FieldValue.delete(), mailDepart: FieldValue.delete() } }, { merge: true });
     return { ok: true, montant, retour: !perdue };
   }
 
@@ -2068,7 +2116,7 @@ exports.gestionStock = onCall({ secrets: [STRIPE_SECRET, MAIL_MOT_DE_PASSE, SEND
       }
     }
     await ref.update(maj);
-    if (maj.etat === 'perdue') await perdreSim(ref.id, qui);
+    if (champs.etat === 'perdue') await perdreSim(ref.id, qui); // rejoué : la carte d'une tablette déjà notée perdue aussi
     await libererSim(snap, maj.etat, qui);
     await reprendreSim(snap, maj.etat, qui);
     // « Plus que 2 tablettes » du site : combien il y en a à vendre après ce réassort (stock.js).
@@ -2194,6 +2242,13 @@ async function rentrerArticles(partis, revenus, etat, ligne) {
 async function articlesColles(partis) {
   const fiches = await db().getAll(...partis.map((a) => db().doc(`accessoires/${a.id}`)));
   return Object.fromEntries(partis.filter((a) => a.n > 0 && fiches.some((x) => x.id === a.id && x.get('colle') === true)).map((a) => [a.id, { nom: a.nom, n: a.n }]));
+}
+// Fin du séjour notée ailleurs que sur la fiche (colis revenu, la nuit, famille offerte arrêtée) : mêmes comptes. → champs.
+async function cloreArticles(t, etat, ligne, revenus = null) {
+  const partis = t.get('articlesPartis') || [];
+  if (!partis.length) return {};
+  await rentrerArticles(partis, revenus, etat, ligne);
+  return { articlesPartis: [], ...(etat === 'revenue' ? { poses: await articlesColles(partis) } : {}) };
 }
 const nomsArticles = (partis) => partis.map((a) => (a.n > 1 ? `${a.n} × ${a.nom}` : a.nom));
 
@@ -2370,26 +2425,31 @@ async function enregistrerSim(id, c, qui) {
     if (!ligne.numero && !ligne.iccid && !avant.tablette) {
       throw new HttpsError('failed-precondition', "Notez d'abord le numéro ou l'ICCID de cette carte SIM : une carte sans identifiant ne peut pas aller dans une tablette.", id ? { simId: id } : undefined);
     }
-    const t = await db().doc(`stock/${tablette}`).get();
-    if (!t.exists) throw new HttpsError('not-found', 'Tablette introuvable.');
-    const autre = t.get('simId');
-    if (autre && autre !== ref.id) await db().doc(`sims/${autre}`).update({ tablette: null }).catch(() => null);
+    if (!(await db().doc(`stock/${tablette}`).get()).exists) throw new HttpsError('not-found', 'Tablette introuvable.');
   }
-  if (avant.tablette && avant.tablette !== tablette) {
-    const ancienne = await db().doc(`stock/${avant.tablette}`).get();
-    await ancienne.ref.update(SANS_SIM).catch(() => null);
-    await numeroSurLaFamille(ancienne.data(), null);
-  }
-  ligne.tablette = tablette;
-  await ref.set({
-    ...champs,
-    tablette,
-    ...(tablette && avant.aSortirDe ? { aSortirDe: FieldValue.delete() } : {}),
-    ...(tablette && avant.perdueDans ? { perdueDans: FieldValue.delete() } : {}),
-    majLe: FieldValue.serverTimestamp(),
-    ...(!id ? { creeLe: FieldValue.serverTimestamp(), par: qui } : {}),
-  }, { merge: true });
-  if (tablette) await db().doc(`stock/${tablette}`).update(simSurTablette(ref.id, ligne));
+  // Carte et tablettes changent ensemble : deux personnes qui prennent la même carte au même moment la notaient sur deux
+  // tablettes, et l'une partait sans carte (4e semaine jouée, 01/01). La dernière l'emporte, l'autre tablette n'en a plus.
+  const quittee = await db().runTransaction(async (tx) => {
+    const x = id ? (await tx.get(ref)).data() || {} : {};
+    if (!('tablette' in c) && ligne.statut !== 'resiliee') tablette = x.tablette || null;
+    const fiches = [tablette, x.tablette && x.tablette !== tablette ? x.tablette : null].map((t) => (t ? db().doc(`stock/${t}`) : null));
+    const [neuve, ancienne] = await Promise.all(fiches.map((f) => (f ? tx.get(f) : null)));
+    const autre = neuve && neuve.exists && neuve.get('simId');
+    const ligneAutre = autre && autre !== ref.id ? await tx.get(db().doc(`sims/${autre}`)) : null;
+    if (ligneAutre && ligneAutre.exists) tx.update(ligneAutre.ref, { tablette: null });
+    if (ancienne && ancienne.exists && ancienne.get('simId') === ref.id) tx.update(ancienne.ref, SANS_SIM);
+    tx.set(ref, {
+      ...champs,
+      tablette,
+      ...(tablette && x.aSortirDe ? { aSortirDe: FieldValue.delete() } : {}),
+      ...(tablette && x.perdueDans ? { perdueDans: FieldValue.delete() } : {}),
+      majLe: FieldValue.serverTimestamp(),
+      ...(!id ? { creeLe: FieldValue.serverTimestamp(), par: qui } : {}),
+    }, { merge: true });
+    if (neuve && neuve.exists) tx.update(neuve.ref, simSurTablette(ref.id, ligne));
+    return ancienne && ancienne.exists ? ancienne.data() : null;
+  });
+  if (quittee) await numeroSurLaFamille(quittee, null);
   await ecrireForfaitFamille(ref.id).catch((e) => logger.warn('Forfait de la famille', e.message));
   return ref.id;
 }
@@ -2428,7 +2488,7 @@ async function reprendreSim(fiche, etat, qui) {
   }
   if (etat !== 'en-stock' || fiche.get('etat') !== 'a-reparer' || fiche.get('simId')) return;
   const sim = (await db().collection('sims').where('aSortirDe.fiche', '==', fiche.id).get()).docs
-    .find((l) => !l.get('tablette') && ['stock', 'active'].includes(l.get('statut')));
+    .find((l) => !l.get('tablette') && ['stock', 'active', 'suspendue'].includes(l.get('statut')));
   if (sim) await enregistrerSim(sim.id, { tablette: fiche.id }, qui);
 }
 
@@ -2573,6 +2633,13 @@ exports.gestionSim = onCall(avecHistorique('gestionSim', async (request) => {
     const avant = await db().doc(`sims/${d.id || '-'}`).get();
     const refus = avant.exists ? statuts.refusStatutSim(avant.get('statut'), d.champs.statut) : '';
     if (refus) throw new HttpsError('failed-precondition', refus);
+  }
+  if (d.action === 'modifier' && d.champs && d.champs.tablette) {
+    const ou = (await db().doc(`sims/${d.id || '-'}`).get()).get('tablette');
+    const t = ou && ou !== d.champs.tablette ? await db().doc(`stock/${ou}`).get() : null;
+    if (t && ETATS_PARTIS.includes(t.get('etat'))) {
+      throw new HttpsError('failed-precondition', `Cette carte SIM est dans ${t.get('ref') || 'une tablette'}, chez un client : choisissez-en une autre.`);
+    }
   }
   return { ok: true, id: await enregistrerSim(d.action === 'ajouter' ? null : d.id || '-', d.champs || {}, qui) };
 }));
@@ -4149,6 +4216,12 @@ async function synchroniserStock(bilan) {
         await retirerDeLaFamille(t.data(), t.ref);
         Object.assign(maj, { fid: null, tabletUid: null, callsUid: null, jumeleeLe: FieldValue.delete() });
       }
+      if (['revenue', 'perdue'].includes(maj.etat)) {
+        const absents = ((parId.get(t.get('commande')).restitution || {}).manquants || []);
+        const revenus = maj.etat === 'revenue' && absents.length
+          ? Object.fromEntries((t.get('articlesPartis') || []).map((a) => [a.id, absents.includes(a.id) ? 0 : a.n])) : null;
+        Object.assign(maj, await cloreArticles(t, maj.etat, { par: 'automatique', commande: t.get('commande') }, revenus));
+      }
       await t.ref.update({
         ...maj,
         majLe: FieldValue.serverTimestamp(),
@@ -4156,6 +4229,8 @@ async function synchroniserStock(bilan) {
           le: Date.now(), etat: maj.etat, par: 'automatique', commande: 'commande' in maj ? maj.commande : t.get('commande'),
         }),
       });
+      // Prélevée au client, jamais rendue : sa carte SIM est perdue avec elle, comme avec « Déclarer perdue ».
+      if (maj.etat === 'perdue') await perdreSim(t.id, 'automatique');
       bilan.stock.push(`${t.get('numero') || t.id} : ${ETATS[maj.etat]}`);
     } catch (e) {
       bilan.erreurs.push(`Tablette ${t.get('numero') || t.id} : ${e.message}`);
@@ -4505,6 +4580,18 @@ const etiquettesAAnnuler = () => db().doc('interne/etiquettesAAnnuler');
 const clientEtiquettes = (commande) => sendcloud.client(SENDCLOUD_API.value(), {
   noterOrphelin: (colis) => etiquettesAAnnuler().set({ colis: { [colis]: { commande, le: Date.now() } } }, { merge: true }),
 });
+// Commande annulée avant le départ, par Papote, le client ou la banque : son étiquette d'envoi déjà payée est annulée, donc
+// remboursée (4e semaine jouée, 01/01). Cette nuit (etiquettesOubliees), et réessayée si Sendcloud ne répond pas.
+exports.etiquetteDAnnulee = async (id) => {
+  const ref = db().doc(`commandes/${id}`);
+  await db().runTransaction(async (tx) => {
+    const c = (await tx.get(ref)).data() || {};
+    const e = c.etiquettes && c.etiquettes.aller;
+    if (c.expedition !== 'annulee' || !e || !e.colis) return;
+    tx.update(ref, { 'etiquettes.aller': FieldValue.delete(), 'etiquettes.annulees': FieldValue.arrayUnion({ ...e, sens: 'aller', annuleeLe: Date.now(), par: 'commande annulée' }) });
+    tx.set(etiquettesAAnnuler(), { colis: { [e.colis]: { commande: id, le: e.le || Date.now() } } }, { merge: true });
+  });
+};
 // La nuit : Sendcloud n'est appelé que s'il y en a.
 async function etiquettesOubliees(bilan) {
   if (Object.keys((await etiquettesAAnnuler().get()).get('colis') || {}).length) await annulerOrphelines(sendcloud.client(SENDCLOUD_API.value()), bilan);
@@ -4529,10 +4616,14 @@ async function etiquetteRemplacement(ref, c, qui, reglagesSnap) {
   const commande = ref.id;
   const nouvelle = c.remplacement.nouvelle;
   const maintenant = Date.now();
+  // Colis revenu sans être retiré, « Elle est encore chez moi » : son étiquette a servi, il en faut une autre (01/01).
+  const avant = c.etiquettes && c.etiquettes.remplacement;
+  const servie = avant && avant.colis && avant.pour === nouvelle && (c.remplacement.encoreIciLe || 0) > (avant.le || 0)
+    && !sendcloud.nonDepose((await sendcloud.client(SENDCLOUD_API.value()).suivi(avant.colis)).statut) ? avant.colis : null;
   const deja = await db().runTransaction(async (tx) => {
     const x = (await tx.get(ref)).data() || {};
     const e = x.etiquettes && x.etiquettes.remplacement;
-    if (e && e.pour === nouvelle) return e;
+    if (e && e.pour === nouvelle && e.colis !== servie) return e;
     const demande = x.remplacement && x.remplacement.etiquetteDemandeLe;
     if (demande && maintenant - demande < 2 * 60e3) throw new HttpsError('already-exists', 'L\'étiquette de la tablette de remplacement est en cours de création, un instant.');
     tx.update(ref, { 'remplacement.etiquetteDemandeLe': maintenant });
@@ -4618,44 +4709,63 @@ async function creerEtiquette(commande, sens, qui, { sansImpression = false, aut
   } catch (e) {
     throw new HttpsError('failed-precondition', e.message);
   }
-  await annulerOrphelines(api);
-  if (sens === 'aller') {
-    const r = await api.envoi({ de: papote, vers: cl.adresse, pointRelais: cl.pointRelais, poids, reference });
-    const url = await api.ouAbandonner(r.colis, () => rangerEtiquette(commande, 'aller', r.colis, r.pdf));
-    await ref.update({ 'etiquettes.aller': { colis: r.colis, suivi: r.suivi, url, le: Date.now(), par: qui } });
-    return { ok: true, suivi: r.suivi, url };
+  // Une seule création à la fois, comme pour une remplaçante : deux onglets, ou un appui refait pendant que Sendcloud
+  // répond (plusieurs secondes), payaient deux étiquettes (5e semaine jouée, 01/01).
+  const demande = `etiquetteDemandeLe.${autre ? 'retourAutre' : sens}`;
+  await db().runTransaction(async (tx) => {
+    const x = (await tx.get(ref)).data() || {};
+    const double = autre ? '' : statuts.refusEtiquetteEnDouble(x, sens, Date.now());
+    if (double) throw new HttpsError('already-exists', double);
+    const le = (x.etiquetteDemandeLe || {})[autre ? 'retourAutre' : sens];
+    if (le && Date.now() - le < 2 * 60e3) throw new HttpsError('already-exists', 'Cette étiquette est en cours de création : attendez un instant, puis rechargez la page.');
+    tx.update(ref, { [demande]: Date.now() });
+  });
+  try {
+    return await creerChezSendcloud();
+  } finally {
+    await ref.update({ [demande]: FieldValue.delete() }).catch(() => null);
   }
-  const r = await api.retour({ de: cl.adresse, vers: papote, poids, reference, sansImpression });
-  const [url, qr] = await api.ouAbandonner(r.colis, async () => [
-    await rangerEtiquette(commande, 'retour', r.colis, r.pdf),
-    r.png ? await rangerEtiquette(commande, 'retour', r.colis, r.png, 'png') : null,
-  ]);
-  // N° et lien de suivi du retour, pour le suivre depuis l'admin et l'avis de résiliation.
-  const suivi = await api.suivi(r.colis).catch(() => ({}));
-  const maj = { [autre ? 'etiquettes.retourAutre' : 'etiquettes.retour']: { colis: r.colis, url, qr, le: Date.now(), par: qui,
-    suivi: suivi.suivi || null, lienSuivi: suivi.lien || null, etape: suivi.etape || null } };
-  // Matériel non rendu déjà prélevé (« facturee ») : le retour reste possible (Tanguy, 12/11, A6), remboursé à réception.
-  const attendue = c.restitution && ['attendue', 'echec', 'facturee'].includes(c.restitution.statut);
-  if (autre) {
-    maj['restitution.autre'] = { etiquette: url, qr };
-  } else if (attendue) {
-    // Fin de contrat : l'e-mail au client part avec commandeModifiee, comme une étiquette collée à la main.
-    maj['restitution.etiquette'] = url;
-    maj['restitution.qr'] = qr;
-    maj['restitution.etiquetteLe'] = FieldValue.serverTimestamp();
-    maj['restitution.parFamille'] = parFamille;
+  async function creerChezSendcloud() {
+    await annulerOrphelines(api);
+    if (sens === 'aller') {
+      const r = await api.envoi({ de: papote, vers: cl.adresse, pointRelais: cl.pointRelais, poids, reference });
+      const url = await api.ouAbandonner(r.colis, () => rangerEtiquette(commande, 'aller', r.colis, r.pdf));
+      await ref.update({ 'etiquettes.aller': { colis: r.colis, suivi: r.suivi, url, le: Date.now(), par: qui } });
+      await exports.etiquetteDAnnulee(commande); // annulée pendant ce temps : l'étiquette est rendue aussi
+      return { ok: true, suivi: r.suivi, url };
+    }
+    const r = await api.retour({ de: cl.adresse, vers: papote, poids, reference, sansImpression });
+    const [url, qr] = await api.ouAbandonner(r.colis, async () => [
+      await rangerEtiquette(commande, 'retour', r.colis, r.pdf),
+      r.png ? await rangerEtiquette(commande, 'retour', r.colis, r.png, 'png') : null,
+    ]);
+    // N° et lien de suivi du retour, pour le suivre depuis l'admin et l'avis de résiliation.
+    const suivi = await api.suivi(r.colis).catch(() => ({}));
+    const maj = { [autre ? 'etiquettes.retourAutre' : 'etiquettes.retour']: { colis: r.colis, url, qr, le: Date.now(), par: qui,
+      suivi: suivi.suivi || null, lienSuivi: suivi.lien || null, etape: suivi.etape || null } };
+    // Matériel non rendu déjà prélevé (« facturee ») : le retour reste possible (Tanguy, 12/11, A6), remboursé à réception.
+    const attendue = c.restitution && ['attendue', 'echec', 'facturee'].includes(c.restitution.statut);
+    if (autre) {
+      maj['restitution.autre'] = { etiquette: url, qr };
+    } else if (attendue) {
+      // Fin de contrat : l'e-mail au client part avec commandeModifiee, comme une étiquette collée à la main.
+      maj['restitution.etiquette'] = url;
+      maj['restitution.qr'] = qr;
+      maj['restitution.etiquetteLe'] = FieldValue.serverTimestamp();
+      maj['restitution.parFamille'] = parFamille;
+    }
+    await ref.update(maj);
+    if (!attendue && c.email) {
+      // Remplacement d'un élément du kit : l'étiquette part tout de suite.
+      await mail.envoyer({
+        smtp: MAIL_SMTP.value(), expediteur: MAIL_EXPEDITEUR.value(), motDePasse: MAIL_MOT_DE_PASSE.value(),
+        a: c.email, contenu: mail.etiquetteRetour({ nom: c.nom, formule: c.formule, lien: url, avant: null,
+          panne: (c.remplacement || {}).statut === 'attente-retour',
+          cassee: (c.remplacement || {}).raison === 'casse' && !!(c.remplacement || {}).nouvelle }),
+      });
+    }
+    return { ok: true, url, qr, envoyee: !!c.email };
   }
-  await ref.update(maj);
-  if (!attendue && c.email) {
-    // Remplacement d'un élément du kit : l'étiquette part tout de suite.
-    await mail.envoyer({
-      smtp: MAIL_SMTP.value(), expediteur: MAIL_EXPEDITEUR.value(), motDePasse: MAIL_MOT_DE_PASSE.value(),
-      a: c.email, contenu: mail.etiquetteRetour({ nom: c.nom, formule: c.formule, lien: url, avant: null,
-        panne: (c.remplacement || {}).statut === 'attente-retour',
-        cassee: (c.remplacement || {}).raison === 'casse' && !!(c.remplacement || {}).nouvelle }),
-    });
-  }
-  return { ok: true, url, qr, envoyee: !!c.email };
 }
 
 exports.preleverMateriel = preleverMateriel;
@@ -4916,6 +5026,8 @@ async function arreterEtRembourser(id, motif = 'admin') {
   return { rembourse, conteste };
 }
 
+// Colis revenu : « en retour » si une panne avait été notée avant qu'il arrive.
+const DANS_LE_COLIS = ['envoyee', 'en-retour'];
 // Annulation d'une commande pas encore partie : abonnement Stripe arrêté, tout ce qui a été payé remboursé,
 // tablette mise de côté rendue au stock, e-mail au client. Rejouable sans double remboursement.
 // { commande, colisRevenu: true } : colis jamais retiré, revenu chez Tanguy (A3, 2026-10-27) : même annulation
@@ -4935,6 +5047,28 @@ async function annulerCommande(request, { perdu = false } = {}) {
   const ref = db().doc(`commandes/${id}`);
   if (!colisRevenu && await colisDepose((await ref.get()).data())) {
     throw new HttpsError('failed-precondition', 'Le colis est déjà au point relais : touchez d\'abord « Colis déposé », puis arrêtez l\'abonnement. Le client renverra la tablette.');
+  }
+  const qui = request.auth.token.email || request.auth.uid;
+  // Tablette mise de côté pour cette commande : de nouveau libre. Colis revenu : elle est « revenue », à vérifier.
+  const rendreTablettes = async () => {
+    const tablettes = (await db().collection('stock').where('commande', '==', id).get()).docs
+      .filter((x) => ['en-stock', 'preparee'].includes(x.get('etat')) || (colisRevenu && DANS_LE_COLIS.includes(x.get('etat'))));
+    for (const t of tablettes) {
+      const etat = colisRevenu && DANS_LE_COLIS.includes(t.get('etat')) ? 'revenue' : t.get('etat');
+      await t.ref.update({
+        ...(etat === 'revenue' ? await cloreArticles(t, etat, { par: qui, commande: id }) : {}),
+        commande: null, etat, majLe: FieldValue.serverTimestamp(),
+        historique: FieldValue.arrayUnion({ le: Date.now(), etat, par: qui, commande: null, motif: colisRevenu ? 'colis revenu sans être retiré' : 'commande annulée' }),
+      });
+    }
+    return tablettes.length;
+  };
+  // Arrêté après le remboursement, avant le stock : un nouvel appui finit, au lieu de refuser et de la laisser « en route ».
+  if (colisRevenu) {
+    const c = (await ref.get()).data() || {};
+    if (c.expedition === 'annulee' && c.annulation === 'colis-revenu' && await rendreTablettes()) {
+      return { ok: true, deja: true, rembourse: (c.remboursement || {}).montant || 0, mailEnvoye: false, stripeIntrouvable: false };
+    }
   }
   // Un seul onglet à la fois : la commande est réservée dans une transaction avant d'aller chez Stripe (deux clics ou
   // deux onglets en même temps = un seul arrêt, un seul remboursement, un seul e-mail).
@@ -4983,7 +5117,6 @@ async function annulerCommande(request, { perdu = false } = {}) {
       }
     }
   }
-  const qui = request.auth.token.email || request.auth.uid;
   // Client ou Papote avait déjà arrêté pendant que le colis roulait : le retour attendu (et ses 200 €) finit avec le colis
   // revenu. Relu ici : la tâche du matin a pu passer pendant l'appel à Stripe.
   const maintenant = (await ref.get()).data();
@@ -5002,15 +5135,7 @@ async function annulerCommande(request, { perdu = false } = {}) {
   });
   if (!colisRevenu) await annulerEtiquetteAller(ref, 'commande annulée');
   const perdue = perdu ? await perdreColis(id, qui) : null;
-  // Tablette mise de côté pour cette commande : de nouveau libre. Colis revenu : elle est « revenue », à vérifier.
-  const tablettes = await db().collection('stock').where('commande', '==', id).get();
-  for (const t of tablettes.docs.filter((x) => ['en-stock', 'preparee'].includes(x.get('etat')) || (colisRevenu && x.get('etat') === 'envoyee'))) {
-    const etat = colisRevenu && t.get('etat') === 'envoyee' ? 'revenue' : t.get('etat');
-    await t.ref.update({
-      commande: null, etat, majLe: FieldValue.serverTimestamp(),
-      historique: FieldValue.arrayUnion({ le: Date.now(), etat, par: qui, commande: null, motif: colisRevenu ? 'colis revenu sans être retiré' : 'commande annulée' }),
-    });
-  }
+  await rendreTablettes();
   let mailEnvoye = false;
   // Paiement contesté : ni « rien prélevé » ni « remboursé » ne serait vrai, et l'adresse est peut-être celle d'un fraudeur.
   if (c.email && !c.offerte && !stripeIntrouvable && !conteste) {
@@ -5027,6 +5152,13 @@ async function annulerCommande(request, { perdu = false } = {}) {
   return { ok: true, rembourse, mailEnvoye, stripeIntrouvable, ...(perdu ? { perdu: true, annulee: true, tablette: perdue } : {}), ...(conteste ? { conteste } : {}) };
 }
 
+// Les accessoires d'abord : coupé au milieu, un nouvel appui retrouve encore la tablette sur la commande et finit.
+async function perdreAvecLeColis(t, id, qui) {
+  await noterPerdus(t.get('articlesPartis') || [], { motif: 'Colis perdu', par: qui, commande: id });
+  await t.ref.update({ articlesPartis: [] });
+  await perdreEnRoute(t, { commande: id, qui });
+}
+
 // La tablette partie dans ce colis et ses accessoires sont perdus. → son numéro, ou null.
 async function perdreColis(id, qui) {
   const tablettes = await db().collection('stock').where('commande', '==', id).get();
@@ -5036,9 +5168,7 @@ async function perdreColis(id, qui) {
   const parties = tablettes.docs.filter((x) => ['envoyee', 'perdue'].includes(x.get('etat')));
   const dansLeColis = parties.length ? parties : tablettes.docs.filter((x) => x.get('etat') === 'preparee');
   for (const t of dansLeColis) {
-    await perdreEnRoute(t, { commande: id, qui });
-    await noterPerdus(t.get('articlesPartis') || [], { motif: 'Colis perdu', par: qui, commande: id });
-    await t.ref.update({ articlesPartis: [] });
+    await perdreAvecLeColis(t, id, qui);
     perdues = t.get('ref') || t.get('numero') || t.id;
   }
   return perdues;
@@ -5072,6 +5202,8 @@ exports.gestionReprendreColis = onCall({ secrets: [STRIPE_SECRET, MAIL_MOT_DE_PA
   const avantPerte = (await ref.get()).data() || {};
   const dernier = (avantPerte.colisPerdu || []).slice(-1)[0];
   if (perdu && avantPerte.expedition === 'a-preparer' && dernier && maintenant - dernier.le < 15 * 60e3) {
+    // Arrêté avant la fin : la tablette partie est encore sur la commande. Elle est perdue avec le colis.
+    for (const t of (await db().collection('stock').where('commande', '==', id).get()).docs.filter((x) => x.get('etat') === 'envoyee')) await perdreAvecLeColis(t, id, qui);
     return { ok: true, deja: true, perdu: true };
   }
   if (perdu && avantPerte.expedition === 'annulee' && avantPerte.annulation === 'colis-perdu') {
@@ -6963,6 +7095,7 @@ async function closOffertes(offertes, recupere, qui) {
       await Promise.all(tablettes.docs.filter((t) => ETATS_PARTIS.includes(t.get('etat'))).map(async (t) => {
         await retirerDeLaFamille(t.data(), t.ref);
         await t.ref.update({
+          ...await cloreArticles(t, 'revenue', { par: qui, commande: d.id }),
           etat: 'revenue', fid: null, tabletUid: null, callsUid: null, jumeleeLe: FieldValue.delete(), majLe: FieldValue.serverTimestamp(),
           historique: FieldValue.arrayUnion({ le: Date.now(), etat: 'revenue', par: qui, commande: d.id }),
         });

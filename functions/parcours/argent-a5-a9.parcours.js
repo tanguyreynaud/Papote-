@@ -471,7 +471,9 @@ test('étiquette d\'envoi : casse puis perte : une étiquette par tablette de re
   await s.appeler('gestionStock', { action: 'remplacer', commande: id, element: 'tablette', nouveau: n1.fiche, raison: 'casse', motif: 'écran' }, a.TANGUY);
   await s.calme();
   const c1 = await verifierEtiquetteRemplacement(id, n1);
-  // Plus tard, la remplaçante est perdue : nouvelle tablette, nouvelle étiquette ; l'ancienne est gardée à l'historique.
+  await s.appeler('gestionStock', { action: 'renvoyee', commande: id }, a.TANGUY);
+  await s.calme();
+  // Partie, puis perdue plus tard : nouvelle tablette, nouvelle étiquette ; l'ancienne est gardée à l'historique.
   const n2 = await a.tablettePreparee();
   await a.simSurTablette(n2);
   await s.appeler('gestionStock', { action: 'remplacer', commande: id, element: 'tablette', nouveau: n2.fiche, raison: 'perte', motif: 'volée' }, a.TANGUY);

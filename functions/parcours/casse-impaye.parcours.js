@@ -60,6 +60,11 @@ test('remplacement : panne gratuite, casse 130 € prélevés une seule fois mê
   assert.strictEqual((await fiche(t)).etat, 'revenue');
   assert.strictEqual((await fiche(n1)).commande, id);
 
+  // Pas encore partie : elle ne peut pas être cassée chez le client, rien n'est prélevé (01/01).
+  await assert.rejects(remplacer(id, await remplacante(), 'casse'), /pas encore partie/);
+  assert.strictEqual(preleve(id).length, 0);
+  await s.appeler('gestionStock', { action: 'renvoyee', commande: id }, a.TANGUY);
+
   // Casse, deux appuis en même temps : un seul prélèvement de 130 €.
   s.boite.length = 0;
   const n2 = await remplacante();
@@ -197,8 +202,9 @@ test('remplacement payant : réponse de Stripe perdue après le débit, le 2e es
     assert.strictEqual((await commande(id)).remplacement.statut, 'preleve');
     assert.strictEqual((await fiche(neuve)).commande, id);
     // Relancé encore (vieil onglet) : rien de plus.
-    await assert.rejects(remplacer(id, neuve, 'casse'), /disponible du stock/);
+    assert.strictEqual((await remplacer(id, neuve, 'casse')).deja, true);
     assert.strictEqual(preleve(id).length, 1);
+    assert.strictEqual((await fiche(neuve)).commande, id);
   } finally {
     api.create = creer;
   }
