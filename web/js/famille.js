@@ -1167,7 +1167,7 @@ $('notifs').addEventListener('click', (e) => {
   // Appel manqué, SOS : la fenêtre « Rappeler … ? » (ou celle du SOS) s'ouvre tout de suite par-dessus les
   // notifications, sans repasser par l'accueil (Tanguy, 16/12 : « la popup doit directement apparaître »).
   // Un SOS auquel quelqu'un a répondu : la fenêtre dit qui, jamais « Personne n'a pu répondre » (31/12).
-  if (sos) { offerCallBack({ quand: Number(sos) || 0, fini: sosFin ? JSON.parse(sosFin) : null }); return; }
+  if (sos) { offerCallBack({ quand: Number(sos) || 0, fini: sosFin ? JSON.parse(sosFin) : null, cloche: true }); return; }
   if (rappeler) { offerCallBack(); return; }
   // Appel décroché (« Mamie a appelé Thomas ») : le toucher propose d'appeler Mamie, au lieu de ramener à l'accueil sans
   // un mot (Tanguy, 31/12).
@@ -7840,13 +7840,17 @@ async function offerCallBack(sos = null, mot = 'Rappeler') {
       // ou comment il s'est terminé.
       // Ce SOS-là n'est jamais parti (internet coupé) : sa fenêtre à lui, même si un autre SOS est récent.
       const retard = sosJamaisParti(sos.quand);
-      const suivi = retard && sos.quand ? null : sosDeLaTablette();
+      // Ligne de la cloche d'un SOS d'avant, alors que le dernier est fini : celui qu'on a touché, pas l'autre (01/01).
+      const dernier = sosDeLaTablette();
+      const unAutre = !!dernier && !!sos.cloche && sos.quand < dernier.debut && !!sosOuEnEst(dernier).fin;
+      const suivi = (retard && sos.quand) || unAutre ? null : dernier;
       if (suivi) { await sosFenetre(suivi, { notif: true }); return; }
       if (retard) { sosRetardFenetre(retard); return; }
       if (sos.fini) { await sosFenetre({ debut: sos.quand, ...sos.fini }, { notif: true }); return; }
       videosSeTaisent();
-      const choix = await fenetreSos(session.family.name, quandSos(sos.quand));
-      if (session !== ici) return;
+      const reponse = fenetreSos(session.family.name, quandSos(sos.quand), false, (a) => { sosAncienFen = a; });
+      const choix = await reponse.finally(() => { sosAncienFen = null; });
+      if (session !== ici || choix === 'place') return;
       // Réseau lent : sa fiche a pu dire entre-temps, ou dira plus tard, que ce SOS n'était jamais parti. Pas deux fois.
       sosRetardAvantFiche = { quand: sos.quand, repondu: !!choix };
       if (choix !== true) return;
@@ -7908,6 +7912,7 @@ async function rappelerTablette(video = false) {
 // l'écoute de la famille déjà ouverte). Une seule fenêtre, jamais deux demandes pour un double appui.
 const SOS_SUIVI_MS = 30 * 60_000;
 const SOS_VU_CLE = 'papote.sosVu';
+let sosAncienFen = null; // fenêtre d'un SOS d'avant (« Hier… Personne n'a pu répondre. ») : un SOS qui court prend sa place
 let sosFen = null; // fenêtre SOS ouverte : { debut, s, notif, cle, maj }
 let sosRetour = null; // réponse du serveur à « Je m'en occupe » : { debut, fin, uid, nom, message }
 let sosDemande = null; // { debut, erreur } : demande en cours (erreur : '' tant qu'elle attend)
@@ -8075,7 +8080,7 @@ function sosMaj() {
   // Nouveau SOS pendant que la fenêtre du précédent est encore ouverte (« … a eu quelqu'un au téléphone » pas encore
   // fermé) : la fenêtre passe au nouveau, qui s'affiche (sinon il restait caché derrière l'ancien, jamais montré).
   const recent = sosDeLaTablette();
-  if (recent && recent.debut > sosFen.debut) {
+  if (recent && recent.debut > Math.max(sosFen.debut, sosFen.apres)) {
     sosFen.debut = recent.debut;
     sosFen.notif = false;
   }
@@ -8086,15 +8091,18 @@ function sosMaj() {
     sosFen.cle = c.cle;
     sosFen.maj(c);
   }
-  if (c.cle.startsWith('fin|')) sosVuNoter({ fid: session.fid, debut: s.debut, fin: true });
+  if (c.cle.startsWith('fin|') && !(sosFen.apres > s.debut)) sosVuNoter({ fid: session.fid, debut: s.debut, fin: true });
 }
 // Ouvre la fenêtre du SOS ; « Rappeler » lance l'appel une fois la fenêtre fermée.
 async function sosFenetre(s, { notif = false } = {}) {
   if (sosFen) return;
   videosSeTaisent();
   const c = sosContenu(s, notif);
-  sosFen = { debut: s.debut, s, notif, cle: c.cle, ...fenetreSosSuivie(c) };
-  sosVuNoter({ fid: session.fid, debut: s.debut, fin: c.cle.startsWith('fin|') });
+  // apres : un SOS plus récent, déjà fini, quand on regarde celui d'avant depuis la cloche. La fenêtre n'y saute pas.
+  const recent = sosDeLaTablette();
+  const apres = recent && recent.debut > s.debut && sosOuEnEst(recent).fin ? recent.debut : 0;
+  sosFen = { debut: s.debut, s, notif, cle: c.cle, apres, ...fenetreSosSuivie(c) };
+  if (!apres) sosVuNoter({ fid: session.fid, debut: s.debut, fin: c.cle.startsWith('fin|') });
   let choix = false;
   try { choix = await sosFen.fin; } finally { sosFen = null; }
   if (choix === 'rappeler') await rappelerTablette();
@@ -8109,7 +8117,7 @@ function sosSuivre() {
   if (!s || currentCall) return;
   // « Appeler … ? », « Rappeler … ? » ou « Autoriser » encore à l'écran, rien n'est parti : un SOS qui court passe
   // devant (01/01 : sa fenêtre ne s'ouvrait pas, et plus du tout s'il finissait pendant ce temps).
-  const question = questionAppelOuverte || !!cederAppel;
+  const question = questionAppelOuverte || !!cederAppel || !!sosAncienFen;
   if ((callStarting || rappelOuvert) && !question) return;
   const e = sosOuEnEst(s);
   const fini = !!e.fin;
@@ -8126,6 +8134,7 @@ function sosSuivre() {
     cederAppel?.();
     if (questionAppelOuverte) { questionAppelOuverte = false; fermerFenetre(); }
     sosRetardFen?.fermer();
+    sosAncienFen?.fermer('place');
     sosFenetre(s);
   }
 }
