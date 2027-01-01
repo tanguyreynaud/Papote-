@@ -890,15 +890,23 @@ document.addEventListener('visibilitychange', () => {
   // Seulement sur l'accueil nu : ni pendant un appel (ou un appel qui sonne), ni sur une feuille ou une fenêtre.
   if (!accueilLibre() || document.querySelector('.sheet:not([hidden])')) return;
   if (introAFaire()) accueilPremiereFois();
+  // Appli ouverte sans réseau puis laissée plus d'une minute : l'écoute repart au retour et l'attente de l'ouverture est
+  // perdue, rien ne s'ouvrait à ce retour-là. Les fiches du serveur le diront (tabletteVientDArriver, 1er/01).
+  else if (membresDuCache && introAFaire({ sansTablette: true })) introAuRetour = session.fid;
 });
 
 // La tablette vient d'arriver, appli ouverte sur l'attente : tout l'accueil change d'un coup, un petit mot dit pourquoi.
 // Installée pendant que le téléphone dormait, elle n'est connue qu'une ou deux secondes après le retour : trop tard pour
 // l'écouteur ci-dessus, « La tablette est arrivée » attendait encore le retour suivant (31/12). Rien touché depuis : la voilà.
 let attenduePour = null; // famille dont l'accueil montrait l'attente
+let introAuRetour = null; // famille dont les questions attendent les fiches du serveur depuis ce retour
 function tabletteVientDArriver() {
-  if (membresDuCache || !tabletMembers.length || attenduePour !== session?.fid) return;
-  attenduePour = null;
+  if (membresDuCache || !tabletMembers.length) return;
+  const attendue = attenduePour === session?.fid;
+  const auRetour = introAuRetour === session?.fid;
+  introAuRetour = null;
+  if (!attendue && !auRetour) return;
+  if (attendue) attenduePour = null;
   const { fid } = session;
   setTimeout(() => {
     if (session?.fid !== fid) return;
@@ -906,7 +914,7 @@ function tabletteVientDArriver() {
     if (depuisRetour < 15_000 && dernierGeste < performance.now() - depuisRetour && introAFaire()
       && accueilLibre() && !document.querySelector('.sheet:not([hidden])')) { accueilPremiereFois(); return; }
     // Une photo prête à partir : le mot cachait « Envoyer » pendant quatre secondes ; l'accueil changé parle de lui-même.
-    if (!$('view-home').hidden && $('call').hidden && $('incoming').hidden && !document.querySelector('.sheet:not([hidden])')) toast('La tablette est arrivée', 4000);
+    if (attendue && !$('view-home').hidden && $('call').hidden && $('incoming').hidden && !document.querySelector('.sheet:not([hidden])')) toast('La tablette est arrivée', 4000);
   }, 0);
 }
 
@@ -8240,6 +8248,10 @@ function ouvrirSansRecharger(url) {
     if (cidAutre) answerOnArrival(cidAutre);
     return;
   }
+  // « Mamie a vu votre photo » touchée le premier jour : ce retour ouvrait « La tablette est arrivée » juste avant, et la
+  // notification se perdait dessous. Elle passe d'abord, comme à l'ouverture ; les questions reviennent au retour suivant.
+  const questions = document.querySelector('.intro-back');
+  if (questions?.dataset.page === 'arrivee' && /[?&](voir|envoyer|abonnement)=/.test(url)) questions.papoteRetirer();
   if (url.includes('rappeler=1') && session) offerCallBack(sosDe(new URL(url, location.origin).searchParams));
   if (url.includes('abonnement=1') && session) ouvrirAbonnement();
   if (url.includes('envoyer=photo') && session && !sansAbonnement()) openAdd('photo');
@@ -12955,7 +12967,9 @@ function applyFamily() {
   document.querySelectorAll('.grand-name-maj').forEach((el) => { el.textContent = name[0].toUpperCase() + name.slice(1); });
   $('message-text').placeholder = name.length > 16 ? 'Écrire un message…' : `Écrire à ${name}…`; // nom long : coupé dans le champ
   $('family-name-card').hidden = !amFamilyAdmin();
-  if (!amFamilyAdmin()) document.querySelector('.intro-back')?.papoteRetirer?.(); // plus responsable : ses réponses seraient refusées
+  // Plus responsable : ses réponses seraient refusées. Décès déclaré ou abonnement arrêté entre-temps : « Mamie entend
+  // bien ? » ne reste pas à l'écran (même règle qu'introAFaire).
+  if (!amFamilyAdmin() || enDeuil() || !abonnementOk(session.family)) document.querySelector('.intro-back')?.papoteRetirer?.();
   $('family-name-value').textContent = sansNom ? 'Pas encore choisi' : name;
   if (allMembers.length) renderMembers(allMembers);
   renderPreparee();
@@ -15049,7 +15063,8 @@ function voirDesQuePossible(nom, essais = 12, post = null) {
       if (post && PAGES_ENVOIS.includes(nom)) allerA(() => $(nom).querySelector(`li[data-post="${CSS.escape(post)}"]`), nom);
       return;
     }
-    if ((essais -= 1) <= 0) return;
+    // Questions sur la tablette déjà commencées : on les laisse finir, puis on y va.
+    if (!document.querySelector('.intro-back') && (essais -= 1) <= 0) return;
     setTimeout(essayer, 500);
   };
   essayer();
