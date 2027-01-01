@@ -473,3 +473,111 @@ test('Deux familles : chaque vidéo reste dans la sienne, pendant l\'envoi, la p
   assert.deepStrictEqual([await videos(emma), await videos(jean)], [3, 0]);
   banc.tolerer(julie, /ERR_|Failed to load|offline|status of 40/);
 });
+
+// 5e passe (1/01) : une vidéo met du temps à monter, la fenêtre est refermée (« L'envoi continue »), une autre est choisie :
+// « Envoyer » ne répondait plus tant que la première n'était pas partie. Et la première n'écrit pas son avancée sur la deuxième.
+test('Deuxième vidéo envoyée pendant que la première monte encore ; un SOS pendant un glissement ne laisse pas de son', SANS_IPHONE, async () => {
+  const julie = await banc.telephone('Julie', { largeur: 390, hauteur: 740, android: true });
+  const { fid, tab } = await g.familleInstallee(julie, { email: 'julie.videos9@exemple.fr', prenom: 'Julie' });
+  const p = julie.page;
+  await g.ouvrirTuile(julie, 'videos');
+  const fichier = await g.video({ secondes: 2 });
+  const laisser = [];
+  await julie.context.route(/\/v0\/b\/[^/]+\/o\?/, async (r) => { await new Promise((ok) => { laisser.push(ok); }); await r.continue(); });
+  const envoyer = async (legende) => {
+    await p.click('#view-videos .fab');
+    await p.setInputFiles('#in-video-gallery', fichier);
+    await g.visible(julie, '#btn-send').waitFor({ timeout: 20_000 });
+    await p.fill('#post-text', legende);
+    await p.locator('#btn-send').dblclick(); // un double toucher n'envoie qu'une fois
+    await p.waitForFunction(() => document.getElementById('form-post').classList.contains('busy'), null, { timeout: 3000 });
+  };
+  await envoyer('La première');
+  await p.goBack();
+  await p.locator('#sheet-post').waitFor({ state: 'hidden' });
+  await p.waitForTimeout(400);
+  await envoyer('La deuxième');
+  await g.attendreBase(async () => laisser.length === 2, 'les deux transferts sont partis');
+  laisser[0]();
+  await g.attendreBase(async () => (await g.liste(`families/${fid}/posts`)).find((x) => x.text === 'La première'), 'première vidéo');
+  await p.waitForTimeout(500);
+  assert.match(await p.locator('#btn-send').innerText(), /0 %/, 'l\'avancée de la première ne s\'écrit pas sur la deuxième');
+  laisser[1]();
+  await p.locator('#sheet-post').waitFor({ state: 'hidden', timeout: 15_000 });
+  await g.attendreBase(async () => (await g.liste(`families/${fid}/posts`)).find((x) => x.text === 'La deuxième'), 'deuxième vidéo');
+  assert.strictEqual((await g.liste(`families/${fid}/posts`)).filter((x) => x.type === 'video').length, 2);
+
+  // La vidéo d'à côté arrive au moment où la fenêtre du SOS s'ouvre : elle reste muette.
+  await p.locator('.envol').waitFor({ state: 'detached', timeout: 15_000 }).catch(() => {});
+  await enregistrees(julie, fid, 2);
+  await p.locator('#videos li.shot').nth(3).waitFor();
+  await p.locator('#videos .shot-frame').nth(2).click();
+  await p.waitForFunction(() => document.getElementById('viewer-video').currentTime > 0.2);
+  await p.evaluate(() => {
+    new MutationObserver((_, o) => { if (document.querySelector('.dialog-sos')) { o.disconnect(); document.getElementById('viewer-apres').click(); } }).observe(document.body, { childList: true, subtree: true });
+  });
+  const uidTab = (await g.liste(`families/${fid}/members`)).find((m) => m.role === 'tablette').id;
+  assert.ok(tab);
+  await banc.s.db.doc(`families/${fid}/members/${uidTab}`).update({ sos: { debut: Date.now(), fin: '', uid: '', nom: '' } });
+  await p.locator('.dialog-sos').waitFor({ state: 'visible' });
+  await p.waitForTimeout(1000);
+  assert.ok(await p.evaluate(() => document.getElementById('viewer-video').paused), 'pas de son derrière le SOS');
+});
+
+// Deux familles : la galerie encore ouverte quand on passe à l'autre ; l'appli Android, qui ne prépare qu'une vidéo à la fois.
+test('Deux familles : vidéo choisie trop tard, dit ; deux préparations à la suite, la première n\'est pas bloquée', SANS_IPHONE, async () => {
+  const julie = await banc.telephone('Julie', { largeur: 390, hauteur: 740, android: true });
+  const { fid } = await g.familleInstallee(julie, { email: 'julie.videos10@exemple.fr', prenom: 'Julie' });
+  const p = julie.page;
+  const jean = 'fam-jean-v10';
+  const fam = (await banc.s.db.doc(`families/${fid}`).get()).data();
+  await banc.s.db.doc(`families/${jean}`).set({ ...fam, name: 'Papi Jean', code: 'JEANVID5' });
+  let uid = '';
+  for (const { id, ...m } of await g.liste(`families/${fid}/members`)) {
+    if (m.role !== 'tablette') uid = id;
+    await banc.s.db.doc(`families/${jean}/members/${m.role === 'tablette' ? 'tab-jean-v10' : id}`).set(m);
+  }
+  const fichier = await g.video({ secondes: 2 });
+  await julie.context.addInitScript((moi) => {
+    const ua = `${navigator.userAgent} PapoteAndroid/1.2`;
+    localStorage.setItem('papote.configure', JSON.stringify({ [moi]: { n: 3, t: Date.now() } }));
+    Object.defineProperty(navigator, 'userAgent', { get: () => ua, configurable: true });
+    // Comme VideoPrete.java : une seule préparation ; la nouvelle arrête l'ancienne sans rien dire.
+    let n = 0;
+    let cours = null;
+    window.__natif = (d) => cours && window.dispatchEvent(new CustomEvent('papote-video', { detail: { id: cours, ...d } }));
+    window.PapoteAndroid = {
+      autorisation: () => 'autorise', demander() {}, reglages() {}, contact() {}, limitePhotos() {}, envoi() {}, version: () => '1.2',
+      preparerVideo: () => { n += 1; cours = `v${n}`; return cours; }, annulerVideo: () => { cours = null; },
+    };
+  }, uid);
+  await p.route('**/__natif/video/*', (r) => r.fulfill({ contentType: 'video/mp4', body: fichier.buffer }));
+  await g.ouvrir(julie);
+  await g.attendreVue(julie, 'view-home');
+  const passer = async (f, nom) => {
+    await p.evaluate((x) => { navigator.serviceWorker.dispatchEvent(new MessageEvent('message', { data: { type: 'appel-ouvert', url: `${location.origin}/?famille=${x}` } })); }, f);
+    await p.locator('#family-switch', { hasText: nom }).waitFor({ timeout: 15_000 });
+    await g.attendreVue(julie, 'view-home');
+    await p.waitForTimeout(600);
+  };
+  const fenetre = async () => { await g.ouvrirTuile(julie, 'videos'); await p.click('#view-videos .fab'); };
+  const choisir = async () => {
+    await fenetre();
+    await p.setInputFiles('#in-video-gallery', fichier);
+    await p.locator('#video-prep').waitFor({ state: 'visible' });
+    await p.evaluate(() => window.__natif({ part: 0.3 }));
+  };
+  await choisir(); // chez Mamie Emma
+  await passer(jean, 'Papi Jean');
+  await choisir();
+  await p.evaluate(() => window.__natif({ fini: true }));
+  await g.visible(julie, '#btn-send').waitFor({ timeout: 15_000 });
+  await passer(fid, fam.name);
+  await fenetre();
+  await g.visible(julie, '#btn-send').waitFor({ timeout: 15_000 }); // avant : l'anneau restait à 30 % sans fin
+
+  // La galerie encore ouverte, et Papote passe à l'autre famille : la vidéo choisie ensuite n'est pas perdue sans un mot.
+  await passer(jean, 'Papi Jean');
+  await p.setInputFiles('#in-video-gallery', fichier);
+  await g.toast(julie, 'Vidéo pas ajoutée');
+});

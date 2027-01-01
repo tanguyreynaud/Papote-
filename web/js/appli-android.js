@@ -93,12 +93,17 @@ export function reglagesPuis(suite) {
  * sait pas le faire ou ne connaît pas ce fichier (la page la prépare alors elle-même, video.js). Sinon, une promesse
  * du fichier prêt (Blob MP4). onPart(part de 0 à 1) ; renvoie false pour annuler (feuille fermée).
  */
+// Le téléphone n'en prépare qu'une : la nouvelle arrête l'ancienne sans rien dire (VideoPrete.java). Celle de l'autre
+// famille restait « en préparation » sans fin (1/01) : elle échoue ici, et la page la prépare elle-même.
+let laisserPlace = null;
 export function preparerVideoNative(file, maxSecondes, pour, onPart) {
   if (!dansAppliAndroid() || typeof window.PapoteAndroid.preparerVideo !== 'function' || !file) return null;
   let id = '';
   try { id = window.PapoteAndroid.preparerVideo(file.name || '', file.size || 0, maxSecondes, pour || ''); } catch (e) { id = ''; }
   if (!id) return null;
+  laisserPlace?.();
   return new Promise((ok, ko) => {
+    laisserPlace = () => { fin(); ko(new Error('le téléphone prépare une autre vidéo')); };
     const ecoute = (e) => {
       const d = e.detail || {};
       if (d.id !== id) return;

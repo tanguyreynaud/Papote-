@@ -2354,7 +2354,7 @@ async function viewerMontrer(post, depuis = 0) {
       // L'image de la vidéo remplace la vignette dès qu'elle est là (pas de trou noir entre les deux).
       v.addEventListener('loadeddata', () => { if (viewerPost === post) $('viewer-img').hidden = true; }, { once: true });
       if (depuis) v.addEventListener('loadedmetadata', () => { if (viewerPost === post) v.currentTime = depuis; }, { once: true });
-      if ($('call').hidden && $('incoming').hidden) v.play().catch(() => {}); // un appel sonne pendant qu'elle se charge : muette
+      if (rienNeSonne()) v.play().catch(() => {}); // un appel sonne, ou un SOS s'affiche, pendant qu'elle se charge : muette
     } catch (err) {
       console.error(err);
       if (viewerPost === post) videoRatee();
@@ -2620,6 +2620,7 @@ $('viewer-close').addEventListener('click', () => history.back());
 
 // Un appel ou un SOS arrive : la vidéo regardée (en grand, ou l'aperçu avant l'envoi) se tait (31/12) et quitte le plein
 // écran. Rien ne se montre par-dessus un plein écran : ni « Mamie vous appelle », ni la fenêtre du SOS (3e passe, 31/12).
+const rienNeSonne = () => $('call').hidden && $('incoming').hidden && !sosFen && !sosRetardFen;
 function videosEnPause() {
   for (const v of [$('viewer-video'), $('video-preview')]) if (!v.paused) v.pause();
 }
@@ -2656,7 +2657,7 @@ $('viewer-delete').addEventListener('click', async () => {
   try { fait = await confirmDelete(post, what); } finally { suppressionEnGrand = null; }
   if ($('viewer').hidden || viewerPost !== post) return;
   if (fait) { refermer('viewer'); return; }
-  if (lisait && $('call').hidden && $('incoming').hidden && !sosFen && !sosRetardFen) v.play().catch(() => {});
+  if (lisait && rienNeSonne()) v.play().catch(() => {});
   visionneuseSuivre(post.type === 'video' ? dernieresVideos : dernieresPhotos); // retirée par un autre proche entre-temps ?
 });
 
@@ -3931,6 +3932,7 @@ let addMode = null; // 'photo' | 'video'
 // plus à l'écran (voir le formulaire d'envoi). envoiDeFeuille : la feuille dont l'envoi montre son avancement.
 let feuilleNo = 0;
 let envoiDeFeuille = 0;
+let pidDeFeuille = null; // et l'envoi lui-même : celui d'une fenêtre d'avant, encore en route, n'écrit pas sur celle-ci
 let pendingPhotos = []; // { full, thumb } : data URLs prêtes à envoyer
 let pendingVideo = null; // { base64, mime, thumb, duration }
 let photosAPreparer = 0; // photos choisies, pas encore prêtes : une case qui respire chacune (19/12)
@@ -4681,7 +4683,12 @@ async function addPhotoFiles(all) {
 }
 
 function onVideoChosen(e) {
-  return avecFichiers(e, ([file]) => addVideoFile(file));
+  return avecFichiers(e, ([file]) => {
+    // Galerie encore ouverte, et Papote passé à l'autre famille (sa notification touchée) : la vidéo choisie n'allait
+    // nulle part, sans un mot (1/01).
+    if (file && commence?.kind !== 'video') { toast('Vidéo pas ajoutée. Touchez « Envoyer une vidéo » pour la choisir de nouveau.', 6000); return undefined; }
+    return addVideoFile(file);
+  });
 }
 
 // Une préparation (photos, vidéo) appartient à un envoi commencé. vivant : il n'a été ni retiré, ni envoyé, ni remplacé
@@ -4698,7 +4705,10 @@ async function addVideoFile(file) {
   // la vidéo prête attend dans « Envoyer une vidéo » (Tanguy, 22/12). « Annuler » ou un envoi parti l'arrêtent.
   // Elle n'arrive jamais dans « Envoyer une photo » (vrai essai de Tanguy du 10/12).
   const b = commence;
-  const { ici, vivant } = suiviCommence(b);
+  const suivi = suiviCommence(b);
+  const tour = b.tour = (b.tour || 0) + 1; // une autre vidéo choisie depuis : celle-ci ne prend plus sa place
+  const vivant = () => suivi.vivant() && b.tour === tour;
+  const ici = () => suivi.ici() && b.tour === tour;
   // La nouvelle vidéo remplace l'ancienne : plus d'aperçu ni d'« Envoyer » pendant sa préparation.
   b.video = null;
   b.enCours = true;
@@ -4781,9 +4791,7 @@ async function addVideoFile(file) {
     }
   } finally {
     clearTimeout(lente);
-    b.enCours = false;
-    b.prep = null;
-    b.toucher = null;
+    if (b.tour === tour) { b.enCours = false; b.prep = null; b.toucher = null; }
     if (ici()) {
       feuille.classList.remove('video-attend');
       preparationVideo(null);
@@ -4847,8 +4855,16 @@ function textesGarder(kind, garder = true) {
 function garderChoisi() { return tabletteEnRoute() || document.querySelector('input[name="garder"]:checked')?.value !== 'non'; }
 document.querySelectorAll('input[name="garder"]').forEach((i) => i.addEventListener('change', () => garderBrouillonEnvoi(false)));
 
-$('form-post').addEventListener('submit', async (e) => {
+// Pas de promesse rendue à l'écouteur : retour.js gardait « Envoyer » pris jusqu'à la fin de l'envoi. Fenêtre refermée
+// pendant qu'une vidéo monte (« L'envoi continue »), puis une autre choisie : « Envoyer » ne répondait plus (1/01).
+let feuilleQuiPart = null; // la fenêtre dont l'envoi est en route : un double toucher n'envoie rien deux fois
+$('form-post').addEventListener('submit', (e) => {
   e.preventDefault();
+  if (feuilleQuiPart === feuilleNo) return;
+  const feuille = feuilleQuiPart = feuilleNo;
+  sansAttendre($('btn-send'), envoyerFeuille().finally(() => { if (feuilleQuiPart === feuille) feuilleQuiPart = null; }));
+});
+async function envoyerFeuille() {
   if ($('form-post').classList.contains('busy')) return; // envoi déjà en cours
   const text = $('post-text').value.trim();
   // « Juste pour dire bonjour » : garder: false voyage avec l'auteur jusqu'au document de l'envoi.
@@ -4878,6 +4894,7 @@ $('form-post').addEventListener('submit', async (e) => {
   // devant « Voulez-vous quitter Papote ? »), ni griser la feuille rouverte pour une autre photo.
   const feuille = feuilleNo;
   envoiDeFeuille = feuille;
+  pidDeFeuille = items[0].pid;
   const ici = () => feuilleNo === feuille && !$('sheet-post').hidden;
   const fermer = () => { if (ici()) { setBusy(''); refermer('sheet'); } };
   try {
@@ -4950,7 +4967,7 @@ $('form-post').addEventListener('submit', async (e) => {
   } finally {
     if (ici()) setBusy('');
   }
-});
+}
 
 // ---------- Envois commencés : gardés sur le téléphone ----------
 // Photos choisies, vidéo préparée, légende : un envoi commencé par sorte (photo, vidéo), gardé 24 h depuis la dernière
@@ -5630,10 +5647,10 @@ async function upload(fid, blob, ext, avancement, st = storage, longtemps = fals
 }
 
 // Avancement de l'envoi (bouton + barre) : « Photo 1 sur 2 · 40 % », « Vidéo · 70 % ».
-function avancementEnvoi(quoi, part) {
+function avancementEnvoi(quoi, part, pid = null) {
   if (part > 0) dernierProgres = Date.now(); // le transfert avance : le serveur n'est pas « muet » (voir serveurMuet)
   envoiAvance(quoi, part); // appli Android : barre dans le volet du téléphone, même feuille fermée
-  if (envoiDeFeuille !== feuilleNo || $('sheet-post').hidden) return; // feuille fermée : l'envoi continue sans elle
+  if (envoiDeFeuille !== feuilleNo || (pid && pid !== pidDeFeuille) || $('sheet-post').hidden) return; // feuille fermée : l'envoi continue sans elle
   const pct = Math.round(Math.min(1, Math.max(0, part)) * 100);
   setBusy(`${quoi} · ${pct} %`);
   $('send-progress').hidden = false;
@@ -5717,7 +5734,7 @@ async function sendPhotos(item) {
     for (const photo of photos.slice(uploaded.length)) {
       const n = uploaded.length + 1;
       const file = await upload(fid, await (await fetch(photo.full)).blob(), 'jpg',
-        item.silencieux ? null : (part) => avancementEnvoi(`Photo ${n} sur ${total}`, part), st, true);
+        item.silencieux ? null : (part) => avancementEnvoi(`Photo ${n} sur ${total}`, part, item.pid), st, true);
       const leger = await uploadLeger(fid, photo, st);
       uploaded.push({ imageUrl: file.url, storagePath: file.path, thumb: photo.small || photo.thumb, ...leger });
     }
@@ -5762,7 +5779,7 @@ async function sendPhotos(item) {
 async function sendPhoto(fid, photo, text, author, silencieux, pid) {
   if (storage) {
     try {
-      const file = await upload(fid, await (await fetch(photo.full)).blob(), 'jpg', silencieux ? null : (part) => avancementEnvoi('Photo', part));
+      const file = await upload(fid, await (await fetch(photo.full)).blob(), 'jpg', silencieux ? null : (part) => avancementEnvoi('Photo', part, pid));
       const leger = await uploadLeger(fid, photo);
       await addStoragePost(fid, { type: 'photo', text, thumb: photo.thumb, imageUrl: file.url, storagePath: file.path, ...leger, ...author }, pid);
       return;
@@ -5795,7 +5812,7 @@ async function sendVideo(video, text, author, silencieux, pid, fid) {
   const st = storage || (lourde ? storageCoupe : null);
   if (st) {
     try {
-      const file = await upload(fid, new Blob([video.blob], { type: video.mime }), ext, silencieux ? null : (part) => avancementEnvoi('Vidéo', part), st);
+      const file = await upload(fid, new Blob([video.blob], { type: video.mime }), ext, silencieux ? null : (part) => avancementEnvoi('Vidéo', part, pid), st);
       await addStoragePost(fid, {
         type: 'video', text, thumb: video.thumb, videoUrl: file.url, storagePath: file.path,
         mime: video.mime, duration: video.duration, ...author,
