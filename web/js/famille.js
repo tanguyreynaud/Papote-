@@ -3130,6 +3130,8 @@ function tabletteDejaReglee() {
 function introAFaire({ sansTablette = false } = {}) {
   const f = session.family;
   if (!amFamilyAdmin() || f.nomAChoisir) return false;
+  // En deuil, arrêtée ou bloquée : « Mamie entend bien ? » serait déplacé. Les questions viendront si tout reprend.
+  if (enDeuil() || !abonnementOk(f)) return false;
   if (!sansTablette && (membresDuCache || !tabletMembers.length)) return false;
   if (!f.installation?.preparee && (f.veille || f.options)) return false;
   // Fiches du serveur seulement (la copie gardée peut dater d'avant) ; avec sansTablette, on ne sait pas encore.
@@ -3171,21 +3173,34 @@ const PAGES_INTRO = [
 
 function showIntroTablette() {
   if (!introAFaire()) return false;
+  const { fid } = session;
   const nom = session.family.name;
+  const sonsActuels = () => ({ volumeSonnerie: sonnerieActuelle(), volume: volumeActuel(), volumeAppel: appelActuel() });
   // Les réglages déjà en place (famille préparée : SOS allumé, lecture…) ; sinon ceux de départ.
-  const o = session.family.options || {};
-  const veille = session.family.veille ? veilleActuelle() : NUIT_PROPOSEE;
-  const sons = { volumeSonnerie: sonnerieActuelle(), volume: volumeActuel(), volumeAppel: appelActuel() };
-  const memesSons = (n) => Object.entries(n).every(([c, v]) => sons[c] === v);
-  const reponses = {
-    aise: JEUX.some(([j]) => o.jeux?.[j]) ? 'oui' : 'non',
-    // Tablette jamais réglée : « Moyen » est proposé, et ses volumes sont écrits à la fin (la réponse cochée dit
-    // toujours le vrai). Volumes réglés autrement dans Réglages : rien de coché, rien n'est changé sans un toucher.
-    son: Object.keys(NIVEAUX_SON).find((k) => memesSons(NIVEAUX_SON[k])) || (memesSons(SONS_DE_DEPART) ? 'moyen' : ''),
-    voix: o.lecture !== false ? 'oui' : 'non',
-    sos: o.sos !== false ? 'oui' : 'non',
+  const enPlace = () => {
+    const o = session.family.options || {};
+    const sons = sonsActuels();
+    const memesSons = (n) => Object.entries(n).every(([c, v]) => sons[c] === v);
+    return {
+      aise: JEUX.some(([j]) => o.jeux?.[j]) ? 'oui' : 'non',
+      // Tablette jamais réglée : « Moyen » est proposé, et ses volumes sont écrits à la fin (la réponse cochée dit
+      // toujours le vrai). Volumes réglés autrement dans Réglages : rien de coché, rien n'est changé sans un toucher.
+      son: Object.keys(NIVEAUX_SON).find((k) => memesSons(NIVEAUX_SON[k])) || (memesSons(SONS_DE_DEPART) ? 'moyen' : ''),
+      voix: o.lecture !== false ? 'oui' : 'non',
+      sos: o.sos !== false ? 'oui' : 'non',
+    };
   };
-  const depart = { ...reponses };
+  const reponses = enPlace();
+  // Un autre responsable répond en même temps : seules les réponses touchées ici comptent, les autres suivent la famille
+  // (1er/01 : « Continuer » sans rien toucher remettait les réglages d'avant à la place des siens).
+  const touchees = new Set();
+  const suivreFamille = () => {
+    for (const [c, v] of Object.entries(enPlace())) if (!touchees.has(c)) reponses[c] = v;
+    if (touchees.has('nuit')) return;
+    const veille = session.family.veille ? veilleActuelle() : NUIT_PROPOSEE;
+    de.value = valeurHeure(veille.de, veille.deMin);
+    a.value = valeurHeure(veille.a, veille.aMin);
+  };
   const back = document.createElement('div');
   back.className = 'guide-back intro-back pas pas-plein';
   back.setAttribute('role', 'dialog');
@@ -3213,8 +3228,6 @@ function showIntroTablette() {
   const etapes = [...back.querySelectorAll('.pas-etapes i')];
   const de = $i('#intro-de');
   const a = $i('#intro-a');
-  de.value = valeurHeure(veille.de, veille.deMin);
-  a.value = valeurHeure(veille.a, veille.aMin);
   // Le même essai que Réglages > Volumes : sur sa ligne, avec « Arrêter », sans fenêtre par-dessus (Tanguy, 29/12).
   const barre = $i('.intro-essai input');
   brancherEssai($i('.intro-essai'));
@@ -3229,12 +3242,13 @@ function showIntroTablette() {
       b.setAttribute('aria-checked', String(oui));
       b.tabIndex = oui || !reponses[cle] ? 0 : -1;
     });
-    barre.value = String((NIVEAUX_SON[reponses.son] || sons).volumeSonnerie);
+    barre.value = String((NIVEAUX_SON[reponses.son] || sonsActuels()).volumeSonnerie);
     barre.dispatchEvent(new Event('input')); // ce qui était dit d'un essai à un autre volume s'efface
     repondreScene(scene, reponses[cle] || '', { de: de.selectedOptions[0]?.textContent, a: a.selectedOptions[0]?.textContent });
   };
   const render = () => {
     arreterEssai(); // étape quittée : la tablette se tait
+    suivreFamille();
     changeeLe = performance.now();
     const page = PAGES_INTRO[i];
     const bout = i === 0 || i === PAGES_INTRO.length - 1;
@@ -3276,7 +3290,7 @@ function showIntroTablette() {
   }, true);
   back.addEventListener('click', (e) => {
     const b = e.target.closest('[data-reponse]');
-    if (b?.closest('.intro-choix')) { reponses[PAGES_INTRO[i].cle] = b.dataset.reponse; montrer(); }
+    if (b?.closest('.intro-choix')) { const { cle } = PAGES_INTRO[i]; touchees.add(cle); reponses[cle] = b.dataset.reponse; montrer(); }
     // « + » de la dernière page (Tanguy, 30/12) : comme « Inviter la famille ».
     if (e.target.closest('.pp-plus')) $i('.intro-next').click();
   });
@@ -3290,18 +3304,23 @@ function showIntroTablette() {
     autre.click();
     autre.focus();
   });
-  for (const s of [de, a]) s.addEventListener('change', montrer);
+  for (const s of [de, a]) s.addEventListener('change', () => { touchees.add('nuit'); montrer(); });
   // Une seule fenêtre au démarrage (testeur, V8 du 17/11 : 5 écrans de réglages puis 3 de guide) : après les
   // réglages, pas de petit guide ; l'accueil le remplace (« Envoyer une photo », les tuiles).
   const close = () => { arreterEssai(); introVue(); guideVu(); back.remove(); };
+  // Famille quittée, changée (notification d'une autre famille touchée) ou plus responsable : les questions partent sans
+  // rien écrire. Restées ouvertes, leurs réponses allaient dans l'autre famille, SOS compris (1er/01).
+  back.papoteRetirer = () => { arreterEssai(); back.remove(); };
 
   async function enregistrer() {
+    suivreFamille();
+    const sons = sonsActuels();
     const options = { ...sansVocal(session.family.options), lecture: reponses.voix === 'oui', sos: reponses.sos === 'oui' };
     // Jeux : seulement si la réponse a changé (29/12 : « Suivant » coupait les jeux d'une famille qui les avait).
-    if (reponses.aise !== depart.aise) options.jeux = Object.fromEntries(JEUX.map(([id]) => [id, reponses.aise === 'oui']));
+    if (reponses.aise !== enPlace().aise) options.jeux = Object.fromEntries(JEUX.map(([id]) => [id, reponses.aise === 'oui']));
     const volumes = Object.fromEntries(Object.entries(NIVEAUX_SON[reponses.son] || {}).filter(([c, v]) => v !== sons[c]));
     // Une écriture par réglage : chaque règle n'accepte qu'un champ (avec rev) à la fois.
-    const ecrire = (data) => updateDoc(doc(db, 'families', session.fid), { ...data, rev: increment(1) });
+    const ecrire = (data) => updateDoc(doc(db, 'families', fid), { ...data, rev: increment(1) });
     // Sans réseau, l'écriture n'échoue pas, elle attend : « Continuer » restait gris sans un mot (31/12). Réseau perdu en
     // route : gardé, dit après 15 s, comme les réglages.
     if (horsReseau()) throw new PasDeReseauError();
@@ -3336,6 +3355,10 @@ function showIntroTablette() {
         suivant.disabled = false;
         $i('.pas-retour').disabled = false;
       }
+      if (!back.isConnected) return; // famille changée pendant l'enregistrement
+      // Noté dès que les réponses sont gardées : l'appli fermée sur « C'est prêt ! » reposait toutes les questions.
+      introVue();
+      guideVu();
     }
     aller(i + 1);
   });
@@ -12553,6 +12576,7 @@ function applyFamily() {
   document.querySelectorAll('.grand-name-maj').forEach((el) => { el.textContent = name[0].toUpperCase() + name.slice(1); });
   $('message-text').placeholder = name.length > 16 ? 'Écrire un message…' : `Écrire à ${name}…`; // nom long : coupé dans le champ
   $('family-name-card').hidden = !amFamilyAdmin();
+  if (!amFamilyAdmin()) document.querySelector('.intro-back')?.papoteRetirer?.(); // plus responsable : ses réponses seraient refusées
   $('family-name-value').textContent = sansNom ? 'Pas encore choisi' : name;
   if (allMembers.length) renderMembers(allMembers);
   renderPreparee();
@@ -14649,6 +14673,7 @@ function forgetInviteCode() {
 }
 
 function stopSession() {
+  document.querySelector('.intro-back')?.papoteRetirer?.(); // « La tablette est arrivée » de cette famille-là
   stopPage?.();
   stopPage = null;
   stopMembers?.();
