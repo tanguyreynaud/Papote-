@@ -300,8 +300,11 @@ export async function loadMembership() {
   return {
     fid,
     family: famille.snap.data(),
-    // Colis pas encore arrivé, dit par le serveur (pas par la copie du téléphone) : la tablette n'est pas dans la famille.
-    pasEncoreLa: !famille.snap.metadata.fromCache && !!famille.snap.data()?.colis?.etape,
+    // Colis pas encore arrivé : la tablette n'est pas dans la famille. La copie du téléphone ne répond que si le
+    // serveur se tait (1er janvier : l'accueil entier, « Appel vidéo » et « Messages » compris, prenait la place de l'attente).
+    // Elle peut dater d'avant l'arrivée : selonCopie, l'attente ne dit alors pas où en est la tablette.
+    selonCopie: famille.snap.metadata.fromCache,
+    pasEncoreLa: !!famille.snap.data()?.colis?.etape,
     member: memberSnap.data(),
     uid: user.uid,
   };

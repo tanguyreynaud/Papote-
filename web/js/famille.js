@@ -903,7 +903,8 @@ function tabletteVientDArriver() {
     const depuisRetour = Date.now() - revenuLe;
     if (depuisRetour < 15_000 && dernierGeste < performance.now() - depuisRetour && introAFaire()
       && accueilLibre() && !document.querySelector('.sheet:not([hidden])')) { accueilPremiereFois(); return; }
-    if (!$('view-home').hidden && $('call').hidden && $('incoming').hidden) toast('La tablette est arrivée', 4000);
+    // Une photo prête à partir : le mot cachait « Envoyer » pendant quatre secondes ; l'accueil changé parle de lui-même.
+    if (!$('view-home').hidden && $('call').hidden && $('incoming').hidden && !document.querySelector('.sheet:not([hidden])')) toast('La tablette est arrivée', 4000);
   }, 0);
 }
 
@@ -12794,29 +12795,32 @@ function renderPreparee() {
   $('nom-prepare').hidden = !nomADonner;
   // Seulement d'après les fiches du serveur (vrai essai du 05/12 : la carte s'affichait à l'ouverture de l'appli
   // de l'écran d'accueil, avant les fiches, alors que la tablette était dans la famille).
-  const enRoute = !nomADonner && tabletteEnRoute();
+  const enRoute = tabletteEnRoute();
   // En réparation : la petite carte, l'accueil reste entier. Première tablette : l'accueil n'est que cette attente.
   const reparation = enRoute ? texteReparation(fam) : null;
   $('tablette-en-route').hidden = !reparation;
   $('tablette-en-route').textContent = reparation || '';
-  renderAttente(enRoute && !reparation, fam);
-  if (enRoute && !reparation) attenduePour = session.fid; else tabletteVientDArriver();
+  renderAttente(enRoute && !reparation, fam, nomADonner);
+  if (enRoute && !reparation) attenduePour = session.fid;
+  else if (fam.abonnement?.statut === 'resilie') attenduePour = null; // commande annulée en route : plus rien à fêter
+  else tabletteVientDArriver();
   majTexteSos();
   $('aide-sos').textContent = textesSos(surBox(fam.abonnement)).aide;
 }
 // Avant l'arrivée de la tablette (Tanguy, 29/12) : « je veux juste qu'elle puisse envoyer des photos ou inviter ».
 // Restent aussi un problème de paiement, un envoi pas parti et une demande à accepter. La barre du bas ne change pas.
 function avantArrivee() { return document.body.classList.contains('attente-tab'); }
-function renderAttente(oui, fam) {
+// Le nom pas encore donné : sa carte prend la place de la scène, sans l'accueil entier dessous (« Messages », « Rappels »).
+function renderAttente(oui, fam, nomADonner = false) {
   if (oui !== avantArrivee()) { document.body.classList.toggle('attente-tab', oui); majBadges(); }
-  $('attente-tablette').hidden = !oui;
+  $('attente-tablette').hidden = !oui || nomADonner;
   // Réglages de la tablette : montrés en grisé, à régler dès son arrivée.
   $('rg-avant-arrivee').hidden = !oui;
   let apres = false;
   for (const e of $('group-tablet').children) { if (apres) e.inert = oui; if (e === $('rg-avant-arrivee')) apres = true; }
   if (!oui) return;
   const colis = fam.colis || {};
-  const etape = ATTENTE[colis.etape] ? colis.etape : 'en-route';
+  const etape = session.selonCopie ? 'inconnue' : ATTENTE[colis.etape] ? colis.etape : 'en-route';
   const { titre, scene, etat } = ATTENTE[etape];
   // Un simple proche n'a ni la tablette ni la banque entre les mains : pas de geste à faire ni de paiement à lui dire.
   const phrase = (!amFamilyAdmin() && PHRASE_PROCHE[etape]) || ATTENTE[etape].phrase;
@@ -12847,6 +12851,8 @@ const ATTENTE = {
   'en-route': { titre: 'La tablette est en route', phrase: '', scene: 'route', etat: 'Tablette en route' },
   arrivee: { titre: 'La tablette est arrivée', phrase: (box) => gesteArrivee(box).replace(/^b/, 'B'), scene: 'boite', etat: 'Tablette à brancher' },
 };
+// Le serveur n'a pas encore répondu : rien sur la tablette, la copie du téléphone peut dater (règle du 05/12).
+ATTENTE.inconnue = { phrase: 'Envoyez déjà vos photos.', scene: 'preparation', etat: 'Mise à jour…' };
 const PHRASE_PROCHE = { paiement: ATTENTE.preparation.phrase, arrivee: 'Il reste à la brancher. Envoyez déjà vos photos.' };
 // En réparation chez Papote, ou une autre part à sa place : le colis d'origine (fam.colis) ne parle plus de celle-ci.
 function texteReparation(fam) {
@@ -13132,7 +13138,7 @@ function abonnerMembres() {
   membresServeur = new Promise((ok) => { pret = ok; });
   stopMembers = watchMembers(fid, (all, fromCache) => {
     membresDuCache = fromCache;
-    if (!fromCache) { pret(); if (session) session.pasEncoreLa = !all.some((m) => m.role === 'tablette' && m.status !== 'pending' && !chezPapote(m)); }
+    if (!fromCache) { pret(); if (session) { session.selonCopie = false; session.pasEncoreLa = !all.some((m) => m.role === 'tablette' && m.status !== 'pending' && !chezPapote(m)); } }
     // Ma fiche n'y est plus : retiré par un responsable ? Vérifié auprès du serveur avant de le dire.
     if (!fromCache && !all.some((m) => m.id === session.uid)) { verifierRetrait(fid, `liste sans moi (${all.length})`); return; }
     renderMembers(all);
@@ -15470,12 +15476,12 @@ $('btn-skip-invites').addEventListener('click', () => { skipInvites = true; retu
 const SANS_ETAT = { texte: 'État de la tablette inconnu', ok: false };
 const initialeFamille = (nom) => ((nom || '').trim().split(/\s+/).pop()[0] || '?').toUpperCase(); // « Mamie Emma » : E
 /** Ce que la carte d'une famille montre de sa tablette, d'après ses fiches (role 'tablette'). */
-function carteTablette(tablettes, veille) {
+function carteTablette(tablettes, veille, colis) {
   const vue = Math.max(0, ...tablettes.map((t) => (t.lastOnline ? toDate(t.lastOnline).getTime() : 0)));
   const ok = !!vue && heureServeur() - vue < silenceTolereMs(veille);
   return {
     photo: tablettes.map((t) => t.face).find(Boolean) || null,
-    etat: { ok, texte: !tablettes.length ? 'Pas encore de tablette' : ok ? 'Tablette en ligne' : 'Tablette hors ligne' },
+    etat: { ok, texte: !tablettes.length ? ATTENTE[colis?.etape]?.etat || 'Pas encore de tablette' : ok ? 'Tablette en ligne' : 'Tablette hors ligne' },
   };
 }
 /** Lit la tablette de chaque autre famille et la garde dans myFamilies ; pret(f) à chaque réponse. */
@@ -15483,7 +15489,7 @@ function lireTablettesDesFamilles(pret = () => {}) {
   for (const f of myFamilies.filter((x) => x.fid !== session?.fid)) {
     getDocs(query(collection(db, 'families', f.fid, 'members'), where('role', '==', 'tablette'))).then((snap) => {
       // Réponse de la copie du téléphone (sans réseau) : la photo sert, l'état serait périmé.
-      const c = carteTablette(snap.docs.map((d) => ({ id: d.id, ...d.data() })).filter((t) => !chezPapote(t, f.chezPapote || {})), f.veille);
+      const c = carteTablette(snap.docs.map((d) => ({ id: d.id, ...d.data() })).filter((t) => !chezPapote(t, f.chezPapote || {})), f.veille, f.colis);
       f.photo = c.photo || (snap.metadata?.fromCache ? f.photo : null);
       f.etat = snap.metadata?.fromCache ? null : c.etat;
       pret(f);
@@ -15493,7 +15499,7 @@ function lireTablettesDesFamilles(pret = () => {}) {
 $('family-switch').addEventListener('click', async () => {
   const ici = session?.fid;
   const sansNom = !!session?.family?.nomAChoisir;
-  const actuelle = carteTablette(tabletMembers, session?.family?.veille);
+  const actuelle = carteTablette(tabletMembers, session?.family?.veille, session?.family?.colis);
   // Celle qui est ouverte en premier, puis les autres dans leur ordre habituel.
   const lignes = [...myFamilies].sort((a, b) => (b.fid === ici) - (a.fid === ici)).map((f) => (f.fid === ici
     ? { fid: f.fid, nom: sansNom ? 'Votre espace famille' : f.name, initiale: initialeFamille(sansNom ? 'Famille' : f.name), ouverte: true, photo: actuelle.photo, etat: membresDuCache ? SANS_ETAT : actuelle.etat }
@@ -15803,7 +15809,7 @@ async function entrerDansLAppli() {
     saveFamilyId(chosen.fid);
     lectureSession = loadMembership();
     lectureSession.catch(() => {}); // attendue plus bas : son erreur y est traitée
-    myFamilies = await Promise.all(active.map(async (m) => { const f = await familyBrief(m.fid); return { fid: m.fid, name: f.name || 'Famille', veille: f.veille, chezPapote: f.chezPapote }; }));
+    myFamilies = await Promise.all(active.map(async (m) => { const f = await familyBrief(m.fid); return { fid: m.fid, name: f.name || 'Famille', veille: f.veille, chezPapote: f.chezPapote, colis: f.colis }; }));
     renderFamilySwitch(chosen.fid);
   } catch (err) {
     console.error('Familles illisibles', err);
