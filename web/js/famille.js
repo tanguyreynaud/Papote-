@@ -12754,7 +12754,7 @@ $('nom-prepare').addEventListener('submit', async (e) => {
   btn.disabled = true;
   btn.textContent = 'Enregistrement…';
   try {
-    await nommerFamillePreparee(session.fid, nom);
+    await avantTropTard(nommerFamillePreparee(session.fid, nom)); // réseau muet : « Enregistrement… » tournait plus d'une minute
     toast('Nom enregistré');
   } catch (err) {
     console.error(err);
@@ -13213,9 +13213,10 @@ function poserBandeau(el, ligne, ouvrir) {
 // Fenêtre d'un bandeau : même dessin que « La tablette va bien », avec « Appeler … par téléphone » si on a son numéro.
 async function fenetreBandeau(etat, proposerAppel) {
   const name = session?.family?.name || 'la tablette';
-  const tel = numeroTablette();
-  const appel = proposerAppel && tel ? `Appeler ${name} par téléphone` : '';
-  if (await fenetreForfait(etat, appel) === 'tel') location.href = `tel:${tel.replace(/\s/g, '')}`;
+  const appel = proposerAppel && numeroTablette() ? `Appeler ${name} par téléphone` : '';
+  // Par la tuile « Appeler » (1er janvier) : la tablette ne décroche que les numéros confirmés de la famille. Composé d'ici
+  // sans numéro confirmé, l'appel était refusé sans un mot ; la tuile demande d'abord le numéro, ou dit « déjà en appel ».
+  if (await fenetreForfait(etat, appel) === 'tel' && session) $('tile-phone').click();
 }
 $('activity').addEventListener('click', (e) => {
   if (!$('activity').classList.contains('une-ligne') || e.target.closest('a') || !ouvrirBandeau) return;
@@ -14781,6 +14782,28 @@ function stopSession() {
   // Autre compte ou autre famille ensuite : ses invitations seront recalculées.
   badgesDus.clear();
   poserDemandes([]);
+  // Ses proches et sa tablette aussi (1er janvier) : gardés, l'ouverture de la famille suivante se dessinait d'abord avec
+  // eux. Un SOS de Mamie encore en cours s'ouvrait chez l'autre famille, à son nom (« Papi Jean a appuyé sur SOS »), et
+  // « Rappeler » l'appelait, lui.
+  allMembers = [];
+  tabletMembers = [];
+  membresDuCache = true;
+  tabletInCall = false;
+  tabletCanCall = false;
+  familyFull = false;
+  dernierFin = undefined;
+}
+// Autre famille que la précédente : ce qui était attendu ou ouvert pour l'autre ne se dit pas ici (fenêtre de son SOS,
+// son paiement en cours, la somme qu'elle doit). La même famille rouverte garde tout.
+let familleAvant = null;
+function oublierFamilleAvant() {
+  const change = familleAvant && familleAvant !== session.fid;
+  familleAvant = session.fid;
+  if (!change) return;
+  sosFen?.fermer();
+  regleAttendu = 0;
+  finInfo = null;
+  finCle = null;
 }
 
 function showLoginError(message) {
@@ -15681,6 +15704,7 @@ async function entrerDansLAppli() {
     forgetInviteCode();
   }
   mediasDeCetteFamille();
+  oublierFamilleAvant();
   applyFamily();
   watchFamily();
   abonnerMembres();

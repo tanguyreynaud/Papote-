@@ -900,6 +900,7 @@ export function fenetreSosSuivie(etat) {
       api.texte(e.texte);
       if (e.boutons) api.boutons(e.boutons);
     },
+    fermer() { api?.fermer(false); },
   };
 }
 
