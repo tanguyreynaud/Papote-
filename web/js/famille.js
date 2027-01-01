@@ -637,12 +637,20 @@ $('form-join').addEventListener('submit', async (e) => {
     // Invité aussi par e-mail : l'invitation est remplie, on l'efface.
     if (myEmail()) deleteDoc(doc(db, 'families', fidRejoint, 'invitations', myEmail())).catch(() => {});
     forgetInviteCode();
+    $('join-code').value = ''; // servi : « Ce n'est pas la bonne famille ? » le reproposait (01/01)
     // Première famille, demande partie : « Demande envoyée » tout de suite (Tanguy, 14/12 : « le chargement est
     // long »). Avant, tout le démarrage de l'appli était rejoué (compte, base, familles, invitations : plusieurs
     // allers-retours en 4G) pour arriver à ce même écran, dont on connaît déjà la réponse.
-    if (suite.status === 'pending' && joinSansFamille && authUser) { showPending(fidRejoint); return; }
+    if (suite.status === 'pending' && joinSansFamille && authUser && !session) { showPending(fidRejoint); return; }
     // Déjà dans une autre famille : l'accueil s'ouvre sur celle-là et dit que la demande est partie.
     demandeEnvoyee = { fid: fidRejoint, pour };
+    // Famille ouverte derrière : rien n'y change, elle n'est pas rouverte (01/01 : un appel de Mamie en train de sonner
+    // s'arrêtait le temps du chargement, et « Retour » touché pendant l'envoi sortait de la page où l'on était revenu).
+    if (suite.status === 'pending' && session) {
+      if (!$('view-join').hidden) { rejoindreDepuis = null; goHome(); }
+      annoncerDemande();
+      return;
+    }
     await enterApp();
   } catch (err) {
     // Réponse immédiate (code refusé) : « Un instant… » restait invisible et un 2e appui semblait ne rien faire
@@ -14574,6 +14582,7 @@ function oublierCompte() {
   oublierAgendaCommence();
   oublierBrouillonEnvoi();
   $('message-text').value = '';
+  $('join-code').value = ''; // le code tapé par ce compte
   messagesAilleurs.clear();
   messagesFamille = null;
   skipInvites = false; // « Plus tard » de ce compte : le suivant voit ses propres invitations
@@ -14664,7 +14673,7 @@ function suivreAutreFenetre() {
 }
 document.addEventListener('visibilitychange', suivreAutreFenetre);
 addEventListener('storage', (e) => {
-  if (e.key === 'papote.fid' && e.newValue) rejointAilleurs = true;
+  if (['papote.fid', ATTENTE_KEY].includes(e.key) && e.newValue) rejointAilleurs = true;
   setTimeout(suivreAutreFenetre, 300);
 });
 // « Vos informations » de ce téléphone, pour la fiche créée par une demande (joinFamily) : genre, photo, et « moi »
@@ -15919,6 +15928,7 @@ $('invited-rejoindre').addEventListener('click', () => { if (invitationSeule) re
 // En attente : on écoute sa propre fiche, l'app s'ouvre dès qu'un responsable accepte.
 function showPending(fid) {
   stopPending?.();
+  $('join-code').value = ''; // demande faite dans un autre onglet : le code du lien était encore ici
   let vue = false; // la demande a bien été vue : sa fiche qui disparaît est une réponse, pas une écriture pas encore faite
   stopPending = onSnapshot(doc(db, 'families', fid, 'members', authUser.uid), { includeMetadataChanges: true }, (snap) => {
     if (!snap.exists()) {
@@ -16287,6 +16297,13 @@ async function reprendreEcran(messageRecent) {
 }
 
 function annoncerDemande() {
+  if (!demandeEnvoyee && !refusADire) return;
+  // Jamais par-dessus un appel : la fenêtre couvrait « Raccrocher » (01/01). Dit dès qu'il est fini.
+  if (currentCall || callStarting || !$('call').hidden || !$('incoming').hidden) {
+    const ici = session;
+    setTimeout(() => { if (session === ici) annoncerDemande(); }, 1000);
+    return;
+  }
   direRefus();
   const demande = demandeEnvoyee;
   demandeEnvoyee = null;
