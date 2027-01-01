@@ -163,10 +163,27 @@ export function codeAttendu() {
 export function oublierCode() {
   try { localStorage.removeItem(EMAIL_KEY); localStorage.removeItem(`${EMAIL_KEY}.code`); } catch (e) { /* rien */ }
 }
+/** Revenu taper le code déjà envoyé à cette adresse. */
+export function attendreCode(email) {
+  try { localStorage.setItem(EMAIL_KEY, email); localStorage.setItem(`${EMAIL_KEY}.code`, '1'); } catch (e) { /* rien */ }
+}
 /** Termine la connexion avec le code reçu par e-mail (fonction connexionParCode). */
+let codeAccepte = null; // { email, code, jeton }
 export async function completeCode(email, code) {
-  const { data } = await httpsCallable(getFunctions(getApp(), 'europe-west1'), 'connexionParCode')({ email, code });
-  const { user } = await signInWithCustomToken(auth, data.jeton);
+  // Code accepté par le serveur (il ne sert qu'une fois), puis réseau coupé avant la connexion : « Valider » disait
+  // « Ce code ne marche plus » (01/01). Le jeton reçu est gardé pour ce même code, le temps de la page.
+  if (codeAccepte?.email !== email || codeAccepte.code !== code) {
+    const { data } = await httpsCallable(getFunctions(getApp(), 'europe-west1'), 'connexionParCode')({ email, code });
+    codeAccepte = { email, code, jeton: data.jeton };
+  }
+  let user;
+  try {
+    ({ user } = await signInWithCustomToken(auth, codeAccepte.jeton));
+  } catch (err) {
+    if (!/network|timeout/i.test(String(err?.code || ''))) codeAccepte = null;
+    throw err;
+  }
+  codeAccepte = null;
   try { localStorage.removeItem(EMAIL_KEY); localStorage.removeItem(`${EMAIL_KEY}.code`); localStorage.removeItem('papote.lienEnvoye'); } catch (e) { /* rien */ }
   return user;
 }
@@ -269,7 +286,7 @@ export async function myMemberships() {
 export async function familyBrief(fid) {
   try {
     const snap = await getDoc(doc(db, 'families', fid));
-    return snap.exists() ? { name: snap.data().name, veille: snap.data().veille, chezPapote: snap.data().chezPapote } : {};
+    return snap.exists() ? { name: snap.data().name, veille: snap.data().veille, chezPapote: snap.data().chezPapote, colis: snap.data().colis } : {};
   } catch (e) {
     return {};
   }
@@ -338,7 +355,8 @@ export async function acceptInvitation(invitation, name) {
       uid: user.uid, email, status: 'active',
     });
     tx.delete(doc(db, 'families', invitation.fid, 'invitations', email));
-  }, { repere: fiche });
+    // Une simple demande encore en attente n'est pas une entrée : l'échec est dit, au lieu d'ouvrir une famille fermée.
+  }, { repere: fiche, fait: (d) => d.exists() && d.data().status !== 'pending' });
 }
 
 // ---------- Côté responsable ----------

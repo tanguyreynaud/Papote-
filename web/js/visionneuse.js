@@ -5,13 +5,14 @@
 
 const VENDOR = new URL('../vendor/pdfjs/', import.meta.url).href;
 let pdfjs = null;
+let ratesPdfjs = 0; // Chrome garde l'échec d'un module : « Réessayer » le redemande sous une autre adresse, sinon il échoue toujours
 async function chargerPdfjs() {
   if (!pdfjs) {
-    pdfjs = import(`${VENDOR}pdf.min.mjs`).then((m) => {
+    pdfjs = import(`${VENDOR}pdf.min.mjs${ratesPdfjs ? `?essai=${ratesPdfjs}` : ''}`).then((m) => {
       m.GlobalWorkerOptions.workerSrc = `${VENDOR}pdf.worker.min.mjs`;
       return m;
     });
-    pdfjs.catch(() => { pdfjs = null; });
+    pdfjs.catch(() => { pdfjs = null; ratesPdfjs += 1; });
   }
   return pdfjs;
 }
@@ -95,10 +96,14 @@ export async function voirDocument(source) {
     ok();
   }));
   fermer.addEventListener('click', () => fenetre.close());
-  try {
+  const attente0 = corps.firstChild;
+  const ouvrir = async () => { try {
     let { octets, type } = source;
     if (!octets) {
-      const r = await fetch(source.url);
+      // Serveur muet : on le dit après 15 s, au lieu de tourner sans fin.
+      const arret = new AbortController();
+      const muet = setTimeout(() => arret.abort(), 15_000);
+      const r = await fetch(source.url, { signal: arret.signal }).finally(() => clearTimeout(muet));
       if (!r.ok) throw new Error(`HTTP ${r.status}`);
       type = type || r.headers.get('content-type') || '';
       octets = new Uint8Array(await r.arrayBuffer());
@@ -123,8 +128,11 @@ export async function voirDocument(source) {
     imprimerB.disabled = !image && !pages.length;
     imprimerB.addEventListener('click', () => imprimer({ url, pdf: estPdf(type, nom), pages, image }));
   } catch (e) {
-    corps.replaceChildren(el('p', { class: 'error' }, 'Le document n\'a pas pu s\'ouvrir ici. Vérifiez la connexion, puis réessayez.'),
+    const encore = el('button', { type: 'button', class: 'secondary visionneuse-ailleurs' }, 'Réessayer');
+    encore.addEventListener('click', () => { corps.replaceChildren(attente0); ouvrir(); });
+    corps.replaceChildren(el('p', { class: 'error' }, 'Le document n\'a pas pu s\'ouvrir ici. Vérifiez la connexion.'), encore,
       ...(source.url ? [el('a', { class: 'secondary visionneuse-ailleurs', href: source.url, target: '_blank', rel: 'noopener' }, 'L\'ouvrir dans un nouvel onglet')] : []));
-  }
+  } };
+  await ouvrir();
   return fin;
 }

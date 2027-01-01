@@ -71,6 +71,7 @@ export async function apercuVideo(file, maxSeconds = MAX_SECONDS) {
     video.preload = 'auto';
     video.src = url;
     await waitFor(video, 'loadedmetadata');
+    if (!video.videoWidth) throw new Error('image de la vidéo illisible'); // seul le son est lu : la vidéo prête donnera l'image
     const duration = Number.isFinite(video.duration) ? Math.min(video.duration, maxSeconds) : maxSeconds;
     const scale = Math.min(1, MAX_SIDE / Math.max(video.videoWidth || 1, video.videoHeight || 1));
     const canvas = document.createElement('canvas');
@@ -99,6 +100,12 @@ export async function prepareVideo(file, onProgress, maxSeconds = MAX_SECONDS, d
   video.preload = 'auto';
   video.src = url;
   await waitFor(video, 'loadedmetadata');
+  // Le navigateur ne sait lire que le son (vidéo d'iPhone sur un vieil ordinateur) : Mamie aurait reçu une image vide.
+  if (!video.videoWidth) {
+    URL.revokeObjectURL(url);
+    debloque?.ctx.close().catch(() => {});
+    throw new Error('image de la vidéo illisible');
+  }
 
   // Certaines vidéos (WebM) n'indiquent pas leur durée : on mesure pendant la lecture.
   const duration = Number.isFinite(video.duration) ? Math.min(video.duration, maxSeconds) : maxSeconds;
@@ -185,9 +192,22 @@ export async function prepareVideo(file, onProgress, maxSeconds = MAX_SECONDS, d
   };
   document.addEventListener('visibilitychange', surVisibilite);
 
+  // Papote quittée avant le début : la préparation attend le retour (sinon, 4 images par seconde).
+  while (document.hidden) await new Promise((r) => { document.addEventListener('visibilitychange', r, { once: true }); });
   await lire(video, audioCtx, demanderToucher);
+  // Le téléphone l'a mise en pause tout seul (appel du téléphone en bandeau, Siri, casque débranché) : la préparation
+  // restait bloquée au même point sans fin (31/12). Elle repart d'elle-même, ou au retour dans Papote.
+  video.addEventListener('pause', () => {
+    if (done || annulee || enPause || video.ended) return;
+    enPause = true;
+    if (recorder.state === 'recording') recorder.pause();
+    setTimeout(surVisibilite, 800);
+  });
   recorder.start(500);
-  draw();
+  // Vidéo abîmée en son milieu : la lecture s'arrête net, l'anneau restait bloqué sans fin. Arrêtée, la feuille le dit (1/01).
+  const abimee = () => { if (!done) { annulee = true; draw(); } };
+  video.addEventListener('error', abimee);
+  if (video.error) abimee(); else draw();
   await stopped;
   document.removeEventListener('visibilitychange', surVisibilite);
 

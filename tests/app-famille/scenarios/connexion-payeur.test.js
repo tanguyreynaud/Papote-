@@ -15,7 +15,7 @@ const { s } = banc;
 // Le lien fabriqué par le serveur mène à l'appli en ligne : ici, c'est celle du banc.
 const ici = (lien) => { const u = new URL(lien); return `${banc.origine}/${u.search}`; };
 
-test('page « Merci » : le bouton ouvre l\'appli déjà connectée, dans la famille de la commande ; « Écouter » grisé tant que la tablette n\'est pas là', async () => {
+test('page « Merci » : le bouton ouvre l\'appli déjà connectée, dans la famille de la commande ; réglages verrouillés tant que la tablette n\'est pas là', async () => {
   const email = 'nadia@exemple.fr';
   const { session } = await acteurs.commanderEtPayer({ email, nom: 'Nadia Neuve' });
   const merci = await s.requete('codeCommande', { query: { session } });
@@ -36,19 +36,13 @@ test('page « Merci » : le bouton ouvre l\'appli déjà connectée, dans la fam
   const membres = await g.liste(`families/${fid}/members`);
   assert.strictEqual(membres.find((m) => m.email === email).id, famille.createdBy, 'celui qui a payé est responsable');
   if (process.env.PAPOTE_CAPTURE) await nadia.page.screenshot({ path: `${process.env.PAPOTE_CAPTURE}/accueil-payeur-1.png` });
-  // La tablette n'est pas encore arrivée : les « Écouter » des volumes ne peuvent rien faire sonner, ils sont grisés et
-  // l'appli dit pourquoi. Ceux des sonneries jouent le son sur le téléphone (09/12) : ils restent actifs.
+  // La tablette n'est pas encore arrivée : ses réglages se voient en grisé et ne se touchent pas, le nom donné ou non
+  // (1er janvier ; avant, sans le nom, ils s'ouvraient, « Écouter » grisé dedans).
   await g.fermerAccueil(nadia).catch(() => {});
   if (process.env.PAPOTE_CAPTURE) await nadia.page.screenshot({ path: `${process.env.PAPOTE_CAPTURE}/accueil-payeur-2.png` });
   await g.ouvrirTuile(nadia, 'settings');
-  await nadia.page.click('#volume-card .setting-modify');
-  await nadia.page.locator('.dialog-reglage').waitFor();
-  const etat = await nadia.page.evaluate(() => ({
-    boutons: [...document.querySelectorAll('.volume-essai')].map((b) => b.disabled),
-    lignes: [...document.querySelectorAll('.ecouter-plus-tard')].map((p) => [p.hidden, p.textContent]),
-  }));
-  assert.ok(etat.boutons.length === 3 && etat.boutons.every(Boolean), 'les trois « Écouter » des volumes grisés');
-  assert.deepStrictEqual(etat.lignes, [[false, 'Vous pourrez faire sonner la tablette dès qu\'elle sera branchée.']]);
+  assert.ok(await nadia.page.locator('#rg-avant-arrivee').isVisible(), 'À régler dès l\'arrivée de la tablette');
+  assert.ok(await nadia.page.evaluate(() => !!document.getElementById('volume-card').closest('[inert]')), 'volumes verrouillés');
   // Le même bouton touché une deuxième fois (page Merci gardée ouverte), sur un autre téléphone : il ne connecte plus.
   const autre = await banc.telephone('Autre');
   await autre.page.goto(ici(merci.json.famille));
@@ -67,6 +61,8 @@ test('e-mail « Commande confirmée » : son bouton connecte directement, sans p
   const paul = await banc.telephone('Paul');
   await g.toucherLeLien(paul.page, g.adresseDuLienMail(codes[0]));
   await g.attendreVue(paul, 'view-moi', 30_000);
+  // Le nom donné à la commande est là dès la première page, pas « Votre proche » (31/12).
+  assert.match(await paul.page.locator('#moi-phrase').innerText(), /Mamie Emma/);
   await g.remplirMoi(paul, { prenom: 'Paul' });
   await g.attendreVue(paul, 'view-home', 30_000);
   const fid = await paul.page.evaluate(() => localStorage.getItem('papote.fid'));

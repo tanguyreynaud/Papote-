@@ -201,6 +201,12 @@ function enGras(p, mot) {
   }
 }
 
+// Fenêtres qui parlent à la tablette d'une famille (extra.tablette : redémarrer, caméra, écran d'accueil, couper un réglage…) :
+// l'appli passe à une autre famille (notification touchée), elles partent avec la première (01/01). Restées ouvertes, leur
+// bouton agissait sur la tablette de l'autre famille.
+const fenetresTablette = new Set();
+export function fermerFenetresTablette() { const n = fenetresTablette.size; for (const f of [...fenetresTablette]) f(); return n; }
+
 // Exportée pour l'admin (19/12) : ses fenêtres reprennent celles de l'appli des proches (dialogue.js, fenetreApp).
 export function dialog(message, buttons, extra = null) {
   return new Promise((resolve) => {
@@ -305,6 +311,7 @@ export function dialog(message, buttons, extra = null) {
         return;
       }
       clearTimeout(brefMs);
+      fenetresTablette.delete(oublier);
       ouvertes.splice(ouvertes.indexOf(demanderFermer), 1);
       back.classList.add('closing');
       setTimeout(() => back.remove(), 150);
@@ -312,6 +319,9 @@ export function dialog(message, buttons, extra = null) {
       if (!fenetreDuDessus()) rendreLaMain(origine, back);
       resolve(value);
     };
+    let oubliee = false;
+    const oublier = () => { oubliee = true; close(false, true); };
+    if (extra?.tablette) fenetresTablette.add(oublier);
     // Boutons changés juste après un toucher sur un bouton de cette fenêtre (api.boutons) : le 2e toucher d'un double
     // appui sur l'ancien bouton tomberait sur le nouveau au même endroit ; ignoré pendant une demi-seconde. Un
     // changement venu d'ailleurs (la tablette, le serveur) ne bloque rien, même juste après un toucher ailleurs dans
@@ -396,7 +406,8 @@ export function dialog(message, buttons, extra = null) {
       demanderFermer();
     });
     // Croix, toucher à côté, Retour, Échap : la fenêtre peut se retenir (un réglage changé pas enregistré).
-    function demanderFermer() { if (!extra?.retenir?.()) close(false); }
+    // valeurCroix : la croix rend sa propre valeur, quand elle vaut une réponse et pas le Retour (fenetreSos).
+    function demanderFermer(valeur = false) { if (!extra?.retenir?.()) close(valeur); }
     if (extra?.title) box.append(h);
     // Croix en haut à droite : ferme sans rien choisir, comme un toucher à côté de la fenêtre. Sur TOUTES les fenêtres
     // (Tanguy, 03/12 : « jamais bloqué », une croix ou un Retour partout, même quand il y a déjà « Annuler »).
@@ -407,7 +418,7 @@ export function dialog(message, buttons, extra = null) {
       x.className = 'icon-btn dialog-croix';
       x.setAttribute('aria-label', 'Fermer');
       x.innerHTML = '<svg><use href="#i-close"/></svg>';
-      x.addEventListener('click', (e) => { if (!doublon(e)) demanderFermer(); });
+      x.addEventListener('click', (e) => { if (!doublon(e)) demanderFermer(extra?.valeurCroix); });
       box.append(x);
       // Croix ajoutée d'office : la marque est sur la croix, pas sur la fenêtre (les classes de la fenêtre servent de
       // repère à la revue mesurée : les changer faisait ressortir des textes déjà acceptés).
@@ -445,7 +456,7 @@ export function dialog(message, buttons, extra = null) {
       (row.firstChild || croix)?.focus({ preventScroll: true });
     };
     const faite = (titre, phrase = '', { bref = false, sobre = false, garde = false } = {}) => {
-      if (back.classList.contains('closing')) { fenetreFaite(titre, phrase); return; }
+      if (back.classList.contains('closing')) { if (!oubliee) fenetreFaite(titre, phrase); return; }
       // sobre : ni coche ni vert (arrêt après un décès). garde : pas de réseau, ce sera fait à son retour ; jamais « fait ».
       reponse(titre, phrase, { icone: garde ? 'sans-reseau' : sobre ? '' : 'check', classe: sobre || garde ? 'dialog-sobre' : `dialog-fait${bref ? ' bref' : ''}`, boutons: bref ? [] : [{ label: 'OK', value: true, cls: 'primary' }] });
       if (bref) brefMs = setTimeout(() => close(true), window.__papoteBrefMs || BREF_MS);
@@ -557,8 +568,11 @@ export function dialog(message, buttons, extra = null) {
     // Admin : une question posée pendant un parcours (<dialog> ouverte par showModal, au premier plan, le reste de la
     // page inerte) va DANS ce parcours, sinon elle serait dessous, ni visible ni touchable (relecture 19/12).
     const modale = /\bdialog-admin\b/.test(extra?.cls || '') && [...document.querySelectorAll('dialog[open]')].filter((d) => d.matches(':modal') && !d.classList.contains('attente-papote')).pop();
+    // « Mamie vous appelle » à l'écran : une fenêtre qui s'ouvre d'elle-même attend dessous (famille.js, fenetresSousAppel).
+    if (document.getElementById('incoming')?.hidden === false) back.classList.add('sous-appel');
     (modale || document.body).append(back);
     ouvertes.push(demanderFermer);
+    back.fermer = demanderFermer;
     suivreFenetres(true);
     // Deux boutons côte à côte font la même largeur (Tanguy, 3/12). Si le mot le plus long ne tient pas dans une moitié
     // (« Annuler ma commande »), ils passent l'un sous l'autre, en pleine largeur : même taille aussi, le bouton
@@ -707,7 +721,7 @@ const DESSINS = [
   [/^(Appeler|Rappeler) .* par téléphone/, 'phone'], [/^Appeler|^Rappeler/, 'call'],
   [/^Redémarrer/, 'tablette'], [/^La tablette ne s'allume plus/, 'plug'], [/^La tablette .* va (sonner|parler)/, 'son'],
   [/^Couper la lecture/, 'voix'], [/^Enlever le prochain rappel/, 'agenda'], [/^Couper ces rappels/, 'photo'],
-  [/^Enlever le bouton « Raccrocher »/, 'phone'], [/^Enlever les jeux/, 'jeux'],
+  [/^Enlever le bouton « Raccrocher »/, 'phone'], [/^Enlever les (jeux|loisirs)/, 'jeux'],
   [/^Continuer sans photo/, 'camera'], [/^Continuer sans/, 'phone'],
   [/^(Une|La|Votre) (photo|vidéo).* déjà téléchargé|est déjà téléchargé/, 'download'],
   // La connexion d'abord : c'est elle qu'il faut regarder, quoi qu'on ait voulu faire.
@@ -822,7 +836,7 @@ export function fenetreCamera(etat) {
   let boutons = etat.boutons.map((b) => b.label).join('|');
   const poser = (e) => { api.classe('attente', e.attente); api.classe('bien', e.bien); };
   const fin = dialog(etat.texte, etat.boutons, {
-    title: etat.titre, icone: 'camera', stack: true, croix: true, cls: 'dialog-camera', api: (a) => { api = a; },
+    title: etat.titre, icone: 'camera', stack: true, croix: true, tablette: true, cls: 'dialog-camera', api: (a) => { api = a; },
   });
   poser(etat);
   return {
@@ -859,7 +873,7 @@ export function fenetreReglage(titre, form, { retenir, fondInerte = false }) {
 /** Fenêtre « La tablette va bien » : le titre, une phrase, puis une ligne par sujet. Croix, « OK » ou toucher à côté. */
 export function fenetreEtatTablette(etat) {
   return dialog(etat.texte, [{ label: 'OK', value: true, cls: 'primary' }],
-    { title: etat.titre, icone: etat.ok ? 'check' : 'tablette', etat: etat.lignes, after: etat.apres, cls: 'dialog-etat-tablette' });
+    { tablette: true, title: etat.titre, icone: etat.ok ? 'check' : 'tablette', etat: etat.lignes, after: etat.apres, cls: 'dialog-etat-tablette' });
 }
 
 /**
@@ -876,7 +890,7 @@ export function fenetreForfait(etat, appel = '') {
 /** « Voir l'écran de la tablette » : la photo de son écran, l'heure, « OK ». Croix ou toucher à côté ferment aussi. */
 export function fenetreEcranTablette(image, heure) {
   return dialog(`Photo prise à ${heure}. Elle n'est gardée nulle part.`, [{ label: 'OK', value: true, cls: 'primary' }],
-    { title: 'L\'écran de la tablette', image, imageAlt: 'Ce que la tablette affiche en ce moment', cls: 'dialog-ecran-tablette', croix: true });
+    { tablette: true, title: 'L\'écran de la tablette', image, imageAlt: 'Ce que la tablette affiche en ce moment', cls: 'dialog-ecran-tablette', croix: true });
 }
 
 /** Le QR code de retour, à montrer au point relais (Tanguy, 29/12 : « une popup qui l'affiche, ça sera plus joli »). */
@@ -894,7 +908,7 @@ export function fenetreDepanner(titre, texte, { reessayer = false, ok = false } 
   return dialog(texte, reessayer
     ? [{ label: 'Fermer', value: false, cls: 'secondary' }, { label: 'Réessayer', value: true, cls: 'primary' }]
     : [{ label: 'OK', value: false, cls: 'primary' }],
-  { title: titre, icone: ok ? 'check' : /[Vv]érifiez la connexion/.test(texte) ? 'sans-reseau' : 'tablette', cls: 'dialog-etat-tablette', croix: true });
+  { tablette: true, title: titre, icone: ok ? 'check' : /[Vv]érifiez la connexion/.test(texte) ? 'sans-reseau' : 'tablette', cls: 'dialog-etat-tablette', croix: true });
 }
 
 /** Appel très long : « Continuer » (principal) ou « Raccrocher ». true = raccrocher ; croix ou Retour = continuer. */
@@ -915,13 +929,16 @@ export function avantDePartir({ intro, perdu, suite }, faire) {
 
 /**
  * SOS resté sans réponse (notification « <Prénom> a appuyé sur SOS ») : le nom, l'heure, et « Rappeler <Prénom> » en
- * premier, « Plus tard » dessous, même taille. true si « Rappeler » est touché (Tanguy, 20/11 : « Oui avec une popup »).
+ * premier, « Plus tard » dessous, même taille (Tanguy, 20/11 : « Oui avec une popup »). Rend true pour « Rappeler », 'non'
+ * pour « Plus tard » ou la croix, false si la fenêtre part sans réponse (Retour, toucher à côté).
  */
-export function fenetreSos(nom, quand) {
-  return dialog(quand ? `${quand}. Personne n'a pu répondre.` : 'Personne n\'a pu répondre.', [
+// coupe : le SOS n'est jamais parti, internet était coupé sur la tablette (members/{uid}.sosRetard, 31/12).
+export function fenetreSos(nom, quand, coupe = false, api = null) {
+  const suite = coupe ? 'Internet était coupé, l\'appel n\'est pas parti.' : 'Personne n\'a pu répondre.';
+  return dialog(quand ? `${quand}. ${suite}` : suite, [
     { label: `Rappeler ${nom}`, value: true, cls: 'primary' },
-    { label: 'Plus tard', value: false, cls: 'secondary' },
-  ], { title: `${nom} a appuyé sur SOS`, stack: true, cls: 'dialog-sos' });
+    { label: 'Plus tard', value: 'non', cls: 'secondary' },
+  ], { title: `${nom} a appuyé sur SOS`, stack: true, cls: 'dialog-sos', valeurCroix: 'non', api });
 }
 
 /**
@@ -942,6 +959,7 @@ export function fenetreSosSuivie(etat) {
       api.texte(e.texte);
       if (e.boutons) api.boutons(e.boutons);
     },
+    fermer() { api?.fermer(false); },
   };
 }
 
@@ -1219,27 +1237,27 @@ export const ACCUEILS = [
   ['heure', 'Heure en grand', 'L\'heure, la date et «\u00a0Appeler\u00a0»'],
   ['visages', 'Proches à appeler', 'Les visages à toucher pour appeler'],
 ];
-function dessinAccueil(id) {
+function dessinAccueil(id, bouton = 'Jeux') {
   const T = 'font-family="system-ui,sans-serif" font-weight="800"';
   const photo = (x, w, h) => `<rect x="${x}" width="${w}" height="${h}" fill="#bfdbfe"/><circle cx="${x + w - 26}" cy="30" r="13" fill="#fde047"/><path d="M${x} ${h}v-52c30-14 60-8 ${w / 2} 6s${w / 4} 14 ${w / 2} 2v44z" fill="#65a30d"/>`;
   const sos = (x, y) => `<rect x="${x - 25}" y="${y}" width="50" height="17" rx="8.5" fill="#ffe4e6"/><text x="${x}" y="${y + 12.5}" text-anchor="middle" font-size="10" fill="#be123c" ${T}>SOS</text>`;
   // Petit nuage et température, comme la météo de la tablette.
   const meteo = (x, y, t) => `<path transform="translate(${x} ${y}) scale(${t / 12})" d="M5 12a3.5 3.5 0 0 1 .6-6.95A5 5 0 0 1 15.2 6.2 3 3 0 0 1 15 12z" fill="#a8bdd6"/><text x="${x + t * 1.7}" y="${y + t * 0.93}" font-size="${t}" fill="#24212f" ${T}>14°</text>`;
-  const jeux = (x, y, w, h) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${h / 2}" fill="#fff"/><text x="${x + w / 2}" y="${y + h / 2 + 3.7}" text-anchor="middle" font-size="10.5" fill="#3730a3" ${T}>Jeux</text>`;
+  const jeux = (x, y, w, h) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${h / 2}" fill="#fff"/><text x="${x + w / 2}" y="${y + h / 2 + 3.7}" text-anchor="middle" font-size="10.5" fill="#3730a3" ${T}>${bouton}</text>`;
   if (id === 'heure') {
     return `<svg class="ac-dessin" viewBox="0 0 320 200" aria-hidden="true"><rect width="320" height="200" fill="#fdfaf5"/>${photo(142, 178, 200)}${sos(71, 16)}`
       + `<text x="71" y="84" text-anchor="middle" font-size="46" fill="#24212f" letter-spacing="-2" ${T}>10:30</text>`
       + `<text x="71" y="104" text-anchor="middle" font-size="12" fill="#524d5f" ${T}>Lundi 26 octobre</text>${meteo(42, 116, 15)}`
-      + `<rect x="14" y="158" width="64" height="24" rx="12" fill="#15803d"/><text x="46" y="173.7" text-anchor="middle" font-size="10.5" fill="#fff" ${T}>Appeler</text>${jeux(84, 158, 46, 24)}</svg>`;
+      + `<rect x="14" y="158" width="64" height="24" rx="12" fill="#15803d"/><text x="46" y="173.7" text-anchor="middle" font-size="10.5" fill="#fff" ${T}>Appeler</text>${jeux(82, 158, 54, 24)}</svg>`;
   }
   const carte = (x, coul, nom) => `<rect x="${x}" y="62" width="56" height="74" rx="8" fill="#fff"/><rect x="${x + 5}" y="67" width="46" height="46" rx="5" fill="${coul}"/><circle cx="${x + 28}" cy="85" r="9" fill="#fff" opacity=".9"/><path d="M${x + 12} 113c2-12 9-16 16-16s14 4 16 16z" fill="#fff" opacity=".9"/><text x="${x + 28}" y="129" text-anchor="middle" font-size="10" fill="#312e81" ${T}>${nom}</text>`;
   return `<svg class="ac-dessin" viewBox="0 0 320 200" aria-hidden="true"><rect width="320" height="200" fill="#fdfaf5"/>${photo(172, 148, 166)}${sos(86, 14)}`
     + `<text x="86" y="50" text-anchor="middle" font-size="8.5" fill="#524d5f" ${T}>Touchez un visage pour appeler</text>${carte(26, '#c7d2fe', 'Julie')}${carte(90, '#bbf7d0', 'Thomas')}`
     + '<circle cx="158" cy="99" r="8" fill="#eef2ff"/><path class="ac-trait" d="M156 95l4 4-4 4" fill="none"/>'
     + `<rect y="166" width="320" height="34" fill="#f1e7d8"/>${meteo(10, 177, 12)}`
-    + `<text x="146" y="190" text-anchor="end" font-size="19" fill="#24212f" ${T}>10:30</text><rect x="153" y="174" width="1.2" height="18" fill="#d9cfc0"/><text x="160" y="187.5" font-size="10" fill="#524d5f" ${T}>Lundi 26 octobre</text>${jeux(266, 172, 46, 22)}</svg>`;
+    + `<text x="146" y="190" text-anchor="end" font-size="19" fill="#24212f" ${T}>10:30</text><rect x="153" y="174" width="1.2" height="18" fill="#d9cfc0"/><text x="160" y="187.5" font-size="10" fill="#524d5f" ${T}>Lundi 26 octobre</text>${jeux(260, 172, 54, 22)}</svg>`;
 }
-export function choisirAccueil(actuel) {
+export function choisirAccueil(actuel, loisirs = false) {
   let choix = actuel === 'visages' ? 'visages' : 'heure';
   const corps = document.createElement('div');
   corps.className = 'ac-liste';
@@ -1251,7 +1269,7 @@ export function choisirAccueil(actuel) {
     b.className = 'ac-choix';
     b.dataset.accueil = id;
     b.setAttribute('role', 'radio');
-    b.innerHTML = `${dessinAccueil(id)}<span class="ac-bas"><span class="ac-texte"><strong></strong><span></span></span><span class="ac-rond" aria-hidden="true"></span></span>`;
+    b.innerHTML = `${dessinAccueil(id, loisirs ? 'Loisirs' : 'Jeux')}<span class="ac-bas"><span class="ac-texte"><strong></strong><span></span></span><span class="ac-rond" aria-hidden="true"></span></span>`;
     b.querySelector('strong').textContent = titre;
     b.querySelector('.ac-texte span').textContent = detail;
     b.addEventListener('click', () => { choix = id; cocher(); });
@@ -1263,7 +1281,7 @@ export function choisirAccueil(actuel) {
   return dialog('', [
     { label: 'Annuler', value: false, cls: 'secondary' },
     { label: 'Enregistrer', value: true, cls: 'primary' },
-  ], { title: 'Écran d\'accueil', cls: 'dialog-accueil', croix: true, corps }).then((ok) => (ok ? choix : null));
+  ], { tablette: true, title: 'Écran d\'accueil', cls: 'dialog-accueil', croix: true, corps }).then((ok) => (ok ? choix : null));
 }
 
 /**
@@ -1281,6 +1299,12 @@ export function fermerFenetre() {
   if (!close) return false;
   close(false);
   return true;
+}
+
+/** Famille changée ou perdue : toutes les questions se ferment, sauf le SOS et une action déjà en route (elle se tient). */
+export function fermerQuestions() {
+  const toutes = [...document.querySelectorAll('.dialog-back:not(.closing)')];
+  for (const close of [...ouvertes].reverse()) if (!toutes.find((b) => b.fermer === close)?.querySelector('.dialog-sos, [aria-busy=true]')) close(false);
 }
 
 /** Retour arrière qui fermerait l'app : on demande d'abord. true = quitter. */
@@ -1396,6 +1420,85 @@ export function hauteurDouce(el, changer) {
   const fin = () => { el.style.overflow = garde; };
   a.onfinish = fin;
   a.oncancel = fin;
+}
+
+// Une longue liste (Tanguy, 31/12 : 4 ou 5 lignes au plus) : cinq lignes, puis « Voir les N autres », qui ouvre le reste en
+// douceur et s'en va. Le bouton est après la liste, pas dedans. À appeler une fois les lignes posées, avant fonduNouveaux
+// (cles) : une ligne toute neuve qui tomberait sous le bouton ouvre la liste, sinon elle semblerait ne pas être arrivée.
+const LIGNES_COURTE = 5;
+const listesOuvertes = new WeakSet();
+const boutonsDeListe = new WeakMap();
+export function listeCourte(ul, { cles = [], dernier = 'Voir le dernier' } = {}) {
+  const lignes = [...ul.children];
+  const avant = dejaVues.get(ul);
+  if (avant && cles.some((c, i) => i >= LIGNES_COURTE && c != null && !avant.has(c))) listesOuvertes.add(ul);
+  const reste = listesOuvertes.has(ul) ? 0 : Math.max(0, lignes.length - LIGNES_COURTE);
+  lignes.forEach((li, i) => { li.hidden = reste > 0 && i >= LIGNES_COURTE; });
+  let b = boutonsDeListe.get(ul);
+  if (!b) {
+    if (!reste) return;
+    b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'secondary voir-autres';
+    b.addEventListener('click', () => ouvrirListe(ul));
+    boutonsDeListe.set(ul, b);
+    ul.after(b);
+  }
+  b.hidden = !reste;
+  b.textContent = reste > 1 ? `Voir les ${reste} autres` : dernier;
+}
+function ouvrirListe(ul) {
+  listesOuvertes.add(ul);
+  const cachees = [...ul.children].filter((li) => li.hidden);
+  hauteurDouce(ul, () => { for (const li of cachees) { li.classList.remove('arrive'); li.hidden = false; } });
+  const b = boutonsDeListe.get(ul);
+  if (b) b.hidden = true;
+  if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    for (const li of cachees) li.animate?.([{ opacity: 0 }, { opacity: 1 }], { duration: 220, easing: 'ease-out' });
+  }
+  // Le bouton touché disparaît : le lecteur d'écran et le clavier continuent sur la première ligne révélée.
+  cachees[0]?.querySelector('button, a')?.focus({ preventScroll: true });
+}
+/** Ligne visée par une notification : si elle est sous « Voir les N autres », la liste s'ouvre. Rend la ligne. */
+export function ligneVisible(li) {
+  if (li?.hidden) ouvrirListe(li.parentElement);
+  return li;
+}
+/** Page rouverte : la liste revient à cinq lignes. */
+export function refermerListe(ul) { if (listesOuvertes.delete(ul)) listeCourte(ul); }
+/** Le bouton suit sa liste quand un onglet la cache. */
+export function boutonDeListe(ul, cache) {
+  const b = boutonsDeListe.get(ul);
+  if (b) b.hidden = cache || ![...ul.children].some((li) => li.hidden);
+}
+
+// Un bloc qui s'ouvre ou se replie sous son bouton : la hauteur glisse et le contenu s'efface, puis fait() pose l'état.
+const REPLI_MS = 200;
+export function replier(blocs, fait) {
+  const anims = matchMedia('(prefers-reduced-motion: reduce)').matches ? [] : blocs.filter((b) => b.animate && b.offsetHeight).map((b) => {
+    const style = getComputedStyle(b);
+    const garde = b.style.overflow;
+    b.style.overflow = 'hidden';
+    const a = b.animate([
+      { height: `${b.offsetHeight}px`, minHeight: 0, opacity: 1, marginTop: style.marginTop, marginBottom: style.marginBottom, paddingTop: style.paddingTop, paddingBottom: style.paddingBottom },
+      { height: 0, minHeight: 0, opacity: 0, marginTop: 0, marginBottom: 0, paddingTop: 0, paddingBottom: 0 },
+    ], { duration: REPLI_MS, easing: 'ease-out', fill: 'forwards' });
+    return { a, b, garde };
+  });
+  const finir = () => { fait(); for (const { a, b, garde } of anims) { a.cancel(); b.style.overflow = garde; } };
+  if (!anims.length) { finir(); return; }
+  // Une minuterie, pas onfinish : une page cachée entre-temps ne laisse jamais le bloc à moitié replié.
+  setTimeout(finir, REPLI_MS);
+}
+
+/** « Réessayer » sous un message d'échec (Tanguy, 31/12 : partout où quelque chose peut ne pas se charger). */
+export function boutonReessayer(faire, cls = '') {
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.className = `secondary reessayer ${cls}`.trim();
+  b.textContent = 'Réessayer';
+  b.addEventListener('click', (e) => { e.stopPropagation(); faire(b); });
+  return b;
 }
 
 // Un écran entier (appel) qui s'en va : un voile de sa couleur s'efface à sa place, sans rien retarder.

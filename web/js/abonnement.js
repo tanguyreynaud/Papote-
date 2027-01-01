@@ -33,10 +33,10 @@ export const LIBELLES = {
 };
 
 // La page Stripe met un moment à remplacer la nôtre : le bouton reste occupé jusque-là. Rendu tout de suite, un 2e toucher
-// demandait une deuxième page. Libéré au retour (page gardée par le téléphone) ou après 10 s si elle n'est jamais venue.
+// demandait une deuxième page. Libéré au retour (page gardée par le téléphone) ou après 15 s si elle n'est jamais venue.
 function ouvrirPage(url) {
   location.href = url;
-  return new Promise((ok) => { addEventListener('pageshow', ok, { once: true }); setTimeout(ok, 10_000); });
+  return new Promise((ok) => { addEventListener('pageshow', ok, { once: true }); setTimeout(ok, 15_000); });
 }
 
 export async function ouvrirPortail(fid) {

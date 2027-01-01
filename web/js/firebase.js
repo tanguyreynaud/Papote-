@@ -7,7 +7,7 @@ import {
 } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-auth.js';
 import {
   initializeFirestore, getFirestore, persistentLocalCache, persistentMultipleTabManager, terminate, clearIndexedDbPersistence, disableNetwork, enableNetwork,
-  doc, getDoc, getDocFromCache, getDocFromServer, setDoc, updateDoc, deleteDoc, collection, query, orderBy, limit,
+  doc, getDoc, getDocFromCache, getDocFromServer, getDocsFromServer, setDoc, updateDoc, deleteDoc, collection, query, orderBy, limit,
   onSnapshot, addDoc, serverTimestamp, writeBatch, increment, deleteField, runTransaction,
 } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-firestore.js';
 import { ecouteDurable } from './ecoute.js';
@@ -250,6 +250,22 @@ export const horsReseau = () => (window.papoteConnexion ? !window.papoteConnexio
 export class PasDeReseauError extends Error {
   constructor(message = 'Pas de réseau') { super(message); this.name = 'PasDeReseauError'; this.code = 'pas-de-reseau'; }
 }
+/**
+ * Lecture sur le serveur, jamais sur la copie du téléphone. Le réseau à peine revenu, la base se croit encore coupée et
+ * refuse tout de suite : « Réessayer » échouait plusieurs fois de suite (31/12). On redemande pendant « delai ».
+ */
+export async function lireAuServeur(q, delai = 15_000) {
+  const fin = Date.now() + delai;
+  for (;;) {
+    if (horsReseau()) throw new PasDeReseauError();
+    let minuterie;
+    const tard = new Promise((_, rate) => { minuterie = setTimeout(() => rate(new PasDeReseauError('Pas de réponse')), Math.max(0, fin - Date.now())); });
+    try { return await Promise.race([getDocsFromServer(q), tard]); } catch (err) {
+      if (err?.code !== 'unavailable' || Date.now() + 1_500 > fin) throw err;
+    } finally { clearTimeout(minuterie); }
+    await new Promise((r) => { setTimeout(r, 1_500); });
+  }
+}
 const DIRECT_MS = 10_000;
 /**
  * ecrire(tx) : les écritures (tx.set, tx.update, tx.delete), sans lecture. Lève une erreur si rien n'a pu être écrit en
@@ -258,7 +274,7 @@ const DIRECT_MS = 10_000;
  * l'écrit pas une 2e fois (un appel déjà décroché repasserait à « sonne »).
  * siTard : l'écriture est finalement passée après qu'on a dit « ça n'est pas parti » : de quoi la défaire.
  */
-export async function ecrireMaintenant(ecrire, { repere = null, siTard = null, delai = DIRECT_MS } = {}) {
+export async function ecrireMaintenant(ecrire, { repere = null, fait = (d) => d.exists(), siTard = null, delai = DIRECT_MS } = {}) {
   if (horsReseau()) throw new PasDeReseauError();
   // L'heure est relue à chaque essai : appli endormie par le téléphone en plein envoi, elle ne reprend pas au réveil.
   const debut = Date.now();
@@ -269,14 +285,14 @@ export async function ecrireMaintenant(ecrire, { repere = null, siTard = null, d
     essais++;
     if (essais > 1 && repere) {
       const deja = await tx.get(repere).catch((err) => { if (err?.code === 'permission-denied') return null; throw err; });
-      if (deja?.exists()) return;
+      if (deja && fait(deja)) return;
     }
     ecrire(tx);
   }).catch(async (err) => {
     // Écriture arrivée deux fois (réponse perdue, demande renvoyée par le téléphone ou retouchée) : la 2e est refusée
     // parce que la 1re est faite. Le document est là : c'est réussi, pas un échec à montrer (24/12).
     if (repere && err?.code === 'permission-denied'
-      && (await getDocFromServer(repere).catch(() => null))?.exists()) return;
+      && await getDocFromServer(repere).then(fait, () => false)) return;
     throw err;
   });
   let minuterie;
@@ -324,14 +340,17 @@ export async function ensureSignedIn() {
   throw new Error('Connexion requise');
 }
 
+// Deux onglets sur deux familles (01/01) : chacun garde la sienne. L'onglet rechargé s'ouvrait sur celle de l'autre.
 export function savedFamilyId() {
-  try { return localStorage.getItem(FID_KEY); } catch (e) { return null; }
+  try { return localStorage.getItem(FID_KEY) && (sessionStorage.getItem(FID_KEY) || localStorage.getItem(FID_KEY)); } catch (e) { return null; }
 }
 
 export function saveFamilyId(fid) {
   try {
-    if (fid) localStorage.setItem(FID_KEY, fid);
-    else localStorage.removeItem(FID_KEY);
+    for (const garde of [localStorage, sessionStorage]) {
+      if (fid) garde.setItem(FID_KEY, fid);
+      else garde.removeItem(FID_KEY);
+    }
   } catch (e) { /* stockage indisponible */ }
 }
 
@@ -352,6 +371,11 @@ export async function loadMembership() {
   return {
     fid,
     family: famille.snap.data(),
+    // Colis pas encore arrivé : la tablette n'est pas dans la famille. La copie du téléphone ne répond que si le
+    // serveur se tait (1er janvier : l'accueil entier, « Appel vidéo » et « Messages » compris, prenait la place de l'attente).
+    // Elle peut dater d'avant l'arrivée : selonCopie, l'attente ne dit alors pas où en est la tablette.
+    selonCopie: famille.snap.metadata.fromCache,
+    pasEncoreLa: !!famille.snap.data()?.colis?.etape,
     member: memberSnap.data(),
     uid: user.uid,
   };
@@ -403,36 +427,43 @@ export async function joinFamily(rawCode, name, role = 'famille', suite = {}) {
   // Demande déjà envoyée, code retapé : elle attend toujours, rien à écrire (30/12 : les règles refusent d'y toucher,
   // et l'appli disait de vérifier la connexion).
   if (fiche?.status === 'pending') suite.status = 'pending';
-  else if (fiche) await updateDoc(memberRef, { name });
+  else if (fiche) await ecrireMaintenant((tx) => tx.update(memberRef, { name }));
   else {
     const base = {
       name, role, code, joinedAt: serverTimestamp(), uid: user.uid, email: (user.email || '').toLowerCase(),
     };
     const profil = role === 'famille' && suite.profil && Object.keys(suite.profil).length ? suite.profil : null;
     const fiches = profil ? [{ ...base, ...profil }, base] : [base];
+    // Maintenant ou jamais (ecrireMaintenant) : réseau perdu au moment d'écrire, « Un instant… » tournait sans fin, et la
+    // demande partait plus tard, sans un mot, même abandonnée entre-temps. Seul un refus mène à l'essai suivant.
+    const refusee = (err) => { if (err?.code !== 'permission-denied') throw err; };
     for (let i = 0; i < fiches.length; i++) {
       try {
         // Le propriétaire qui revient dans sa famille (ou un invité par e-mail) entre directement…
         // L'invitation à son adresse est effacée dans la même écriture : la règle Firestore l'exige, elle ne sert qu'une fois.
-        const batch = writeBatch(db);
-        batch.set(memberRef, { ...fiches[i], status: 'active' });
-        if (user.email) batch.delete(doc(db, 'families', fid, 'invitations', user.email.toLowerCase()));
-        await batch.commit();
+        await ecrireMaintenant((tx) => {
+          tx.set(memberRef, { ...fiches[i], status: 'active' });
+          if (user.email) tx.delete(doc(db, 'families', fid, 'invitations', user.email.toLowerCase()));
+        }, { repere: memberRef, fait: (d) => d.exists() && d.data().status === 'active' });
         suite.status = 'active';
         break;
       } catch (e) {
+        refusee(e);
         try {
           // … sinon il arrive en attente : un responsable doit l'accepter.
-          await setDoc(memberRef, { ...fiches[i], status: 'pending' });
+          await ecrireMaintenant((tx) => tx.set(memberRef, { ...fiches[i], status: 'pending' }), { repere: memberRef });
           suite.status = 'pending';
           break;
         } catch (err) {
+          refusee(err);
           if (i === fiches.length - 1) throw err;
         }
       }
     }
   }
-  saveFamilyId(fid);
+  // Demande en attente : la famille ouverte sur ce téléphone reste la sienne (avec plusieurs familles, l'appli
+  // rouvrait la première de la liste).
+  if (suite.status !== 'pending') saveFamilyId(fid);
   return fid;
 }
 

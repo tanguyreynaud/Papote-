@@ -357,7 +357,7 @@ test('Réglages de la tablette : nom, options et jeux, volume, nuit, météo, ph
   await g.repondre(julie, 'Annuler');
   assert.strictEqual((await g.liste(`families/${fid}/commands`)).some((c) => c.type === 'restart'), false);
   await julie.page.click('#remote-card [data-cmd="restart"]');
-  assert.match(await g.texteFenetre(julie), /Redémarrer la tablette de .+ \? Elle s'éteint et se rallume chez elle : Papote revient en une à quatre minutes\./);
+  assert.match(await g.texteFenetre(julie), /Redémarrer la tablette de .+ \? Elle s'éteint et se rallume toute seule : Papote revient en une à quatre minutes\./);
   await g.repondre(julie, 'Redémarrer');
   await g.attendreBase(async () => (await g.liste(`families/${fid}/commands`)).some((c) => c.type === 'restart'), 'redémarrage demandé');
   // La tablette répond avec ses mots à elle (secondes, « verrouillée sur Papote ») : la famille lit une phrase simple.

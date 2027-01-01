@@ -62,7 +62,7 @@ test('Entrer dans la famille : invitation annulée entre-temps, l\'appli le dit 
   await g.attendreVue(julie, 'view-invited', 30_000);
   await banc.s.db.doc(`families/${fid}/invitations/julie@exemple.fr`).delete();
   await julie.page.locator('#invited-rejoindre', { hasText: 'Entrer dans ma famille' }).click();
-  await julie.page.locator('#invited-error', { hasText: 'Impossible de rejoindre' }).waitFor({ timeout: 20_000 });
+  await julie.page.locator('#invited-error', { hasText: 'Cette invitation ne fonctionne plus' }).waitFor({ timeout: 20_000 });
   assert.strictEqual(await g.vue(julie), 'view-invited');
   banc.tolerer(julie, /for 'create'|permission-denied/);
 });

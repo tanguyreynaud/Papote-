@@ -221,3 +221,12 @@ Raison : toucher qui arrête une liste lancée : le WebKit de Playwright n'a pas
 - `appli Android : fenêtre refermée pendant la préparation, la vidéo est là au retour, même appli fermée`
 
 Raison : Fichiers de l'appli Android (WebView) : cette appli n'existe pas sur iPhone, qui a la sienne (Telechargements.swift)
+
+### videos-ecran (4 essais sur 5)
+
+- `Vidéo prête : « Envoyer » à l'écran, debout et couché ; vidéo lente à s'ouvrir ou à se charger : dit`
+- `En grand : supprimer ferme la vidéo ; retirée par un autre pendant la question ; un appel la fait taire`
+- `Plein écran : un appel ou un SOS le quitte et fait taire la vidéo ; retirée par un autre proche : pas d'écran noir`
+- `Vidéo préparée : arrêtée par le téléphone elle repart ; sans image elle n'est pas acceptée ; l'aperçu se tait`
+
+Raison : MediaRecorder absent du WebKit de Playwright (Linux)

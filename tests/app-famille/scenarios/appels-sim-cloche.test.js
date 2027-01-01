@@ -100,5 +100,11 @@ test('Cloche : les appels par la carte SIM, sans « vidéo », comptés comme le
   await g.attendreVue(julie, 'view-notifs');
   await julie.page.waitForTimeout(800);
   assert.strictEqual(await enGras(), 0, 'déjà vus : plus en gras');
+  // « Mamie Emma a appelé Marc » touchée : propose de l'appeler, sans quitter la cloche (Tanguy, 31/12).
+  await julie.page.locator('#notifs li', { hasText: 'Mamie Emma a appelé Marc' }).click();
+  await julie.page.locator('.dialog-back:not(.closing) .dialog', { hasText: /^\s*Appeler Mamie Emma (par téléphone|en vidéo) \?/ }).waitFor();
+  if (process.env.PAPOTE_CAPTURES) { await julie.page.waitForTimeout(550); await julie.page.screenshot({ path: path.join(process.env.PAPOTE_CAPTURES, 'cloche-appeler.png') }); }
+  await g.repondre(julie, 'Annuler');
+  assert.ok(await julie.page.locator('#view-notifs').isVisible(), 'toujours sur la cloche');
   banc.tolerer(julie, /Firestore|ERR_FAILED|net::|WebChannel|Notifications vues/);
 });
