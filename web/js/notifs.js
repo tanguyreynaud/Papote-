@@ -70,6 +70,33 @@ export function pageVue(page) {
   render();
 }
 
+// Comment se sont terminés les derniers SOS : { debut, fin, uid, nom }, du plus récent au plus ancien. La fiche de la
+// tablette ne garde que le dernier : au SOS suivant, « Paul s'en occupe » devenait « personne n'a pu répondre ».
+const SOS_GARDES = 10;
+const cleSos = () => `papote.notifsSos.${session.fid}.${session.uid}`;
+let finsSos = [];
+function lireSos() {
+  finsSos = [];
+  try {
+    const lu = JSON.parse(localStorage.getItem(cleSos()) || '[]');
+    if (Array.isArray(lu)) finsSos = lu.filter((f) => f && Number.isSafeInteger(f.debut) && typeof f.fin === 'string' && f.fin);
+  } catch (e) { /* stockage indisponible */ }
+}
+function noterSos() {
+  const pris = session.family?.sosPris;
+  let neuf = false;
+  for (const { sos } of members) {
+    if (!sos || !Number.isSafeInteger(sos.debut) || sos.debut <= 0) continue;
+    const f = sos.fin ? sos : pris?.debut === sos.debut ? { ...pris, fin: 'pris' } : null;
+    const garde = finsSos.find((x) => x.debut === sos.debut);
+    if (!f || (garde && garde.fin === f.fin && garde.uid === (f.uid || ''))) continue;
+    finsSos = [{ debut: sos.debut, fin: f.fin, uid: f.uid || '', nom: f.nom || '' }, ...finsSos.filter((x) => x !== garde)]
+      .sort((a, b) => b.debut - a.debut).slice(0, SOS_GARDES);
+    neuf = true;
+  }
+  if (neuf) try { localStorage.setItem(cleSos(), JSON.stringify(finsSos)); } catch (e) { /* vaut jusqu'à la fermeture */ }
+}
+
 const dernierDe = (l) => l[l.length - 1]; // pas de .at() : vieux navigateurs
 const heure = (ts) => toDate(ts)?.getTime() || 0;
 // Copie sur ce téléphone de l'heure du dernier passage (Tanguy, 27/11 : sur son Pixel, le « 9+ » revenait à chaque
@@ -135,10 +162,18 @@ function tous(nom) {
   return [...directs, ...[...sources[nom].anciens.values()].filter((d) => !vus.has(d.id)).sort((a, b) => heure(b.createdAt) - heure(a.createdAt))];
 }
 
+function essaiChezPapote(uid, ms) {
+  const pairing = members.find((m) => m.id === uid)?.pairing;
+  return Object.entries(session.family.chezPapote || {}).some(([cle, e]) => e && (cle === uid || (pairing && cle === pairing) || (e.uids || []).includes(uid))
+    && ms >= (Number(e.depuis) || 0));
+}
+
 // historique : toutes les lignes connues. Sinon les dernières seulement : c'est sur elles que compte la cloche.
 function events(historique = false) {
   const envois = historique ? tous('posts') : posts;
-  const appels = historique ? tous('calls') : calls;
+  // Tablette essayée chez Papote (préparation du colis, réparation) : aucun téléphone ne sonne (functions/appels.js) ; la
+  // cloche n'annonce pas non plus « Mamie a appuyé sur SOS » à la famille. Ses appels d'avant la réparation restent.
+  const appels = (historique ? tous('calls') : calls).filter((c) => !essaiChezPapote(c.callerUid, heure(c.createdAt)));
   const grand = session.family.name;
   const list = [];
   // mine : ce que vous avez fait vous-même ne compte pas comme nouveau.
@@ -195,16 +230,21 @@ function events(historique = false) {
   // La tablette appelle un proche (calleeUid), ou toute la famille et le SOS (sans calleeUid, comme les appels
   // des proches vers la tablette : on les reconnaît à l'appelant).
   const tablettes = new Set(members.filter((m) => m.role === 'tablette').map((m) => m.id));
+  // Tablette remplacée ou rendue (1er janvier) : sa fiche est effacée, mais ses appels restent. Ils étaient pris pour ceux
+  // d'un proche : un SOS d'avant devenait « Mamie Emma n'a pas répondu ». Seule une tablette écrit calleeUid (même vide :
+  // l'appel d'un proche n'a pas ce champ) ou un SOS (règles de la base). Les appels SIM, eux, ont toujours ce champ.
+  const deTablette = (c) => !!c.calleeUid || tablettes.has(c.callerUid) || /^SOS/.test(c.calleeName || '')
+    || (!c.sim && c.calleeUid === null);
   // SOS : une seule ligne par SOS, avec sa vraie fin. Avant, chaque essai d'appel (« SOS », « SOS 2 ») faisait sa
   // ligne, et un SOS réglé au téléphone ou par « Je m'en occupe » restait écrit « personne n'a pu répondre », ou
   // n'apparaissait pas s'il n'était plus dans les derniers appels (Tanguy, 27/11). Le dernier SOS est lu sur la fiche
   // de la tablette (sos : { debut, fin, uid, nom }) et sur families.sosPris ; les plus anciens, sur leurs appels.
   const soses = []; // { debut, fin, uid, nom } du plus récent au plus ancien
-  const sosFiche = members.filter((m) => m.role === 'tablette').map((m) => m.sos)
+  const sosFiche = members.filter((m) => m.role === 'tablette' && !essaiChezPapote(m.id, m.sos?.debut)).map((m) => m.sos)
     .filter((x) => x && Number.isSafeInteger(x.debut) && x.debut > 0).sort((a, b) => b.debut - a.debut)[0];
   // SOS jamais parti (internet coupé), signalé par la tablette au retour d'internet (sosRetard, 31/12) : à l'heure où la
   // famille l'a su, pour que la cloche le compte ; l'heure de l'appui est dans la phrase (absente si l'horloge était fausse).
-  const retards = members.filter((m) => m.role === 'tablette').map((m) => m.sosRetard).filter((r) => r && r.envoi > 0);
+  const retards = members.filter((m) => m.role === 'tablette' && !essaiChezPapote(m.id, m.sosRetard?.envoi)).map((m) => m.sosRetard).filter((r) => r && r.envoi > 0);
   for (const r of retards) {
     const appui = new Date(r.debut);
     const jour = appui.toDateString() === new Date(r.envoi).toDateString() ? ''
@@ -216,9 +256,12 @@ function events(historique = false) {
     const pris = session.family.sosPris;
     const s = { debut: sosFiche.debut, fin: sosFiche.fin || '', uid: sosFiche.uid || '', nom: sosFiche.nom || '' };
     if (!s.fin && pris && pris.debut === s.debut) Object.assign(s, { fin: 'pris', uid: pris.uid || '', nom: pris.nom || '' });
-    soses.push(s);
+    soses.push({ ...s, fiche: true });
   }
-  const appelsSos = appels.filter((c) => !c.calleeUid && tablettes.has(c.callerUid) && /^SOS/.test(c.calleeName || '') && toDate(c.createdAt))
+  // Un nouveau SOS remplace le précédent sur la fiche : la fin du précédent, vue sur ce téléphone, est gardée ici.
+  for (const f of finsSos) if (!soses.some((x) => x.debut === f.debut)) soses.push({ ...f });
+  soses.sort((a, b) => b.debut - a.debut);
+  const appelsSos = appels.filter((c) => !c.calleeUid && /^SOS/.test(c.calleeName || '') && toDate(c.createdAt))
     .sort((a, b) => toDate(a.createdAt) - toDate(b.createdAt));
   for (const c of appelsSos) {
     const t = toDate(c.createdAt).getTime();
@@ -230,11 +273,15 @@ function events(historique = false) {
     if (!s.fin && c.answer?.uid) Object.assign(s, { fin: 'repondu', uid: c.answer.uid, nom: c.answer.name || '' });
   }
   for (const s of soses) {
+    if (!s.fiche && !s.sonne && !s.essais) continue; // gardé ici, mais ses appels ne sont pas (ou plus) dans la liste
+    // Plus sur la fiche, et un seul essai : arrêté sur la tablette, ou pris par un proche ; personne n'a été alerté que
+    // « personne n'a pu répondre » (le serveur ne le dit qu'après le 2e essai). On ne l'affirme donc pas.
+    if (!s.fiche && !s.fin && !s.sonne && !(s.essais > 1) && heureServeur() - s.debut >= SOS_MEME_MS) s.fin = 'termine';
     const moi = !!s.uid && s.uid === session.uid;
     const qui = s.nom || 'un proche';
     const suite = s.fin === 'repondu' ? (moi ? 'vous avez répondu' : `${qui} a répondu`)
       : s.fin === 'pris' ? (moi ? 'vous vous en occupez' : `${qui} s'en occupe`)
-        : s.fin === 'arrete' ? 'SOS arrêté sur la tablette'
+        : s.fin === 'arrete' ? 'SOS arrêté sur la tablette' : s.fin === 'termine' ? ''
           // Sans fin connue : rien de plus tant que ça sonne, ni avant la fin du 2e essai sur un SOS récent : après le
           // 1er, la tablette rappelle ou téléphone aux proches un par un (25/12 : « personne n'a pu répondre » trop tôt).
           : s.sonne || (!(s.essais > 1) && heureServeur() - s.debut < SOS_MEME_MS) ? '' : 'personne n\'a pu répondre';
@@ -251,7 +298,7 @@ function events(historique = false) {
   // Appel par la carte SIM, noté par la tablette (sim: true, Tanguy 17-18/12) : texte simple, jamais « en vidéo » ;
   // « par téléphone » refusé (Tanguy 18/12 : « ça fait cheap »), la pastille du téléphone suffit.
   for (const c of appels) {
-    const fromTablet = !!c.calleeUid || tablettes.has(c.callerUid);
+    const fromTablet = deTablette(c);
     const date = toDate(c.endedAt) || toDate(c.createdAt);
     // Un appel sans réponse (personne n'a décroché, ou refusé) est un appel manqué.
     const manque = !c.answer && ['missed', 'declined', 'ended'].includes(c.state);
@@ -436,6 +483,7 @@ function when(date) {
 
 function render() {
   if (!session) return;
+  noterSos();
   const recentes = events();
   const list = lignesMontrees(recentes);
   const read = lastRead();
@@ -495,7 +543,9 @@ function render() {
     const li = document.createElement('li');
     li.className = `notif n-${e.icon}${enGras(e) ? ' fresh' : ''}${e.missed ? ' missed' : ''}`;
     li.dataset.cle = `${e.date.getTime()}|${e.text}`;
-    if (e.page) li.dataset.page = e.page;
+    // Après un décès, toucher un ancien appel ne propose pas d'appeler Mamie.
+    const touchable = !!e.page && !(e.page === 'home' && session.family.fin?.etat === 'deces');
+    if (touchable) li.dataset.page = e.page;
     if (e.cible?.post) li.dataset.post = e.cible.post;
     if (e.cible?.membre) li.dataset.membre = e.cible.membre;
     if (e.cible?.rappeler) li.dataset.rappeler = '1';
@@ -530,7 +580,7 @@ function render() {
     }
     const body = document.createElement('div');
     body.className = 'notif-body';
-    if (e.page) { body.setAttribute('role', 'button'); body.tabIndex = 0; } // lecteur d'écran, clavier
+    if (touchable) { body.setAttribute('role', 'button'); body.tabIndex = 0; } // lecteur d'écran, clavier
     const text = document.createElement('p');
     poserSansCoupure(text, e.text); // « jamais seul en fin ou en début de ligne
     const time = document.createElement('p');
@@ -550,11 +600,12 @@ export function setNotifReminders(list) { reminders = list; render(); }
 export function setNotifAnniversaires(list) { anniversaires = list; render(); }
 
 export function startNotifs(current) {
-  stopNotifs();
+  arreter();
   session = current;
   vuIci = 0;
   lirePages();
   lireVues();
+  lireSos();
   const base = (name) => collection(db, 'families', session.fid, name);
   const read = (snap) => snap.docs.map((d) => ({ id: d.id, ...d.data({ serverTimestamps: 'estimate' }) }));
   stops.push(surMasques(() => render()));
@@ -586,7 +637,19 @@ export function startNotifs(current) {
     (err) => console.error('Notifications : appels illisibles', err)));
 }
 
+/** Famille quittée ou changée : rien d'elle ne reste (ses membres et ses rappels se mêlaient à la cloche de la suivante). */
 export function stopNotifs() {
+  arreter();
+  session = null;
+  members = [];
+  reminders = [];
+  anniversaires = [];
+  finsSos = [];
+  $('notifs').replaceChildren();
+  $('nav-badge').hidden = true;
+}
+
+function arreter() {
   stops.forEach((stop) => stop());
   stops = [];
   posts = [];

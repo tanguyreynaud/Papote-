@@ -116,7 +116,7 @@ const MORCEAUX = [
     'acces.test.js',
     'badge-stockage.test.js',
     'vie-client.test.js', 'offre-box.test.js',
-    'notifs-historique.test.js', 'cloche-passe.test.js',
+    'notifs-historique.test.js', 'cloche-passe.test.js', 'cloche-passe-3.test.js',
     'suite-defilement.test.js',
     'premiere-visite.test.js',
     'arrivee-pause.test.js', // 30/12 (arrivée dans une famille en pause ; tablette sortie de la famille)
