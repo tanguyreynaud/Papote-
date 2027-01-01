@@ -1,13 +1,14 @@
 # Guide « Que faire si… » de l'admin Papote
 
-Même texte que la page #aide de l'admin (web/admin.html, section « aide ») : 6 cas, 3 étapes chacun.
+Même texte que la page #aide de l'admin (web/admin.html, section « aide ») : 6 cas, 3 ou 4 étapes chacun.
 Chaque lien entre parenthèses est un écran de l'admin (#…) ou un site extérieur. Garder les deux à jour ensemble.
 
 ## Tablette perdue ou volée
 
-1. Verrouillez-la à distance. Ouvrez la tablette dans le stock, puis « Verrouiller (perdue ou volée) » (il faut retaper son n° de série). Plus rien ne répond dessus ; les photos et données de la famille restent gardées. Si elle est éteinte, elle se verrouille dès qu'elle se reconnecte. Lien : [Ouvrir les tablettes](#stock/tablettes)
-2. Envoyez-en une autre. Sur la commande du client, menu ⋮ « Remplacer un élément du kit (cassé ou perdu)… » : d'abord la tablette, puis la carte SIM (l'ancienne carte passe « suspendue » : résiliez-la aussi chez l'opérateur). Prévenez la famille par téléphone : l'étiquette de retour qu'elle reçoit par e-mail ne sert pas si la tablette a disparu. Perdue, ou volée sans plainte : raison « Perdue » (200 €, 160 € sur la box). Volée, et vous avez la photo du dépôt de plainte (Clients, Demandes) : raison « Volée, plainte reçue » (150 €, 140 € sur la box). Lien : [Ouvrir les commandes](#commandes)
-3. Rayez l'ancienne du stock. Sur sa page, menu ⋮ « Déclarer perdue ». Si elle réapparaît : ⋮ « Retrouvée », puis « Déverrouiller ». Lien : [Ouvrir les tablettes](#stock/tablettes)
+1. Déclarez-la perdue. Ouvrez la tablette dans le stock, menu ⋮ « Déclarer perdue » (il faut retaper son numéro). Elle se verrouille, efface les photos et sort de sa famille. Si elle est éteinte, cela se fait dès qu'elle se reconnecte : sa page dit quand c'est fait. Seulement égarée, et vous pensez la retrouver vite : « Verrouiller (perdue ou volée) » dans ses actions à distance suffit ; les photos restent gardées, et « Déverrouiller » remet tout en marche. Lien : [Ouvrir les tablettes](#stock/tablettes)
+2. Gardez sa carte SIM active tant que sa page ne dit pas « Verrouillage : fait » : sans elle, l'ordre n'arriverait peut-être jamais. Ensuite, résiliez-la chez l'opérateur.
+3. Envoyez-en une autre. Sur la commande du client, menu ⋮ « Remplacer un élément du kit (cassé ou perdu)… », puis la tablette : la nouvelle part avec sa propre carte SIM. Prévenez la famille par téléphone. Perdue, ou volée sans plainte : raison « Perdue » (200 €, 160 € sur la box). Volée, et vous avez la photo du dépôt de plainte (Clients, Demandes) : raison « Volée, plainte reçue » (150 €, 140 € sur la box). Lien : [Ouvrir les commandes](#commandes)
+4. Si elle réapparaît : sur sa page, menu ⋮ « Retrouvée ». Elle ne se déverrouille pas à distance : remettez-la à zéro et réinstallez-la.
 
 ## Paiement refusé (prélèvement SEPA ou carte)
 

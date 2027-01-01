@@ -42,7 +42,17 @@ async function jetonsTablettes(db, fid) {
 // Envoie `data` aux tablettes de la famille ; oublie les jetons périmés. Renvoie le nombre atteint.
 // `messagerie` : admin.messaging() (remplaçable dans les essais).
 async function reveiller(db, fid, data, ttlSecondes = 60, messagerie = () => admin.messaging()) {
+  return envoyerReveil(await jetonsTablettes(db, fid), data, ttlSecondes, messagerie);
+}
+
+// Réveil d'une tablette qui va sortir de sa famille (tablette-volee.js) : ses jetons sont lus maintenant, ils partent
+// avec sa fiche ; l'envoi se fait après. Un jour : une tablette éteinte ou sans réseau relit ses ordres en revenant.
+async function preparerReveil(db, fid, messagerie = () => admin.messaging()) {
   const jetons = await jetonsTablettes(db, fid);
+  return () => envoyerReveil(jetons, { type: 'ordre' }, 86_400, messagerie);
+}
+
+async function envoyerReveil(jetons, data, ttlSecondes, messagerie) {
   if (!jetons.length) return 0;
   // Au plus quelques tablettes par famille : un seul paquet. Un nouvel essai si Google ne répond pas (push.js).
   const reponses = await multidiffusion(messagerie, {
@@ -189,6 +199,7 @@ function doitPinger(avant, apres) {
 module.exports.jetonsTablettes = jetonsTablettes;
 module.exports.doitPinger = doitPinger;
 module.exports.reveiller = reveiller;
+module.exports.preparerReveil = preparerReveil;
 module.exports.aChange = aChange;
 module.exports.changements = changements;
 module.exports.membreAChange = membreAChange;

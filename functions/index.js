@@ -4457,6 +4457,9 @@ exports.tabletteRendue = onCall({ secrets: [STRIPE_SECRET, MAIL_MOT_DE_PASSE] },
         // Partie avec la tablette perdue : si elle est retrouvée, sa carte la suit (perdreSim).
         if (liste.includes('tablette')) await gestion.perdreSim(t.id, request.auth.token.email || 'admin');
         else await gestion.enregistrerSim(t.get('simId'), { statut: 'suspendue', tablette: null }, request.auth.token.email || 'admin');
+        // Notée « Perdue » par l'admin juste après : son ordre de verrouillage passe par cette carte, pas encore à arrêter
+        // chez l'opérateur (gestion.js perdreSim).
+        if (liste.includes('tablette') && t.get('fid')) await db.doc(`sims/${t.get('simId')}`).update({ attendVerrou: { tablette: t.id, le: Date.now() } });
       }
     } catch (e) {
       logger.warn(`Commande ${snap.id} : carte SIM non rendue pas suspendue dans le stock (${e.message}) : à faire dans Stock, Cartes SIM.`);
@@ -5195,7 +5198,7 @@ exports.tabletteVolee = onCall({ maxInstances: 1 }, async (request) => {
   const r = await tabletteVolee.revoquer({
     db, auth: admin.auth(), qui: request.auth.uid, maintenant: () => Date.now(),
     supprimerChamp: () => FieldValue.delete(), ajouterHistorique: (x) => FieldValue.arrayUnion(x),
-    horodatage: () => FieldValue.serverTimestamp(),
+    horodatage: () => FieldValue.serverTimestamp(), preparerReveil: (fid) => require('./reveil').preparerReveil(db, fid),
   }, request.data || {});
   if (!r.ok) throw new HttpsError('failed-precondition', r.erreur);
   // Sa carte SIM est partie avec elle.
@@ -5251,6 +5254,8 @@ exports.tabletteVoleeSuite = onDocumentUpdated(
     const uid = tabletteVolee.apresOrdre(event.data.before.data(), event.data.after.data());
     if (!uid) return;
     await admin.auth().updateUser(uid, { disabled: true }).catch((e) => logger.error(`Révocation ${uid} : ${e.message}`));
+    await tabletteVolee.retirerCles(db, event.data.after.get('serie'));
+    await tabletteVolee.noterSuite(db, event.data.after.ref.path, event.data.after.data(), Date.now());
   });
 
 // Stock de tablettes, commandes, factures et comptabilité (page web/gestion.html, admin).

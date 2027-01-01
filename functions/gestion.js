@@ -366,6 +366,7 @@ function finCarte(cbExp) {
 }
 
 // Ce qui demande une action sur une ligne SIM (mêmes seuils que l'ancien registre).
+const ATTENTE_VERROU = 30 * 24 * 3600 * 1000;
 function alertesSim(l, maintenant) {
   if (l.statut === 'resiliee') return [];
   const liste = [];
@@ -387,7 +388,11 @@ function alertesSim(l, maintenant) {
     if (j < 0) liste.push(`${carte} expirée`);
     else if (j <= 60) liste.push(`${carte} expire dans ${j} j`);
   }
-  if (l.statut === 'suspendue') liste.push('suspendue : à résilier ou réactiver');
+  if (l.statut === 'suspendue') {
+    // Tablette perdue pas encore verrouillée : sans sa carte SIM, l'ordre ne lui arriverait jamais (31/12). 30 jours au plus.
+    const attend = l.attendVerrou && maintenant - ms(l.attendVerrou.le) < ATTENTE_VERROU;
+    liste.push(attend ? 'pas encore à arrêter : sa tablette perdue n\'est pas verrouillée' : 'suspendue : à résilier ou réactiver');
+  }
   const recharge = alerteRecharge(l, maintenant);
   if (recharge) liste.unshift(recharge);
   return liste;
@@ -484,8 +489,12 @@ function incoherences({ commandes, stock }) {
     const t = parCommande.get(c.id);
     return c.formule === 'sim' && t && ETATS_PARTIS.includes(t.etat) && !t.sim;
   }).length;
+  // Déclarée perdue et rien derrière : le client continue de payer sans tablette (31/12). Un retour en cours a sa propre ligne.
+  const chezEux = new Set(stock.filter((t) => t.commande && t.etat !== 'perdue').map((t) => t.commande));
+  const perdues = commandes.filter((c) => parCommande.has(c.id) && !chezEux.has(c.id) && !c.restitution).length;
   const pluriel = (n, un, plusieurs) => `${n} ${n > 1 ? plusieurs : un}`;
   return [
+    perdues ? `${pluriel(perdues, 'client dont la tablette est perdue', 'clients dont la tablette est perdue')} : la remplacer, ou arrêter l'abonnement` : null,
     sansSim ? `${pluriel(sansSim, 'client Tout compris', 'clients Tout compris')} sans carte SIM notée sur sa tablette` : null,
   ].filter(Boolean);
 }
@@ -1545,6 +1554,7 @@ async function finirRemplacement(d, qui, ancienneId, neuve, commande) {
   // Repartie ailleurs depuis : plus rien à voir avec ce remplacement.
   if (!ancienne || !ancienne.exists || ancienne.get('commande')) return;
   if (d.raison === 'transport' && ancienne.get('etat') === 'envoyee') await perdreEnRoute(ancienne, { commande, qui });
+  else if (ancienne.get('etat') === 'perdue') await sortirPerdue(ancienne, qui);
   if ((ancienne.get('articlesPartis') || []).length) await articlesRemplacement(d, qui, ancienne, neuve, commande);
   if (['perdue', 'envoyee'].includes(ancienne.get('etat'))) await perdreSim(ancienne.id, qui);
   if (d.raison !== 'panne' || ancienne.get('etat') !== 'revenue') return;
@@ -1634,6 +1644,7 @@ async function perdreEnRoute(t, { commande, qui }) {
     const r = await require('./tablette-volee').revoquer({
       db: db(), auth: require('firebase-admin').auth(), qui, maintenant: () => maintenant,
       supprimerChamp: () => FieldValue.delete(), ajouterHistorique: null, horodatage: () => FieldValue.serverTimestamp(),
+      preparerReveil: (fid) => require('./reveil').preparerReveil(db(), fid),
     }, { serie: t.get('serieAndroid'), effacer: true }).catch((e) => ({ ok: false, erreur: e.message }));
     // Compte jamais créé (tablette perdue avant son premier allumage, donc sans compte des appels) : rien à fermer.
     const erreurs = (r.erreurs || []).filter((e) => !/no user record|user-not-found/i.test(e));
@@ -1865,6 +1876,8 @@ async function remplacer(d, qui) {
         ...(montant > 0 ? {} : { statut: 'fait', montant: 0, le: Date.now(), par: qui }),
         renvoyeeLe: FieldValue.delete(), arriveeLe: FieldValue.delete(), mailDepart: FieldValue.delete() } }, { merge: true });
     });
+    // Perdue ou volée : verrouillée, vidée et sortie de la famille tout de suite, avant le reste, qui peut s'arrêter en route.
+    if (perdue) await sortirPerdue(kit, qui);
     await articlesRemplacement(d, qui, kit, neuve, commande);
     // Cassée : sa carte SIM reste notée dessus, elle revient avec elle.
     if (perdue) await perdreSim(kit.id, qui);
@@ -2048,8 +2061,15 @@ exports.gestionStock = onCall({ secrets: [STRIPE_SECRET, MAIL_MOT_DE_PASSE, SEND
         // plus d'accès à ses photos ; la fiche oublie la famille et les comptes de la tablette, pour que ses ordres,
         // ses relevés et son prochain jumelage ne visent jamais l'ancienne famille (inspection du 30/10).
         if (ETATS_RETIREES.includes(champs.etat) && snap.get('fid')) {
+          // Perdue ou volée : elle reçoit d'abord l'ordre de se verrouiller et d'effacer la famille.
+          if (champs.etat === 'perdue') await couperPerdue(snap, qui);
           await retirerDeLaFamille(snap.data(), snap.ref);
           Object.assign(maj, { fid: null, tabletUid: null, callsUid: null, jumeleeLe: FieldValue.delete() });
+        }
+        // Retrouvée : sa carte SIM suspendue n'attend plus un verrouillage, elle se réactive ou se résilie.
+        if (snap.get('etat') === 'perdue') {
+          const cartes = await db().collection('sims').where('attendVerrou.tablette', '==', snap.id).get();
+          for (const c of cartes.docs) await c.ref.update({ attendVerrou: null });
         }
         // Remise en stock : la tablette n'appartient plus à la commande (l'historique la garde).
         // (Sauf à la réception d'une tablette commandée : elle reste réservée à sa commande.)
@@ -2467,13 +2487,19 @@ async function libererSim(fiche, etat, qui) {
   await sim.ref.update({ aSortirDe: { fiche: fiche.id, ref: fiche.get('ref') || fiche.get('numero') || null, le: Date.now() } });
 }
 // Tablette perdue ou volée, par n'importe quel bouton : sa carte SIM l'est avec elle, même notée « à sortir de » cette
-// tablette. Suspendue ; « perdueDans » la retrouve si la tablette revient (reprendreSim).
+// tablette. Suspendue ; « perdueDans » la retrouve si la tablette revient (reprendreSim). Tant que la tablette n'a pas suivi
+// son ordre de verrouillage, cette carte est souvent son seul internet : attendVerrou le dit (alertesSim), et s'efface quand
+// l'ordre est suivi (tablette-volee.js noterSuite).
 async function perdreSim(fiche, qui) {
   const [dedans, aSortir] = await Promise.all(['tablette', 'aSortirDe.fiche'].map((k) => db().collection('sims').where(k, '==', fiche).get()));
   for (const l of [...dedans.docs, ...aSortir.docs.filter((x) => !x.get('tablette'))]) {
     if (l.get('statut') === 'resiliee') continue;
     await enregistrerSim(l.id, { statut: 'suspendue', tablette: null }, qui);
     await l.ref.update({ perdueDans: fiche, aSortirDe: FieldValue.delete() });
+    await db().runTransaction(async (tx) => { // la tablette peut répondre à cet instant (noterSuite)
+      const r = (await tx.get(db().doc(`stock/${fiche}`))).get('revocation');
+      if (r && r.ordre && !r.suivi) tx.update(l.ref, { attendVerrou: { tablette: fiche, le: r.le } });
+    });
   }
 }
 exports.perdreSim = perdreSim;
@@ -5496,6 +5522,28 @@ async function copierBatteries(bilan) {
     const usure = usureBatterie(b, debutTablette(d.data()));
     if (usure && !usureBatterie(d.get('batterie'), debutTablette(d.data()))) bilan.stock.push(`${d.get('ref') || d.get('numero') || d.id} : ${usure}`);
   }
+}
+
+// Tablette notée « Perdue » ou remplacée pour perte ou vol alors qu'elle est dans une famille : mêmes gestes que
+// « Tablette volée : tout couper », verrouiller seulement (Tanguy, 31/12). AVANT de la sortir de la famille : après, plus
+// aucun ordre ne lui est adressé. Un raté est journalisé et n'empêche ni la fiche ni le remplacement.
+async function couperPerdue(fiche, qui) {
+  const nom = fiche.get('ref') || fiche.id;
+  if (!fiche.get('serieAndroid')) { logger.error(`Tablette ${nom} perdue : pas de n° de série, aucun ordre de verrouillage`); return; }
+  const r = await require('./tablette-volee').revoquer({
+    db: db(), auth: require('firebase-admin').auth(), qui, maintenant: () => Date.now(),
+    supprimerChamp: () => FieldValue.delete(), ajouterHistorique: null, horodatage: () => FieldValue.serverTimestamp(),
+    preparerReveil: (fid) => require('./reveil').preparerReveil(db(), fid),
+  }, { serie: fiche.get('serieAndroid') }).catch((e) => ({ ok: false, erreur: e.message }));
+  const erreurs = (r.erreurs || []).filter((e) => !/no user record|user-not-found/i.test(e));
+  if (!r.ok || erreurs.length) logger.error(`Tablette ${nom} perdue : pas entièrement coupée`, r.erreur || erreurs.join(' ; '));
+}
+
+async function sortirPerdue(fiche, qui) {
+  if (!fiche.get('fid')) return;
+  await couperPerdue(fiche, qui);
+  await retirerDeLaFamille(fiche.data(), fiche.ref);
+  await fiche.ref.update({ fid: null, tabletUid: null, callsUid: null, jumeleeLe: FieldValue.delete() });
 }
 
 // Retire une tablette de sa famille (comptes Sync et appels) : elle revient sur l'écran Bienvenue.

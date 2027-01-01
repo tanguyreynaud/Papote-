@@ -221,7 +221,7 @@ test('colis perdu, tablette déjà reliée à sa famille : elle en sort, une aut
   assert.strictEqual(await cles(), 1);
   await s.appeler('gestionReprendreColis', { commande: id, perdu: true }, a.TANGUY);
   await s.calme();
-  assert.strictEqual(await cles(), 0, 'clés supprimées');
+  assert.strictEqual(await cles(), 1, 'sa clé reste le temps de lire l\'ordre de s\'effacer');
   for (const uid of [t.tabletUid, t.callsUid]) assert.ok(!await s.lire(`families/${fid}/members/${uid}`), 'plus dans la famille');
   assert.strictEqual((await auth.getUser(t.callsUid)).disabled, true, 'compte des appels fermé');
   assert.strictEqual((await s.lire(`pairings/${t.code}`)).status, 'closed', 'son code ne la fait plus rentrer');
@@ -231,6 +231,8 @@ test('colis perdu, tablette déjà reliée à sa famille : elle en sort, une aut
   assert.deepStrictEqual([ordre.get('type'), ordre.get('state')], ['usine', 'pending']);
   // Le déclencheur des ordres (index.js) n'est pas joué par la simulation : sa décision est vérifiée ici.
   assert.strictEqual(require('../tablette-volee').apresOrdre(ordre.data(), { ...ordre.data(), state: 'done' }), t.tabletUid);
+  assert.strictEqual(await require('../tablette-volee').retirerCles(s.db, ordre.get('serie')), 1);
+  assert.strictEqual(await cles(), 0, 'ordre exécuté : clés supprimées');
   const fiche = await s.lire(`stock/${t.fiche}`);
   assert.deepStrictEqual([fiche.etat, fiche.fid, fiche.commande], ['perdue', null, null]);
   assert.strictEqual(fiche.historique.filter((h) => h.etat === 'perdue').length, 1);

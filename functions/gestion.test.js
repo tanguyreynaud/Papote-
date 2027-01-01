@@ -367,6 +367,22 @@ test('cartes SIM et accessoires lus sur une facture', () => {
   assert.ok(!g.memeAccessoire('Prise USB double', 'Clé 4G USB'));
 });
 
+test('tablette perdue, client toujours abonné : à remplacer ou à arrêter', () => {
+  const un = (stock, plus = {}) => g.incoherences({ commandes: [{ id: 'c1', formule: 'sim', ...plus }], stock, sims: [] });
+  const perdue = { commande: 'c1', etat: 'perdue', sim: '06' };
+  assert.deepStrictEqual(un([perdue]), ['1 client dont la tablette est perdue : la remplacer, ou arrêter l\'abonnement']);
+  assert.deepStrictEqual(un([{ commande: 'c1', etat: 'envoyee', sim: '06' }, perdue]), [], 'déjà remplacée');
+  assert.deepStrictEqual(un([perdue], { restitution: { statut: 'attendue' } }), [], 'retour en cours');
+  assert.deepStrictEqual(un([]), [], 'pas encore de tablette');
+});
+
+test('SIM d\'une tablette perdue : pas à arrêter tant qu\'elle n\'est pas verrouillée', () => {
+  const l = (attendVerrou) => g.alertesSim({ statut: 'suspendue', attendVerrou }, Date.UTC(2027, 0, 20));
+  assert.match(l({ tablette: 't', le: Date.UTC(2027, 0, 10) }).join(), /pas encore à arrêter/);
+  assert.match(l({ tablette: 't', le: Date.UTC(2026, 11, 1) }).join(), /à résilier/, 'après 30 jours');
+  assert.match(l(null).join(), /à résilier/);
+});
+
 test('clients, tablettes et SIM qui ne collent pas', () => {
   const r = g.incoherences({
     commandes: [{ id: 'c1', formule: 'sim' }, { id: 'c2', formule: 'sim' }, { id: 'c3', formule: 'wifi' }],
