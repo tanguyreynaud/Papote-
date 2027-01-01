@@ -128,3 +128,69 @@ test('appli Android, première connexion, tablette déjà là : les questions at
   }
   await intro(luc).waitFor({ timeout: 5000 });
 });
+
+// 3e passe (1er/01) : les questions restées ouvertes pendant que la famille change.
+async function questionsOuvertes(email) {
+  const t = await banc.telephone('Marie');
+  await g.inscrire(t, email, 'Marie');
+  const tab = await g.tabletteAllumee({ commande: { email } });
+  const fid = await g.entrerFamillePreparee(t, tab, { accueil: false });
+  await a.entrerDansLaFamille(tab);
+  await t.page.locator('#attente-tablette').waitFor({ state: 'hidden' });
+  await g.revenirSurAppli(t);
+  await intro(t).waitFor();
+  const { id: uid } = (await g.liste(`families/${fid}/members`)).find((m) => m.email === email);
+  return { t, fid, uid };
+}
+const repondre = (t, v) => intro(t).locator(`.intro-page:not([hidden]) [data-reponse="${v}"]`).click();
+
+test('questions ouvertes, notification d\'une autre famille touchée : elles partent, rien n\'est écrit dans l\'autre famille ; retirée de la famille : elles partent aussi', async () => {
+  const { t, fid, uid } = await questionsOuvertes('marie3@exemple.fr');
+  const jean = await g.familleInstallee(await banc.telephone('Luc'), { email: 'luc3@exemple.fr', prenom: 'Luc', nom: 'Papi Jean' });
+  await s.db.doc(`families/${jean.fid}/members/${uid}`).set({ ...await g.lire(`families/${fid}/members/${uid}`), role: 'famille', status: 'active' });
+  await s.db.doc(`families/${jean.fid}`).update({ admins: s.FieldValue.arrayUnion(uid) });
+  const avant = await g.lire(`families/${jean.fid}`);
+  await g.introSuivant(t, 2);
+  await repondre(t, 'mal');
+  await t.page.evaluate((u) => window.papoteOuvrir(u), `/?famille=${jean.fid}&voir=photos`);
+  await g.attendreVue(t, 'view-photos', 30_000);
+  assert.strictEqual(await intro(t).count(), 0);
+  const apres = await g.lire(`families/${jean.fid}`);
+  for (const c of ['options', 'volume', 'volumeSonnerie', 'veille']) assert.deepStrictEqual(apres[c], avant[c], c);
+  await t.page.evaluate((u) => window.papoteOuvrir(u), `/?famille=${fid}&voir=photos`);
+  await t.page.locator('#family-title', { hasText: 'Mamie Emma' }).waitFor({ state: 'attached', timeout: 30_000 });
+  await g.rechargerAccueil(t, 30_000);
+  await intro(t).waitFor({ timeout: 10_000 }); // pas répondu : elles reviennent
+  await s.db.doc(`families/${fid}/members/${uid}`).delete();
+  await t.page.locator('.dialog-back:not(.closing)', { hasText: 'Vous ne faites plus partie' }).waitFor({ timeout: 15_000 });
+  assert.strictEqual(await intro(t).count(), 0);
+  banc.tolerer(t, /permission|insufficient/i);
+});
+
+test('deux responsables en même temps : seules les réponses touchées ici sont écrites ; fermée sur « C\'est prêt ! », les questions ne reviennent pas', async () => {
+  const { t, fid } = await questionsOuvertes('marie4@exemple.fr');
+  await g.introSuivant(t, 2);
+  await repondre(t, 'mal');
+  await s.db.doc(`families/${fid}`).update({
+    options: { sos: false, lecture: false, jeux: { paires: true, mots: true } }, volume: 75, volumeSonnerie: 75, volumeAppel: 75, veille: { active: true, de: 20, a: 9 }, reglee: true,
+  });
+  await t.page.waitForTimeout(1000);
+  await g.introSuivant(t);
+  assert.strictEqual(await intro(t).locator('[data-page="voix"] [aria-checked="true"]').getAttribute('data-reponse'), 'non');
+  await g.introSuivant(t, 3);
+  const f = await g.lire(`families/${fid}`);
+  assert.deepStrictEqual([f.options, f.volume, f.volumeSonnerie, f.veille],
+    [{ sos: false, lecture: false, jeux: { paires: true, mots: true } }, 100, 100, { active: true, de: 20, a: 9 }]);
+  await g.rechargerAccueil(t, 30_000);
+  await t.page.waitForTimeout(1500);
+  assert.strictEqual(await t.page.locator('.guide-back, .premier').count(), 0);
+});
+
+test('famille en deuil, questions jamais ouvertes : elles ne s\'ouvrent pas', async () => {
+  const { t, fid } = await questionsOuvertes('marie5@exemple.fr');
+  const { abonnement } = await g.lire(`families/${fid}`);
+  await s.db.doc(`families/${fid}`).update({ fin: { etat: 'deces' }, abonnement: { ...abonnement, statut: 'resilie' } });
+  await g.rechargerAccueil(t, 30_000);
+  await t.page.waitForTimeout(2000);
+  assert.strictEqual(await intro(t).count(), 0);
+});
