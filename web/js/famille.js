@@ -6062,8 +6062,8 @@ async function pruneOld(type, de = session?.fid) {
 
 // ---------- Réglages ----------
 
-function inviteLink() {
-  return `${APP_URL}/?code=${formatCode(session.family.code)}&pour=${encodeURIComponent(session.family.name)}`;
+function inviteLink(famille = session.family) {
+  return `${APP_URL}/?code=${formatCode(famille.code)}&pour=${encodeURIComponent(famille.name)}`;
 }
 
 let qrLoading = null;
@@ -8655,8 +8655,9 @@ function renderMembers(all) {
               ? `Retirer le rôle de responsable à ${m.name} ? Cette personne ne pourra plus accepter de membres, changer les réglages ni gérer l'abonnement.`
               : `Rendre ${m.name} responsable ? Cette personne pourra accepter des membres, changer les réglages de la tablette et gérer l'abonnement.`;
             questionFaire(msg, async () => {
-              if (!isAdmin) await encoreDansLaFamille(m);
-              await setFamilyAdmin(m.id, !isAdmin);
+              const { fid } = session; // la même famille jusqu'au bout, même si l'on en change pendant la lecture
+              if (!isAdmin) await encoreDansLaFamille(fid, m);
+              await setFamilyAdmin(fid, m.id, !isAdmin);
               return [isAdmin ? `${m.name} n'est plus responsable` : `${m.name} est responsable`];
             }, isAdmin ? 'Retirer le rôle' : 'Rendre responsable');
           } else if (choix === 'remove') {
@@ -8796,18 +8797,26 @@ $('members').addEventListener('click', (e) => {
     : `${m.name} fait partie de la famille. Seul un responsable peut changer son rôle.`);
 });
 
-async function setFamilyAdmin(uid, on) {
+// Mon rôle retiré par un autre responsable pendant que la question était ouverte : la base refuse. Le dire, au lieu de
+// « Vérifiez la connexion » (01/01).
+const plusResponsable = (fid) => session?.fid === fid && !amFamilyAdmin();
+const rateIci = (fid, titre) => (plusResponsable(fid) ? new Rate(titre, 'Vous n\'êtes plus responsable de cette famille.', { reessayer: false }) : new Rate(titre, VERIFIER_RESEAU));
+async function enResponsable(fid, titre, ecrire) {
+  if (plusResponsable(fid)) throw rateIci(fid, titre);
+  try { return await enregistrerIci(ecrire, titre); } catch (err) { throw rateIci(fid, titre); }
+}
+
+async function setFamilyAdmin(fid, uid, on) {
   // arrayUnion / arrayRemove, pas la liste entière : deux responsables qui en nomment chacun un au même instant
   // gardent les deux (audit du 19/11 : la liste écrite par l'un effaçait le choix de l'autre).
-  const { fid } = session;
-  await enregistrerIci(() => ecrireMaintenant((tx) => tx.update(doc(db, 'families', fid), { admins: on ? arrayUnion(uid) : arrayRemove(uid) })),
-    'Rien n\'a changé');
+  await enResponsable(fid, 'Rien n\'a changé',
+    () => ecrireMaintenant((tx) => tx.update(doc(db, 'families', fid), { admins: on ? arrayUnion(uid) : arrayRemove(uid) })));
 }
 
 // Retiré par un autre responsable (ou parti) pendant que la fenêtre était ouverte : « Lea est responsable » s'affichait, et
 // son rôle restait noté pour le jour où cette personne reviendrait (31/12).
-async function encoreDansLaFamille(m) {
-  const la = await enregistrerIci(async () => (await getDocFromServer(doc(db, 'families', session.fid, 'members', m.id))).exists(), 'Rien n\'a changé');
+async function encoreDansLaFamille(fid, m) {
+  const la = await enregistrerIci(async () => (await getDocFromServer(doc(db, 'families', fid, 'members', m.id))).exists(), 'Rien n\'a changé');
   if (!la) throw new Rate(`${m.name} n'est plus dans la famille`, '', { reessayer: false });
 }
 
@@ -8819,10 +8828,10 @@ async function retirerProche(m) {
   // Son rôle de responsable part avec sa fiche, d'un seul coup : resté noté (réseau coupé entre les deux), il revenait tout
   // seul le jour où cette personne était réinvitée (31/12).
   const { fid, family } = session;
-  await enregistrerIci(() => ecrireMaintenant((tx) => {
+  await enResponsable(fid, `${m.name} est toujours dans la famille`, () => ecrireMaintenant((tx) => {
     tx.delete(doc(db, 'families', fid, 'members', m.id));
     if ((family.admins || []).includes(m.id)) tx.update(doc(db, 'families', fid), { admins: arrayRemove(m.id) });
-  }), `${m.name} est toujours dans la famille`);
+  }));
   return [`${m.name} ne fait plus partie de la famille`];
 }
 
@@ -8913,20 +8922,21 @@ async function fenetreDemande(m) {
             || (err?.name !== 'PasDeReseauError' && !(await getDoc(ref).then((d) => d.exists()).catch(() => true)));
           if (parti) { api.ratee('Demande déjà déclinée', `Un autre responsable a déjà répondu à ${m.name}.`); return; }
           console.error(err);
-          api.ratee(`${m.name} n'est pas encore dans la famille`, VERIFIER_RESEAU, accepter);
+          const e = rateIci(fid, `${m.name} n'est pas encore dans la famille`);
+          api.ratee(e.titre, e.phrase, e.reessayer ? accepter : null);
         }
       };
       await accepter();
     }) },
     { label: 'Refuser', cls: 'secondary', action: (b, api) => occupe(b, 'Un instant…', async () => {
       const refuser = async () => {
-        try { api.faite(...await refuserDemande(m, ref)); } catch (e) { api.ratee(e.titre, e.phrase, e.reessayer ? refuser : null); }
+        try { api.faite(...await refuserDemande(m, ref, fid)); } catch (e) { api.ratee(e.titre, e.phrase, e.reessayer ? refuser : null); }
       };
       await refuser();
     }) },
   ], 'user-plus', { scene: sceneDemande({ nom: m.name, photo: m.face }) });
 }
-async function refuserDemande(m, ref) {
+async function refuserDemande(m, ref, fid) {
   // Un autre responsable a pu accepter pendant que la fenêtre était ouverte (audit du 19/11) : on ne retire jamais
   // un proche déjà entré, seulement une demande encore en attente.
   try {
@@ -8943,7 +8953,7 @@ async function refuserDemande(m, ref) {
   } catch (err) {
     if (err instanceof Rate) throw err;
     console.error(err);
-    throw new Rate('Votre réponse n\'est pas partie', VERIFIER_RESEAU);
+    throw rateIci(fid, 'Votre réponse n\'est pas partie');
   }
 }
 
@@ -9027,7 +9037,7 @@ async function renvoyerVraiment(inv, cle) {
   const code = erreur?.code || '';
   if (code.endsWith('resource-exhausted')) throw new Rate('Trop d’invitations aujourd’hui', 'Vous pourrez renvoyer l’e-mail demain.', { reessayer: false });
   if (code.endsWith('failed-precondition') && messageServeur(erreur)) throw new Rate('L’e-mail n’est pas parti', messageServeur(erreur), { reessayer: false });
-  throw new Rate('L’e-mail n’est pas parti', VERIFIER_RESEAU);
+  throw rateIci(fid, 'L’e-mail n’est pas parti');
 }
 
 function ligneInvitation(inv) {
@@ -9262,7 +9272,7 @@ async function retirerInvitation(inv, li) {
     console.error(err);
     li.classList.remove('invitation-part');
     li.style.height = '';
-    throw new Rate('L\'invitation n\'est pas annulée', VERIFIER_RESEAU);
+    throw rateIci(fid, 'L\'invitation n\'est pas annulée');
   }
 }
 
@@ -9323,7 +9333,7 @@ async function envoyerInvitationVraiment(email) {
       && await getDoc(doc(db, 'families', fid, 'invitations', email.toLowerCase())).then((d) => d.exists()).catch(() => false);
     if (!deja) {
       console.error(err);
-      throw new Rate('L\'invitation n\'est pas partie', VERIFIER_RESEAU);
+      throw rateIci(fid, 'L\'invitation n\'est pas partie');
     }
   }
   // Un vrai e-mail part de Papote ; si l'envoi n'est pas possible, on partage le lien soi-même.
@@ -9343,8 +9353,8 @@ async function envoyerInvitationVraiment(email) {
     if (navigator.share) {
       navigator.share({
         title: 'Papote',
-        text: `${enDeuil() ? 'Je t\'invite sur Papote pour retrouver les photos et les messages de la famille' : `Je t'invite sur Papote pour envoyer des photos à ${session.family.name}`}. Connecte-toi avec ${email} :`,
-        url: inviteLink(),
+        text: `${family.fin?.etat === 'deces' ? 'Je t\'invite sur Papote pour retrouver les photos et les messages de la famille' : `Je t'invite sur Papote pour envoyer des photos à ${family.name}`}. Connecte-toi avec ${email} :`,
+        url: inviteLink(family),
       }).catch(() => {});
     }
     return false;
@@ -9481,12 +9491,6 @@ async function aboIci(titre, fn) {
     const dit = messageServeur(err);
     throw new Rate(titre, dit || VERIFIER_RESEAU, { reessayer: !dit });
   }
-}
-// La page Stripe s'ouvre : la fenêtre reste, son bouton tourne jusqu'à ce que la page parte. Retour arrière depuis Stripe
-// (page gardée en mémoire), ou rien au bout de 15 s : elle se referme.
-async function ouvrirPaiement(adresse) {
-  await adresse;
-  await Promise.race([new Promise((ok) => { setTimeout(ok, 15_000); }), new Promise((ok) => { window.addEventListener('pageshow', ok, { once: true }); })]);
 }
 async function withAboError(fn) {
   // Sur la page « Abonnement et paiement », l'erreur s'affiche sur cette page.
@@ -9641,7 +9645,7 @@ $('btn-payer-a-la-place').addEventListener('click', async () => {
   if (b.disabled) return;
   const nom = nomDuPayeur();
   await questionFaire(`Payer l'abonnement à la place ${nom ? `${deOuD(nom)}${nom}` : 'de l\'autre responsable'} ? Vous mettez votre moyen de paiement sur la page sécurisée de Stripe.\nEnsuite, l'abonnement est prélevé chez vous, les factures sont à votre nom et vous devenez responsable principal.\n${nom || 'Il'} reste responsable et reçoit un e-mail.`,
-    () => aboIci('La page de paiement ne s\'est pas ouverte', () => ouvrirPaiement(payerALaPlace(session.fid))), 'Continuer');
+    () => aboIci('La page de paiement ne s\'est pas ouverte', () => payerALaPlace(session.fid)), 'Continuer');
 });
 // Retour arrière depuis Stripe (page gardée en cache) : les boutons redeviennent normaux.
 window.addEventListener('pageshow', (e) => {
@@ -10022,7 +10026,7 @@ $('sepa-encart').addEventListener('click', async () => {
         showError(err, '');
         try {
           // La page Stripe met quelques secondes à s'ouvrir : la promesse rendue fait tourner le bouton (retour.js).
-          await ouvrirPaiement(passerAuSepa(fid)); // occupé jusqu'à la page Stripe : un 2e toucher en demandait une autre
+          await passerAuSepa(fid); // occupé jusqu'à la page Stripe : un 2e toucher en demandait une autre
         } catch (e) {
           console.error(e);
           showError(err, messageServeur(e) || "La page n'a pas pu s'ouvrir. Réessayez dans un instant.");
@@ -10031,7 +10035,7 @@ $('sepa-encart').addEventListener('click', async () => {
       ...(carte ? [{ label: 'Changer de carte', cls: 'secondary', action: (b) => occupe(b, 'Un instant…', async () => {
         showError(err, '');
         try {
-          await ouvrirPaiement(ouvrirPortail(fid));
+          await ouvrirPortail(fid);
         } catch (e) {
           console.error(e);
           showError(err, messageServeur(e) || "La page n'a pas pu s'ouvrir. Réessayez dans un instant.");
@@ -10455,7 +10459,7 @@ $('btn-reprendre').addEventListener('click', async () => {
   const rembourse = finInfo?.restitution?.statut === 'facturee' && finInfo.restitution.preleve
     ? `\nLes ${euros(finInfo.restitution.preleve)} prélevés vous sont remboursés.` : '';
   await questionFaire(questionReprise(formule, rembourse),
-    () => aboIci('L\'abonnement n\'a pas repris', () => ouvrirPaiement(payer(session.fid, formule, abo.tablette || 'incluse'))), 'Reprendre');
+    () => aboIci('L\'abonnement n\'a pas repris', () => payer(session.fid, formule, abo.tablette || 'incluse')), 'Reprendre');
 });
 
 $('btn-retracter').addEventListener('click', async () => {
@@ -11716,23 +11720,25 @@ SETTINGS['my-name-card'] = {
     showError($('my-name-error'), /\p{L}/u.test(name) ? '' : PRENOM_MANQUANT);
     if (!/\p{L}/u.test(name)) return false;
     const photo = photoEnAttente.get('my-name-card');
+    const ouverte = session; // famille changée pendant l'écriture : le prénom reste celui de la première
     const champs = {};
     if (name !== session.member.name) champs.name = name;
     if (photo) champs.face = photo.face;
     if (!Object.keys(champs).length) return true;
     // La tablette ne relit les proches que si families/{fid}.rev change (audit 17/11, V3).
-    await ecrireReglage(updateDoc(doc(db, 'families', session.fid, 'members', session.uid), champs));
-    bumpFamilyRev();
+    await ecrireReglage(updateDoc(doc(db, 'families', ouverte.fid, 'members', ouverte.uid), champs));
+    bumpFamilyRev(ouverte.fid);
     if (champs.name) {
-      session.member.name = name;
-      renommerMonAnniversaire(name);
+      ouverte.member.name = name;
+      renommerMonAnniversaire(name, ouverte);
       rememberPrenom(name);
-      $('my-name-value').textContent = name;
     }
+    if (photo) rememberVisage(photo.face || SANS_VISAGE);
+    if (session !== ouverte) return true;
+    if (champs.name) $('my-name-value').textContent = name;
     if (photo) {
       photoEnAttente.delete('my-name-card');
       myFace = photo.face;
-      rememberVisage(photo.face || SANS_VISAGE);
       renderFace();
     }
     direFait(messagePhoto(photo, !!champs.name, 'Prénom enregistré', 'Photo et prénom enregistrés'));
@@ -11762,12 +11768,14 @@ SETTINGS['my-tel-card'] = {
     if (tel === telPropre(session.member.telephone) && session.member.telephoneVerifieLe) return true;
     if (tel === telAVerifier() && !codeTelADemander()) { setTimeout(fenetreCodeTel, 300); return 'suite'; }
     // Un numéro par proche dans la famille (Tanguy, 13/11) : déjà celui d'un autre proche → refusé, rien n'est écrit.
+    const ouverte = session; // famille changée en route : le numéro n'est demandé que dans la première
     const pris = await telPrisPar(tel);
     if (pris) { showError($('my-tel-error'), telDouble(pris)); return false; }
     // Plus écrit tel quel (17/12) : le serveur le garde « à vérifier » et la tablette envoie un code par SMS.
-    const erreur = await demanderCodeTel(tel);
+    const erreur = await demanderCodeTel(tel, { ouverte });
     if (erreur) { showError($('my-tel-error'), erreur); return false; }
     rememberTel(tel);
+    if (session !== ouverte) return 'suite';
     setTimeout(fenetreCodeTel, 300); // la carte du réglage se referme d'abord
     return 'suite';
   },
@@ -11785,10 +11793,12 @@ SETTINGS['my-genre-card'] = {
     const genre = document.querySelector('input[name="my-genre"]:checked')?.value;
     if (!genre) return false;
     if (genre === session.member.genre) return true;
-    await ecrireReglage(updateDoc(doc(db, 'families', session.fid, 'members', session.uid), { genre }));
-    bumpFamilyRev();
-    session.member.genre = genre;
+    const ouverte = session;
+    await ecrireReglage(updateDoc(doc(db, 'families', ouverte.fid, 'members', ouverte.uid), { genre }));
+    bumpFamilyRev(ouverte.fid);
+    ouverte.member.genre = genre;
     rememberGenre(genre);
+    if (session !== ouverte) return true;
     renderGenre();
     direFait('Enregistré');
     return true;
@@ -13716,30 +13726,31 @@ function texteErreurCodeTel(err) {
   return 'Le code n\'a pas pu être demandé. Vérifiez votre connexion, puis réessayez.';
 }
 // Demande un code pour ce numéro. '' si le SMS est parti, sinon le message à montrer.
-async function demanderCodeTel(tel, { entree = false } = {}) {
+async function demanderCodeTel(tel, { entree = false, ouverte = session } = {}) {
   try {
-    const r = (await fonctionCodeTel('demanderCodeTelephone', { fid: session.fid, tel, entree, code: inviteCode() || null })).data || {};
+    const r = (await fonctionCodeTel('demanderCodeTelephone', { fid: ouverte.fid, tel, entree, code: inviteCode() || null })).data || {};
     if (r.deja) {
-      session.member.telephone = r.telephone;
-      session.member.telephoneVerifieLe = true;
-      delete session.member.telephoneAVerifier;
-      delete session.member.telephoneCodeLe;
+      ouverte.member.telephone = r.telephone;
+      ouverte.member.telephoneVerifieLe = true;
+      delete ouverte.member.telephoneAVerifier;
+      delete ouverte.member.telephoneCodeLe;
       rememberTel(r.telephone);
-      renderContact();
     } else {
       if (r.envoye) codeEnvoyeLe = Date.now();
-      session.member.telephoneAVerifier = telPropre(tel);
-      session.member.telephoneCodeLe = true;
+      ouverte.member.telephoneAVerifier = telPropre(tel);
+      ouverte.member.telephoneCodeLe = true;
     }
+    if (session !== ouverte) return ''; // famille changée pendant la demande : rien à montrer sur l'autre
     renderTel();
     renderTuileTelephone();
+    renderContact();
     return '';
   } catch (err) {
     console.warn('Code du numéro', err);
     // OVH refuse l'envoi (23/12) : c'est Papote qui est en panne, pas le proche. Une fenêtre le dit, avec « Réessayer »
     // (le serveur a déjà prévenu Papote et n'a rien compté). Pas à l'entrée dans la famille (demande faite en silence).
     if (String(err?.code || '').endsWith('internal') && err.details?.raison === 'ovh' && !entree) {
-      if (await askConfirm(TEXTE_SMS_PANNE, 'Réessayer', 'Fermer')) return demanderCodeTel(tel);
+      if (await askConfirm(TEXTE_SMS_PANNE, 'Réessayer', 'Fermer')) return demanderCodeTel(tel, { ouverte });
       return 'Le SMS n\'est pas parti. Réessayez dans un moment.';
     }
     return texteErreurCodeTel(err);
@@ -13808,17 +13819,19 @@ $('tel-encart').addEventListener('click', () => {
 async function verifierCodeTel(saisi) {
   const code = String(saisi || '').replace(/\D/g, '');
   if (code.length !== 6) return 'Le code a 6 chiffres.';
+  const ouverte = session;
   try {
-    const r = (await fonctionCodeTel('verifierCodeTelephone', { fid: session.fid, code })).data || {};
+    const r = (await fonctionCodeTel('verifierCodeTelephone', { fid: ouverte.fid, code })).data || {};
     if (!r.ok) {
       return r.restants > 0 ? `Code incorrect. Encore ${r.restants} essai${r.restants > 1 ? 's' : ''}.`
         : 'Code incorrect. Touchez « Renvoyer un code ».';
     }
-    session.member.telephone = r.telephone;
-    session.member.telephoneVerifieLe = true;
-    delete session.member.telephoneAVerifier;
-    delete session.member.telephoneCodeLe;
+    ouverte.member.telephone = r.telephone;
+    ouverte.member.telephoneVerifieLe = true;
+    delete ouverte.member.telephoneAVerifier;
+    delete ouverte.member.telephoneCodeLe;
     rememberTel(r.telephone);
+    if (session !== ouverte) return '';
     renderTel();
     renderTuileTelephone();
     renderContact();
@@ -14004,9 +14017,10 @@ async function fenetreMonNumero() {
         showError(err, '');
         const tel = telPropre(champ.value);
         if (!tel) { showError(err, champ.value.trim() ? TEL_INVALIDE : TEL_MANQUANT); return; }
+        const ouverte = session;
         const pris = await telPrisPar(tel).catch(() => '');
         if (pris) { showError(err, telDouble(pris)); return; }
-        const erreur = await demanderCodeTel(tel);
+        const erreur = await demanderCodeTel(tel, { ouverte });
         if (erreur) { showError(err, erreur); return; }
         rememberTel(tel);
         if (telAVerifier()) api.fermer('code'); else api.faite(...NUMERO_VERIFIE());
@@ -14907,15 +14921,15 @@ async function ajouterMonAnniversaire() {
 }
 
 // Prénom changé : mon anniversaire dans l'agenda prend le nouveau (audit 17/11 : il gardait l'ancien).
-async function renommerMonAnniversaire(name) {
-  if (!session?.fid) return;
-  const ref = doc(db, 'families', session.fid, 'birthdays', `membre-${session.uid}`);
+async function renommerMonAnniversaire(name, { fid, uid } = session || {}) {
+  if (!fid) return;
+  const ref = doc(db, 'families', fid, 'birthdays', `membre-${uid}`);
   try {
     const snap = await getDoc(ref);
     if (!snap.exists() || snap.data().name === name.slice(0, 40)) return;
     const batch = writeBatch(db);
     batch.update(ref, { name: name.slice(0, 40) });
-    bumpRev(batch, session.fid); // la tablette recharge l'agenda
+    bumpRev(batch, fid); // la tablette recharge l'agenda
     await batch.commit();
   } catch (err) {
     console.warn('Anniversaire non renommé', err);
@@ -14953,9 +14967,9 @@ function appliquerGenre() {
     .catch((err) => console.warn('Genre non enregistré', err));
 }
 // La tablette relit les numéros de la famille quand la fiche de la famille bouge (rev).
-function bumpFamilyRev() {
-  if (!session?.fid) return Promise.resolve();
-  return updateDoc(doc(db, 'families', session.fid), { rev: increment(1) }).catch(() => null);
+function bumpFamilyRev(fid = session?.fid) {
+  if (!fid) return Promise.resolve();
+  return updateDoc(doc(db, 'families', fid), { rev: increment(1) }).catch(() => null);
 }
 
 // Le tiret se met tout seul pendant la frappe (ABCD-1234), comme sur la tablette et dans l'e-mail de commande.
