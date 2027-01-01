@@ -899,6 +899,8 @@ details.repli-jours[open] > summary { margin-bottom: 12px; }
     transition: background-color .12s ease, color .12s ease, border-color .12s ease, filter .12s ease;
   }
   .admin-body .arrive { animation: admin-arrive .3s ease-out; }
+  /* Prévenir les familles : chaque écran (choix, relire, envoyés) et « Déjà envoyés » déplié arrivent en fondu (01/01). */
+  .admin-body #prevenir > :not([hidden]), .admin-body #prevenir > div > :not([hidden]), .admin-body #prevenir .pv-carte > :not([hidden]) { animation: admin-fondu .2s ease-out; }
 }
 @keyframes admin-fondu { from { opacity: 0; } }
 @keyframes admin-adoucit { from { opacity: .4; } }
@@ -2108,6 +2110,7 @@ html .admin-body #prevenir button.pv-annoncer { margin: 0 0 26px !important; }
 html .admin-body #prevenir button.pv-vert { margin: 0 0 26px !important; background: #15803d !important; border-color: #15803d !important; }
 #prevenir .pv-carte { margin-bottom: 20px; padding: 24px 22px 12px; background: #fff; border-radius: 22px; box-shadow: 0 6px 24px rgba(60, 45, 20, .13); }
 #prevenir .pv-carte h3 { margin: 0 0 12px; font: 700 23px/1.25 var(--display); overflow-wrap: anywhere; }
+#prevenir .pv-texte + .pv-texte { margin-top: 10px; }
 #prevenir .pv-texte { margin: 0; font-size: 18px; line-height: 1.45; white-space: pre-line; overflow-wrap: anywhere; }
 #prevenir .pv-sos { margin: 16px 0 6px; padding-top: 14px; border-top: 1px solid var(--line); line-height: 1.45; }
 #prevenir .pv-sos p { margin: 0 0 8px; }
