@@ -29,7 +29,7 @@ const MORCEAUX = [
     'proches.test.js', 'retrait-certain.test.js', 'connexion-passe-2.test.js', 'connexion-passe-3.test.js', 'reglages.test.js', 'reseau.test.js', 'sos-ordre.test.js', 'sos-rappel.test.js',
   ],
   [
-    'accueil.test.js', 'admin-hors-forfait.test.js', 'admin-journee.test.js', 'agenda.test.js',
+    'accueil.test.js', 'accueil-3e-passe.test.js', 'admin-hors-forfait.test.js', 'admin-journee.test.js', 'agenda.test.js',
     'alerte-pas-vue.test.js', 'badges.test.js', 'chat-aller.test.js', 'clavier-bas.test.js',
     'debordement.test.js', 'installation.test.js', 'largeur.test.js', 'mauvais-jours.test.js',
     'mes-informations.test.js', 'retour-balayage.test.js', 'wifi.test.js',
@@ -68,7 +68,7 @@ const MORCEAUX = [
     'interruptions.test.js', 'lien-connexion.test.js', 'plusieurs-proches.test.js', 'appels.test.js',
     'navigateurs.test.js', 'reseau-faible.test.js', 'appli-iphone.test.js', 'configurer.test.js',
     'progression.test.js', // 04/12, ~1 min 30
-    'tablette-occupee.test.js', 'appel-croise.test.js', 'appel-perdu.test.js', 'reglages-a-deux.test.js', 'tablette-arrivee.test.js', // vrai essai du 05/12, ~1 min 30 à eux deux
+    'tablette-occupee.test.js', 'appel-croise.test.js', 'appel-perdu.test.js', 'reglages-a-deux.test.js', 'reglages-deux-familles.test.js', 'reglages-reseau-lent.test.js', 'tablette-arrivee.test.js', // vrai essai du 05/12, ~1 min 30 à eux deux
     'payer-a-la-place.test.js', // 09/12 (lot u)
     'panne-prorata-admin.test.js', // 29/12 (panne finie : rembourser les jours sans tablette ?)
     'hospitalisation-admin.test.js', // 24/12 (dates d'entrée et de sortie, mois déjà prélevé remboursé)
