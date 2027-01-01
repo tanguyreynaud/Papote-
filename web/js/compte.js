@@ -273,7 +273,7 @@ export async function myMemberships() {
 export async function familyBrief(fid) {
   try {
     const snap = await getDoc(doc(db, 'families', fid));
-    return snap.exists() ? { name: snap.data().name, veille: snap.data().veille, chezPapote: snap.data().chezPapote } : {};
+    return snap.exists() ? { name: snap.data().name, veille: snap.data().veille, chezPapote: snap.data().chezPapote, colis: snap.data().colis } : {};
   } catch (e) {
     return {};
   }

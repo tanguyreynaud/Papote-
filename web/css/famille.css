@@ -4045,7 +4045,7 @@ label.inv-rond:active { background: #e4e1fd; }
 #abo-page-resume.a-regler { overflow: hidden; }
 /* En pause : l'accueil n'est plus que cet écran (Tanguy, 29/12). Rien à envoyer ni à appeler ; la barre du bas reste. */
 body.abo-pause #view-home > :not(#abo-banner, #pending-banner, #outbox, .home-head),
-body.attente-tab:not(.abo-pause) #view-home > :not(#abo-banner, #outbox, #badges, #attente-tablette, .home-head),
+body.attente-tab:not(.abo-pause) #view-home > :not(#abo-banner, #outbox, #badges, #attente-tablette, #nom-prepare, .home-head),
 :is(body.abo-pause, body.attente-tab) .home-head > :not(#family-switch) { display: none !important; }
 :is(body.abo-pause, body.attente-tab) #view-home:not([hidden]) { display: flex; flex-direction: column; min-height: 100vh; min-height: 100dvh; box-sizing: border-box; padding-bottom: calc(var(--barre-bas) + 28px + env(safe-area-inset-bottom)); }
 :is(body.abo-pause, body.attente-tab) #view-home::before { content: ''; position: fixed; inset: 0; z-index: 0; pointer-events: none; background: radial-gradient(460px 400px at 100% 0, var(--lueur-a), transparent), radial-gradient(460px 400px at 0 100%, var(--lueur-b), transparent), var(--lueur-fond); }

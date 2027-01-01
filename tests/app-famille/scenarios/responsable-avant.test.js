@@ -73,3 +73,67 @@ test('attente de la tablette : réseau lent, réseau coupé, deux touchers, puis
   await p.waitForSelector('body:not(.attente-tab) #view-home:not([hidden])', { timeout: 15000 });
   banc.tolerer(julie, /./);
 });
+
+// 3e passe (1er janvier).
+async function entrer(email, options = {}, tel = {}) {
+  await acteurs.commanderEtPayer({ email, nom: 'Julie Martin', ...options });
+  await s.calme();
+  const t = await banc.telephone('Julie', tel);
+  await g.toucherLeLien(t.page, g.adresseDuLienMail((await g.codesEmail(email))[0]));
+  await g.attendreVue(t, 'view-moi', 30000);
+  await g.remplirMoi(t, { prenom: 'Julie' });
+  await g.attendreVue(t, 'view-home', 30000);
+  await s.calme();
+  return { t, p: t.page, fid: await t.page.evaluate(() => localStorage.getItem('papote.fid')) };
+}
+const tuilesVues = (p) => p.evaluate(() => ['tile-call', 'btn-invite'].filter((id) => document.getElementById(id).offsetWidth)
+  .concat([...document.querySelectorAll('#view-home [data-page="messages"], #view-home [data-page="agenda"]')].filter((e) => e.offsetWidth).map((e) => e.dataset.page)));
+
+test('nom pas encore donné : sa carte seule, ni « Messages » ni « Appel vidéo » avant l\'arrivée', async () => {
+  const { t, p } = await entrer('nom@exemple.fr', { proche: null });
+  await p.locator('#nom-prepare').waitFor({ timeout: 15000 });
+  await p.waitForSelector('body.attente-tab');
+  assert.ok(await p.locator('#attente-tablette').isHidden());
+  assert.deepEqual(await tuilesVues(p), []);
+  await p.fill('#nom-prepare-input', 'Mamie Jeanne');
+  await p.click('#nom-prepare-btn');
+  await p.locator('#attente-tablette').waitFor();
+  assert.ok(await p.locator('#nom-prepare').isHidden());
+  banc.tolerer(t, /Could not reach/);
+});
+
+test('appli ouverte alors que le serveur ne répond pas : l\'attente, pas l\'accueil entier', async () => {
+  const { t, p, fid } = await entrer('muet@exemple.fr', { proche: 'Mamie Jeanne' });
+  await g.rechargerAccueil(t, 30000);
+  await p.waitForTimeout(2000); // la copie du téléphone s'écrit
+  await s.db.doc(`families/${fid}`).update({ colis: { etape: 'en-route' } });
+  await p.waitForTimeout(1500); // la copie le sait aussi
+  await t.context.route(/google\.firestore\.v1/, (r) => r.abort());
+  const q = await t.context.newPage();
+  await p.close();
+  await q.goto(p.url());
+  await q.waitForSelector('#view-home:not([hidden])', { timeout: 40000 });
+  assert.ok(await q.locator('#attente-tablette').isVisible(), 'l\'accueil entier prend la place de l\'attente');
+  assert.deepEqual(await tuilesVues(q), []);
+  // Une copie peut dater d'avant l'arrivée : elle ne fait pas dire « en route » (05/12). Le serveur revenu, c'est dit.
+  assert.doesNotMatch(await q.locator('#attente-tablette').innerText(), /en route/);
+  await t.context.unroute(/google\.firestore\.v1/);
+  await q.locator('#attente-titre', { hasText: 'en route' }).waitFor({ timeout: 40000 });
+  t.page = q;
+  banc.tolerer(t, /./);
+});
+
+test('commande annulée en route, tablette allumée quand même : jamais « La tablette est arrivée »', async () => {
+  const { t, p, fid } = await entrer('annule@exemple.fr', { proche: 'Mamie Jeanne' });
+  await p.locator('#attente-tablette').waitFor();
+  await p.evaluate(() => {
+    window.mots = [];
+    new MutationObserver(() => window.mots.push(document.getElementById('toast').textContent)).observe(document.getElementById('toast'), { childList: true, characterData: true, subtree: true });
+  });
+  await s.db.doc(`families/${fid}`).update({ colis: { etape: 'en-route' }, 'abonnement.statut': 'resilie' });
+  await p.waitForSelector('body:not(.attente-tab)', { timeout: 15000 });
+  await s.db.doc(`families/${fid}/members/tab-jeanne`).set({ role: 'tablette', name: 'Mamie Jeanne', status: 'active', joinedAt: new Date() });
+  await p.waitForTimeout(2500);
+  assert.ok(!(await p.evaluate(() => window.mots)).some((m) => /arrivée/.test(m)));
+  banc.tolerer(t, /./);
+});

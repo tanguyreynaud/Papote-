@@ -294,7 +294,7 @@
 /* Trois fois la classe : passe devant « tuiles souples » (famille.css), qui fige les enfants de l'accueil. */
 #view-home > .attente-tablette.attente-tablette.attente-tablette:not([hidden]) { flex: 1 0 auto; display: flex; flex-direction: column; margin: 0 -16px; padding: clamp(8px, 5vh, 44px) 22px 0; overflow: hidden; text-align: center; }
 .attente-tablette .pas-scene { flex-basis: 250px; margin: 0 -22px 30px; clip-path: inset(-300px 0 -44px); } /* le carton ne ressort pas entre les deux boutons */
-body.attente-tab #view-home > #badges { margin-top: 14px; } /* « À faire » touchait « Inviter la famille » (31/12) */
+body.attente-tab #view-home > :is(#badges, #outbox) { margin-top: 14px; } /* « À faire » touchait « Inviter la famille » (31/12) */
 .attente-tablette > button { position: relative; z-index: 5; width: 100%; max-width: 440px; min-height: 58px; margin: 10px auto 0; justify-content: center; border-radius: 16px; font-size: 18px; font-weight: 700; }
 .attente-tablette > .primary { margin-top: 0; box-shadow: 0 8px 20px color-mix(in srgb, var(--accent) 30%, transparent); }
 /* iPhone dans Safari, petit téléphone : le dessin rétrécit, les deux boutons restent au-dessus de la barre du bas. Placé après
