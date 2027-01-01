@@ -576,7 +576,7 @@ exports.inviterParEmail = onCall({ secrets: [MAIL_MOT_DE_PASSE], maxInstances: 2
   // part quand même, avec le lien simple d'avant.
   let direct = null;
   try {
-    direct = require('./connexion').lienSurNotreDomaine(await admin.auth().generateSignInWithEmailLink(email, { url: `${lien}&lien=1`, handleCodeInApp: true }));
+    direct = await require('./connexion').lienEnvoye({ db, auth: admin.auth(), logger }, email, `${lien}&lien=1`);
   } catch (e) {
     logger.warn('Invitation : lien de connexion directe impossible, lien simple envoyé', e.message);
   }
@@ -611,6 +611,8 @@ exports.lienConnexion = onCall({ secrets: [MAIL_MOT_DE_PASSE], maxInstances: 2 }
   db, auth: {
     generateSignInWithEmailLink: (email, reglages) => admin.auth().generateSignInWithEmailLink(email, reglages),
     createCustomToken: (uid) => admin.auth().createCustomToken(uid), // sa présence permet l'e-mail à code (iPhone)
+    getUserByEmail: (e) => admin.auth().getUserByEmail(e), updateUser: (uid, c) => admin.auth().updateUser(uid, c),
+    revokeRefreshTokens: (uid) => admin.auth().revokeRefreshTokens(uid),
   },
   envoyerMail: (a, contenu) => mail.expedier({
     smtp: MAIL_SMTP.value(), expediteur: MAIL_EXPEDITEUR.value(), motDePasse: MAIL_MOT_DE_PASSE.value(), a, contenu,
@@ -675,11 +677,13 @@ exports.supprimerMonCompte = onCall({ maxInstances: 2, timeoutSeconds: 300 }, as
   });
 });
 
-// Résiliation et annulation : les responsables de la famille, ou l'administrateur de Papote (badge admin).
+// Résiliation et annulation : les responsables de la famille, ou l'administrateur de Papote (badge admin, fiche relue :
+// le badge d'une personne retirée vit encore une heure).
 async function familleGeree(fid, request) {
   const { uid } = compteVerifie(request);
   if (request.auth.token.admin === true) {
     droitsAdmin.exigerDroit(request, 'familleAdmin', HttpsError);
+    await verifierFiche(request, 'familleAdmin');
     if (typeof fid !== 'string' || !fid) throw new HttpsError('invalid-argument', 'Famille manquante.');
     const snap = await db.doc(`families/${fid}`).get();
     if (!snap.exists) throw new HttpsError('not-found', 'Famille introuvable.');
@@ -2010,6 +2014,7 @@ async function commandeCiblee(request) {
   const { fid, commande } = request.data || {};
   if (commande == null || commande === '') return commandeDeLaFamille(fid, request);
   droitsAdmin.exigerDroit(request, 'familleAdmin', HttpsError);
+  await verifierFiche(request, 'familleAdmin');
   if (typeof commande !== 'string' || !/^[A-Za-z0-9_-]{5,100}$/.test(commande)) throw new HttpsError('invalid-argument', 'Commande invalide.');
   const ref = db.doc(`commandes/${commande}`);
   const snap = await ref.get();
@@ -2332,7 +2337,7 @@ async function lienDirectPayeur(commande) {
   const email = commande && emailValide(commande.email);
   if (!lien || !email) return lien;
   try {
-    return require('./connexion').lienSurNotreDomaine(await admin.auth().generateSignInWithEmailLink(email, { url: `${lien}&lien=1`, handleCodeInApp: true }));
+    return await require('./connexion').lienEnvoye({ db, auth: admin.auth(), logger }, email, `${lien}&lien=1`);
   } catch (e) {
     logger.warn('Lien direct du payeur impossible, lien simple envoyé', e.message);
     return lien;
@@ -5273,6 +5278,7 @@ exports.gestionTache = onCall({
   timeoutSeconds: 540, memory: '512MiB', maxInstances: 2,
 }, async (request) => {
   droitsAdmin.exigerDroit(request, 'gestionTache', HttpsError);
+  await verifierFiche(request, 'gestionTache');
   const { action, id } = request.data || {};
   const qui = request.auth.token.email || request.auth.uid;
   if (action === 'lancer' && id === 'colis') { await gestion.automatiser(qui); return { ok: true }; }

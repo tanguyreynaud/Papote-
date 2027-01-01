@@ -53,6 +53,7 @@ function banc() {
   const docs = new Map();
   const comptes = new Map([['tanguy@mapapote.fr', { uid: 't', customClaims: { admin: true } }]]);
   const revoques = [];
+  const entrees = [];
   const ref = (id) => ({
     get: async () => ({ exists: docs.has(id), data: () => docs.get(id), id }),
     set: async (v, o) => { docs.set(id, o && o.merge ? { ...(docs.get(id) || {}), ...v } : v); },
@@ -63,11 +64,12 @@ function banc() {
     getUserByEmail: async (e) => { if (!comptes.has(e)) throw new Error('absent'); return comptes.get(e); },
     getUser: async (uid) => [...comptes.values()].find((c) => c.uid === uid),
     setCustomUserClaims: async (uid, c) => { [...comptes.values()].find((x) => x.uid === uid).customClaims = c; },
+    updateUser: async (uid, c) => { entrees.push([uid, c]); },
     revokeRefreshTokens: async (uid) => { revoques.push(uid); },
     createCustomToken: async (uid) => `jeton-${uid}`,
   });
   const activer = d.brancherActiver({ db, auth, HttpsError, maintenant: () => 5, oublierTelephones: async () => {} });
-  return { docs, comptes, revoques, db, auth, activer };
+  return { docs, comptes, revoques, entrees, db, auth, activer };
 }
 
 const GOOGLE = (email) => ({ email, email_verified: true, firebase: { sign_in_provider: 'google.com' } });
@@ -106,7 +108,7 @@ test('personne ne touche au propriétaire, ne se retire soi-même, et seul un re
 test('1re connexion : badges posés seulement pour une adresse ajoutée, entrée par Google', async () => {
   const b = banc();
   b.docs.set('lea@exemple.fr', { prenom: 'Léa', email: 'lea@exemple.fr', espaces: ['stock'], responsable: false });
-  b.comptes.set('lea@exemple.fr', { uid: 'l', customClaims: { billet: true, billetFid: 'F1', stk: { F1: 1 } } });
+  b.comptes.set('lea@exemple.fr', { uid: 'l', email: 'lea@exemple.fr', customClaims: { billet: true, billetFid: 'F1', stk: { F1: 1 } }, providerData: [{ providerId: 'google.com', email: 'pirate@exemple.fr' }] });
   b.comptes.set('pirate@exemple.fr', { uid: 'p', customClaims: {} });
   const entrer = (uid, token) => b.activer({ auth: { uid, token } });
   assert.deepStrictEqual(await entrer('p', GOOGLE('pirate@exemple.fr')), { ok: false });
@@ -116,7 +118,12 @@ test('1re connexion : badges posés seulement pour une adresse ajoutée, entrée
   }
   assert.deepStrictEqual(await entrer('l', { email: 'lea@exemple.fr', email_verified: true }), { ok: false });
   assert.ok(!b.comptes.get('lea@exemple.fr').customClaims.admin);
+  // Compte ouvert en payant avec son adresse, et le compte Google d'un autre relié dessus : ce n'est pas elle.
+  assert.deepStrictEqual(await entrer('l', GOOGLE('lea@exemple.fr')), { ok: false });
+  assert.deepStrictEqual([b.revoques, b.entrees], [[], []]);
+  b.comptes.get('lea@exemple.fr').providerData[0].email = 'lea@exemple.fr';
   assert.deepStrictEqual(await entrer('l', GOOGLE('Lea@exemple.fr')), { ok: true, jeton: 'jeton-l' });
+  assert.ok(b.entrees[0][1].password, 'un mot de passe posé par un autre est remplacé');
   assert.deepStrictEqual(b.comptes.get('lea@exemple.fr').customClaims, { stk: { F1: 1 }, admin: true, espaces: ['stock'], responsable: false });
   assert.strictEqual(b.docs.get('lea@exemple.fr').uid, 'l');
 });

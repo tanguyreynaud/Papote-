@@ -12,6 +12,7 @@ function fausseBase() {
   return {
     docs,
     doc(chemin) { return { chemin, get: async () => snap(chemin), set: async (d) => { docs.set(chemin, d); }, collection: (c) => ({ doc: (id) => this.doc(`${chemin}/${c}/${id}`) }) }; },
+    collectionGroup: () => ({ where: () => ({ get: async () => ({ docs: [] }) }) }),
     runTransaction: async (f) => {
       const ecritures = [];
       const r = await f({
@@ -32,6 +33,7 @@ function banc() {
   const liens = [];
   const journal = [];
   const auth = {
+    getUserByEmail: async () => { throw Object.assign(new Error('inconnu'), { code: 'auth/user-not-found' }); },
     generateSignInWithEmailLink: async (email, reglages) => {
       liens.push({ email, reglages });
       return `https://papote-famille.firebaseapp.com/__/auth/action?mode=signIn&oobCode=CODE${liens.length}&continueUrl=${encodeURIComponent(reglages.url)}`;
@@ -294,6 +296,24 @@ test('code à 6 chiffres : un compte ouvert d\'avance par un autre à cette adre
   assert.deepStrictEqual(b.fermes, ['piege']);
 });
 
+// 4e passe de sécurité (01/01). Un compte jamais vérifié est remis à neuf avant l'envoi d'un lien ; celui d'une tablette,
+// jamais vérifié lui non plus, garde son mot de passe : sinon n'importe qui pourrait la couper en demandant un lien.
+test('lien de connexion : compte jamais vérifié repris avant l\'envoi, jamais celui d\'une tablette ni un compte vérifié', async () => {
+  const b = banc();
+  const comptes = [
+    { uid: 'attente', email: 'julie@exemple.fr', emailVerified: false, providerData: [{ providerId: 'password' }, { providerId: 'google.com', email: 'paul@exemple.fr' }] },
+    { uid: 'tablette', email: 'tablette-abc@tablettes.papote-famille.web.app', emailVerified: false },
+    { uid: 'nadia', email: 'nadia@exemple.fr', emailVerified: true },
+  ];
+  const touches = [];
+  b.auth.getUserByEmail = async (e) => comptes.find((c) => c.email === e);
+  b.auth.updateUser = async (uid, c) => { touches.push([uid, c.providersToUnlink, c.password.length >= 40]); };
+  b.auth.revokeRefreshTokens = async (uid) => { touches.push([uid, 'fermé']); };
+  for (const c of comptes) assert.deepStrictEqual(await b.appeler({ email: c.email, retour: RETOUR }), { ok: true });
+  assert.deepStrictEqual(touches, [['attente', ['google.com'], true], ['attente', 'fermé']]);
+  assert.strictEqual(b.envois.length, 3, 'le lien part toujours');
+});
+
 test('code à 6 chiffres : compte de démonstration des examinateurs Apple/Google (reglages/compte-demo), et lui seul', async () => {
   const b = bancCode();
   // Fermée : un code inventé ne connecte personne, et la page le dit au lieu d'annoncer un e-mail qui n'arrivera pas.
@@ -417,14 +437,21 @@ test('billet : faux, mal formé, trop vieux ou remplacé par un plus récent, ri
   assert.ok(!b.comptes['julie@exemple.fr'], 'aucun compte créé');
 });
 
-test('boîte prouvée : la marque « billet » tombe, les autres restent, les connexions d\'avant sont fermées', async () => {
-  const b = bancBillet({ comptes: { 'julie@exemple.fr': { uid: 'u1', email: 'julie@exemple.fr', customClaims: { billet: true, billetFid: 'F1', admin: true } } } });
-  const f = connexion.creerBoiteProuvee({ auth: b.auth, logger: { error: () => {} } });
-  const jeton = (par) => ({ auth: { uid: 'u1', token: { email: 'julie@exemple.fr', email_verified: true, firebase: { sign_in_provider: par } } } });
-  assert.deepStrictEqual(await f(jeton('custom')), { ok: false }, 'la connexion par billet ne prouve rien');
+test('boîte prouvée : la marque « billet » tombe, les autres restent, mot de passe et connexions d\'avant partent', async () => {
+  const b = bancBillet({ comptes: { 'julie@exemple.fr': { uid: 'u1', email: 'julie@exemple.fr', customClaims: { billet: true, billetFid: 'F1', admin: true },
+    providerData: [{ providerId: 'password' }, { providerId: 'google.com', email: 'paul@exemple.fr' }, { providerId: 'phone' }] } } });
+  const compte = b.comptes['julie@exemple.fr'];
+  b.auth.updateUser = async (uid, c) => { b.faits.push(['entrees', uid, c]); };
+  const f = connexion.creerBoiteProuvee({ db: b.base, auth: b.auth, logger: { error: () => {}, warn: () => {} } });
+  const jeton = (par, data = {}) => ({ data, auth: { uid: 'u1', token: { email: 'julie@exemple.fr', email_verified: true, firebase: { sign_in_provider: par } } } });
+  for (const par of ['custom', 'anonymous', 'password', 'google.com', 'facebook.com', undefined]) assert.deepStrictEqual(await f(jeton(par)), { ok: false }, String(par));
   assert.deepStrictEqual(await f({}), { ok: false });
-  assert.strictEqual(b.faits.length, 0);
-  assert.deepStrictEqual(await f(jeton('password')), { jeton: 'jeton-u1' });
-  assert.deepStrictEqual(b.faits, [['marques', 'u1', { admin: true }], ['fermer', 'u1']]);
-  assert.deepStrictEqual(await f(jeton('password')), { ok: false }, 'déjà fait');
+  assert.strictEqual(b.faits.length, 0, 'rien n\'a bougé');
+  compte.providerData[1].email = 'Julie@exemple.fr';
+  assert.deepStrictEqual(await f(jeton('google.com')), { jeton: 'jeton-u1' });
+  assert.deepStrictEqual(b.faits.map((x) => x[0]), ['entrees', 'fermer', 'marques']);
+  assert.ok(b.faits[0][2].password.length >= 40);
+  assert.deepStrictEqual(b.faits[0][2].providersToUnlink, ['phone'], 'son compte Google reste');
+  assert.deepStrictEqual(b.faits[2], ['marques', 'u1', { admin: true }]);
+  assert.deepStrictEqual(await f(jeton('google.com')), { ok: false }, 'déjà fait');
 });

@@ -56,9 +56,12 @@ test('page « Merci » : celui qui vient de payer, inconnu de Papote, est connec
   const ancien = { email, email_verified: true, auth_time: Math.floor(Date.now() / 1000), firebase: { sign_in_provider: 'custom' } };
   assert.deepStrictEqual(await natif({ ...ancien, billet: true }), { connexion: null }, 'boîte pas encore prouvée');
   const f = require('../connexion').creerBoiteProuvee({ db: s.db, auth: admin.auth(), logger: console });
-  const jeton = (par) => ({ auth: { uid: compte.uid, token: { email, email_verified: true, billet: true, firebase: { sign_in_provider: par } } } });
+  const jeton = (par, code) => ({ data: code ? { code } : {}, auth: { uid: compte.uid, token: { email, email_verified: true, billet: true, firebase: { sign_in_provider: par } } } });
   assert.deepStrictEqual(await f(jeton('custom')), { ok: false }, 'la connexion par billet ne prouve rien');
-  assert.ok((await f(jeton('password'))).jeton);
+  assert.deepStrictEqual(await f(jeton('password')), { ok: false }, 'un mot de passe non plus (boite-prouvee.parcours.js)');
+  await s.appeler('lienConnexion', { email, retour: 'https://app.mapapote.fr/?lien=1' });
+  const code = /oobCode=([\w-]+)/.exec(s.boite.filter((m) => m.a === email).pop().texte)[1];
+  assert.ok((await f(jeton('password', code))).jeton);
   const apres = await admin.auth().getUserByEmail(email);
   assert.ok(!apres.customClaims || !apres.customClaims.billet, 'marque retirée');
   assert.ok(apres.tokensValidAfterTime, 'connexions d\'avant fermées');
