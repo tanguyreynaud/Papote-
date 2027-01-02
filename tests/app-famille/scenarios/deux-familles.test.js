@@ -146,16 +146,17 @@ test('Assistant ouvert chez Mamie Emma, notification de Papi Jean touchée : la 
   assert.strictEqual(await p.evaluate(() => window.papoteChat.estOuvert()), false);
 });
 
-test('« Tester la sonnerie » touché chez Mamie Emma, puis Papi Jean ouvert : le bouton resert', async () => {
+test('« Tester la sonnerie » touché chez Mamie Emma, puis Papi Jean ouvert : le bouton resert', async (t) => {
+  // Notifications acceptées, mais la réponse de Google traîne. Posé avant la 1re page : WebKit reprend au rechargement le
+  // script déjà lu, une fausse version donnée ensuite n'y sert à rien (banc.js, « absents »).
+  const sdk = banc.fichiersSdk;
+  const avant = sdk['firebase-messaging.js'];
+  t.after(() => { sdk['firebase-messaging.js'] = avant; });
+  sdk['firebase-messaging.js'] = `export async function isSupported() { return 'Notification' in window && Notification.permission === 'granted'; }
+      export function getMessaging() { return {}; }
+      export async function getToken() { await new Promise((r) => setTimeout(r, 6000)); throw new Error('push service error'); }`;
   const { paul, versEmma, versJean } = await paulDansDeuxFamilles();
   const p = paul.page;
-  await paul.context.route('https://www.gstatic.com/firebasejs/12.19.0/firebase-messaging.js', (route) => route.fulfill({
-    status: 200,
-    headers: { 'content-type': 'text/javascript; charset=utf-8', 'access-control-allow-origin': '*' },
-    body: `export async function isSupported() { return true; }
-      export function getMessaging() { return {}; }
-      export async function getToken() { await new Promise((r) => setTimeout(r, 6000)); throw new Error('push service error'); }`,
-  }));
   await paul.context.addInitScript((WK) => {
     if (!('Notification' in window)) window.Notification = function Notification() {};
     Object.defineProperty(Notification, 'permission', { get: () => 'granted', configurable: true });

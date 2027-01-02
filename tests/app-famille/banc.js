@@ -216,7 +216,11 @@ function demarrerServeur() {
     const appel = new RegExp(`^/${PROJET}/[a-z0-9-]+/([A-Za-z0-9_]+)$`).exec(url.pathname);
     if (appel) {
       if (req.method === 'OPTIONS') { res.writeHead(204); res.end(); return; }
-      appelOnCall(appel[1], req, res).catch((e) => { s.erreurs.push(String(e)); res.writeHead(500); res.end(); });
+      appelOnCall(appel[1], req, res).catch((e) => {
+        // Onglet fermé ou rechargé pendant l'envoi : la demande n'est jamais arrivée en entier, la fonction n'a pas tourné.
+        if (req.aborted && !req.complete) return;
+        s.erreurs.push(String(e)); res.writeHead(500); res.end();
+      });
       return;
     }
     // Page vide (même origine que l'app) : la tablette simulée y fait ses appels WebRTC.
