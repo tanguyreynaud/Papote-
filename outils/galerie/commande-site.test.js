@@ -1641,6 +1641,7 @@ test('La page de paiement s\'ouvre : un toucher de plus ne change rien à la com
   const b = await page.locator('#points .point').nth(1).boundingBox();
   await page.touchscreen.tap(b.x + 40, b.y + b.height / 2);
   assert.strictEqual(await page.evaluate(() => JSON.parse(localStorage.getItem('papote-commande')).relais.id), avant);
+  srv.lenteur = (url) => (/erreur=1/.test(url) ? 3000 : 0); // réseau lent : la page reste là (revenue aussitôt : essai plus bas)
   await page.clock.runFor(31000);
   assert.ok(!(await visible(page, '#vers-paiement')), 'écran d\'attente sans fin');
   assert.match(await page.locator('#manque').innerText(), /La page de paiement ne s'ouvre pas\./);
@@ -1648,6 +1649,7 @@ test('La page de paiement s\'ouvre : un toucher de plus ne change rien à la com
   await attends(200);
   assert.strictEqual(appels.length, 2);
   await ctx.close();
+  srv.lenteur = null;
 });
 test('Réseau lent, téléphone : la réponse de la 4G ne fait plus sauter la page de celui qui est déjà plus bas', async () => {
   const { ctx, page } = await ouvrir('commande.html');
@@ -1787,30 +1789,38 @@ test('Paiement abandonné au bout de 30 s : sa réponse en retard n\'ouvre plus 
   await remplir(page);
   await page.locator('#payer').tap();
   await page.locator('#mel-oui:not([aria-disabled])').waitFor();
+  const bouche = () => { window.fetch = () => new Promise(() => {}); navigator.sendBeacon = () => true; };
+  await ctx.addInitScript(bouche); // pour la page revenue
+  await page.evaluate(bouche);
   await page.evaluate((url) => {
-    window.fetch = () => new Promise(() => {});
-    navigator.sendBeacon = () => true;
     document.getElementById('payer').addEventListener('click', (e) => { if (!e.defaultPrevented) e.currentTarget.href = url; });
   }, `http://localhost:${lent.address().port}/paiement`);
   srv.lenteur = (url) => (/erreur=1/.test(url) ? 1000 : 0); // la page d'ici, demandée pour remplacer le paiement, traîne aussi
   await page.unrouteAll();
   await ctx.unrouteAll();
   // Tout est programmé d'avance : le navigateur de l'essai n'obéit plus pendant qu'une page s'ouvre. Les 30 s en durent 0,3.
-  // L'autre point choisi se dit par la console, qui arrive quand même : sur une machine lente, 2,2 s ne suffisaient pas.
-  const change = page.waitForEvent('console', { predicate: (m) => m.text() === 'autre point choisi', timeout: 30000 });
+  // Deux fins justes : la page gardée (l'autre point choisi se dit par la console), ou, si l'arrêt passe trop tôt sur une
+  // machine lente, la même page revenue avec son message. Dans les deux, le paiement en retard ne doit pas s'ouvrir.
+  const suite = Promise.any([
+    page.waitForEvent('console', { predicate: (m) => m.text() === 'autre point choisi', timeout: 20000 }),
+    page.waitForEvent('load', { timeout: 20000 }),
+  ]).catch(() => {}); // ni l'un ni l'autre : les vérifications d'en bas disent ce qu'il en est
   await page.evaluate(() => {
     const vrai = window.setTimeout;
     window.setTimeout = (f, ms) => vrai(f, ms === 30000 ? 300 : ms);
-    vrai(() => { document.querySelectorAll('#points .point')[1].click(); console.log('autre point choisi'); }, 1500);
+    vrai(() => { window.dit = document.getElementById('manque').innerText; document.querySelectorAll('#points .point')[1].click(); console.log('autre point choisi'); }, 1500);
     vrai(() => document.getElementById('mel-oui').click(), 50);
   });
-  await change;
+  await suite;
   await attends(400);
   assert.ok(repondre, 'paiement pas demandé');
   repondre();
   await attends(800);
   assert.match(page.url(), /commande\.html/, `paiement ouvert avec l'ancien point relais (demande coupée : ${coupee})`);
   assert.ok(coupee, 'demande de paiement pas arrêtée');
+  const dit = await page.evaluate(() => window.dit || document.getElementById('avis').innerText); // l'autre point choisi efface le message
+  assert.match(dit, /La page de paiement ne s'ouvre pas|Le paiement n'a pas pu s'ouvrir/);
+  assert.strictEqual(await page.inputValue('#email'), 'marie@exemple.fr');
   await ctx.close();
   lent.closeAllConnections();
   lent.close();
