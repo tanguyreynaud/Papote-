@@ -8,6 +8,13 @@ const { test, assert, banc, g, brancher, chezMamie, familleChezMamie, envoyerPho
 brancher();
 const { s, acteurs } = banc;
 
+// Ces scénarios attendent la version de la tablette qui se verrouille et se vide même sortie de sa famille. Tant que les
+// familles ont une version d'avant, ils sont sautés, et le journal le dit ; ils se jouent tout seuls dès que la branche de
+// la tablette l'a. Avant cette mise à jour : les jouer avec PAPOTE_TABLETTE et PAPOTE_FONCTIONS (README).
+const { sources } = JSON.parse(fs.readFileSync(path.join(__dirname, '../.tablette/pret.json'), 'utf8'));
+const sync = fs.readFileSync(path.join(sources, 'android/app/src/main/java/com/papote/tablette/Sync.java'), 'utf8');
+const skip = !sync.includes('deverrouillerRetrouvee') && 'attend la version de la tablette qui sait se verrouiller seule';
+
 // Le déclencheur « l'ordre est exécuté » n'est pas rejoué par la simulation : ici, comme en ligne.
 let arreterSuite = null;
 test.beforeEach(() => {
@@ -57,7 +64,7 @@ const finir = (mamie) => {
   mamie.erreurs.push = (...l) => Array.prototype.push.apply(mamie.erreurs, l.filter((e) => !REFUS.test(e)));
 };
 
-test('Allumée : « tout couper » arrive au réveil suivant, survit au redémarrage', { timeout: 300_000 }, async () => {
+test('Allumée : « tout couper » arrive au réveil suivant, survit au redémarrage', { timeout: 300_000, skip }, async () => {
   const { mamie, tab } = await chezElle();
   const r = await volee(tab);
   assert.ok(r.ordre);
@@ -69,7 +76,7 @@ test('Allumée : « tout couper » arrive au réveil suivant, survit au redémar
   finir(mamie);
 });
 
-test('Éteinte et sans réseau pendant l\'ordre, rallumée sans réseau, puis réseau revenu', { timeout: 300_000 }, async () => {
+test('Éteinte et sans réseau pendant l\'ordre, rallumée sans réseau, puis réseau revenu', { timeout: 300_000, skip }, async () => {
   const { mamie, tab } = await chezElle();
   await mamie.reseau(false);
   await volee(tab);
@@ -82,7 +89,7 @@ test('Éteinte et sans réseau pendant l\'ordre, rallumée sans réseau, puis r�
   finir(mamie);
 });
 
-test('Ordre lu AVANT d\'être sortie de la famille : photos effacées quand même', { timeout: 300_000 }, async () => {
+test('Ordre lu AVANT d\'être sortie de la famille : photos effacées quand même', { timeout: 300_000, skip }, async () => {
   const { mamie, tab, fid } = await chezElle();
   await s.db.collection(`families/${fid}/commands`).add({ type: 'verrouiller', target: tab.tabletUid, serie: tab.serie, state: 'pending', revoquer: true, createdBy: 'x', createdAt: s.FieldValue.serverTimestamp() });
   await s.db.doc(`families/${fid}`).update({ rev: s.FieldValue.increment(1) });
@@ -95,7 +102,7 @@ test('Ordre lu AVANT d\'être sortie de la famille : photos effacées quand mêm
   finir(mamie);
 });
 
-test('« Tout effacer » que la tablette n\'arrive pas à faire : verrouillée et vide quand même', { timeout: 300_000 }, async () => {
+test('« Tout effacer » que la tablette n\'arrive pas à faire : verrouillée et vide quand même', { timeout: 300_000, skip }, async () => {
   const { mamie, tab } = await chezElle();
   await volee(tab, { effacer: true });
   await mamie.pont('changed');
@@ -103,7 +110,7 @@ test('« Tout effacer » que la tablette n\'arrive pas à faire : verrouillée e
   finir(mamie);
 });
 
-test('Compte coupé sans que l\'ordre ait été lu : la tablette ne garde pas la famille pour toujours', { timeout: 300_000 }, async () => {
+test('Compte coupé sans que l\'ordre ait été lu : la tablette ne garde pas la famille pour toujours', { timeout: 300_000, skip }, async () => {
   const { mamie, tab } = await chezElle();
   await mamie.reseau(false);
   await volee(tab, { couperTout: true });
@@ -117,7 +124,7 @@ test('Compte coupé sans que l\'ordre ait été lu : la tablette ne garde pas la
   finir(mamie);
 });
 
-test('« Déclarer perdue » puis retrouvée : réponse notée sur sa fiche, un nouveau code la rouvre chez une autre famille', { timeout: 300_000 }, async () => {
+test('« Déclarer perdue » puis retrouvée : réponse notée sur sa fiche, un nouveau code la rouvre chez une autre famille', { timeout: 300_000, skip }, async () => {
   const { mamie, tab, fid } = await chezElle();
   await s.appeler('gestionStock', { action: 'modifier', id: tab.fiche, champs: { etat: 'perdue' } }, acteurs.TANGUY);
   await mamie.pont('changed');
@@ -141,7 +148,7 @@ test('« Déclarer perdue » puis retrouvée : réponse notée sur sa fiche, un 
 });
 
 // 1er janvier, 5e passe : réponse perdue, « Tout couper » touché une 2e fois pendant que la tablette est éteinte.
-test('« Tout couper » deux fois sur une tablette éteinte : rallumée, elle se verrouille quand même', { timeout: 300_000 }, async () => {
+test('« Tout couper » deux fois sur une tablette éteinte : rallumée, elle se verrouille quand même', { timeout: 300_000, skip }, async () => {
   const { mamie, tab } = await chezElle();
   await mamie.reseau(false);
   const r1 = await volee(tab);
@@ -155,7 +162,7 @@ test('« Tout couper » deux fois sur une tablette éteinte : rallumée, elle se
   finir(mamie);
 });
 
-test('Retrouvée éteinte, réinstallée par câble dans la MÊME famille avant d\'avoir lu l\'ordre : elle reste en service', { timeout: 300_000 }, async () => {
+test('Retrouvée éteinte, réinstallée par câble dans la MÊME famille avant d\'avoir lu l\'ordre : elle reste en service', { timeout: 300_000, skip }, async () => {
   const { mamie, tab, fid } = await chezElle();
   await mamie.reseau(false);
   await s.appeler('gestionStock', { action: 'modifier', id: tab.fiche, champs: { etat: 'perdue' } }, acteurs.TANGUY);
@@ -183,7 +190,7 @@ test('Retrouvée éteinte, réinstallée par câble dans la MÊME famille avant 
 const ordreAdmin = (fid, tab, nom, type, le) => s.db.doc(`families/${fid}/commands/${nom}`)
   .set({ type, target: tab.tabletUid, serie: tab.serie, state: 'pending', createdBy: 'x', createdAt: new Date(le) });
 
-test('Verrouillée puis déverrouillée pendant qu\'elle est éteinte : rallumée, elle marche', { timeout: 300_000 }, async () => {
+test('Verrouillée puis déverrouillée pendant qu\'elle est éteinte : rallumée, elle marche', { timeout: 300_000, skip }, async () => {
   const { mamie, tab, fid } = await chezElle();
   await mamie.reseau(false);
   await ordreAdmin(fid, tab, 'b', 'verrouiller', Date.now() - 60_000);
@@ -198,7 +205,7 @@ test('Verrouillée puis déverrouillée pendant qu\'elle est éteinte : rallumé
   assert.ok(photos(mamie).length > 0, 'photos gardées');
 });
 
-test('« Déverrouiller » jamais reçu, puis « Tout couper » : elle reste verrouillée', { timeout: 300_000 }, async () => {
+test('« Déverrouiller » jamais reçu, puis « Tout couper » : elle reste verrouillée', { timeout: 300_000, skip }, async () => {
   const { mamie, tab, fid } = await chezElle();
   await mamie.reseau(false);
   await ordreAdmin(fid, tab, 'zzzz', 'deverrouiller', Date.now() - 60_000);
