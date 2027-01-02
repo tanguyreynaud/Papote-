@@ -132,8 +132,10 @@ test('services : dépense reliée par le vendeur, une seule ligne « À faire »
       if (attendues) {
         const gratuits = g.accessoires.filter((x) => x.gratuit).length;
         assert.strictEqual(gratuits, 1, 'la scène doit avoir un accessoire gratuit');
-        const ligne = textes.find((t) => /accessoires sans achat lié/.test(t));
-        assert.strictEqual(Number(/^\D*(\d+)/.exec(ligne)[1]), g.accessoires.length - gratuits, `l'accessoire gratuit n'est pas signalé : ${ligne}`);
+        // Une ligne par rayon depuis le 01/01 : accessoires, emballages, articles de bureau.
+        const lignes = textes.filter((t) => /(accessoires?|emballages?|de bureau) sans achat lié/.test(t));
+        const total = lignes.reduce((n, t) => n + Number(/^\D*(\d+)/.exec(t)[1]), 0);
+        assert.strictEqual(total, g.accessoires.length - gratuits, `l'accessoire gratuit n'est pas signalé : ${lignes.join(' ; ')}`);
       }
       if (!attendues) continue;
       await page.evaluate(() => { location.hash = '#service/postmark'; });

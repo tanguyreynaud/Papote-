@@ -222,6 +222,7 @@ const appelVisio = toucher('#tile-call', '.dialog button.primary, dialog button.
 async function jusquauNumero(p) {
   await p.fill('#moi-prenom', 'Julie'); await p.click('#moi-suite');
   await p.locator('[data-moi="photo"]').waitFor({ state: 'visible' });
+  await pause(p, 700); // l'appli ignore un deuxième toucher trop rapide quand la question change (01/01)
   await p.click('#moi-suite');
   await p.locator('#moi-tel').waitFor({ state: 'visible' });
 }

@@ -85,6 +85,8 @@ async function remplir(page, { nom = 'Marie Dupont', email = 'marie@exemple.fr',
 
 // « Payer », puis « Oui, payer » dans la fenêtre « C'est bien votre e-mail ? », qui attend 2,5 s (Tanguy, 31/12).
 async function payer(page) {
+  // Page à peine rouverte sur une machine lente : « Payer » n'est pas encore prêt, le toucher montrait ce qui manque.
+  await page.waitForFunction(() => document.getElementById('payer').getAttribute('aria-disabled') === 'false');
   await page.locator('#payer').tap();
   await page.locator('#mel-oui:not([aria-disabled])').waitFor();
   await page.locator('#mel-oui').tap();
@@ -1774,13 +1776,16 @@ test('Paiement abandonné au bout de 30 s : sa réponse en retard n\'ouvre plus 
   await page.locator('#payer').tap();
   await page.locator('#mel-oui:not([aria-disabled])').waitFor();
   // Tout est programmé d'avance : le navigateur de l'essai n'obéit plus pendant qu'une page s'ouvre. Les 30 s en durent 0,3.
+  // L'autre point choisi se dit par la console, qui arrive quand même : sur une machine lente, 2,2 s ne suffisaient pas.
+  const change = page.waitForEvent('console', { predicate: (m) => m.text() === 'autre point choisi', timeout: 30000 });
   await page.evaluate(() => {
     const vrai = window.setTimeout;
     window.setTimeout = (f, ms) => vrai(f, ms === 30000 ? 300 : ms);
-    vrai(() => document.querySelectorAll('#points .point')[1].click(), 1500);
+    vrai(() => { document.querySelectorAll('#points .point')[1].click(); console.log('autre point choisi'); }, 1500);
     vrai(() => document.getElementById('mel-oui').click(), 50);
   });
-  await attends(2200);
+  await change;
+  await attends(400);
   assert.ok(repondre, 'paiement pas demandé');
   await repondre();
   await attends(800);

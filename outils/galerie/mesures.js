@@ -563,6 +563,8 @@ function mesurer({ pasBouton, texteLibre, longLibre, textesLongs, rangees, large
         const ecart = milieu(i.q) - mt;
         if (Math.abs(ecart) <= 2) continue;
         if (multi && Math.abs(milieu(i.q) - milieu(t.bloc)) <= 2) continue; // centré sur tout le pavé : voulu
+        // L'inverse : une ligne entière qu'on touche, sur plusieurs lignes, et l'initiale de la personne centrée à côté (cloche).
+        if (i.bloc && i.bloc.height > i.q.height * 1.5 && Math.abs(milieu(i.bloc) - mt) <= 2) continue;
         out.push({ type: 'rangee-texte', sig: chemin(c) + '|' + i.genre + '|' + chiffres(t.nom),
           detail: `${i.genre === 'icone' ? 'icône' : 'bouton'} « ${i.nom} » pas en face de la première ligne de « ${t.nom} » (milieux à ${Math.round(Math.abs(ecart) * 10) / 10} px, ${i.genre === 'icone' ? 'icône' : 'bouton'} plus ${ecart > 0 ? 'bas' : 'haut'})`,
           r: union(c) });

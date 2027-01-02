@@ -62,6 +62,7 @@ ol .btn { margin-top: .6rem; }
 .recap dl { margin: 0; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: .35rem 1rem; }
 .recap dt { color: var(--muted); }
 .recap dd { margin: 0; font-weight: 700; min-width: 0; }
+.recap dd.phrase { font-weight: 400; }
 /* Téléphone : chaque valeur sous son libellé, sur toute la largeur (une adresse e-mail tient sur une ligne). */
 @media (max-width: 480px) {
   .recap dl { grid-template-columns: minmax(0, 1fr); gap: 0; }
@@ -164,6 +165,7 @@ main a:not([class]), footer a:not([class]), .rassure a { font-weight: 700; }
       if (!l[1]) return;
       var dt = document.createElement('dt'); dt.textContent = l[0];
       var dd = document.createElement('dd'); dd.textContent = l[1];
+      if (l[1].length > 60) dd.className = 'phrase'; // une phrase entière (code promo) : pas un pavé en gras
       if (l[0] === 'Numéro de commande') dd.id = 'numero-commande';
       dl.append(dt, dd);
     });
@@ -195,7 +197,7 @@ main a:not([class]), footer a:not([class]), .rassure a { font-weight: 700; }
   function annulee(refusee) {
     document.getElementById('titre').textContent = refusee ? 'Le prélèvement n\'a pas abouti.' : 'Cette commande est annulée.';
     document.getElementById('maintenant').textContent = refusee
-      ? 'Votre banque ne l\'a pas accepté : la commande est annulée et rien ne vous a été prélevé. Vous pouvez recommander, par carte ou avec un autre compte.'
+      ? 'La commande est annulée et rien ne vous a été prélevé. Vous pouvez recommander, par carte ou avec un autre compte.'
       : 'Vous pouvez commander à nouveau quand vous voulez.';
     // « Commander à nouveau » ouvre une page de commande normale, sans « Votre commande est bien enregistrée » (01/01).
     try { localStorage.removeItem('papote-paye'); } catch (_) {}

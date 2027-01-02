@@ -141,6 +141,11 @@ if (!CLE) {
     assert.strictEqual(mandat.status, 'succeeded', 'mandat SEPA de test enregistré');
     await api.subscriptions.update(abo.id, { default_payment_method: mandat.payment_method });
     await s.calme();
+    // La remplaçante est partie, arrivée et allumée : tant qu'elle est chez Papote, rien de plus n'est prélevé (01/01).
+    await s.appeler('gestionStock', { action: 'renvoyee', commande: id }, a.TANGUY);
+    await a.afficherCode(neuve1);
+    await a.entrerDansLaFamille(neuve1);
+    await s.calme();
     const neuve2 = await a.tablettePreparee();
     await a.simSurTablette(neuve2);
     const perte = await remplacer(neuve2, 'perte', 'perdue');
@@ -233,6 +238,9 @@ if (!CLE) {
       assert.strictEqual(apercu.amount_due, 0, `mois suivant : ${apercu.amount_due} centimes dus`);
 
       // Résiliation (arrêt demandé) : le dernier mois facturé à part par Papote tient compte du code, rien n'est prélevé.
+      // Colis retiré avant l'arrêt : jamais retiré, il n'y a pas de dernier mois du tout (01/01).
+      await s.db.doc(`commandes/${id}`).update({ 'preparation.recuLe': Date.now(), 'preparation.recuPar': 'suivi Mondial Relay' });
+      await s.calme();
       await api.subscriptions.cancel(abo.id);
       await s.calme();
       c = await commande(id);
@@ -292,6 +300,9 @@ if (!CLE) {
       // Dernier mois à l'arrêt : 29,90 € en entier, sur une carte dont le porteur conteste tout de suite le paiement.
       const carte = await api.paymentMethods.attach('pm_card_createDispute', { customer: session.customer });
       await api.subscriptions.update(id, { default_payment_method: carte.id });
+      // Colis retiré avant l'arrêt : jamais retiré, rien ne serait dû (01/01).
+      await s.db.doc(`commandes/${id}`).update({ 'preparation.recuLe': Date.now(), 'preparation.recuPar': 'suivi Mondial Relay' });
+      await s.calme();
       await api.subscriptions.cancel(id);
       let c;
       for (let i = 0; i < 10; i += 1) {
