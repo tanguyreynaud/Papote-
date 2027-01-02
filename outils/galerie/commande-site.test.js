@@ -1882,9 +1882,9 @@ test('Petits textes : aucun dans le formulaire, sauf celui de la pièce d\'ident
 
 // DIAGNOSTIC (à ne pas publier) : quelles façons arrêtent vraiment un paiement déjà demandé, dans ce moteur.
 test('DIAGNOSTIC arrêt', { timeout: 170000 }, async () => {
-  let fin = null, etat = '';
+  let fin = null, etat = '', fois = 0;
   const lent = http.createServer((q, r) => {
-    if (q.url.startsWith('/page')) { r.writeHead(200, { 'Content-Type': 'text/html' }); r.end('<title>page</title><body>page'); return; }
+    if (q.url.startsWith('/page')) { const rep = () => { r.writeHead(200, { 'Content-Type': 'text/html', 'Cache-Control': 'no-store' }); r.end('<title>page</title><body>page'); }; if (fois++) setTimeout(rep, 600); else rep(); return; }
     if (q.url.startsWith('/stripe')) { r.writeHead(200, { 'Content-Type': 'text/html' }); r.end('<title>stripe</title>stripe'); return; }
     if (!q.url.startsWith('/paiement')) { r.writeHead(404); r.end(); return; }
     etat = 'demandée'; r.on('close', () => { if (!r.writableEnded) etat = 'coupée'; });
@@ -1893,22 +1893,22 @@ test('DIAGNOSTIC arrêt', { timeout: 170000 }, async () => {
   await new Promise((ok) => lent.listen(0, ok)); lent.unref();
   const port = lent.address().port;
   const cas = {
-    'rien': '',
-    'stop 300': 'setTimeout(()=>{window.stop()},300)',
-    'stop 1500': 'setTimeout(()=>{window.stop()},1500)',
-    'stop puis ancre': 'setTimeout(()=>{window.stop();location.hash="a"+Date.now()},1500)',
-    'ancre seule': 'setTimeout(()=>{location.hash="b"+Date.now()},1500)',
-    'javascript:': 'setTimeout(()=>{location.href="javascript:void 0"},1500)',
-    'pushState + back': 'setTimeout(()=>{history.pushState(1,"");history.back()},1500)',
-    'recharger': 'setTimeout(()=>{location.reload()},1500)',
+    'stop': 'setTimeout(()=>{window.stop()},1200)',
+    'recharger, stop aussitôt': 'setTimeout(()=>{location.reload();window.stop()},1200)',
+    'recharger, stop 0': 'setTimeout(()=>{location.reload();setTimeout(()=>window.stop(),0)},1200)',
+    'recharger, stop 50': 'setTimeout(()=>{location.reload();setTimeout(()=>window.stop(),50)},1200)',
+    'recharger, stop 150': 'setTimeout(()=>{location.reload();setTimeout(()=>window.stop(),150)},1200)',
+    'adresse, stop 50': 'setTimeout(()=>{location.href="/page?x=1";setTimeout(()=>window.stop(),50)},1200)',
+    'adresse, stop 150': 'setTimeout(()=>{location.href="/page?x=1";setTimeout(()=>window.stop(),150)},1200)',
+    'stop, adresse, stop 150': 'setTimeout(()=>{window.stop();location.href="/page?x=1";setTimeout(()=>window.stop(),150)},1200)',
   };
   for (const hote of ['localhost', '127.0.0.1']) {
     for (const [nom, code] of Object.entries(cas)) {
-      const ctx = await browser.newContext(); const page = await ctx.newPage(); fin = null; etat = 'pas demandée';
+      const ctx = await browser.newContext(); const page = await ctx.newPage(); fin = null; etat = 'pas demandée'; fois = 0;
       await page.goto(`http://127.0.0.1:${port}/page`);
-      await page.evaluate(([u, c]) => { setTimeout(() => { const a = document.createElement('a'); a.href = u; document.body.append(a); a.click(); eval(c); }, 50); }, [`http://${hote}:${port}/paiement`, code]);
+      await page.evaluate(([u, c]) => { window.vivant = 1; setTimeout(() => { const a = document.createElement('a'); a.href = u; document.body.append(a); a.click(); eval(c); }, 50); }, [`http://${hote}:${port}/paiement`, code]);
       await attends(2300); const avant = etat; if (fin) fin(); await attends(900);
-      console.log(`DIAG ${hote === 'localhost' ? 'autre site' : 'même site'} | ${nom} | ${avant} | ${page.url().replace(/^http:..[^/]*/, '')}`);
+      console.log(`DIAG ${hote === 'localhost' ? 'autre site' : 'même site'} | ${nom} | ${avant} | ${page.url().replace(/^http:..[^/]*/, '')} | page gardée : ${await Promise.race([page.evaluate(() => window.vivant === 1).catch(() => '?'), attends(3000)])}`);
       await Promise.race([ctx.close(), attends(3000)]);
     }
   }
