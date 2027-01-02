@@ -1879,3 +1879,39 @@ test('Petits textes : aucun dans le formulaire, sauf celui de la pièce d\'ident
   assert.match(html, /dire\(true, 'La 4G passe bien chez votre proche\.'\);/);
   assert.match(html, /id="reprise" hidden>Votre commande vous attend\.<\/p>/);
 });
+
+// DIAGNOSTIC (à ne pas publier) : quelles façons arrêtent vraiment un paiement déjà demandé, dans ce moteur.
+test('DIAGNOSTIC arrêt', { timeout: 170000 }, async () => {
+  let fin = null, etat = '';
+  const lent = http.createServer((q, r) => {
+    if (q.url.startsWith('/page')) { r.writeHead(200, { 'Content-Type': 'text/html' }); r.end('<title>page</title><body>page'); return; }
+    if (q.url.startsWith('/stripe')) { r.writeHead(200, { 'Content-Type': 'text/html' }); r.end('<title>stripe</title>stripe'); return; }
+    if (!q.url.startsWith('/paiement')) { r.writeHead(404); r.end(); return; }
+    etat = 'demandée'; r.on('close', () => { if (!r.writableEnded) etat = 'coupée'; });
+    fin = () => { if (!r.destroyed) { r.writeHead(303, { Location: '/stripe' }); r.end(); } };
+  });
+  await new Promise((ok) => lent.listen(0, ok)); lent.unref();
+  const port = lent.address().port;
+  const cas = {
+    'rien': '',
+    'stop 300': 'setTimeout(()=>{window.stop()},300)',
+    'stop 1500': 'setTimeout(()=>{window.stop()},1500)',
+    'stop puis ancre': 'setTimeout(()=>{window.stop();location.hash="a"+Date.now()},1500)',
+    'ancre seule': 'setTimeout(()=>{location.hash="b"+Date.now()},1500)',
+    'javascript:': 'setTimeout(()=>{location.href="javascript:void 0"},1500)',
+    'pushState + back': 'setTimeout(()=>{history.pushState(1,"");history.back()},1500)',
+    'recharger': 'setTimeout(()=>{location.reload()},1500)',
+  };
+  for (const hote of ['localhost', '127.0.0.1']) {
+    for (const [nom, code] of Object.entries(cas)) {
+      const ctx = await browser.newContext(); const page = await ctx.newPage(); fin = null; etat = 'pas demandée';
+      await page.goto(`http://127.0.0.1:${port}/page`);
+      await page.evaluate(([u, c]) => { setTimeout(() => { const a = document.createElement('a'); a.href = u; document.body.append(a); a.click(); eval(c); }, 50); }, [`http://${hote}:${port}/paiement`, code]);
+      await attends(2300); const avant = etat; if (fin) fin(); await attends(900);
+      console.log(`DIAG ${hote === 'localhost' ? 'autre site' : 'même site'} | ${nom} | ${avant} | ${page.url().replace(/^http:..[^/]*/, '')}`);
+      await Promise.race([ctx.close(), attends(3000)]);
+    }
+  }
+  console.log('DIAG version', browser.version());
+  lent.closeAllConnections(); lent.close();
+});
