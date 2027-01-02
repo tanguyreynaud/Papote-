@@ -896,7 +896,17 @@ async function espionnerNavigation(t) {
     return demandes;
   }
   await t.page.exposeFunction('__papoteNavigation', (url) => { if (!/^(https?|data|blob|about):/.test(url)) demandes.push(url); });
-  const ecouter = () => window.navigation?.addEventListener('navigate', (e) => window.__papoteNavigation(e.destination.url));
+  // tel: le téléphone prend le lien, la page reste. Le WebKit d'essai, lui, quitte la page (aucun téléphone derrière) et
+  // perd le numéro composé : le lien est pris ici, une fois que l'appli a dit oui (02/01).
+  const ecouter = () => {
+    window.navigation?.addEventListener('navigate', (e) => window.__papoteNavigation(e.destination.url));
+    window.addEventListener('click', (e) => {
+      const lien = e.target.closest?.('a[href^="tel:"]');
+      if (!lien || e.defaultPrevented) return;
+      e.preventDefault();
+      window.__papoteNavigation(lien.href);
+    });
+  };
   await t.page.addInitScript(ecouter);
   await t.page.evaluate(ecouter);
   return demandes;
