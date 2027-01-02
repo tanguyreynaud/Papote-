@@ -25,7 +25,7 @@ const partager = (t, f) => t.page.evaluate(async ({ nom, type, b64 }) => {
   await cache.put('/partage/meta', new Response(JSON.stringify({ count: 1 })));
 }, { nom: f.name, type: f.mimeType, b64: f.buffer.toString('base64') });
 
-test('photo mise de côté, puis une autre partagée depuis la galerie : aucune des deux n\'est perdue', async () => {
+test('photo mise de côté, puis une autre partagée depuis la galerie : aucune des deux n\'est perdue', { skip: banc.nonCouvert('webkit', '« Partager » vers Papote passe par l\'app Android (cible de partage, puis le service worker) : Safari d\'iPhone n\'a pas de cible de partage web et l\'app Android n\'existe pas sur iPhone') }, async () => {
   const julie = await banc.telephone('Julie');
   const { fid } = await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie' });
   await g.ouvrirTuile(julie, 'photos');

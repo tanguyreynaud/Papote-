@@ -122,6 +122,12 @@ vidéo préparée dans le téléphone et « Filmer dans Papote » ne peuvent pas
 Raison : « Partager » vers Papote passe par l'app Android (cible de partage, puis le service worker) : Safari d'iPhone
 n'a pas de cible de partage web et l'app Android n'existe pas sur iPhone
 
+### photos-4e-passe (1 essai)
+
+- `photo mise de côté, puis une autre partagée depuis la galerie : aucune des deux n'est perdue`
+
+Raison : la même que « partage », juste au-dessus.
+
 ### sepa (une vérification ; le reste de l'essai tourne)
 
 - `« Passer au prélèvement » : double appui et appui long, une seule page Stripe…` : que l'appui long ouvre la page.

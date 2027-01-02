@@ -114,7 +114,8 @@ test('Prénom enregistré pendant un changement de famille : l\'anniversaire de 
   await toucherNotification(julie, '/?famille=papi&voir=photos');
   await p.waitForTimeout(6000);
   ms = 0;
-  await ouverteSur(julie, 'Papi Jean');
+  // La notification ouvre les photos de Papi Jean : le nom de la famille est sur l'accueil, derrière.
+  await p.locator('#family-title, #family-switch').filter({ hasText: 'Pour Papi Jean' }).first().waitFor({ state: 'attached' });
   const noms = async (f) => [(await g.lire(`families/${f}/members/${uid}`)).name, (await g.lire(`families/${f}/birthdays/membre-${uid}`)).name];
   let emma;
   for (let i = 0; i < 30; i++) { emma = await noms(fid); if (emma.every((n) => n === 'Juliette')) break; await p.waitForTimeout(500); }

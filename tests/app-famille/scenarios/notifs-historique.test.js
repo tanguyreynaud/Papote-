@@ -70,6 +70,8 @@ test('« Voir les plus anciennes » : tout l\'historique, dans l\'ordre, sans to
   await p.click('#notifs-plus');
   await p.waitForFunction(() => document.querySelectorAll('#notifs li').length === 50);
 
+  // Le QR code se prépare en avance, à un moment libre : s'il tombe pendant la coupure voulue, l'appli note l'échec.
+  banc.prevoirIncidents(/^script non chargé : qrcode\.js$/);
   // Sans réseau, arrivé en bas : un mot, la liste reste, le bouton aussi (un seul essai, pas en boucle).
   await g.reseau(julie, true);
   await p.evaluate(() => window.scrollTo(0, document.body.scrollHeight));

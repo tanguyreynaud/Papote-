@@ -108,6 +108,7 @@ test('Notification de l\'autre famille touchée pendant que Papote s\'ouvre : el
   await paul.context.unroute(/google\.firestore\.v1\.Firestore/, tenir).catch(() => {});
   await chez(paul, 'Papi Jean');
   await g.attendreVue(paul, 'view-messages');
+  banc.tolerer(paul, /Could not reach Cloud Firestore/); // la base retenue exprès : WebKit le dit, Chromium non
 });
 
 test('Appel en attente pour Mamie Emma, puis Papi Jean ouvert : Papi Jean n\'est jamais appelé', async () => {
@@ -155,10 +156,12 @@ test('« Tester la sonnerie » touché chez Mamie Emma, puis Papi Jean ouvert : 
       export function getMessaging() { return {}; }
       export async function getToken() { await new Promise((r) => setTimeout(r, 6000)); throw new Error('push service error'); }`,
   }));
-  await paul.context.addInitScript(() => {
+  await paul.context.addInitScript((WK) => {
     if (!('Notification' in window)) window.Notification = function Notification() {};
     Object.defineProperty(Notification, 'permission', { get: () => 'granted', configurable: true });
-  });
+    // Playwright refuse le service worker sous WebKit : l'essai de sonnerie s'arrêtait avant la réponse lente.
+    if (WK) navigator.serviceWorker.register = async () => ({});
+  }, banc.WEBKIT);
   await p.reload();
   await versEmma();
   await g.ouvrirProfil(paul);

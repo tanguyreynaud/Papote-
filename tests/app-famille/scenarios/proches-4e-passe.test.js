@@ -18,7 +18,10 @@ const rejoindre = (t) => t.page.click('#form-join button[type=submit]');
 const revenir = (t) => t.page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
 // Réseau lent : chaque réponse met une seconde.
 async function reseauLent(t) {
-  if (banc.WEBKIT) return;
+  if (banc.WEBKIT) { // pas de CDP : chaque réponse de l'émulateur est retenue de la même durée
+    await t.context.route(/(127\.0\.0\.1|localhost):\d+\/(v1|google\.firestore|demo-papote)/, async (r) => { await new Promise((x) => { setTimeout(x, 900); }); return r.fallback().catch(() => {}); });
+    return;
+  }
   const c = await t.context.newCDPSession(t.page);
   await c.send('Network.emulateNetworkConditions', { offline: false, latency: 900, downloadThroughput: -1, uploadThroughput: -1 });
 }

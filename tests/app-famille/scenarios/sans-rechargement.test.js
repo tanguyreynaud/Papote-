@@ -123,6 +123,7 @@ test('Se déconnecter : la page de connexion en une seconde, même sans réseau,
     await g.fermerAccueil(julie).catch(() => {});
   }
   assert.strictEqual(vu.pages(), pages, 'la page n\'a jamais été rechargée');
+  banc.tolerer(julie, /Could not reach Cloud Firestore/); // réseau coupé exprès pendant la 2e déconnexion
 });
 
 test('« Supprimer mon compte » d\'une responsable dont l\'abonnement court : grisé, et le toucher dit pourquoi tout de suite', async () => {
