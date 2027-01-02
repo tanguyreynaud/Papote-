@@ -39,9 +39,11 @@ test('admin : « Déclarer perdue » demande le numéro, puis la page dit si la 
   await p.locator('#dt-infos', { hasText: 'Carte SIM' }).waitFor();
   const fenetre = p.locator('.dialog-back:not(.closing) .dialog');
   const declarer = async (saisie) => {
-    await p.locator('.dialog-back').waitFor({ state: 'detached' });
-    await p.locator(`[title="Actions pour ${ref}"]`).first().click();
-    await p.locator('.menu-points-liste:not([hidden])').getByText('Déclarer perdue').click();
+    await p.waitForFunction(() => !document.querySelector('.dialog-back'));
+    // Un seul menu ⋮ une fois la famille de la tablette chargée : chaque geste est rangé dans son groupe.
+    await p.locator('#dt-agir-menu button.menu-points-bouton').click();
+    await p.locator('.menu-points-groupe:visible', { hasText: 'La fiche' }).click();
+    await p.locator('.menu-points-item:visible', { hasText: 'Déclarer perdue' }).click();
     await fenetre.locator('input').fill(saisie);
     await capture(`perdue-1-${saisie}`);
     await fenetre.getByRole('button', { name: 'Déclarer perdue' }).click();

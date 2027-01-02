@@ -88,15 +88,16 @@ test('4G lente (700 ms par requête) : un message part une fois, avec un retour 
   await julie.page.fill('#message-text', 'Depuis la campagne');
   const debut = Date.now();
   await julie.page.click('#btn-message');
-  // Le bouton montre qu'il travaille (retour.js), puis le message est bien parti une fois.
+  // Le bouton réagit un instant (retour.js), et le message s'affiche avec « Envoi… » ; puis il est bien parti une fois.
   const retour = await julie.page.waitForFunction(() => {
     const b = document.getElementById('btn-message');
-    return b && (b.disabled || b.dataset.retour !== undefined || b.getAttribute('aria-busy') === 'true');
+    return b && (b.disabled || b.dataset.retour !== undefined || b.getAttribute('aria-busy') === 'true'
+      || /Envoi…/.test(document.querySelector('#messages .en-route')?.textContent || ''));
   }, null, { timeout: 3_000 }).then(() => true).catch(() => false);
   const posts = await g.attendreBase(async () => { const l = (await g.liste(`families/${fid}/posts`)).filter((p) => p.text === 'Depuis la campagne'); return l.length && l; }, 'message parti', 40_000);
   console.log(`message parti en ${Math.round((Date.now() - debut) / 100) / 10} s (${lentes} requêtes ralenties), retour visible : ${retour}`);
   assert.ok(lentes > 0, 'la lenteur a bien été appliquée');
-  assert.ok(retour, 'le bouton montre qu\'il travaille pendant l\'attente');
+  assert.ok(retour, 'l\'envoi se voit pendant l\'attente');
   assert.strictEqual(posts.length, 1);
   assert.strictEqual(await julie.page.inputValue('#message-text'), '', 'le champ est vidé après l\'envoi');
 });

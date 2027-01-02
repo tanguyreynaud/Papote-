@@ -4260,7 +4260,7 @@ body.abo-arrete #view-home .tiles :is(#tile-phone, #tile-call) :is(span, small) 
 .incoming, .call.sonne, .call.audio { overflow-y: auto; }
 @media (max-width: 345px) {
   .incoming-actions { gap: 10px; }
-  .round-btn { flex-basis: 116px; min-width: min-content; min-height: 68px; padding: 0 8px; gap: 7px; font-size: 18px; }
+  .round-btn { flex: 1 1 116px; min-width: min-content; min-height: 68px; padding: 0 4px; gap: 5px; font-size: 18px; }
   .round-btn svg { width: 24px; height: 24px; }
 }
 @media (max-height: 600px) and (orientation: portrait) {
