@@ -1771,22 +1771,29 @@ test('Offre changée sur la page : le Retour depuis le paiement ne remet pas cel
   }
 });
 test('Paiement abandonné au bout de 30 s : sa réponse en retard n\'ouvre plus la page de l\'ancienne commande', async () => {
-  // Un vrai serveur lent, sur un autre site comme en vrai : une réponse simulée par l'essai revient quand même sous
-  // WebKit, même quand la page a vraiment arrêté sa demande (vérifié dans un vrai WebKit le 02/01).
+  // Un vrai serveur lent, sur un autre site comme en vrai, et le navigateur de l'essai qui ne se met plus entre les deux :
+  // dès qu'il surveille les demandes, WebKit rend une réponse que la page a pourtant arrêtée (GitHub, 02/01 ; la même
+  // page, dans un vrai WebKit sans surveillance, coupe bien sa demande). Rien ne part sur internet : fetch est bouché.
   let repondre = null, coupee = false;
   const lent = http.createServer((q, r) => {
+    if (q.url === '/stripe') { r.writeHead(200, { 'Content-Type': 'text/html' }); r.end('<title>Stripe (faux)</title>'); return; }
     if (!q.url.startsWith('/paiement')) { r.writeHead(404); r.end(); return; }
     r.on('close', () => { coupee = !r.writableEnded; });
-    repondre = () => { r.writeHead(200, { 'Content-Type': 'text/html' }); r.end(`<script>location.replace(${JSON.stringify(STRIPE)})</script>`); };
+    repondre = () => { r.writeHead(303, { Location: '/stripe' }); r.end(); };
   });
   await new Promise((ok) => lent.listen(0, ok));
   lent.unref();
   const { ctx, page } = await ouvrir('commande.html');
-  await page.route('http://localhost:*/paiement', (r) => r.continue()); // la galerie coupe les autres sites
   await remplir(page);
-  await page.evaluate((url) => document.getElementById('payer').addEventListener('click', (e) => { if (!e.defaultPrevented) e.currentTarget.href = url; }), `http://localhost:${lent.address().port}/paiement`);
   await page.locator('#payer').tap();
   await page.locator('#mel-oui:not([aria-disabled])').waitFor();
+  await page.evaluate((url) => {
+    window.fetch = () => new Promise(() => {});
+    navigator.sendBeacon = () => true;
+    document.getElementById('payer').addEventListener('click', (e) => { if (!e.defaultPrevented) e.currentTarget.href = url; });
+  }, `http://localhost:${lent.address().port}/paiement`);
+  await page.unrouteAll();
+  await ctx.unrouteAll();
   // Tout est programmé d'avance : le navigateur de l'essai n'obéit plus pendant qu'une page s'ouvre. Les 30 s en durent 0,3.
   // L'autre point choisi se dit par la console, qui arrive quand même : sur une machine lente, 2,2 s ne suffisaient pas.
   const change = page.waitForEvent('console', { predicate: (m) => m.text() === 'autre point choisi', timeout: 30000 });
@@ -1801,12 +1808,13 @@ test('Paiement abandonné au bout de 30 s : sa réponse en retard n\'ouvre plus 
   assert.ok(repondre, 'paiement pas demandé');
   repondre();
   await attends(800);
-  assert.match(page.url(), /commande\.html/, 'paiement ouvert avec l\'ancien point relais');
+  assert.match(page.url(), /commande\.html/, `paiement ouvert avec l'ancien point relais (demande coupée : ${coupee})`);
   assert.ok(coupee, 'demande de paiement pas arrêtée');
   await ctx.close();
   lent.closeAllConnections();
   lent.close();
 });
+
 test('Code postal tapé par le client à l\'étape 2 : ni la 4G relancée, ni l\'offre changée, ni la page rechargée ne le remplacent', async () => {
   const { ctx, page } = await ouvrir('commande.html');
   let panne = true;
