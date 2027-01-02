@@ -40,6 +40,7 @@ test('Se déconnecter retire le jeton du téléphone ; un double appui ne fait q
   await julie.page.evaluate(() => {
     localStorage.setItem('papote-support', JSON.stringify({ le: Date.now(), f: 'x', m: [{ role: 'user', content: 'Mon prélèvement ?' }, { role: 'assistant', content: 'Le 12.' }] }));
     localStorage.setItem('papote-support-contact', JSON.stringify({ nom: 'Julie', tel: '06 12 34 56 78' }));
+    for (const c of ['demande', 'remarque', 'image']) sessionStorage.setItem(`papote-support-${c}`, 'x');
   });
   // Double appui : deux touchers coup sur coup sur « Se déconnecter » (avant que la fenêtre ne couvre le bouton).
   await julie.page.evaluate(() => {
@@ -68,9 +69,12 @@ test('Se déconnecter retire le jeton du téléphone ; un double appui ne fait q
   await julie.page.waitForTimeout(500);
   await g.attendreVue(julie, 'view-profile');
   assert.deepStrictEqual((await jetons(fid, uid)).natifs, [NATIF]);
+  // L'appli Android oublie aussi ce qu'elle garde hors de la page (notifications, nom de la personne dans « Partager »).
+  await julie.page.evaluate(() => { window.__oublis = 0; window.PapoteAndroid = { deconnexion: () => { window.__oublis += 1; } }; });
   await julie.page.click('#view-profile [data-action="logout"]');
   await g.repondre(julie, 'Se déconnecter');
   await g.attendreVue(julie, 'view-login');
+  assert.strictEqual(await julie.page.evaluate(() => window.__oublis), 1);
   assert.deepStrictEqual((await jetons(fid, uid)).natifs, []);
 });
 

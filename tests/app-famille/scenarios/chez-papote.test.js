@@ -56,6 +56,25 @@ async function enPanne() {
   return { tablette, id, marie, tg: await ouvrirAdmin('ordinateur', `#commande/${id}`) };
 }
 
+// Casse payée (statut « preleve ») : le bouton manquait, alors que le serveur l'accepte (4e semaine jouée, 01/01).
+test('casse payée : la remplaçante notée déposée trop tôt ou revenue a aussi « Elle est encore chez moi »', async () => {
+  const [tablette, neuve] = [await a.tablettePreparee(), await a.tablettePreparee()];
+  await a.simSurTablette(tablette); await a.simSurTablette(neuve);
+  const { abonnement: id } = await a.commanderEtPayer({ email: 'lea@exemple.fr', nom: 'Lea Martin', carte: true });
+  await a.preparerEtEnvoyer(id, tablette);
+  s.avancer(1);
+  await a.afficherCode(tablette);
+  await a.entrerDansLaFamille(tablette);
+  await s.appeler('gestionStock', { action: 'remplacer', commande: id, element: 'tablette', raison: 'casse', nouveau: neuve.fiche }, a.TANGUY);
+  await s.appeler('gestionStock', { action: 'renvoyee', commande: id }, a.TANGUY);
+  await s.calme();
+  const tg = await ouvrirAdmin('ordinateur', `#commande/${id}`);
+  await tg.page.locator('[title^="Actions pour la commande"]').first().click();
+  await tg.page.locator('.menu-points-liste:not([hidden])').getByText('Elle est encore chez moi').click();
+  await confirmer(tg, 'Elle est chez moi');
+  assert.ok(!(await s.lire(`commandes/${id}`)).remplacement.renvoyeeLe);
+});
+
 test('panne : « Réparée, je renvoie la même » ; l\'appli dit la réparation, puis « Colis déposé », puis elle est de retour', async () => {
   const { tablette, id, marie, tg } = await enPanne();
   const avant = (await s.lire(`commandes/${id}`)).tabletteRelieeLe;

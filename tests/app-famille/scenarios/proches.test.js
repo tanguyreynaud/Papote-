@@ -135,6 +135,7 @@ test('Code faux, puis responsable désigné, membre retiré, départ d\'un proch
   await paul.page.evaluate(() => {
     localStorage.setItem('papote-support', JSON.stringify({ le: Date.now(), f: 'x', m: [{ role: 'user', content: 'Ma tablette est-elle en ligne ?' }, { role: 'assistant', content: 'Oui, vue il y a 2 min.' }] }));
     localStorage.setItem('papote-support-contact', JSON.stringify({ nom: 'Paul', tel: '06 12 34 56 78' }));
+    for (const c of ['demande', 'remarque', 'image']) sessionStorage.setItem(`papote-support-${c}`, 'x');
     sessionStorage.setItem('papote-support-brouillon', 'et l’abonnement');
   });
   await julie.page.click('button[aria-label="Actions pour Paul"]');
@@ -227,6 +228,7 @@ test('Invitation par e-mail : « Inviter cette personne ? » avant l\'envoi, « 
     await renvoyer();
   }
   assert.match(await g.texteFenetre(julie), /Renvoyer l’e-mail d’invitation \?/);
+  assert.ok((await g.texteFenetre(julie)).includes(adresse), 'la fenêtre dit à qui part l\'e-mail');
   await g.repondre(julie, 'Annuler');
   assert.strictEqual(g.dernierMail(adresse), premier, 'rien n\'est parti');
   await renvoyer();

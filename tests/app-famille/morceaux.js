@@ -24,12 +24,12 @@ const path = require('node:path');
 
 const MORCEAUX = [
   [
-    'admin-colis-en-route.test.js', 'admin-etat.test.js', 'admin-remplacement.test.js', 'admin-sim-installation.test.js',
+    'admin-colis-en-route.test.js', 'admin-tablette-perdue.test.js', 'admin-etat.test.js', 'admin-remplacement.test.js', 'admin-sim-installation.test.js',
     'changement-compte.test.js', 'deux-proches.test.js', 'envois.test.js', 'limites.test.js', 'natif.test.js',
-    'proches.test.js', 'retrait-certain.test.js', 'reglages.test.js', 'reseau.test.js', 'sos-ordre.test.js', 'sos-rappel.test.js',
+    'proches.test.js', 'retrait-certain.test.js', 'connexion-passe-2.test.js', 'connexion-passe-3.test.js', 'connexion-passe-4.test.js', 'reglages.test.js', 'reseau.test.js', 'sos-ordre.test.js', 'sos-rappel.test.js',
   ],
   [
-    'accueil.test.js', 'admin-hors-forfait.test.js', 'admin-journee.test.js', 'agenda.test.js',
+    'accueil.test.js', 'accueil-3e-passe.test.js', 'accueil-4e-passe.test.js', 'admin-hors-forfait.test.js', 'admin-journee.test.js', 'agenda.test.js',
     'alerte-pas-vue.test.js', 'badges.test.js', 'chat-aller.test.js', 'clavier-bas.test.js',
     'debordement.test.js', 'installation.test.js', 'largeur.test.js', 'mauvais-jours.test.js',
     'mes-informations.test.js', 'retour-balayage.test.js', 'wifi.test.js',
@@ -39,6 +39,8 @@ const MORCEAUX = [
     'visionneuse-total.test.js', // 18/12 (vrai total de la visionneuse)
     'mise-a-jour.test.js', // 19/12 (mise à jour toute seule au retour à l'écran, ~30 s)
     'bucket-oublie.test.js', // 19/12 (réglage gardé sans bucket : relu)
+    'appel-coupe.test.js', // 31/12 (appel coupé : « Rappeler » ; pas de réseau)
+    'messages-ecran.test.js', 'messages-passe-3.test.js', 'messages-passe-4.test.js', 'photos-envoi-clair.test.js', // 31/12 (une passe par écran)
     'appel-sombre.test.js', // 25/12 (écrans d'appel en mode sombre)
   ],
   [
@@ -48,11 +50,13 @@ const MORCEAUX = [
     'mise-en-route.test.js', 'notifs-reconnexion.test.js', 'panne.test.js',
     'partage.test.js', 'retour.test.js', 'navigation-fluide.test.js', 'sans-rechargement.test.js',
     'connexion-payeur.test.js', // 09/12 (lot u)
+    'premier-jour-arrivee.test.js', 'responsable-avant.test.js', // 31/12 (tablette arrivée : questions du responsable)
     'chez-papote.test.js', // 24/12 (statut « chez Papote » : relier, panne, colis repris)
     'admin-materiel-retouche.test.js', // 24/12 (« Matériel reçu » retouché après une carte refusée)
   ],
   [
-    'sos-fin.test.js', 'messages-preuve.test.js', 'autorisations.test.js', 'boite-noire.test.js', 'premier-contact.test.js',
+    'videos-ecran.test.js', // 31/12 (une passe par écran)
+    'sos-fin.test.js', 'messages-preuve.test.js', 'autorisations.test.js', 'boite-noire.test.js', 'premier-contact.test.js', 'photos-2e-passe.test.js', 'photos-3e-passe.test.js', 'photos-4e-passe.test.js', 'proches-attente.test.js', 'proches-retour.test.js', 'proches-4e-passe.test.js',
     'resiliation-responsables.test.js', 'resiliation.test.js',
     'photos-multiples.test.js', 'renvoi.test.js', 'reseau-parcours.test.js', 'boite-noire-touchers.test.js',
     'installer-navigateurs.test.js',
@@ -65,7 +69,7 @@ const MORCEAUX = [
     'interruptions.test.js', 'lien-connexion.test.js', 'plusieurs-proches.test.js', 'appels.test.js',
     'navigateurs.test.js', 'reseau-faible.test.js', 'appli-iphone.test.js', 'configurer.test.js',
     'progression.test.js', // 04/12, ~1 min 30
-    'tablette-occupee.test.js', 'tablette-arrivee.test.js', // vrai essai du 05/12, ~1 min 30 à eux deux
+    'tablette-occupee.test.js', 'appel-croise.test.js', 'appel-perdu.test.js', 'appel-4e-passe.test.js', 'reglages-a-deux.test.js', 'reglages-deux-familles.test.js', 'deux-familles.test.js', 'reglages-reseau-lent.test.js', 'reglages-sos-pendant.test.js', 'tablette-arrivee.test.js', // vrai essai du 05/12, ~1 min 30 à eux deux
     'payer-a-la-place.test.js', // 09/12 (lot u)
     'panne-prorata-admin.test.js', // 29/12 (panne finie : rembourser les jours sans tablette ?)
     'hospitalisation-admin.test.js', // 24/12 (dates d'entrée et de sortie, mois déjà prélevé remboursé)
@@ -107,11 +111,13 @@ const MORCEAUX = [
   // les derniers de chaque morceau y passent.
   [
     'sos.test.js',
+    'listes-reessayer.test.js', // 31/12 (cinq lignes par liste, « Réessayer » partout)
+    'reseau-muet.test.js', // 31/12 (3e passe : pas chargé n'est jamais dit vide, chaque « Réessayer » en vrai)
     'visionneuse-bout.test.js',
     'acces.test.js', 'noms-entiers.test.js',
     'badge-stockage.test.js',
     'vie-client.test.js', 'offre-box.test.js',
-    'notifs-historique.test.js',
+    'notifs-historique.test.js', 'cloche-passe.test.js', 'cloche-passe-3.test.js', 'cloche-passe-4.test.js',
     'suite-defilement.test.js',
     'lancement-sans-reseau.test.js', // 26/12 (ouverte sans internet, VPN allumé, ~2 min)
     'premiere-visite.test.js',
@@ -126,6 +132,9 @@ const MORCEAUX = [
     'admin-commande-en-retard.test.js', // 29/12 (« Commande … toujours pas reçue »)
     'perdue-volee.test.js', 'admin-rentabilite.test.js', 'admin-taches.test.js', 'prevenir-familles.test.js', // 29/12 (tablette perdue ou volée, 200 €)
     'code-promo-gratuit.test.js', // 30/12 (code promo tout gratuit dans l'appli)
+    'famille-profil-2e-passe.test.js', // 31/12 (la famille et l'abonnement, à deux en même temps)
+    'famille-profil-3e-passe.test.js', // 01/01 (deux familles : chaque question reste à la sienne)
+    'famille-profil-4e-passe.test.js', // 01/01 (retour de la page de paiement, rôle retiré pendant une question)
     'admin-paiement-verifier.test.js', // 30/12 (paiement à vérifier avant l'envoi)
     'admin-paiement-conteste.test.js', // 30/12 (paiement contesté à la banque)
   ],

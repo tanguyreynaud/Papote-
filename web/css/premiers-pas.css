@@ -5,6 +5,7 @@
 
 /* ---------- La page : titre, saisie, scène, boutons ---------- */
 .pas { position: relative; display: flex; flex-direction: column; box-sizing: border-box; min-height: 100vh; min-height: 100dvh; padding: calc(44px + env(safe-area-inset-top)) 0 calc(14px + env(safe-area-inset-bottom)); overflow: hidden; text-align: center; color: var(--text); background: var(--lueur-fond); isolation: isolate; }
+main > .pas { min-height: calc(100vh - var(--bandeau, 0px)); min-height: calc(100dvh - var(--bandeau, 0px)); } /* « Pas de connexion » poussait le bouton du bas hors de l'écran */
 .pas[hidden] { display: none; }
 .pas::before { content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none; background: radial-gradient(420px 380px at 100% 0, var(--lueur-a), transparent), radial-gradient(420px 380px at 0 100%, var(--lueur-b), transparent); }
 @media (min-width: 560px) {
@@ -20,7 +21,7 @@
 :is(p.pas-phrase, .intro-back p.pas-phrase) { margin: 10px 0 0; color: var(--lueur-texte); font-size: 18px; line-height: 1.38; text-wrap: balance; overflow-wrap: anywhere; }
 .pas-phrase strong { color: var(--text); }
 .pas .pas-carte { position: relative; z-index: 4; flex: none; margin: 18px 18px 0; padding: 16px; border-radius: 20px; background: var(--surface); box-shadow: 0 1px 2px rgba(36, 33, 47, .05), 0 8px 26px rgba(80, 60, 140, .12); text-align: center; }
-@media (min-width: 560px) { .pas > .pas-carte { width: calc(100% - 36px); max-width: 394px; } }
+@media (min-width: 560px) { .pas > .pas-carte { width: calc(100% - 36px); max-width: 394px; margin-left: auto; margin-right: auto; } }
 .pas-scene { position: relative; z-index: 1; flex: 1 1 0; min-height: 210px; pointer-events: none; }
 .pas-pied { position: relative; z-index: 5; flex: none; display: grid; gap: 6px; padding: 44px 22px 0; background: linear-gradient(transparent, var(--lueur-fond) 42px); }
 .pas-pied::after { content: ""; position: absolute; left: 0; right: 0; top: 100%; height: 60px; background: var(--lueur-fond); }
@@ -54,6 +55,9 @@
 .pas .champ-grand:focus { border-color: var(--accent); outline: none; box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent); }
 .pas .genre-choix { margin: 10px 0 0; }
 .pas .moi-date { margin: 0; }
+:root .pas .moi-date.serre { grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr); }
+:root .pas .moi-date.serre > :nth-last-child(-n+2) { grid-column: 1 / -1; }
+.pas .mel-suggestion { justify-content: center; text-align: center; }
 .pas .error { position: relative; box-sizing: border-box; width: fit-content; max-width: calc(100% - 36px); min-height: 24px; margin: 14px auto 0; padding: 1px 0 0 34px; color: var(--text); font-size: 17px; font-weight: 700; line-height: 1.3; text-align: left; text-wrap: balance; }
 .pas .error[hidden] { display: none; }
 .pas .error::before { content: "!"; position: absolute; left: 0; top: 0; display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: #d92b4b; color: #fff; font: 800 16px/1 var(--display); }
@@ -148,7 +152,7 @@
 .pp-case::before { content: ""; position: absolute; left: 30%; right: 30%; top: 19%; height: 40%; border-radius: 50%; background: #e4e1fd; }
 .pp-case img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .pp-case-nom { position: absolute; left: 11.5%; width: 23.3%; top: 58%; height: 11%; display: flex; align-items: center; justify-content: center; font: 800 17px/1 var(--display); color: #2e2a78; white-space: nowrap; overflow: hidden; }
-.pp-case-nom.long { font-size: 11px; }
+.pp-case-nom.long { font-size: 10px; letter-spacing: -.02em; }
 .pp-fete { position: absolute; left: 13.7%; right: 13%; top: 17%; height: 45%; }
 .pp-fete-photo { position: absolute; left: 0; top: 1%; width: 78px; height: 78px; display: grid; place-items: center; overflow: hidden; border-radius: 8px; background: #4f46e5; color: #fff; font: 800 34px/1 var(--display); }
 .pp-fete-photo i { font-style: normal; }
@@ -205,9 +209,16 @@
 
 /* Petits écrans, texte agrandi, clavier ouvert : la saisie et le bouton d'abord. */
 @media (max-height: 700px) { .pas { padding-top: calc(34px + env(safe-area-inset-top)); } .pas h1 { font-size: 31px; } :is(p.pas-phrase, .intro-back p.pas-phrase) { font-size: 17px; margin-top: 6px; } .pas-scene { min-height: 170px; } .pas .pas-carte { margin-top: 12px; padding-top: 12px; padding-bottom: 12px; } .pas-pied { padding-top: 34px; } .portrait .moi-rond, .moi-visage.portrait { width: 118px; height: 118px; } }
-@media (max-height: 700px) { .attente-tablette .pas-scene { flex-basis: 150px; min-height: 150px; margin-bottom: 14px; } #view-home > .attente-tablette.attente-tablette.attente-tablette:not([hidden]) { padding-top: 0; } }
 @media (max-height: 600px) and (orientation: portrait) { .pas { padding-top: calc(28px + env(safe-area-inset-top)); } .pas h1 { font-size: 27px; } .pas-scene { min-height: 120px; } .pas-pied .primary, .pas-pied .secondary { min-height: 50px; } .pas-pied .link { min-height: 40px; } }
 @media (max-width: 340px) { .pas h1 { font-size: 27px; } .pas-retour { left: 2px; top: calc(2px + env(safe-area-inset-top)); width: 40px; height: 40px; } }
+/* Après une erreur, « Besoin d'aide ? » et « Je le ferai plus tard » restent à l'écran : c'est l'image qui cède la place. */
+:where(#view-login, #view-moi-tel, #view-join) .pas-scene { min-height: 84px; }
+.pas #login-error { text-align: left; }
+#view-login.envoye #login-install, #login-error:not([hidden]) ~ .pas-pied #login-install { display: none; } /* lien parti : seulement lui ; erreur : l'aide à sa place */
+:is(#email-sent-texte, #code-envoye) strong { display: block; } /* l'adresse sur sa ligne, pas coupée au tiret tant qu'elle tient */
+:root[data-theme="dark"] .pas-etapes i:not(.ici):not(.fait) { background: #55515f; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .pas-etapes i:not(.ici):not(.fait) { background: #55515f; } }
+@media (max-height: 700px) { .pas-retour { top: calc(1px + env(safe-area-inset-top)); } } /* pas sur le titre ; même taille, sinon elle rétrécissait clavier ouvert */
 .clavier-ouvert .pas { min-height: 0; }
 .clavier-ouvert .pas-scene { flex: 0 0 24px; min-height: 0; visibility: hidden; }
 .clavier-ouvert .pas-pied { padding-top: 6px; background: none; }
@@ -232,15 +243,16 @@ span.numero { white-space: nowrap; }
 .pas .genre-btn { min-height: 50px; border: 2px solid var(--line); border-radius: 14px; background: var(--surface); color: var(--lueur-texte); font-weight: 700; }
 .pas .genre-btn[aria-checked="true"] { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 9%, var(--surface)); color: var(--accent); box-shadow: none; }
 /* Plusieurs familles invitent : une carte chacune. */
-.pas-invitation { display: flex; align-items: center; gap: 12px; text-align: left; }
-.pas-invitation > div { flex: 1; min-width: 0; }
+.pas .pas-invitation { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; text-align: left; }
+.pas-invitation > div { flex: 1 1 8.5em; min-width: 0; }
 .pas-invitation strong, .pas-invitation span { display: block; overflow-wrap: anywhere; }
 .pas-invitation span { color: var(--muted); font-size: 15px; }
-.pas-invitation .primary { flex: none; width: auto; min-height: 46px; margin: 0; padding: 0 16px; }
+.pas-invitation .primary { flex: 0 1 auto; width: auto; min-height: 46px; margin: 0; padding: 0 16px; }
 
 /* Pages pleines posées sur l'accueil : « Configurer votre téléphone », petit guide, « Réglons la tablette ». */
 .pas-plein { position: fixed; inset: 0; z-index: 35; min-height: 0; overflow: hidden auto; animation: fade-in .22s ease-out; }
 @media (min-width: 560px) { .pas-plein { width: auto; margin-left: 0; } }
+.intro-back { top: var(--bandeau, 0px); } /* « Pas de connexion » cachait le titre et la flèche */
 .guide-back.pas { align-items: stretch; justify-content: flex-start; padding: calc(44px + env(safe-area-inset-top)) 0 calc(14px + env(safe-area-inset-bottom)); }
 .pas-plein > .pas-corps, .pas-plein > .pas-pied { flex-shrink: 0; }
 .pas-plein .pas-scene { flex-basis: 240px; }
@@ -269,6 +281,7 @@ span.numero { white-space: nowrap; }
 @media (max-width: 340px) { .intro-back .intro-page { margin-left: 12px; margin-right: 12px; } .intro-choix { gap: 6px; } .intro-choix button { padding: 6px 1px; font-size: 15px; } }
 .intro-essai { margin: 12px 0 0; padding: 0; border: 0; }
 .intro-essai .setup-son-ctrl { justify-content: center; }
+.intro-essai .setup-essai { width: auto; height: auto; min-height: 44px; } /* texte agrandi : « Faire sonner » dépassait */
 .intro-essai .volume-aide { margin: 0 0 8px; }
 .intro-essai .volume-aide:empty { display: none; }
 .intro-page .sleep-hours label { margin: 0; text-align: center; }
@@ -281,9 +294,20 @@ span.numero { white-space: nowrap; }
 /* ---------- L'accueil avant l'arrivée de la tablette ---------- */
 /* Trois fois la classe : passe devant « tuiles souples » (famille.css), qui fige les enfants de l'accueil. */
 #view-home > .attente-tablette.attente-tablette.attente-tablette:not([hidden]) { flex: 1 0 auto; display: flex; flex-direction: column; margin: 0 -16px; padding: clamp(8px, 5vh, 44px) 22px 0; overflow: hidden; text-align: center; }
-.attente-tablette .pas-scene { flex-basis: 250px; margin: 0 -22px 30px; }
+.attente-tablette .pas-scene { flex-basis: 250px; margin: 0 -22px 30px; clip-path: inset(-300px 0 -44px); } /* le carton ne ressort pas entre les deux boutons */
+body.attente-tab #view-home > :is(#badges, #outbox) { margin-top: 14px; } /* « À faire » touchait « Inviter la famille » (31/12) */
 .attente-tablette > button { position: relative; z-index: 5; width: 100%; max-width: 440px; min-height: 58px; margin: 10px auto 0; justify-content: center; border-radius: 16px; font-size: 18px; font-weight: 700; }
 .attente-tablette > .primary { margin-top: 0; box-shadow: 0 8px 20px color-mix(in srgb, var(--accent) 30%, transparent); }
+/* iPhone dans Safari, petit téléphone : le dessin rétrécit, les deux boutons restent au-dessus de la barre du bas. Placé après
+   les règles qu'il change : plus haut dans la feuille, il ne servait à rien et « Inviter la famille » était coupé (31/12). */
+@media (max-height: 700px) and (orientation: portrait) {
+  #view-home > .attente-tablette.attente-tablette.attente-tablette:not([hidden]) { padding-top: 0; }
+  .attente-tablette .pas-scene { flex-basis: 100px; min-height: 100px; margin-bottom: 14px; }
+}
+/* Très petit téléphone avec une carte « À faire » : le camion remonte dans le vide au-dessus de lui, le bouton le coupait en deux. */
+@media (max-height: 600px) and (orientation: portrait) {
+  .attente-tablette:has(~ #badges:not([hidden]) #badges-liste > :not([hidden])) .pas-scene:has(.pp-camion) { clip-path: inset(-300px 0 -80px); transform: translateY(-52px) scale(.86); }
+}
 .attente-suivi { align-self: center; margin-top: 6px; padding: 10px 16px; color: var(--accent); font-size: 18px; font-weight: 700; text-decoration: none; }
 .attente-suivi[hidden] { display: none; }
 /* Réglages de la tablette, avant son arrivée : montrés en grisé. */

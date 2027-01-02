@@ -1154,6 +1154,8 @@ export function marquerPriseIci(callId) {
   prisesIci.add(callId);
   setTimeout(() => prisesIci.delete(callId), INCOMING_FRESH_MS + PRISE_MS);
 }
+const prisParUnAutre = new Set(); // appels tus ici parce qu'un autre proche est en train de répondre
+export const reponduAilleurs = (callId) => prisParUnAutre.has(callId);
 function prisAilleurs(c, now) {
   const p = c.priseEnCours;
   // Un SOS sonne chez tout le monde jusqu'au bout : jamais tu par la marque d'un autre (relecture du 18/12).
@@ -1169,10 +1171,14 @@ export function watchIncomingCalls(fid, uid, isTablet, onChange) {
   let last = '';
   const evaluate = () => {
     const now = heureServeur();
+    prisParUnAutre.clear();
+    // Le plus récent en dernier : la base les rend dans un ordre quelconque, et un appel resté « sonne » (tablette
+    // redémarrée) passait parfois devant le SOS de maintenant (01/01).
     const list = calls.filter((c) => c.callerUid !== uid && isTablet(c.callerUid)
       && (!c.calleeUid || c.calleeUid === uid)
       && c.createdAt && now - c.createdAt.toMillis() < INCOMING_FRESH_MS
-      && !prisAilleurs(c, now));
+      && !(prisAilleurs(c, now) && prisParUnAutre.add(c.id)))
+      .sort((a, b) => a.createdAt.toMillis() - b.createdAt.toMillis());
     const key = list.map((c) => c.id).join(',');
     if (key !== last) { last = key; onChange(list); }
   };
@@ -1181,13 +1187,17 @@ export function watchIncomingCalls(fid, uid, isTablet, onChange) {
     evaluate();
   }, () => { calls = []; evaluate(); });
   const timer = setInterval(evaluate, 5000);
-  return () => { stop(); clearInterval(timer); };
+  const arret = () => { stop(); clearInterval(timer); };
+  arret.revoir = evaluate; // les fiches de la famille viennent d'arriver : isTablet a changé
+  return arret;
 }
 
 /**
  * Répond à un appel de la tablette. ui.audio : élément <audio> ; ui.onState('connected') ;
  * ui.onEnd(reason) : 'ended' | 'failed'. Lève une erreur nommée EndedError si Mamie a raccroché avant, TakenError si un autre
  * proche a répondu avant. Renvoie { hangup() }.
+ * ui.abandonne() vrai (« Raccrocher » touché pendant « Connexion… ») : rien n'est écrit, lève AbandonError. Une réponse
+ * écrite puis raccrochée arrêtait le SOS de Mamie (« a répondu ») sans que personne lui ait parlé (01/01).
  */
 export async function answerIncoming(fid, callId, me, ui) {
   const ref = doc(db, 'families', fid, 'calls', callId);
@@ -1218,7 +1228,14 @@ export async function answerIncoming(fid, callId, me, ui) {
   if (!first.offer) first = await attendreOffre(ref);
   if (!first || first.state !== 'ringing' || !first.offer) throw taken(first);
 
+  const verifier = () => {
+    if (!ui.abandonne?.()) return;
+    const e = new Error('Réponse abandonnée');
+    e.name = 'AbandonError';
+    throw e;
+  };
   const [premierMicro, ice] = await Promise.all([micro, iceServers()]);
+  try { verifier(); } catch (e) { arreter(premierMicro); throw e; }
   let stream = premierMicro; // remplacé si le téléphone coupe le micro (iPhone passé derrière)
   temps.microRelais = Math.round(performance.now() - t0);
   const pc = new RTCPeerConnection(ice);
@@ -1290,6 +1307,10 @@ export async function answerIncoming(fid, callId, me, ui) {
     limiterVideo(pc);
     await runTransaction(db, async (tx) => {
       const cur = await tx.get(ref);
+      // Déjà écrite, mais la réponse du serveur s'est perdue (réseau qui saute) : c'est la mienne, l'appel continue. On
+      // lisait « Un autre proche a déjà répondu » pendant que Mamie parlait dans le vide (01/01).
+      if (cur.exists() && cur.data().state === 'accepted' && cur.data().answer?.sdp === answer.sdp) return;
+      verifier();
       if (!cur.exists() || cur.data().state !== 'ringing') throw taken(cur.exists() ? cur.data() : null);
       tx.update(ref, { state: 'accepted', answer: { type: answer.type, sdp: answer.sdp, uid: me.uid, name: me.name } });
     });

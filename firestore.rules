@@ -277,6 +277,15 @@ service cloud.firestore {
         && s.uid is string && s.uid.size() <= 128
         && s.nom is string && s.nom.size() <= 40;
     }
+    // SOS jamais parti (internet coupé), signalé par la tablette au retour d'internet (Sync.signalerSosRetard ; le serveur
+    // prévient la famille, functions/sos-retard.js) : { debut (ms), sur (l'horloge était juste), envoi (ms) }.
+    function sosRetardOk(s) {
+      return s is map
+        && s.keys().hasAll(['debut', 'sur', 'envoi']) && s.keys().hasOnly(['debut', 'sur', 'envoi'])
+        && s.debut is int && s.debut > 0
+        && s.envoi is int && s.envoi > 0
+        && s.sur is bool;
+    }
     function isFamilyAdmin(fid) {
       let fam = get(familyPath(fid)).data;
       return isMember(fid)
@@ -858,6 +867,12 @@ service cloud.firestore {
           && resource.data.get('role', '') == 'tablette'
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['sos'])
           && sosTabletteOk(request.resource.data.sos);
+        // Un SOS jamais parti : pareil, sosRetard seul.
+        allow update: if signedIn()
+          && uid == request.auth.uid
+          && resource.data.get('role', '') == 'tablette'
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['sosRetard'])
+          && sosRetardOk(request.resource.data.sosRetard);
         // Photo de la personne qui a la tablette : choisie par un responsable dans l'app.
         allow update: if isFamilyAdmin(fid)
           && resource.data.role == 'tablette'

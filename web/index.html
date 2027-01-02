@@ -439,11 +439,11 @@
     <section id="view-pending" class="pas" hidden>
       <div class="pas-haut">
         <h1 id="pending-titre">Il n'y a plus qu'à patienter</h1>
-        <p class="pas-phrase">Un responsable de la famille doit vous accepter. Vous recevrez un e‑mail dès que c'est fait.</p>
+        <p class="pas-phrase" id="pending-phrase">Un responsable de la famille doit vous accepter. Vous recevrez un e‑mail dès que c'est fait.</p>
       </div>
       <div class="pas-scene"></div>
       <!-- Une seule sortie, discrète (Tanguy, 14/12) : mauvais code ou mauvaise adresse. « Se déconnecter » est sur l'écran suivant. -->
-      <div class="pas-pied"><button type="button" class="link pending-sortie" data-action="other-family">Ce n'est pas la bonne famille ?</button></div>
+      <div class="pas-pied"><button type="button" class="link pending-sortie" data-action="other-family">Ce n'est pas la bonne famille&nbsp;?</button></div>
     </section>
 
     <!-- Famille sans abonnement (tablette installée sans commande reliée) : à la place de l'accueil -->
@@ -460,7 +460,7 @@
       </div>
       <div class="card" id="sans-abo-panel-deja" hidden>
         <h2>Retrouver mon abonnement</h2>
-        <p class="muted small">Entrez le code de commande (dans l'e-mail de confirmation), ou laissez vide pour chercher avec votre adresse e-mail.</p>
+        <p class="muted small">Le code est dans l'e-mail de confirmation. Sans code, laissez vide : Papote cherche avec votre adresse e-mail.</p>
         <form class="order-link" data-order-form>
           <input class="order-code" placeholder="ABCD-EFGH" aria-label="Code de commande" autocapitalize="characters" autocorrect="off" autocomplete="off" spellcheck="false">
           <button type="submit" class="primary small-btn">Relier</button>
@@ -477,6 +477,7 @@
         <p class="muted small">L'assistant Papote vous répond tout de suite.</p>
         <button type="button" class="primary wide" id="sans-abo-aide" data-aide="Papote n'est pas encore activé pour ma famille. Que dois-je faire ?">Poser une question</button>
       </div>
+      <button type="button" class="link wide" id="sans-abo-changer" hidden>Changer de famille</button>
       <button type="button" class="link wide" data-action="other-family">Rejoindre une autre famille</button>
       <button type="button" class="link wide" data-action="logout">Se déconnecter</button>
     </section>
@@ -520,7 +521,7 @@
         <p id="abo-banner-text"></p>
         <button type="button" id="abo-banner-btn" class="primary small-btn" hidden>Régler</button>
         <div id="abo-banner-paid" class="order-wrap" hidden>
-          <p class="small">Entrez le code de commande (dans l'e-mail de confirmation), ou laissez vide pour chercher avec votre adresse e-mail.</p>
+          <p class="small">Le code est dans l'e-mail de confirmation. Sans code, laissez vide : Papote cherche avec votre adresse e-mail.</p>
           <form class="order-link" data-order-form>
           <input class="order-code" placeholder="ABCD-EFGH" aria-label="Code de commande" autocapitalize="characters" autocorrect="off" autocomplete="off" spellcheck="false">
           <button type="submit" class="primary small-btn">Relier</button>
@@ -529,7 +530,6 @@
       </div>
       <!-- Famille préparée dès la commande : le nom d'abord, puis la tablette arrive toute seule. -->
       <form id="nom-prepare" class="card" hidden novalidate>
-        <p class="seen small">Votre espace famille est prêt</p>
         <h2>Comment appelez-vous la personne ?</h2>
         <p class="muted">Le nom que toute la famille utilise, par exemple « Mamie Emma ».</p>
         <label>Son nom
@@ -538,7 +538,7 @@
         <p id="nom-prepare-error" class="error" hidden></p>
         <button type="submit" class="primary wide" id="nom-prepare-btn">Enregistrer</button>
       </form>
-      <p id="tablette-en-route" class="card small" hidden>La tablette est en route. À son arrivée, branchez-la : elle retrouve la famille toute seule.</p>
+      <p id="tablette-en-route" class="card small" hidden>La tablette est en route. À son arrivée, branchez-la, puis appuyez 3&nbsp;secondes sur le bouton d'allumage : elle retrouve la famille toute seule.</p>
       <!-- Avant l'arrivée de la tablette (Tanguy, 29/12) : seulement envoyer des photos et inviter la famille. -->
       <div id="attente-tablette" class="attente-tablette" hidden>
         <h2 class="pas-titre" id="attente-titre"></h2>
@@ -730,6 +730,7 @@
       </div>
       <ul id="reminders" class="list"></ul>
       <div id="reminders-empty" class="empty vide" hidden><span class="vide-icone illustre t-agenda" aria-hidden="true"><svg><use href="#il-agenda"/></svg></span><p class="vide-titre">Aucun rappel pour l'instant.</p><p>Touchez + pour en ajouter un.</p></div>
+      <div id="agenda-rate" class="empty vide" hidden><span class="vide-icone illustre t-agenda" id="agenda-rate-rappels" aria-hidden="true"><svg><use href="#il-agenda"/></svg></span><span class="vide-icone" id="agenda-rate-annivs" aria-hidden="true" hidden><svg><use href="#i-gateau"/></svg></span><p class="vide-titre" id="agenda-rate-texte"></p><button type="button" id="agenda-reessayer" class="secondary reessayer">Réessayer</button></div>
       <button type="button" class="fab fab-texte" id="add-reminder" aria-label="Ajouter un rappel"><svg><use href="#i-plus"/></svg><span>Ajouter</span></button>
       <!-- Son anniversaire à elle (Tanguy, 21/12) : pas dans la liste (la tablette lui dirait « c'est l'anniversaire
            de Mamie Emma »), gardé sur la fiche de la famille (naissance). Tant qu'il n'est pas donné : cette carte. -->
@@ -942,7 +943,7 @@
           </div>
           <label class="toggle-row rg-ligne" id="opt-rappels-accueil-ligne"><span class="rg-ico" aria-hidden="true"><svg><use href="#i-agenda"/></svg></span><span class="toggle-text"><strong>Prochain rappel</strong></span><input type="checkbox" class="toggle" id="opt-rappels-accueil"></label>
           <!-- Jeux (Tanguy, 14/12) : un seul interrupteur pour les deux jeux, plus de choix jeu par jeu. -->
-          <label class="toggle-row rg-ligne" id="opt-jeux-ligne"><span class="rg-ico" aria-hidden="true"><svg><use href="#i-jeux"/></svg></span><span class="toggle-text"><strong>Jeux</strong><span>Paires et mots mêlés</span></span><input type="checkbox" class="toggle" id="opt-jeux"></label>
+          <label class="toggle-row rg-ligne" id="opt-jeux-ligne"><span class="rg-ico" aria-hidden="true"><svg><use href="#i-jeux"/></svg></span><span class="toggle-text"><strong id="opt-jeux-titre">Jeux</strong><span id="opt-jeux-sous">Paires et mots mêlés</span></span><input type="checkbox" class="toggle" id="opt-jeux"></label>
           </div>
           <h3 class="settings-group">Sécurité</h3>
           <div class="rg-liste rg-violet">
@@ -951,7 +952,7 @@
             <div class="setting-head"><span class="rg-ico" aria-hidden="true"><svg><use href="#i-sos"/></svg></span><h2>Ordre d'appel et SOS</h2><button type="button" class="link setting-modify"><span class="sr-only">Modifier</span><svg class="rg-chev" aria-hidden="true"><use href="#i-chev"/></svg></button></div>
             <div id="sos-ordre-value" class="setting-value sos-ordre-value"></div>
             <form id="form-sos-ordre" class="setting-edit" hidden>
-              <div class="toggle-list"><label class="toggle-row"><span class="toggle-text"><strong>Bouton SOS sur la tablette</strong><span>Ce n'est pas un service d'urgence : 15 ou 112.</span></span><input type="checkbox" class="toggle" id="opt-sos"></label></div>
+              <div class="toggle-list"><label class="toggle-row"><span class="toggle-text"><strong>Bouton SOS sur la tablette</strong><span>Ce n'est pas un service d'urgence&nbsp;: 15&nbsp;ou&nbsp;112.</span></span><input type="checkbox" class="toggle" id="opt-sos"></label></div>
               <div id="sos-ordre-zone">
               <p class="choice-titre">Qui la tablette appelle en premier</p>
               <p id="sos-ordre-annonce" class="sr-only" aria-live="polite"></p>
@@ -1057,7 +1058,11 @@
           <svg class="inv-coeur c2"><use href="#il-coeur-plein"/></svg>
         </div>
         <p id="invite-accroche" class="inv-accroche"></p>
-        <p id="invite-full" class="card error" hidden>La famille est complète : 30 proches au maximum. Retirez un membre pour en inviter un autre.</p>
+        <div id="invite-full" class="card invite-full" hidden>
+          <h2>La famille est complète</h2>
+          <p id="invite-full-texte"></p>
+          <button type="button" id="invite-voir-membres" class="secondary wide">Voir les membres</button>
+        </div>
         <div id="invite-email-card" class="card inv-carte" hidden>
           <div class="inv-tete">
             <span class="inv-ico mail" aria-hidden="true"><svg><use href="#il-enveloppe"/></svg></span>
@@ -1069,7 +1074,7 @@
           </form>
         </div>
         <p class="invite-ou" aria-hidden="true">ou</p>
-        <div class="card inv-carte">
+        <div class="card inv-carte invite-lien">
           <div class="inv-tete">
             <span class="inv-ico lien" aria-hidden="true"><svg><use href="#il-lien"/></svg></span>
             <div><h2>Avec un lien ou un QR code</h2><p>Un responsable devra accepter son arrivée.</p></div>
@@ -1130,8 +1135,10 @@
           </ul>
           <ul id="factures-liste" class="factures"></ul>
           <p id="factures-vide" class="muted small" hidden>Aucune facture pour l'instant.</p>
+          <button type="button" id="factures-reessayer" class="secondary wide" hidden>Réessayer</button>
         </div>
         <p id="abo-page-error" class="error" hidden></p>
+        <div id="fin-ratee" class="card fin-ratee" hidden><p>La suite de votre commande n'a pas pu être chargée.</p><button type="button" class="secondary wide reessayer">Réessayer</button></div>
         <p id="retract-info" class="muted abo-sortie-info" hidden></p>
         <button type="button" id="btn-retracter" class="link abo-sortie" hidden>Annuler ma commande</button>
         <button type="button" id="btn-resilier" class="link abo-sortie" hidden>Résilier l'abonnement</button>
@@ -1219,6 +1226,7 @@
           <div class="rg-corps rg-abo-corps">
           <p id="abo-readonly" class="muted small" hidden>Géré par les responsables de la famille.</p>
           <button type="button" id="btn-garder" class="secondary wide" hidden>Garder mon abonnement</button>
+          <div id="fin-ratee-profil" class="fin-ratee" hidden><p>Le retour de la tablette n'a pas pu être chargé.</p><button type="button" class="secondary wide reessayer">Réessayer</button></div>
           <div id="retour-box" class="abo-retour" hidden>
             <p id="retour-text" class="abo-retour-title"></p>
             <p id="retour-aide" class="muted small" hidden><strong>Je renvoie la tablette</strong> : le retour est offert. Montrez le QR code au point relais Mondial Relay, ou collez le bon imprimé sur le carton.</p>
@@ -1240,13 +1248,22 @@
             <button type="button" id="btn-reprendre" class="secondary wide" hidden>Garder la tablette</button>
           </div>
           <div id="abo-choices" hidden>
-            <p class="muted small">La tablette est prêtée et reste à Papote. 60 € de mise en service à la commande, puis l'abonnement commence au premier allumage de la tablette et chaque mois est payé une fois écoulé, sans engagement. 30 jours après la réception pour changer d'avis : rien à payer et les 60 € remboursés. Paiement par prélèvement sur votre compte bancaire, sur la page sécurisée de Stripe.</p>
+            <button type="button" id="btn-reprendre-abo" class="secondary wide" hidden>Reprendre un abonnement</button>
+            <div id="abo-choix-corps">
+            <ul class="abo-coches">
+              <li>60 € de mise en service</li>
+              <li>29,90 € à la fin de chaque mois</li>
+              <li>Tablette prêtée, sans engagement</li>
+              <li>30 jours pour être remboursé</li>
+              <li>Prélèvement sécurisé par Stripe</li>
+            </ul>
             <div id="abo-formules" class="abo-formules"></div>
             <p class="muted small">Déjà payé sur le site ? Entrez le code de commande, ou laissez vide pour chercher avec votre adresse e-mail.</p>
             <form class="order-link" data-order-form>
               <input class="order-code" placeholder="ABCD-EFGH" aria-label="Code de commande" autocapitalize="characters" autocorrect="off" autocomplete="off" spellcheck="false">
               <button type="submit" class="primary small-btn">Relier</button>
             </form>
+            </div>
           </div>
           <p id="abo-error" class="error" hidden></p>
           </div>
@@ -1457,8 +1474,9 @@
         if (theme) racine.setAttribute('data-theme', theme);
         var corps = racine.firstChild;
         corps.className = note.corps;
-        var icones = document.querySelector('svg symbol');
-        if (icones) corps.appendChild(icones.closest('svg').cloneNode(true));
+        // Toutes les planches d'icônes : avec la première seule, les dessins des tuiles disparaissaient le temps du rechargement.
+        document.querySelectorAll('body > svg').forEach(function (planche) { if (planche.querySelector('symbol')) corps.appendChild(planche.cloneNode(true)); });
+        ['il-mois', 'il-jour'].forEach(function (id, i) { var t = corps.querySelector('#' + id); if (t && note.date) t.textContent = note.date[i]; });
         var main = document.createElement('main');
         main.innerHTML = note.html;
         corps.appendChild(main);
@@ -1609,7 +1627,7 @@
       </div>
       <div id="previews" class="previews"></div>
       <div id="post-extra" hidden>
-        <input id="post-text" maxlength="60" autocomplete="off" placeholder="Légende courte (60 caractères)" aria-describedby="post-text-compte">
+        <input id="post-text" maxlength="60" autocomplete="off" placeholder="Légende (facultative)" aria-describedby="post-text-compte">
         <p id="post-text-compte" class="muted small legende-compte" aria-live="polite">0 / 60</p>
         <!-- Juste pour dire bonjour, ou à garder (retour d'un proche testeur, 14/12) : ce que fait la tablette après. -->
         <div class="garder-choix" id="garder-choix">
@@ -1673,6 +1691,7 @@
         <p class="small" id="bday-aide-soi" hidden>Le jour J, la tablette lui souhaitera un joyeux anniversaire, et chaque proche recevra une notification.</p>
         <p id="bday-doublon" class="card doublon" role="status" hidden></p>
       </div>
+      <p id="rem-limite" class="card doublon" role="status" hidden></p>
       <div id="rem-fields">
       <label>Quoi ?
         <input id="rem-title" maxlength="120" autocomplete="off" placeholder="Ex. : prendre le cachet du matin" aria-describedby="rem-error">
@@ -1720,7 +1739,6 @@
       </div>
       <button type="submit" class="primary wide sheet-valider" id="btn-reminder">Ajouter le rappel</button>
       <p id="rem-error" class="error" hidden></p>
-      <p id="rem-limite" class="card doublon" role="status" hidden></p>
     </form>
   </div>
 

@@ -100,7 +100,6 @@ test('Code du SMS, le serveur se trompe : « n\'a pas pu être vérifié », jam
   const vue = paul.page.locator('#view-moi-tel:not([hidden])');
   await vue.waitFor({ timeout: 15_000 });
   await paul.page.fill('#moi-code', '123456');
-  await paul.page.click('#moi-code-valider');
   await paul.page.locator('#view-moi-tel', { hasText: 'Le code n\'a pas pu être vérifié' }).waitFor({ timeout: 15_000 });
   assert.doesNotMatch(await vue.innerText(), /Pas de connexion|Code faux|pas le bon code/);
   banc.tolerer(paul, BRUIT);
