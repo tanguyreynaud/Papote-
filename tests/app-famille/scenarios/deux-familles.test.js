@@ -134,7 +134,7 @@ test('Assistant ouvert chez Mamie Emma, notification de Papi Jean touchée : la 
   const { paul, jean } = await paulDansDeuxFamilles();
   const p = paul.page;
   // La vraie bulle du site (elle se croit dans l'appli).
-  const code = fs.readFileSync(path.join(__dirname, '../.fonctions/vitrine/chat-support.js'), 'utf8').replace("'app.mapapote.fr']", "'app.mapapote.fr', 'localhost']");
+  const code = fs.readFileSync(path.join(process.env.PAPOTE_FONCTIONS || path.join(__dirname, '../.fonctions/functions'), '../vitrine/chat-support.js'), 'utf8').replace("'app.mapapote.fr']", "'app.mapapote.fr', 'localhost']");
   await paul.context.route('https://mapapote.fr/chat-support.js', (r) => r.fulfill({ status: 200, headers: { 'content-type': 'text/javascript' }, body: code }));
   await p.reload();
   await g.attendreVue(paul, 'view-home');
