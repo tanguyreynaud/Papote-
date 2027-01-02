@@ -120,7 +120,7 @@ test('appli : le responsable demande, le chat voit SA tablette, son abonnement e
   assert.match(fiche, /quelqu’un vu devant l’écran il y a 20 min/);
   assert.match(fiche, /écran touché il y a 3 h/);
   assert.match(fiche, /version 2\.99\.130/);
-  assert.match(fiche, /Abonnement : actif, (premier|prochain) prélèvement le \p{L}+ \d+ \p{L}+/u);
+  assert.match(fiche, /Abonnement : actif, (premier|prochain) prélèvement le \p{L}+ \d+(?:er)? \p{L}+/u);
   assert.match(fiche, /tablette reçue \(colis retiré\) le/);
   assert.match(fiche, /2 proches dans l’appli/);
   assert.match(fiche, /Tu ne peux toujours rien modifier/);
