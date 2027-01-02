@@ -1247,6 +1247,14 @@ body .ps-bouton { bottom: 6.5rem; }
     payer.classList.remove('attend');
     payer.innerHTML = LIBELLE_PAYER;
   }
+  // Safari récent (26, vérifié le 02/01) : window.stop() n'arrête pas une demande partie vers un autre site, et l'ancienne
+  // page de paiement s'ouvrait quand même, en retard. Demander une page d'ici la remplace ; elle est arrêtée à son tour.
+  // Si elle arrive avant, c'est cette page, commande remplie, avec le message « Le paiement n'a pas pu s'ouvrir ».
+  function arreterDemande() {
+    window.stop();
+    location.replace(location.pathname + '?erreur=1');
+    setTimeout(function () { window.stop(); }, 150);
+  }
   function alerteBarre(titre, detail) {
     manque.className = 'manque alerte';
     manque.textContent = titre;
@@ -1408,7 +1416,7 @@ body .ps-bouton { bottom: 6.5rem; }
       document.getElementById('vers-paiement').hidden = false;
       // Réseau qui ne répond plus : avant (01/01), cet écran restait sans fin. Toucher encore « Payer » rouvre la même page.
       // La demande en cours est arrêtée : sa réponse en retard ouvrait le paiement de la commande d'avant une correction.
-      minuteriePaiement = setTimeout(function () { window.stop(); finAttente(); alerteBarre('La page de paiement ne s\'ouvre pas.', 'Vérifiez votre connexion, puis réessayez.'); }, 30000);
+      minuteriePaiement = setTimeout(function () { arreterDemande(); finAttente(); alerteBarre('La page de paiement ne s\'ouvre pas.', 'Vérifiez votre connexion, puis réessayez.'); }, 30000);
       try { sessionStorage.setItem('papote-paiement', String(Date.now())); } catch (_) {}
       paiementOuvertLe = Date.now();
       retenir();

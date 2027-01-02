@@ -44,6 +44,7 @@ const TYPES = {
 
 /** Petit serveur de fichiers sur un port libre. Renvoie { url, close }. */
 function servir(dir) {
+  const site = { lenteur: null }; // lenteur(adresse) : ms d'attente avant de servir une page (réseau lent)
   return new Promise((resolve) => {
     const srv = http.createServer((req, res) => {
       const p = decodeURIComponent(new URL(req.url, 'http://x').pathname);
@@ -51,10 +52,14 @@ function servir(dir) {
       if (!f.startsWith(dir)) { res.writeHead(403); res.end(); return; }
       if (fs.existsSync(f) && fs.statSync(f).isDirectory()) f = path.join(f, 'index.html');
       if (!fs.existsSync(f)) { res.writeHead(404); res.end(); return; }
-      res.writeHead(200, { 'Content-Type': TYPES[path.extname(f)] || 'application/octet-stream', 'Cache-Control': 'no-store' });
-      fs.createReadStream(f).pipe(res);
+      const rendre = () => {
+        res.writeHead(200, { 'Content-Type': TYPES[path.extname(f)] || 'application/octet-stream', 'Cache-Control': 'no-store' });
+        fs.createReadStream(f).pipe(res);
+      };
+      const ms = site.lenteur?.(req.url) || 0;
+      if (ms) setTimeout(rendre, ms); else rendre();
     });
-    srv.listen(0, '127.0.0.1', () => resolve({ url: `http://127.0.0.1:${srv.address().port}`, close: () => srv.close() }));
+    srv.listen(0, '127.0.0.1', () => resolve(Object.assign(site, { url: `http://127.0.0.1:${srv.address().port}`, close: () => srv.close() })));
   });
 }
 

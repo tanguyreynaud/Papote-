@@ -1792,6 +1792,7 @@ test('Paiement abandonné au bout de 30 s : sa réponse en retard n\'ouvre plus 
     navigator.sendBeacon = () => true;
     document.getElementById('payer').addEventListener('click', (e) => { if (!e.defaultPrevented) e.currentTarget.href = url; });
   }, `http://localhost:${lent.address().port}/paiement`);
+  srv.lenteur = (url) => (/erreur=1/.test(url) ? 1000 : 0); // la page d'ici, demandée pour remplacer le paiement, traîne aussi
   await page.unrouteAll();
   await ctx.unrouteAll();
   // Tout est programmé d'avance : le navigateur de l'essai n'obéit plus pendant qu'une page s'ouvre. Les 30 s en durent 0,3.
@@ -1813,6 +1814,26 @@ test('Paiement abandonné au bout de 30 s : sa réponse en retard n\'ouvre plus 
   await ctx.close();
   lent.closeAllConnections();
   lent.close();
+  srv.lenteur = null;
+});
+
+test('Paiement abandonné, réseau revenu aussitôt : la page revient, commande remplie, et dit que le paiement ne s\'est pas ouvert', async () => {
+  const { ctx, page, erreurs } = await ouvrir('commande.html', { commander: () => {} });
+  await remplir(page);
+  await page.locator('#payer').tap();
+  await page.locator('#mel-oui:not([aria-disabled])').waitFor();
+  await page.evaluate(() => {
+    const vrai = window.setTimeout;
+    window.setTimeout = (f, ms) => vrai(f, ms === 30000 ? 300 : ms === 150 ? 5000 : ms);
+    vrai(() => document.getElementById('mel-oui').click(), 50);
+  });
+  await page.locator('#avis', { hasText: 'Le paiement n\'a pas pu s\'ouvrir.' }).waitFor();
+  assert.strictEqual(await page.inputValue('#email'), 'marie@exemple.fr');
+  assert.strictEqual(await page.inputValue('#destinataire'), 'Marie Dupont');
+  await page.waitForFunction(() => document.getElementById('payer').getAttribute('aria-disabled') === 'false');
+  assert.doesNotMatch(page.url(), /erreur=1/);
+  assert.deepStrictEqual(erreurs, []);
+  await ctx.close();
 });
 
 test('Code postal tapé par le client à l\'étape 2 : ni la 4G relancée, ni l\'offre changée, ni la page rechargée ne le remplacent', async () => {
