@@ -433,6 +433,22 @@ function commandeConfirmeeTexte({ nom, code, relais, formule, dejaInstallee, rep
   ], famille ? { texte: 'Ouvrir mon espace famille', lien: famille } : { texte: 'Ouvrir l\'appli Papote', lien: APPLI });
 }
 
+// Payée par prélèvement SEPA, réponse de la banque attendue (31/12) : la commande est bien arrivée, rien à faire.
+function commandeRecue({ nom, code, relais, formule, codePromo, payeAujourdhui }) {
+  const promo = textesCodePromo(codePromo, payeAujourdhui, formule) || {};
+  return message('Votre commande Papote est bien reçue', [
+    bonjour(nom),
+    '<b>Votre banque doit encore confirmer le prélèvement : cela prend quelques jours.</b> Vous n\'avez rien à faire.',
+    'Dès que c\'est fait, vous recevez un e-mail de confirmation, avec le bouton pour entrer dans votre espace famille. Votre tablette part ensuite sous 3 à 5 jours ouvrés.',
+    { fiche: [
+      ['Commande', code ? echapper(code) : null],
+      ['Livraison', relais && relais.transporteur ? `offerte, au point relais ${relaisEnTexte(relais)}` : 'offerte, à l\'adresse indiquée'],
+      ['En cours', `prélèvement de ${promo.regle || '60 € de mise en service'}`],
+      ['Ensuite', promo.ensuite || `${prixMois(formule)} par mois, tout compris, sans engagement. Chaque mois est payé une fois écoulé, à partir du premier allumage de la tablette.`],
+    ] },
+  ]);
+}
+
 // Panier abandonné (functions/relances.js) : depuis le 14/12, seul le texte 2 (lendemain soir) part ; 1 et 3 restent pour l'historique.
 function relancePanier({ etape = 1, nom, formule, lien, desinscription }) {
   const textes = {
@@ -837,6 +853,16 @@ function forfaitPresqueEpuise({ nom, type, fin, lien }) {
 // pauseLe : date de la pause si rien n'est réglé (ms). Le bouton ouvre l'appli sur la page Abonnement (?abonnement=1,
 // A4, Tanguy 12/11/2026), là où se trouve « Régler ».
 const LIEN_ABONNEMENT = `${APPLI}/?abonnement=1`;
+// Responsable de deux familles (01/01) : l'appli s'ouvre sur l'abonnement de la famille dont parle l'e-mail, pas sur la
+// dernière ouverte. Le contenu est changé sur place : ses marques (confort, interne) ne se recopient pas.
+function pourFamille(contenu, fid) {
+  if (!contenu || !fid) return contenu;
+  const complet = (et) => (lien) => `${lien}${et}famille=${encodeURIComponent(fid)}`;
+  const motif = /\?abonnement=[a-z0-9]+(?![a-z0-9&])/g;
+  contenu.html = contenu.html.replace(motif, complet('&amp;'));
+  contenu.text = contenu.text.replace(motif, complet('&'));
+  return contenu;
+}
 // deces : un prélèvement refusé après un décès déclaré (5e passe « états de transition », 10/12) : jamais « la tablette
 // se mettra en pause » à une famille en deuil, rien ne presse ; Papote ne met rien en pause de lui-même (prevenirPaiement).
 // carte : payé par carte. Le RIB est proposé pour la suite, après le règlement : il met des jours à passer et ne règle pas
@@ -1449,7 +1475,9 @@ const NOMS_CASSE = { tablette: 'la tablette', chargeur: 'le chargeur', cable: 'l
 const quoiCasse = (elements) => elements.map((e) => NOMS_CASSE[e]).join(', ').replace(/, ([^,]*)$/, ' et $1');
 const accordCasse = (elements) => (elements.length > 1 ? 's' : elements[0] === 'tablette' ? 'e' : '');
 const revenuCasse = (elements) => `nous ${elements.length > 1 ? 'sont' : 'est'} revenu${accordCasse(elements)} abîmé${accordCasse(elements)}`;
-function casseAnnoncee({ nom, montant, elements = ['tablette'], cas = [], date, lien, photos = 1, precision = '' }) {
+// retenue : part retirée de la somme à rendre (changement d'avis), rendu : ce qui est remboursé tout de suite, manque :
+// { noms, montant } des éléments absents du colis, retirés eux aussi (centimes).
+function casseAnnoncee({ nom, montant, elements = ['tablette'], cas = [], date, lien, photos = 1, precision = '', retenue = 0, rendu = 0, manque = null }) {
   const quoi = quoiCasse(elements);
   const images = Array.from({ length: photos }, (_, i) => `<img src="cid:casse-${i + 1}@papote" alt="Photo ${i + 1} des dégâts" width="520" style="display:block;width:100%;max-width:520px;height:auto;margin:0 0 12px;border-radius:12px;border:1px solid ${C.ligne}">`).join('\n');
   const titre = elements.includes('tablette') ? 'Votre tablette Papote nous est revenue abîmée'
@@ -1462,29 +1490,37 @@ function casseAnnoncee({ nom, montant, elements = ['tablette'], cas = [], date, 
     precision ? `<i>${echapper(String(precision).slice(0, 300))}</i>` : null,
     { html: `<p style="margin:0 0 10px">${photos > 1 ? 'Les photos prises à l\'arrivée du colis' : 'La photo prise à l\'arrivée du colis'}&nbsp;:</p>\n${images}`,
       texte: photos > 1 ? 'Les photos prises à l\'arrivée du colis sont jointes à cet e-mail.' : 'La photo prise à l\'arrivée du colis est jointe à cet e-mail.' },
-    { encadre: `Comme le prévoient nos conditions de vente, <b>${euros(montant)} seront prélevés le ${dateEnClair(date)}</b> sur le moyen de paiement de votre abonnement. Rien n'est prélevé avant cette date.` },
-    `Vous n'êtes pas d'accord&nbsp;? Dites-le-nous avant le ${dateEnClair(date)}, avec le bouton ci-dessous ou en répondant à cet e-mail : <b>rien ne sera prélevé tant que nous n'en avons pas parlé ensemble.</b>`,
+    manque ? `Il manquait aussi dans le colis : <b>${manque.noms.map(echapper).join(', ')}</b>. ${euros(manque.montant)} sont retirés de votre remboursement pour cela.` : null,
+    retenue ? { encadre: `Comme le prévoient nos conditions de vente, le matériel abîmé est facturé <b>${euros(montant)}</b>. ${montant > retenue
+      ? `<b>${euros(retenue)} sont retirés de votre remboursement</b> et le reste, <b>${euros(montant - retenue)}, sera prélevé le ${dateEnClair(date)}</b> sur le moyen de paiement de votre abonnement. Rien n'est prélevé avant cette date.`
+      : '<b>Cette somme est retirée de votre remboursement</b> : rien ne sera prélevé.'}` }
+      : { encadre: `Comme le prévoient nos conditions de vente, <b>${euros(montant)} seront prélevés le ${dateEnClair(date)}</b> sur le moyen de paiement de votre abonnement. Rien n'est prélevé avant cette date.` },
+    rendu ? `Nous vous remboursons les autres sommes versées, <b>${euros(rendu)}</b>, sous 5 à 10 jours.` : null,
+    `Vous n'êtes pas d'accord&nbsp;? Dites-le-nous avant le ${dateEnClair(date)}, avec le bouton ci-dessous ou en répondant à cet e-mail : ${retenue && montant <= retenue
+      ? '<b>nous en parlons ensemble, et la somme vous est rendue si nous nous sommes trompés.</b>'
+      : `<b>rien ne sera prélevé tant que nous n'en avons pas parlé ensemble.</b>${retenue ? ` Si nous nous sommes trompés, les ${euros(retenue)} vous sont rendus aussi.` : ''}`}`,
   ], { texte: 'Je ne suis pas d\'accord', lien }, { apercu: `${quoi.charAt(0).toUpperCase() + quoi.slice(1)} ${revenuCasse(elements)} : photos, et ce qui est prévu.` });
 }
-function cassePrelevee({ nom, montant, elements = ['tablette'] }) {
+function cassePrelevee({ nom, montant, retenue = 0, elements = ['tablette'] }) {
   return message(`Matériel abîmé : prélèvement de ${euros(montant)}`, [
     bonjour(nom),
     // Vrai que la banque ait déjà payé ou non (SEPA « en attente de la banque ») : jamais « ont été prélevés ».
-    { encadre: `Comme annoncé dans notre e-mail avec les photos, le prélèvement de <b>${euros(montant)}</b> pour ${quoiCasse(elements)} abîmé${accordCasse(elements)} est lancé sur votre compte. Il peut mettre quelques jours à apparaître.` },
+    { encadre: `Comme annoncé dans notre e-mail avec les photos, le prélèvement de <b>${euros(montant)}</b> pour ${quoiCasse(elements)} abîmé${accordCasse(elements)} est lancé sur votre compte. ${retenue ? `C'est le reste des ${euros(montant + retenue)}, après les ${euros(retenue)} retirés de votre remboursement. ` : ''}Il peut mettre quelques jours à apparaître.` },
     'Vous pensez qu\'il y a une erreur ? Répondez à cet e-mail : nous regardons tout de suite.',
   ]);
 }
-function casseAnnulee({ nom }) {
+function casseAnnulee({ nom, rendu = 0 }) {
   return message('Rien ne sera prélevé pour le matériel', [
     bonjour(nom),
     '<b>Le prélèvement annoncé pour le matériel abîmé est annulé.</b> Vous n\'avez rien à payer ni rien à faire.',
+    rendu ? `Nous vous remboursons aussi les <b>${euros(rendu)}</b> retirés de votre remboursement : la somme apparaît sur votre compte sous 5 à 10 jours.` : null,
     'Merci pour votre patience, et merci d\'avoir fait confiance à Papote.',
   ], null, { sansQuestion: true });
 }
-function casseRemboursee({ nom, montant }) {
+function casseRemboursee({ nom, montant, retenue = 0 }) {
   return message(`${euros(montant)} vous sont remboursés`, [
     bonjour(nom),
-    `<b>Nous vous remboursons les ${euros(montant)}</b> prélevés pour le matériel abîmé. L'argent revient sur votre compte sous 5 à 10 jours, selon votre banque.`,
+    `<b>Nous vous remboursons les ${euros(montant)}</b> ${retenue ? 'payés' : 'prélevés'} pour le matériel abîmé. L'argent revient sur votre compte sous 5 à 10 jours, selon votre banque.`,
     'Merci pour votre patience.',
   ], null, { sansQuestion: true });
 }
@@ -1501,10 +1537,11 @@ function panneAnnulee({ nom }) {
 }
 
 // Commande annulée avant l'envoi de la tablette.
-function commandeAnnulee({ nom, rembourse }) {
+// perdu : colis perdu par le transporteur après l'annulation.
+function commandeAnnulee({ nom, rembourse, perdu = false }) {
   return message('Votre commande Papote est annulée', [
     bonjour(nom),
-    '<b>C\'est fait : la tablette ne partira pas.</b>',
+    perdu ? '<b>Mondial Relay a perdu votre colis : vous n\'avez rien à nous renvoyer.</b>' : '<b>C\'est fait : la tablette ne partira pas.</b>',
     rembourse ? `Nous vous avons remboursé <b>${euros(rembourse)}</b> : la somme apparaît sur votre compte sous 5 à 10 jours.` : 'Rien ne vous a été prélevé.',
   ]);
 }
@@ -1938,9 +1975,9 @@ async function expedier({ smtp, motDePasse, expediteur, a, contenu, enNombre = f
 }
 
 module.exports = {
-  deOuD, reglagesEnvoi,
+  deOuD, reglagesEnvoi, pourFamille,
   // commande et livraison
-  colisParti, tabletteRemise, commandeConfirmee, nouvelleCommande, relancePanier, listeAttenteConfirmee, lancement, rappelJumelage, sepaRefuse, premierePhoto, envoiEnRetard, tablettesRetenues,
+  colisParti, tabletteRemise, commandeConfirmee, commandeRecue, textesCodePromo, nouvelleCommande, relancePanier, listeAttenteConfirmee, lancement, rappelJumelage, sepaRefuse, premierePhoto, envoiEnRetard, tablettesRetenues,
   // famille
   invitation, lienConnexion, codeConnexion, demandeRejoindre, demandeAcceptee, retireDeLaFamille, installationFinie, appelSansTelephone, telephoneNeSonnePlus, alerteProche, relancePhoto, sosSansProche, tabletteSansProche, forfaitPresqueEpuise,
   // abonnement

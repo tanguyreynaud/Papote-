@@ -245,8 +245,9 @@
   var CLE_BROUILLON = 'papote-support-demande';
   function garder(f) {
     try {
+      if (f.jete) return;
       if (f.fini || !f.motif) { sessionStorage.removeItem(CLE_BROUILLON); return; }
-      sessionStorage.setItem(CLE_BROUILLON, JSON.stringify({ t: Date.now(), cle: f.cle, motif: f.motif, reponses: f.reponses, texte: f.texte || '', message: f.message || '', photos: f.photos.length + f.enPrepa }));
+      sessionStorage.setItem(CLE_BROUILLON, JSON.stringify({ t: Date.now(), cle: f.cle, famille: f.famille, propose: f.propose, motif: f.motif, reponses: f.reponses, texte: f.texte || '', message: f.message || '', photos: f.photos.length + f.enPrepa }));
     } catch (e) { /* navigation privée : rien n'est gardé */ }
   }
   function brouillon() {
@@ -304,6 +305,35 @@
     });
   }
 
+  // « Réessayer » porte la même clé : jamais deux fois la même demande. Mais complétée depuis un envoi resté sans réponse,
+  // elle en prend une autre : le serveur, qui a peut-être déjà la première, jetterait ce qui a été ajouté.
+  function cleDuContenu(f, contenu) {
+    var c = JSON.stringify(contenu);
+    if (f.parti && f.parti !== c) f.cle = nouvelleCle();
+    f.parti = c;
+    return f.cle;
+  }
+  // Ce qui vient de partir, dans la conversation (chat-support.js d'avant, encore en mémoire du navigateur : sans noter).
+  function noter(o, dit, merci) {
+    if (o.noter) { o.noter(dit, merci); return; }
+    o.historique().push({ role: 'user', content: dit }, { role: 'assistant', content: merci });
+    o.sauver();
+  }
+  function famille() { try { return (window.papoteFamille && window.papoteFamille()) || null; } catch (e) { return null; } }
+  function ailleurs(f) { var ici = famille(); return !!(ici && f.famille && f.famille !== ici); } // autre famille ouverte depuis
+  // Rien de rempli, et l'assistant propose maintenant un autre sujet : la demande s'ouvre sur ce sujet-là.
+  function depassee(f, motif) {
+    var rempli = Object.keys(f.reponses || {}).some(function (k) { return (f.reponses[k] || []).length; }) || (f.texte || '').trim() || (f.message || '').trim()
+      || (Array.isArray(f.photos) ? f.photos.length + f.enPrepa : f.photos);
+    return !f.envoi && !rempli && motif !== f.propose && MOTIFS.some(function (m) { return m.id === motif; });
+  }
+  function retirer() {
+    if (!formulaire) return;
+    formulaire.jete = true;
+    if (formulaire.carte.parentNode) formulaire.carte.parentNode.removeChild(formulaire.carte);
+    formulaire = null;
+    try { sessionStorage.removeItem(CLE_BROUILLON); } catch (e) { /* rien */ }
+  }
   var formulaire = null; // carte en cours : gardée si la bulle se ferme puis se rouvre
   var styleMis = false;
 
@@ -318,10 +348,8 @@
     }
     // Un autre sujet demandé tout droit (« Un gros problème ? » de la page Aide, 21/12) : la demande commencée sur un
     // autre sujet laisse la place.
-    if (force && formulaire && !formulaire.fini && !formulaire.envoi && motif && formulaire.motif !== motif) {
-      if (formulaire.carte.parentNode) formulaire.carte.parentNode.removeChild(formulaire.carte);
-      formulaire = null;
-    }
+    if (force && formulaire && !formulaire.fini && !formulaire.envoi && motif && formulaire.motif !== motif) retirer();
+    if (formulaire && !formulaire.fini && (ailleurs(formulaire) || depassee(formulaire, motif))) retirer();
     if (formulaire && !formulaire.fini) {
       outils.fil.appendChild(formulaire.carte);
       formulaire.outils = outils;
@@ -336,7 +364,7 @@
   }
 
   function creer(outils, motif, force) {
-    var f = { outils: outils, carte: el('div', 'ps-decl'), cle: nouvelleCle(), motif: null, reponses: {}, photos: [], enPrepa: 0, envoi: false, fini: false };
+    var f = { outils: outils, carte: el('div', 'ps-decl'), cle: nouvelleCle(), famille: famille(), propose: motif || null, motif: null, reponses: {}, photos: [], enPrepa: 0, envoi: false, fini: false };
     f.carte.setAttribute('role', 'group');
     f.carte.setAttribute('aria-label', 'Demande à l’équipe Papote');
     // Clavier ouvert dans un champ du cadre : toucher un bouton ne retire pas la main au champ pendant l'appui
@@ -352,7 +380,9 @@
     var d = brouillon();
     // Sujet demandé tout droit (page Aide, 21/12) différent du brouillon gardé : le nouveau sujet l'emporte.
     if (force && d && motif && d.motif !== motif && MOTIFS.some(function (m) { return m.id === motif; })) d = null;
+    if (d && (ailleurs(d) || depassee(d, motif))) d = null;
     if (d) {
+      f.propose = d.propose || null;
       f.motif = d.motif; f.reponses = d.reponses || {}; f.texte = d.texte; f.message = d.message; f.photosPerdues = d.photos > 0;
       if (typeof d.cle === 'string') f.cle = d.cle;
       details(f);
@@ -673,8 +703,8 @@
     var reponses = m.q.map(function (q, i) { return { question: q.titre, reponse: (f.reponses[i] || []).join(', ') }; });
     if (m.t && (f.texte || '').trim()) reponses.push({ question: m.t.replace(/ \(facultatif\)$/, ''), reponse: f.texte.trim() });
     var corps = {
-      famille: window.papoteFamille ? window.papoteFamille() : null,
-      cle: f.cle,
+      famille: f.famille || famille(),
+      cle: cleDuContenu(f, [m.id, reponses, (f.message || '').trim(), f.photos.map(function (p) { return p.url; })]),
       motif: m.id,
       reponses: reponses,
       message: (f.message || '').trim(),
@@ -723,14 +753,12 @@
   function reussi(f, m) {
     f.fini = true;
     garder(f);
+    if (f.jete || ailleurs(f)) return; // déconnexion ou autre famille entre-temps : partie, mais rien ne s'écrit ici
     setTimeout(function () { f.photos.forEach(function (p) { URL.revokeObjectURL(p.url); }); }, 1000);
     var o = f.outils;
     var merci = 'C’est envoyé ! Nous vous répondons sous 48 h, par téléphone ou par e-mail.';
-    var h = o.historique();
     // Repère lu par le serveur (support.js, etatMain) : « (Déclaration … envoyée) », sans parenthèse à l'intérieur.
-    h.push({ role: 'user', content: '(Déclaration « ' + m.libelle.replace(/\s*\([^)]*\)/g, '') + ' » envoyée)' });
-    h.push({ role: 'assistant', content: merci });
-    o.sauver();
+    noter(o, '(Déclaration « ' + m.libelle.replace(/\s*\([^)]*\)/g, '') + ' » envoyée)', merci);
     o.confirmer(f.carte, merci);
   }
 
@@ -746,13 +774,13 @@
   function garderRemarque(r) {
     try {
       if (r.fini || r.jete) { sessionStorage.removeItem(CLE_REMARQUE); return; }
-      sessionStorage.setItem(CLE_REMARQUE, JSON.stringify({ t: Date.now(), cle: r.cle, texte: r.champ.value, origine: r.origine }));
+      sessionStorage.setItem(CLE_REMARQUE, JSON.stringify({ t: Date.now(), cle: r.cle, famille: r.famille, texte: r.champ.value, origine: r.origine }));
     } catch (e) { /* navigation privée : rien n'est gardé */ }
   }
   function brouillonRemarque() {
     try {
       var d = JSON.parse(sessionStorage.getItem(CLE_REMARQUE) || 'null');
-      return d && Date.now() - d.t < 3600e3 && typeof d.texte === 'string' ? d : null;
+      return d && Date.now() - d.t < 3600e3 && typeof d.texte === 'string' && !ailleurs(d) ? d : null;
     } catch (e) { return null; }
   }
 
@@ -766,6 +794,8 @@
       document.head.appendChild(s);
       styleMis = true;
     }
+    // Commencée dans une autre famille (« chez Mamie, … ») : elle ne part pas au nom de celle-ci.
+    if (remarqueF && !remarqueF.fini && ailleurs(remarqueF)) { remarqueF.jete = true; garderRemarque(remarqueF); remarqueF.carte.remove(); remarqueF = null; }
     var r = remarqueF && !remarqueF.fini && !remarqueF.jete ? remarqueF : null;
     if (!r && o.reprise) {
       var b = brouillonRemarque();
@@ -792,7 +822,7 @@
   function remarqueOuverte() { return !!(remarqueF && !remarqueF.fini && !remarqueF.jete) || !!brouillonRemarque(); }
 
   function creerRemarque(outils, o) {
-    var r = { outils: outils, carte: el('div', 'ps-decl ps-remarque-carte'), cle: o.cle || nouvelleCle(), origine: o.origine || 'chat', envoi: false, fini: false };
+    var r = { outils: outils, carte: el('div', 'ps-decl ps-remarque-carte'), cle: o.cle || nouvelleCle(), famille: famille(), origine: o.origine || 'chat', envoi: false, fini: false };
     var carte = r.carte;
     carte.setAttribute('role', 'group');
     carte.setAttribute('aria-label', 'Votre remarque ou idée pour l’équipe Papote');
@@ -862,8 +892,8 @@
     r.boutonEnvoyer.textContent = 'Envoi…';
     r.annuler.disabled = true;
     var corps = {
-      famille: window.papoteFamille ? window.papoteFamille() : null,
-      cle: r.cle,
+      famille: r.famille || famille(),
+      cle: cleDuContenu(r, texte),
       motif: 'remarque',
       message: texte,
       origine: r.origine,
@@ -902,22 +932,23 @@
 
   function remarqueEnvoyee(r, texte) {
     r.fini = true;
+    if (r.jete) return; // déconnexion entre-temps
     garderRemarque(r);
+    if (ailleurs(r)) return; // autre famille entre-temps : partie, mais rien ne s'écrit dans sa conversation
     var o = r.outils;
     var merci = 'Merci ! Votre message est bien arrivé chez l’équipe Papote. Si besoin, nous vous répondrons par e-mail.';
-    var h = o.historique();
-    h.push({ role: 'user', content: texte.slice(0, 1000) });
-    h.push({ role: 'assistant', content: merci });
-    o.sauver();
+    noter(o, texte.slice(0, 1000), merci);
     o.confirmer(r.carte, merci, texte.slice(0, 1000));
   }
 
-  // Déconnexion (papoteChat.oublier) : le texte en cours quitte ce téléphone.
-  function oublierRemarque() {
+  // Déconnexion (papoteChat.oublier) : la demande (réponses, mots, photos) et la remarque en cours quittent ce téléphone.
+  function oublier() {
+    retirer();
+    try { sessionStorage.removeItem(CLE_BROUILLON); } catch (e) { /* rien */ }
     if (remarqueF) { remarqueF.jete = true; if (remarqueF.carte.parentNode) remarqueF.carte.parentNode.removeChild(remarqueF.carte); }
     remarqueF = null;
     try { sessionStorage.removeItem(CLE_REMARQUE); } catch (e) { /* rien */ }
   }
 
-  window.PapoteDeclaration = { proposer: proposer, remarque: remarque, remarqueOuverte: remarqueOuverte, oublierRemarque: oublierRemarque, _motifs: MOTIFS, _categories: CATEGORIES };
+  window.PapoteDeclaration = { proposer: proposer, remarque: remarque, remarqueOuverte: remarqueOuverte, oublierRemarque: oublier, _motifs: MOTIFS, _categories: CATEGORIES };
 })();

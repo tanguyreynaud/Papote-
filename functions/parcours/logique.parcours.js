@@ -351,7 +351,7 @@ test('famille préparée : tablette perdue en route refusée, la tablette de rem
 test('deux commandes en attente au même e-mail : rien n\'est relié tout seul, Tanguy est prévenu', async () => {
   const paul = await s.compte('Paul', 'paul@exemple.fr');
   await a.commanderEtPayer({ email: paul.email });
-  await a.commanderEtPayer({ email: paul.email });
+  await a.commanderEtPayer({ email: paul.email, proche: 'Papi' });
   const t = { serie: 'INCONNUE3', tabletUid: 'tablette-inconnue3', callsUid: 'appels-inconnue3' };
   await a.afficherCode(t);
   s.boite.length = 0;

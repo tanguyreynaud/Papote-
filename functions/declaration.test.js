@@ -111,7 +111,7 @@ test('repère « déclaration envoyée » de la bulle reconnu par le serveur, po
   const source = fs.readFileSync(path.join(__dirname, '..', 'vitrine', 'chat-declaration.js'), 'utf8');
   const fenetre = {};
   new Function('window', 'document', source)(fenetre, {});
-  const repere = source.match(/content: ('\(Déclaration « ' \+ m\.libelle[^;]*?envoyée\)')/);
+  const repere = source.match(/noter\(o, ('\(Déclaration « ' \+ m\.libelle[^;]*?envoyée\)')/);
   assert.ok(repere, 'repère trouvé dans la bulle');
   const fabriquer = new Function('m', `return ${repere[1]};`);
   for (const m of fenetre.PapoteDeclaration._motifs) {

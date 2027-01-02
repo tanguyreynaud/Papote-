@@ -367,6 +367,22 @@ test('cartes SIM et accessoires lus sur une facture', () => {
   assert.ok(!g.memeAccessoire('Prise USB double', 'Clé 4G USB'));
 });
 
+test('tablette perdue, client toujours abonné : à remplacer ou à arrêter', () => {
+  const un = (stock, plus = {}) => g.incoherences({ commandes: [{ id: 'c1', formule: 'sim', ...plus }], stock, sims: [] });
+  const perdue = { commande: 'c1', etat: 'perdue', sim: '06' };
+  assert.deepStrictEqual(un([perdue]), ['1 client dont la tablette est perdue : la remplacer, ou arrêter l\'abonnement']);
+  assert.deepStrictEqual(un([{ commande: 'c1', etat: 'envoyee', sim: '06' }, perdue]), [], 'déjà remplacée');
+  assert.deepStrictEqual(un([perdue], { restitution: { statut: 'attendue' } }), [], 'retour en cours');
+  assert.deepStrictEqual(un([]), [], 'pas encore de tablette');
+});
+
+test('SIM d\'une tablette perdue : pas à arrêter tant qu\'elle n\'est pas verrouillée', () => {
+  const l = (attendVerrou) => g.alertesSim({ statut: 'suspendue', attendVerrou }, Date.UTC(2027, 0, 20));
+  assert.match(l({ tablette: 't', le: Date.UTC(2027, 0, 10) }).join(), /pas encore à arrêter/);
+  assert.match(l({ tablette: 't', le: Date.UTC(2026, 11, 1) }).join(), /à résilier/, 'après 30 jours');
+  assert.match(l(null).join(), /à résilier/);
+});
+
 test('clients, tablettes et SIM qui ne collent pas', () => {
   const r = g.incoherences({
     commandes: [{ id: 'c1', formule: 'sim' }, { id: 'c2', formule: 'sim' }, { id: 'c3', formule: 'wifi' }],
@@ -649,7 +665,10 @@ test('à faire : l\'argent d\'abord, seulement ce que Tanguy fait lui-même (imp
       { id: 'f4', nom: 'Actif', statut: 'actif' },
     ],
     commandes: [
-      { id: 'a', expedition: 'envoyee', fid: 'f4', dernierMois: { statut: 'echec' } },
+      { id: 'a', expedition: 'envoyee', fid: 'f4', dernierMois: { statut: 'echec', facture: 'in_1' } },
+      // Stripe ne répondait pas : repris tout seul, puis dit après les trois essais.
+      { id: 'a2', expedition: 'envoyee', fid: 'f4', dernierMois: { statut: 'echec', essais: 1 } },
+      { id: 'a3', expedition: 'envoyee', fid: 'f4', dernierMois: { statut: 'echec', essais: 3 } },
       { id: 'b', expedition: 'envoyee', fid: 'f4', restitution: { statut: 'echec' } },
       { id: 'c', expedition: 'paiement-en-attente', creeLe: j(11) },
       { id: 'd', expedition: 'paiement-en-attente', creeLe: j(2) },
@@ -663,6 +682,7 @@ test('à faire : l\'argent d\'abord, seulement ce que Tanguy fait lui-même (imp
   assert.deepStrictEqual(liste, [
     'Famille Mamie D en pause pour impayé depuis 33 jours : l\'arrêt automatique n\'a pas marché, toucher « Arrêter l\'abonnement » sur sa commande',
     '1 dernier mois refusé par la banque, à relancer depuis Stripe',
+    '1 dernier mois jamais prélevé (Stripe ne répondait pas), à prélever depuis Stripe',
     '1 prélèvement du matériel non rendu refusé, à réclamer depuis la fiche du client',
     'Prélèvement contesté à la banque : Paul Roux (60 €), voir le litige dans Stripe',
     'Colis de Paul Martin en retour chez vous (jamais retiré) : « Colis revenu » sur la commande l\'annule et rembourse',

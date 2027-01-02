@@ -231,7 +231,7 @@ function mailAuteur(d) {
 // ---------- Déclaration ----------
 
 // Garde-fou du jour : par personne et au total. Refus si le compteur ne répond pas (pas d'envoi sans limite).
-async function quotaOk(db, uid, maintenant) {
+async function compterQuota(db, uid, maintenant) {
   const jour = new Date(maintenant).toISOString().slice(0, 10);
   const personne = crypto.createHash('sha256').update(`${jour}${uid}`).digest('hex').slice(0, 24);
   const refPersonne = db.doc(`supportQuota/${jour}/declarations/${personne}`);
@@ -240,13 +240,13 @@ async function quotaOk(db, uid, maintenant) {
     const [p, j] = await Promise.all([t.get(refPersonne), t.get(refJour)]);
     const nP = (p.get('n') || 0) + 1;
     const nJ = (j.get('declarations') || 0) + 1;
-    if (nP > QUOTA_PERSONNE || nJ > QUOTA_JOUR) return false;
+    if (nP > QUOTA_PERSONNE || nJ > QUOTA_JOUR) return 'plein';
     t.set(refPersonne, { n: nP }, { merge: true });
     t.set(refJour, { declarations: nJ, expire: new Date(maintenant + 7 * JOUR) }, { merge: true });
-    return true;
+    return 'ok';
   }).catch((e) => {
     logger.warn('Compteur des déclarations indisponible, demande refusée', e.message);
-    return false;
+    return 'panne';
   });
 }
 
@@ -281,7 +281,9 @@ async function declarer({ qui, corps, db, stockage, envoyerMail, maintenant = Da
   const ref = db.doc(`declarations/${id}`);
   // Même clé : déjà enregistrée (double appui, nouvel essai après une réponse perdue).
   if ((await ref.get()).exists) return { status: 200, corps: { ok: true, id } };
-  if (!(await quotaOk(db, qui.uid, maintenant))) {
+  const quota = await compterQuota(db, qui.uid, maintenant);
+  if (quota === 'panne') return { status: 503, corps: { erreur: 'Envoi impossible pour le moment. Touchez « Réessayer » dans un instant.' } };
+  if (quota !== 'ok') {
     return { status: 429, corps: { erreur: `Vous avez déjà envoyé plusieurs demandes aujourd’hui. Écrivez-nous à ${EMAIL_SUPPORT}.` } };
   }
   const lu = await lireFamille(db, qui.fid, qui.uid);
@@ -506,4 +508,4 @@ async function lireAFaire(db) {
 module.exports.lignesAFaire = lignesAFaire;
 module.exports.lireAFaire = lireAFaire;
 module.exports.purgerDeclarations = purgerDeclarations;
-module.exports._test = { lireTemoignage, lireDemande, photoValide, conversationPropre, etatTablette, resumeTablette, idDeclaration, mailEquipe, mailAuteur, gerer, MOTIFS, ORIGINES_REMARQUE, MAX_PHOTOS, QUOTA_PERSONNE };
+module.exports._test = { declarer, lireTemoignage, lireDemande, photoValide, conversationPropre, etatTablette, resumeTablette, idDeclaration, mailEquipe, mailAuteur, gerer, MOTIFS, ORIGINES_REMARQUE, MAX_PHOTOS, QUOTA_PERSONNE };

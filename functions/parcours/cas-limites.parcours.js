@@ -65,7 +65,7 @@ test('abonnement pris depuis l\'appli avec la tablette déjà installée : rien 
   assert.match(params.custom_text.submit.message, /dans 30 jours/);
   assert.strictEqual(params.subscription_data.metadata.dejaInstallee, '1');
   assert.strictEqual(params.shipping_address_collection, undefined, 'pas d\'adresse de livraison demandée');
-  assert.strictEqual((await s.db.collection('reservations').get()).size, 0, 'aucune tablette mise de côté');
+  assert.strictEqual((await s.db.collection('reservations').get()).docs.filter((d) => d.get('bloque') !== false).length, 0, 'aucune tablette mise de côté');
 
   const { abonnement: id } = s.stripe.payerSession(session, { email: julie.email, nom: 'Julie Martin' });
   await s.calme();
@@ -129,7 +129,7 @@ test('prélèvement SEPA refusé par la banque : commande annulée, abonnement a
   await a.tablettePreparee();
   const { session, abonnement: id } = await a.commanderEtPayer({ email: paul.email, sepaEnAttente: true });
   assert.strictEqual((await commande(id)).expedition, 'paiement-en-attente');
-  assert.strictEqual(mailsA(paul.email).length, 0, 'pas de confirmation avant la banque');
+  assert.deepStrictEqual(mailsA(paul.email), ['Votre commande Papote est bien reçue'], 'reçue, pas de confirmation avant la banque');
   assert.strictEqual((await s.requete('stockDisponible')).json.precommande, true, 'la tablette lui est gardée');
 
   s.stripe.banqueRefuse(session);
@@ -139,7 +139,7 @@ test('prélèvement SEPA refusé par la banque : commande annulée, abonnement a
   assert.strictEqual(c.annulation, 'sepa-refuse');
   assert.strictEqual(s.stripe.etat.abonnements.get(id).status, 'canceled');
   assert.strictEqual(c.dernierMois, undefined);
-  assert.strictEqual(mailsA(paul.email).length, 1, 'client prévenu');
+  assert.deepStrictEqual(mailsA(paul.email), ['Votre commande Papote est bien reçue', 'Votre paiement Papote n\'a pas abouti'], 'client prévenu');
   assert.strictEqual((await s.requete('stockDisponible')).json.precommande, false, 'tablette rendue au stock');
 });
 
@@ -153,7 +153,7 @@ test('prélèvement SEPA accepté quelques jours après : la commande passe « �
   const c = await commande(id);
   assert.strictEqual(c.expedition, 'a-preparer');
   assert.ok(c.mailConfirmation);
-  assert.strictEqual(mailsA(paul.email).length, 1);
+  assert.deepStrictEqual(mailsA(paul.email), ['Votre commande Papote est bien reçue', 'Merci pour votre commande Papote']);
   assert.strictEqual(mailsA('contact@mapapote.fr').length, 1, 'une seule alerte « nouvelle commande »');
 });
 

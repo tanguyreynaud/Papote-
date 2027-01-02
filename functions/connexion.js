@@ -87,11 +87,32 @@ function retourAvecAdresse(retour, email) {
   return u.href;
 }
 
+// Compte déjà là à une adresse jamais vérifiée, avant que sa vraie personne entre : mot de passe remplacé, autres façons
+// d'entrer détachées, connexions fermées (menageDesEntrees). Personne n'y est encore entré avec cette boîte : rien à perdre.
+async function menageNonVerifie({ db, auth }, compte, plus = {}) {
+  await auth.updateUser(compte.uid, { ...menageDesEntrees(compte), ...plus });
+  await auth.revokeRefreshTokens(compte.uid);
+  await sessions.oublierTelephones(db, compte.uid);
+}
+// Avant d'envoyer un lien : Firebase fait une partie de ce ménage quand le lien est touché, pas forcément tout.
+// Jamais pour une tablette : son compte n'est pas vérifié non plus (Firebase.java), et son mot de passe est le sien.
+const DOMAINE_TABLETTES = '@tablettes.papote-famille.web.app';
+async function preparerCompte({ db, auth }, email) {
+  if (minuscules(email).endsWith(DOMAINE_TABLETTES)) return;
+  let compte;
+  try { compte = await auth.getUserByEmail(email); } catch (e) {
+    if (e.code === 'auth/user-not-found') return;
+    throw e;
+  }
+  if (!compte.emailVerified) await menageNonVerifie({ db, auth }, compte);
+}
+
 // Un lien de connexion envoyé par Papote : l'empreinte de son code est gardée, pour reconnaître qui l'a vraiment reçu
 // (boiteProuvee, plus bas). L'e-mail part quand même si elle ne peut pas être notée.
 const GARDE_LIEN_MS = 3 * 24 * HEURE_MS;
 const refLien = (db, code) => db.doc(`limites/lien-${hacher(`lien:${code}`)}`);
 async function lienEnvoye({ db, auth, logger = console }, email, url) {
+  await preparerCompte({ db, auth }, email);
   const lien = await auth.generateSignInWithEmailLink(email, reglagesLien(url));
   try {
     const code = new URL(lien).searchParams.get('oobCode');
@@ -175,6 +196,7 @@ function creer({ db, auth, envoyerMail, mail, logger, reserveEntamee = async () 
     }
     if (repli) {
       logger.warn('Lien de connexion : plafond du jour atteint, repli sur l\'e-mail de Firebase');
+      if (d.code !== true) await preparerCompte({ db, auth }, email).catch((e) => logger.warn('Lien de connexion : compte non préparé', e.message));
       return { ok: true, repli: true };
     }
     // Appli installée sur l'écran d'accueil d'un iPhone (« code: true ») : un lien touché dans l'e-mail s'ouvre dans le
@@ -292,11 +314,11 @@ function creerParCode({ db, auth, logger }) {
         // vérifient toujours). C'est donc quelqu'un d'autre qui l'a ouvert d'avance avec un mot de passe à lui, en
         // attendant que la vraie personne arrive. Avant de la laisser entrer, ce mot de passe est remplacé par un
         // autre que personne ne connaît et les connexions déjà ouvertes sur ce compte sont fermées : sinon l'autre
-        // entrerait derrière elle, dans sa famille (passe sécurité du 04/12). Le lien de connexion de Google fait
-        // déjà ce ménage tout seul ; le code à 6 chiffres doit le faire lui-même.
+        // entrerait derrière elle, dans sa famille (passe sécurité du 04/12). Tout ce qui permet d'entrer est
+        // repris, pas seulement le mot de passe (01/01).
         if (!compte.emailVerified) {
-          await auth.updateUser(compte.uid, { emailVerified: true, password: crypto.randomBytes(32).toString('base64url') });
-          await auth.revokeRefreshTokens(compte.uid);
+          await menageNonVerifie({ db, auth }, compte, { emailVerified: true });
+          await attendre(ATTENTE_REVOCATION_MS);
         }
         // Compte ouvert par le billet de la page « Merci » (creerParBillet) : le code prouve enfin la boîte e-mail.
         if (await boiteProuveePour(auth, compte, db)) await attendre(ATTENTE_REVOCATION_MS);

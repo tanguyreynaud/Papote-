@@ -119,8 +119,10 @@ async function reserver(db, { ip, email } = {}) {
   });
   if (!d) return null;
   // doc : le document reservations/{doc} de cet essai, même sans tablette mise de côté (noterSession).
-  if (sansReservation) return { id: null, expireA: null, delai: d, doc: ref.id };
-  return { id: ref.id, expireA: Math.floor((maintenant + DUREE_PAIEMENT_MS) / 1000), delai: d, doc: ref.id };
+  // La page Stripe se ferme toujours au bout de 30 minutes, même sans tablette mise de côté (31/12). Avant, elle restait
+  // ouverte 24 heures : payable quand il n'y avait plus de tablette, ou une deuxième fois par le même client.
+  const expireA = Math.floor((maintenant + DUREE_PAIEMENT_MS) / 1000);
+  return { id: sansReservation ? null : ref.id, expireA, delai: d, doc: ref.id };
 }
 
 // Un client vient de lire « complet » : est-ce seulement à cause de pages de paiement ouvertes et pas payées ? Rend le
@@ -141,9 +143,9 @@ async function retenuesSansPaiement(db, maintenant = Date.now()) {
 // côté quel que soit le nombre d'allers-retours, et il n'est plus jamais arrêté par la limite de 2 essais par heure.
 // S'il a changé quelque chose (relais, nom…), l'ancienne page est fermée et remplacée (index.js, commander).
 // noterSession : la page Stripe ouverte pour cette réservation, et l'empreinte de ce qui a été demandé.
-async function noterSession(db, doc, { session, url, cle }) {
+async function noterSession(db, doc, { session, url, cle, demande }) {
   if (!doc) return;
-  await db.doc(`reservations/${doc}`).set({ session, url, cle }, { merge: true });
+  await db.doc(`reservations/${doc}`).set({ session, url, cle, demande: demande || null }, { merge: true });
 }
 // Pages de paiement encore ouvertes pour cet e-mail : [{ doc, session, url, cle, resteMs }], la plus récente d'abord.
 // resteMs : temps avant la fermeture de la page chez Stripe (la réservation dure 2 minutes de plus).
@@ -153,7 +155,7 @@ async function paiementsOuverts(db, email, maintenant = Date.now()) {
   return snap.docs
     .filter((d) => !d.get('remplacee') && (ms(d.get('expireLe')) || 0) > maintenant)
     .sort((x, y) => (ms(y.get('creeLe')) || 0) - (ms(x.get('creeLe')) || 0))
-    .map((d) => ({ doc: d.id, session: d.get('session') || null, url: d.get('url') || null, cle: d.get('cle') || null,
+    .map((d) => ({ doc: d.id, session: d.get('session') || null, url: d.get('url') || null, cle: d.get('cle') || null, demande: d.get('demande') || null,
       resteMs: ms(d.get('expireLe')) - MARGE_MS - maintenant }));
 }
 // Page de paiement remplacée par une nouvelle : sa tablette est rendue tout de suite. Le document reste une heure

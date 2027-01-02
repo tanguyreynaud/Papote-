@@ -121,7 +121,7 @@ function creerFauxStripe(horloge) {
         // Comme Stripe : seule une page encore ouverte peut être fermée ; l'événement « expired » part ensuite.
         expire: async (x) => {
           const s = lire('sessions', 'checkout.session', x);
-          if (s.status !== 'open') throw new Error('Only Checkout Sessions with a status in ["open"] can be expired.');
+          if (s.status !== 'open') throw Object.assign(new Error('Only Checkout Sessions with a status in ["open"] can be expired.'), { type: 'StripeInvalidRequestError', statusCode: 400 });
           s.status = 'expired';
           evenement('checkout.session.expired', s);
           return copie(s);
@@ -240,12 +240,16 @@ function creerFauxStripe(horloge) {
           throw Object.assign(new Error('Your card has expired.'), { code: 'expired_card', type: 'StripeCardError', statusCode: 402 });
         }
         payer(f, client);
+        // SEPA lent (banqueLente) : facture encore ouverte, la banque répondra (banqueRepond).
+        if (client.banqueLente) { mettreEnRoute(etat.paiements.get(f.payment_intent), f); return copie(f); }
         evenement('invoice.paid', f);
         revenirActif(f);
         return copie(f);
       },
     },
     invoiceItems: {
+      // Seule liste utilisée : les lignes en attente d'un client, pas encore sur une facture.
+      list: ({ customer }) => liste(etat.lignes.filter((l) => l.customer === customer && !l.facture)),
       create: async ({ customer, amount, description, metadata, invoice }) => {
         const l = { id: id('ii'), customer, amount, description, metadata };
         // Comme Stripe : ajoutée à cette facture, qui doit être en brouillon.
@@ -446,6 +450,7 @@ function creerFauxStripe(horloge) {
       status: 'complete', payment_status: sepaEnAttente ? 'unpaid' : 'paid', subscription: a.id, customer: client.id,
       customer_details: { email: email || p.customer_email, name: nom, phone: telephone, address: adresse },
       amount_total: f.amount_due, invoice: f.id,
+      total_details: { amount_discount: unique.reduce((t, l) => t + l.unit_amount, 0) - f.amount_due },
     });
     evenement('customer.subscription.created', a);
     evenement('checkout.session.completed', s);
@@ -690,6 +695,7 @@ function creerFauxStripe(horloge) {
     const pi = lire('paiements', 'payment_intent', paiement);
     const l = { id: id('dp'), object: 'dispute', amount: pi.amount, reason: 'fraudulent', status: statut, payment_intent: pi.id, charge: pi.latest_charge.id, created: secondes() };
     etat.litiges.push(l);
+    pi.latest_charge.disputed = true; // comme Stripe : le reste même après un litige gagné
     evenement('charge.dispute.created', l);
     return l;
   }

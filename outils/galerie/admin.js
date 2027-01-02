@@ -406,14 +406,15 @@ function avecReclamation(o = {}) {
 // Matériel rendu cassé (functions/casse.js, 21/12) : la commande CMD-RB10 (retour enregistré) dans chaque état de sa casse.
 const PHOTO_CASSE = require('fs').readFileSync(require('path').join(__dirname, 'photos', 'tablette-fissuree.jpg'));
 const CHEMIN_CASSE = 'gestion/casses/CMD-RB10/photo-1-1766300000000.jpg';
-function avecCasse(casse) {
+// avis : commande annulée dans les 30 jours, 60 € encore à rendre (31/12).
+function avecCasse(casse, avis = false) {
   const g = gestionDonnees({});
   const base = { statut: 'annoncee', cas: ['ecran'], elements: ['tablette'], montant: 13000, photos: [CHEMIN_CASSE], annonceeLe: il(3), prelevementLe: il(-11),
     contesteeLe: null, contestation: null, contesteePar: null, preleveeLe: null, annuleeLe: null, rembourseeLe: null, erreur: null, enAttenteBanque: false, note: null };
   const k = casse ? { ...base, ...casse } : null;
   return {
     ...g,
-    commandes: g.commandes.map((c) => (c.id === 'CMD-RB10' ? { ...c, remboursement: null, restitution: { statut: 'rendue', manquants: [] }, casse: k } : c)),
+    commandes: g.commandes.map((c) => (c.id === 'CMD-RB10' ? { ...c, remboursement: avis ? { statut: k ? 'fait' : 'au-retour', montant: k ? 0 : 6000 } : null, restitution: { statut: 'rendue', manquants: [], attendCasse: avis && !k }, casse: k } : c)),
     casseAFaire: k && k.statut === 'contestee' ? [{ texte: 'Casse contestée par Chantal Blanc : l\'appeler, puis « Prélever quand même » ou « Annuler » sur sa commande (rien n\'est prélevé d\'ici là)', commande: 'CMD-RB10' }] : [],
   };
 }
@@ -746,6 +747,15 @@ const SCENES = [
       await pause(p, 1200);
       await p.locator('.bloc-casse').scrollIntoViewIfNeeded();
     } },
+  { groupe: 'Casse au retour', titre: 'Changement d\'avis : casse retirée des 60 €, le reste prélevé', page: '#commande/CMD-RB10', tailles: ['pc', 'tel'], plein: true, donnees: () => donnees({ donnees: avecCasse(null, true), fonctions: fonctionsCasse }),
+    faire: async (p) => {
+      await toucher('.bloc-casse .casse-tete button')(p);
+      await p.locator('.bloc-casse input[value="ecran"]').check();
+      await p.locator('.bloc-casse input[type="file"]').setInputFiles({ name: 'photo.jpg', mimeType: 'image/jpeg', buffer: PHOTO_CASSE });
+      await pause(p, 1200);
+      await p.locator('.bloc-casse').scrollIntoViewIfNeeded();
+    } },
+  { groupe: 'Casse au retour', titre: 'Changement d\'avis : casse annoncée, 60 € retirés', page: '#commande/CMD-RB10', tailles: ['pc', 'tel'], plein: true, donnees: () => donnees({ donnees: avecCasse({ retenue: 6000, aPrelever: 7000, actions: ['contestee', 'annuler'] }, true), fonctions: fonctionsCasse }) },
   { groupe: 'Casse au retour', titre: 'Facturer la casse : fenêtre avant l\'e-mail', page: '#commande/CMD-RB10', tailles: ['pc'], donnees: () => donnees({ donnees: avecCasse(null), fonctions: fonctionsCasse }),
     faire: async (p) => {
       await toucher('.bloc-casse .casse-tete button')(p);

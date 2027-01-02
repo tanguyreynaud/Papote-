@@ -32,6 +32,8 @@ const RUES = { type: 'FeatureCollection', features: [
 const RECAP = { code: 'ABCD-EFGH', date: 1761474600, nom: 'Marie-Christine Dupont-Lefebvre', email: 'mariechristine.dupontlefebvre@gmail.com', formule: 'sim', payeCentimes: 6000, famille: 'https://app.mapapote.fr?code=WXYZ-2345',
   relais: { nom: 'Pressing des Terreaux', adresse: '3 Place des Terreaux', cp: '69001', ville: 'Lyon', destinataire: 'Marie-Christine Dupont-Lefebvre' } };
 
+const codeCommandeRend = (p, plus) => p.route('**/codeCommande**', (r) => r.fulfill({ contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' }, body: JSON.stringify({ ...RECAP, ...plus }) }));
+
 // Largeur de la page : si elle dépasse l'écran, le téléphone dézoome tout (bug signalé deux fois, 27/10).
 // Donne le texte de l'erreur, ou rien.
 async function tropLarge(page) {
@@ -253,6 +255,9 @@ const SCENES = [
     await p.locator('#payer').click(); await pause(p);
   } },
   { groupe: 'Commande', titre: 'Merci, commande enregistrée (code et récapitulatif)', fichier: 'merci.html?session=cs_test_galerie', plein: true, note: 'Le récapitulatif vient d’une fausse réponse de codeCommande, avec une adresse e-mail longue (bug de largeur du 27/10).' },
+  { groupe: 'Commande', titre: 'Merci : prélèvement bancaire, réponse de la banque attendue', fichier: 'merci.html?session=cs_test_galerie', plein: true, routes: (p) => codeCommandeRend(p, { etat: 'attente', famille: null }) },
+  { groupe: 'Commande', titre: 'Merci : prélèvement non accepté par la banque', fichier: 'merci.html?session=cs_test_galerie', plein: true, routes: (p) => codeCommandeRend(p, { etat: 'refusee', famille: null }) },
+  { groupe: 'Commande', titre: 'Merci : code promo, tout gratuit', fichier: 'merci.html?session=cs_test_galerie', plein: true, routes: (p) => codeCommandeRend(p, { payeCentimes: 0, promo: { regle: 'rien (code promo)', ensuite: 'rien non plus : votre code promo couvre aussi l\'abonnement, sans limite de durée. Sans engagement.', offert: true } }) },
   { groupe: 'Commande', titre: 'Merci : le code de commande n’a pas pu être chargé', fichier: 'merci.html?session=cs_test_galerie', plein: true, routes: (p) => p.route('**/codeCommande**', (r) => r.fulfill({ status: 404, body: '' })) },
   { groupe: 'Textes', titre: 'Conditions générales de vente', fichier: 'cgv.html', plein: true },
   { groupe: 'Textes', titre: 'Mentions légales', fichier: 'mentions.html', plein: true },

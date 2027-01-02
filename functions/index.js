@@ -70,6 +70,7 @@ const livraison = require('./livraison');
 const mail = require('./mail');
 const sendcloud = require('./sendcloud');
 const avis = require('./avis');
+const casse = require('./casse');
 const relances = require('./relances');
 
 const base = require('./base');
@@ -151,6 +152,12 @@ function stripe() {
   if (!stripeClient) stripeClient = new (require('stripe'))(STRIPE_SECRET.value());
   return stripeClient;
 }
+// Ouverture d'une page de paiement, le client attend. Par défaut la librairie de Stripe patiente 80 s par essai, plus que la
+// fonction (60 s) : Stripe muet, le client tombait sur une page d'erreur de Google, sans retour (01/01). Ici 12 s, deux
+// essais, puis « Le paiement n'a pas pu s'ouvrir », commande encore remplie. Le deuxième essai n'ouvre jamais une 2e page.
+const PRESSE = { timeout: 12_000, maxNetworkRetries: 1 };
+// Stripe n'a pas répondu (coupure, panne, trop de demandes), à ne pas confondre avec un « non » (page déjà payée, inconnue).
+const stripeMuet = (e) => !(e && e.statusCode >= 400 && e.statusCode < 500 && e.statusCode !== 429);
 
 // ---------- Outils ----------
 
@@ -167,7 +174,7 @@ function finDePeriodeMs(abo) {
 // reprise : abonnement repris sur une tablette restée chez le proche (C3) : pas de mise en service.
 async function tarifs(formule, tablette, { reprise = false } = {}) {
   const cles = [regles.TARIFS[formule][tablette], ...(reprise ? [] : [regles.TARIF_MISE_EN_SERVICE])];
-  const { data } = await stripe().prices.list({ lookup_keys: cles, active: true });
+  const { data } = await stripe().prices.list({ lookup_keys: cles, active: true }, PRESSE);
   const parCle = Object.fromEntries(data.map((p) => [p.lookup_key, p.id]));
   for (const cle of cles) {
     if (!parCle[cle]) throw new Error(`Tarif Stripe introuvable : ${cle}`);
@@ -179,7 +186,7 @@ async function tarifs(formule, tablette, { reprise = false } = {}) {
 // (« trial » Stripe), ni pendant les 30 jours pour changer d'avis qui suivent la réception (debutApresReception),
 // puis un prélèvement par mois ; le mois en cours est prélevé à l'arrêt (prelevementDernierMois).
 // Chaque mois utilisé est donc payé une fois, à terme échu.
-async function sessionPaiement({ formule, tablette, fid, email, client, relais, proche, accord, reservation, dejaInstallee, reprise, paie }) {
+async function sessionPaiement({ formule, tablette, fid, email, client, relais, proche, accord, reservation, dejaInstallee, reprise, paie, demande }) {
   const metadata = { formule, tablette, ...(relais ? livraison.relaisVersMeta(relais) : {}), ...(proche ? couverture.procheVersMeta(proche) : {}) };
   if (dejaInstallee) metadata.dejaInstallee = '1';
   // Reprise après une résiliation, tablette encore chez le proche : pas de 60 €, rien à annuler (C3).
@@ -192,6 +199,8 @@ async function sessionPaiement({ formule, tablette, fid, email, client, relais, 
   if (accord) metadata.accord = '1';
   // Qui paiera l'abonnement, dit sur le site (abonnement.js payeurAnnonce) : gardé sur la commande.
   if (paie) metadata.paie = paie;
+  // Empreinte de la commande (cleCommande) : la même, retouchée juste après le paiement, n'est pas payée deux fois.
+  if (demande) metadata.demande = demande;
   // Prix du matériel jamais rendu dans les conditions acceptées aujourd'hui (abonnement.js, BAREME) : gardés sur la commande.
   metadata.bareme = String(regles.BAREME);
   if (fid) metadata.fid = fid;
@@ -218,7 +227,6 @@ async function sessionPaiement({ formule, tablette, fid, email, client, relais, 
       : 'Aujourd\'hui : la mise en service. L\'abonnement est compté à partir du premier allumage de la tablette : premier prélèvement 30 jours après, puis chaque mois pour le mois écoulé. Sans engagement.';
   const params = {
     mode: 'subscription',
-    line_items: await tarifs(formule, tablette, { reprise }),
     locale: 'fr',
     // Carte en premier, prélèvement SEPA ensuite (Tanguy, 2026-10-26 : la carte se tape en 20 secondes sur un
     // téléphone, l'IBAN rarement sous la main). Rien d'autre (Tanguy, 23/12/2026) : ni Link, ni Apple Pay ou Google
@@ -246,12 +254,14 @@ async function sessionPaiement({ formule, tablette, fid, email, client, relais, 
     // dollars ; l'abonnement naissait en dollars et le prélèvement SEPA (euros seulement) devenait impossible
     // (vu par l'essai vrai Stripe lancé depuis GitHub, aux États-Unis). Papote ne vend qu'en France.
     adaptive_pricing: { enabled: false },
-    success_url: fid ? `${APPLI_FAMILLE}?abonnement=ok`
+    success_url: fid ? `${APPLI_FAMILLE}?abonnement=ok&famille=${encodeURIComponent(fid)}`
       : `${SITE_VITRINE.value()}/merci.html?session={CHECKOUT_SESSION_ID}`,
     cancel_url: fid ? APPLI_FAMILLE : `${SITE_VITRINE.value()}/commande.html?formule=${formule}`,
   };
   // Commande du site : livrée au point relais choisi avant le paiement. Depuis l'appli : à l'adresse saisie.
-  if (reservation && reservation.expireA) params.expires_at = reservation.expireA;
+  // Stripe refuse une page de moins de 30 minutes, comptées quand il reçoit la demande : serveur ou Stripe lent entre-temps,
+  // et le paiement ne s'ouvrait pas (01/01). La tablette reste mise de côté 2 minutes de plus que la page (stock.js).
+  if (reservation && reservation.expireA) params.expires_at = Math.max(reservation.expireA, Math.ceil(Date.now() / 1000) + 30 * 60 + 20);
   if (!relais && !dejaInstallee) params.shipping_address_collection = { allowed_countries: ['FR'] };
   // Plus de numéro de TVA sur la page de paiement (Tanguy, 2026-10-26) : un champ de moins, l'admin peut
   // compléter une facture à la main. Le téléphone reste demandé : il sert au suivi du colis et au doublon.
@@ -260,7 +270,9 @@ async function sessionPaiement({ formule, tablette, fid, email, client, relais, 
     params.customer_update = { name: 'auto', address: 'auto' };
   } else if (email) params.customer_email = email;
   try {
-    return await stripe().checkout.sessions.create(params);
+    // Dans le « try » : tarifs illisibles, la tablette mise de côté est rendue aussi (01/01).
+    params.line_items = await tarifs(formule, tablette, { reprise });
+    return await stripe().checkout.sessions.create(params, PRESSE);
   } catch (e) {
     if (reservation && reservation.id) await stock.liberer(db, reservation.id).catch(() => null);
     throw e;
@@ -374,13 +386,13 @@ async function relierTabletteInstallee(fid, commande, { reprise = false } = {}) 
       const preleve = await db.runTransaction(async (tx) => {
         const r = (await tx.get(d.ref)).get('restitution') || {};
         if (!chezLeProche(r)) return null;
-        const paye = r.statut === 'facturee' && r.paiement ? r.paiement : null;
+        const aRendre = statuts.materielARendre(r, 'reprise');
         tx.update(d.ref, {
           'restitution.statut': 'annulee', 'restitution.motif': 'reprise', 'restitution.reprisePar': commande,
           'restitution.majLe': FieldValue.serverTimestamp(),
-          ...(paye ? { 'restitution.rembourse': { statut: 'a-faire', paiement: paye, motif: 'reprise' } } : {}),
+          ...(aRendre ? { 'restitution.rembourse': aRendre } : {}),
         });
-        return paye;
+        return aRendre;
       });
       if (preleve) await rembourserMaterielRepris(d.ref);
     }
@@ -428,8 +440,19 @@ async function prevenirTablettesRetenues(maintenant = Date.now()) {
 async function rembourserMaterielRepris(ref) {
   const r = (await ref.get()).get('restitution') || {};
   const a = r.rembourse || {};
-  if (a.statut !== 'a-faire' || !a.paiement) return null;
+  if (a.statut !== 'a-faire' || !(a.paiement || a.chercher)) return null;
   try {
+    // Prélèvement tenté sans résultat noté, ou refusé puis relancé dans Stripe : on regarde d'abord s'il est passé.
+    if (!a.paiement) {
+      const passe = await gestion.paiementDejaPasse(ref.id, ref.id, 'restitution');
+      if (!passe) {
+        await ref.update({ 'restitution.rembourse': FieldValue.delete() });
+        return 0;
+      }
+      a.paiement = passe.id;
+      delete a.chercher;
+      await ref.update({ 'restitution.rembourse': a });
+    }
     // Prélèvement SEPA encore à la banque : pas remboursable, nouvel essai demain. Refusé : il n'y a rien à rendre.
     const { status } = await stripe().paymentIntents.retrieve(a.paiement);
     if (status === 'processing') return null;
@@ -447,6 +470,11 @@ async function rembourserMaterielRepris(ref) {
     // Déjà remboursé chez Stripe (à la main) : noté, plus rien à faire.
     if (/already been refunded/i.test(e.message || '')) {
       await ref.update({ 'restitution.rembourse': { ...a, statut: 'fait', deja: true, le: Timestamp.now() } });
+      return 0;
+    }
+    // Repris par la banque du client (contesté) : il a déjà l'argent, plus rien à rendre.
+    if (gestion.repriseParLaBanque(e)) {
+      await ref.update({ 'restitution.rembourse': { ...a, statut: 'fait', montant: 0, conteste: true, le: Timestamp.now() } });
       return 0;
     }
     await ref.update({ 'restitution.rembourse.erreur': e.message, 'restitution.rembourse.essaiLe': Timestamp.now() });
@@ -594,6 +622,8 @@ exports.lienConnexion = onCall({ secrets: [MAIL_MOT_DE_PASSE], maxInstances: 2 }
   db, auth: {
     generateSignInWithEmailLink: (email, reglages) => admin.auth().generateSignInWithEmailLink(email, reglages),
     createCustomToken: (uid) => admin.auth().createCustomToken(uid), // sa présence permet l'e-mail à code (iPhone)
+    getUserByEmail: (e) => admin.auth().getUserByEmail(e), updateUser: (uid, c) => admin.auth().updateUser(uid, c),
+    revokeRefreshTokens: (uid) => admin.auth().revokeRefreshTokens(uid),
   },
   envoyerMail: (a, contenu) => mail.expedier({
     smtp: MAIL_SMTP.value(), expediteur: MAIL_EXPEDITEUR.value(), motDePasse: MAIL_MOT_DE_PASSE.value(), a, contenu,
@@ -730,7 +760,7 @@ async function appliquer(fid, abonnementId) {
   // Abonnement déjà en place pour cette famille : son état chez Stripe dit s'il peut céder la place.
   const avant = (await ref.get()).get('abonnement');
   const autreId = avant && avant.stripeSubscriptionId && avant.stripeSubscriptionId !== abo.id ? avant.stripeSubscriptionId : null;
-  const autreStatut = autreId ? ((await stripe().subscriptions.retrieve(autreId).catch(() => null)) || {}).status || null : null;
+  const autreStatut = autreId ? ((await passerOfferte.lire(stripe(), autreId)) || {}).status || null : null;
   // Délai de grâce passé, mais tout le retard est déjà en prélèvement à la banque : la pause attend sa réponse (finDeGrace).
   const attendBanque = ['past_due', 'unpaid'].includes(abo.status) && avant && avant.stripeSubscriptionId === abo.id
     && regles.graceDepassee(avant, Date.now()) && await retardEnRoute(abo.id);
@@ -818,7 +848,7 @@ async function autreAbonnementVivant(fid, sauf) {
   const candidates = commandes.docs.filter((d) => d.id !== sauf && d.id.startsWith('sub_') && !d.get('offerte'))
     .sort((a, b) => (b.get('creeLe')?.toMillis?.() || 0) - (a.get('creeLe')?.toMillis?.() || 0));
   for (const d of candidates) {
-    const abo = await stripe().subscriptions.retrieve(d.id).catch(() => null);
+    const abo = await passerOfferte.lire(stripe(), d.id);
     if (abo && regles.STRIPE_VIVANTS.includes(abo.status)) return d.id;
   }
   return null;
@@ -868,7 +898,7 @@ async function prevenirPaiement(fid, commandeId, avis, graceJusqua) {
     const deces = (commande.exists && commande.get('motif') === 'deces') || (fam.get('fin') && fam.get('fin').etat === 'deces');
     if (deces) {
       const email = avis === 'impaye' && commande.exists && commande.get('email');
-      if (email) await envoyerMail(email, mail.paiementEchoue({ nom: commande.get('nom'), famille: require('./nom-famille').nomDonne(fam), lien: `${APPLI_FAMILLE}?abonnement=1`, deces: true }));
+      if (email) await envoyerMail(email, mail.pourFamille(mail.paiementEchoue({ nom: commande.get('nom'), famille: require('./nom-famille').nomDonne(fam), lien: `${APPLI_FAMILLE}?abonnement=1`, deces: true }), fid));
       await require('./journal-alertes').noter(db, { genre: avis === 'impaye' ? 'impaye' : 'pause', fid });
       return;
     }
@@ -888,7 +918,7 @@ async function prevenirPaiement(fid, commandeId, avis, graceJusqua) {
     const email = commande.exists && commande.get('email');
     if (email) {
       const infos = { nom: commande.get('nom'), famille: require('./nom-famille').nomDonne(fam), pauseLe, carte, lien: await require('./regler').lienPour(commande.ref).catch(() => undefined) };
-      envois.push(envoyerMail(email, avis === 'impaye' ? mail.paiementEchoue(infos) : mail.papoteEnPause(infos)));
+      envois.push(envoyerMail(email, mail.pourFamille(avis === 'impaye' ? mail.paiementEchoue(infos) : mail.papoteEnPause(infos), fid)));
     }
     (await Promise.allSettled(envois)).filter((r) => r.status === 'rejected')
       .forEach((r) => logger.error(`Famille ${fid} : avis « ${avis} » non envoyé`, r.reason));
@@ -943,6 +973,8 @@ function champsDebutRestitution(c, restitution) {
 // Fin d'un abonnement avec tablette incluse : la tablette est attendue sous 30 jours (60 après un décès).
 async function attendreRestitution(abo) {
   if (abo.status !== 'canceled' || abo.metadata.tablette !== 'incluse') return;
+  // « Colis revenu » : la tablette est déjà chez Papote. Ce message arrive souvent avant que la commande soit notée annulée.
+  if (abo.metadata.annulation === 'colis-revenu') return;
   const ref = db.doc(`commandes/${abo.id}`);
   await db.runTransaction(async (tx) => {
     const snap = await tx.get(ref);
@@ -965,13 +997,45 @@ function cleDemande(query) {
   return require('node:crypto').createHash('sha256').update(JSON.stringify(champs)).digest('hex').slice(0, 32);
 }
 
+// Empreinte de la commande elle-même : qui la passe, pour qui, livrée où.
+function cleCommande({ email, formule, nom, relais }) {
+  return require('node:crypto').createHash('sha256').update(JSON.stringify([email, formule, nom || '', relais.id])).digest('hex').slice(0, 32);
+}
+// Cette commande vient-elle d'être payée (ou son prélèvement lancé) ? Le retour vers « Merci » peut se perdre (4G coupée) :
+// la page de commande, encore remplie, proposait alors de payer, et 60 € et un deuxième abonnement partaient (01/01).
+// Une heure, comme la page de commande ; une commande annulée ou refusée se repasse tout de suite.
+const DEJA_PASSEE_MS = 60 * 60 * 1000;
+async function dejaPassee(demande, ouverts) {
+  const memes = await db.collection('commandes').where('demande', '==', demande).get();
+  if (memes.docs.some((d) => d.get('expedition') !== 'annulee' && !d.get('retractation')
+    && Date.now() - (regles.enMillis(d.get('creeLe')) || 0) < DEJA_PASSEE_MS)) return true;
+  // Payée à l'instant, le message de Stripe n'est pas encore arrivé.
+  for (const r of ouverts.filter((x) => x.session && x.demande === demande)) {
+    const s = await pageLue(r.session);
+    if (s && s.status === 'complete' && !(await db.doc(`commandes/${s.subscription}`).get()).get('expedition')) return true;
+  }
+  return false;
+}
+// Page de paiement chez Stripe, ou null si elle n'existe pas. Stripe muet : l'erreur remonte, on n'ouvre pas une deuxième
+// page sans savoir si la première est payée (01/01).
+async function pageLue(session) {
+  try {
+    return await stripe().checkout.sessions.retrieve(session, PRESSE);
+  } catch (e) {
+    if (stripeMuet(e)) throw e;
+    return null;
+  }
+}
+
 // Page de paiement remplacée par une nouvelle : fermée chez Stripe (elle ne peut plus être payée), tablette rendue.
 // Si Stripe refuse de la fermer (déjà payée, déjà expirée), la tablette est rendue quand même : une page payée
-// devient une commande, comptée à part.
+// devient une commande, comptée à part. Stripe muet : l'erreur remonte, l'ancienne page pourrait encore être payée.
 async function fermerPaiement(r) {
   if (r.session) {
-    await stripe().checkout.sessions.expire(r.session)
-      .catch((e) => logger.warn(`Page de paiement ${r.session} pas fermée`, e.message));
+    await stripe().checkout.sessions.expire(r.session, {}, PRESSE).catch((e) => {
+      if (stripeMuet(e)) throw e;
+      logger.warn(`Page de paiement ${r.session} pas fermée`, e.message);
+    });
   }
   await stock.remplacer(db, r.doc);
 }
@@ -1031,7 +1095,13 @@ exports.commander = onRequest({ secrets: [STRIPE_SECRET, MAIL_MOT_DE_PASSE], mem
     // page Stripe ; une demande modifiée (autre relais, autre nom) ferme l'ancienne page et rend sa tablette.
     const cle = cleDemande(req.query);
     const ouverts = await stock.paiementsOuverts(db, email);
-    const meme = ouverts.find((r) => r.url && r.cle === cle && r.resteMs > 60e3);
+    const demande = cleCommande({ email, formule, nom: nomDuProche, relais });
+    if (await dejaPassee(demande, ouverts)) {
+      res.redirect(303, `${SITE_VITRINE.value()}/commande.html?deja=1`);
+      return;
+    }
+    // Moins de 10 minutes devant elle : une page neuve, sinon elle se fermait pendant que le client tapait sa carte (01/01).
+    const meme = ouverts.find((r) => r.url && r.cle === cle && r.resteMs > 10 * 60e3);
     if (meme) {
       res.redirect(303, meme.url);
       return;
@@ -1052,8 +1122,8 @@ exports.commander = onRequest({ secrets: [STRIPE_SECRET, MAIL_MOT_DE_PASSE], mem
       res.redirect(303, `${SITE_VITRINE.value()}/commande.html?complet=1${await stock.victimeDeSonSucces(db) ? '&succes=1' : ''}`);
       return;
     }
-    const session = await sessionPaiement({ formule, tablette, relais, proche, email, accord, reservation, paie: regles.payeurAnnonce(req.query.paie) });
-    await stock.noterSession(db, reservation.doc, { session: session.id, url: session.url, cle })
+    const session = await sessionPaiement({ formule, tablette, relais, proche, email, accord, reservation, paie: regles.payeurAnnonce(req.query.paie), demande });
+    await stock.noterSession(db, reservation.doc, { session: session.id, url: session.url, cle, demande })
       .catch((e) => logger.error('Page de paiement non notée sur la réservation', e.message));
     // Lien d'une relance : le panier d'origine est déjà noté.
     if (email && !req.query.relance) {
@@ -1088,6 +1158,48 @@ async function clientStripeDe(id, email) {
   return regles.memeClient(c, email) ? id : null;
 }
 
+// Une seule page de paiement par famille depuis l'appli (01/01), comme par e-mail sur le site. Avant, deux responsables, ou
+// un onglet resté ouvert, pouvaient payer chacun la leur : deux abonnements.
+// reservations/famille-{fid} : la dernière page ouverte. Ne retient aucune tablette (bloque: false) ; effacée avec les autres
+// réservations finies (stock.js).
+const pageDeFamille = (fid) => db.doc(`reservations/famille-${fid}`);
+const PAGE_APPLI_MS = 24 * 3600e3; // une page Stripe se ferme seule au bout de 24 h
+async function paiementAppliDejaFait(fid) {
+  const vue = (await pageDeFamille(fid).get()).data();
+  if (!vue) return '';
+  let s;
+  try {
+    s = await pageLue(vue.session);
+    // Encore ouverte : fermée, et sa tablette rendue avant d'en mettre une autre de côté (la dernière du stock).
+    if (s && s.status === 'open') {
+      const ferme = await stripe().checkout.sessions.expire(vue.session, {}, PRESSE).catch((e) => { if (stripeMuet(e)) throw e; });
+      if (ferme) await stock.liberer(db, (s.metadata || {}).reservation);
+      else s = await pageLue(vue.session); // payée à l'instant
+    }
+  } catch (e) {
+    logger.warn(`Famille ${fid} : dernière page de paiement illisible`, e.message);
+    throw new HttpsError('unavailable', 'Le paiement ne peut pas s\'ouvrir pour le moment : réessayez dans quelques minutes.');
+  }
+  if (!s || s.status !== 'complete') return '';
+  const c = (await db.doc(`commandes/${s.subscription}`).get()).data() || {};
+  // Commande annulée, ou déjà reliée à la famille : l'état de la famille fait foi.
+  if (c.expedition === 'annulee' || c.fid) return '';
+  return 'Votre paiement est déjà enregistré : l\'abonnement arrive dans un instant.';
+}
+// La nouvelle page prend la place ; l'ancienne est fermée chez Stripe. Deux demandes au même instant : la dernière gagne.
+async function pageUnique(fid, session) {
+  const avant = await db.runTransaction(async (tx) => {
+    const v = (await tx.get(pageDeFamille(fid))).data();
+    tx.set(pageDeFamille(fid), { session: session.id, bloque: false, creeLe: Timestamp.now(), expireLe: Timestamp.fromMillis(Date.now() + PAGE_APPLI_MS) });
+    return v ? v.session : null;
+  });
+  if (avant) {
+    await stripe().checkout.sessions.expire(avant, {}, PRESSE)
+      .catch((e) => { if (stripeMuet(e)) logger.warn(`Page de paiement ${avant} pas fermée`, e.message); }); // sinon déjà finie
+  }
+  return { url: session.url };
+}
+
 exports.creerPaiement = onCall({ secrets: [STRIPE_SECRET, SENDCLOUD_API] }, async (request) => {
   const { uid, email } = compteVerifie(request);
   const { fid } = request.data || {};
@@ -1100,6 +1212,8 @@ exports.creerPaiement = onCall({ secrets: [STRIPE_SECRET, SENDCLOUD_API] }, asyn
   if (fam.abonnement && ['actif', 'impaye', 'offert'].includes(fam.abonnement.statut)) {
     throw new HttpsError('failed-precondition', 'Cette famille a déjà un abonnement.');
   }
+  const dejaFait = await paiementAppliDejaFait(fid);
+  if (dejaFait) throw new HttpsError('failed-precondition', dejaFait);
   // Le client Stripe de l'ancien abonnement n'est repris que si c'est la même personne (même adresse). Un autre
   // responsable qui reprend l'abonnement à son nom (celui qui payait est parti, décédé, ou ne veut plus payer) a son
   // propre client : avant le 09/12, sa commande, ses factures et les e-mails de paiement partaient au nom et à
@@ -1121,18 +1235,18 @@ exports.creerPaiement = onCall({ secrets: [STRIPE_SECRET, SENDCLOUD_API] }, asyn
       throw new HttpsError('failed-precondition', 'Votre tablette est déjà en route vers Papote : attendez qu\'elle arrive, puis vous pourrez recommander.');
     }
     const session = await sessionPaiement({ formule: regles.formuleDeReprise(formule, fam.abonnement.formule), tablette, fid, email, client, dejaInstallee: true, reprise: true });
-    return { url: session.url };
+    return pageUnique(fid, session);
   }
   // Tablette déjà installée chez le proche (la famille naît au jumelage) : rien à envoyer, le premier
   // mois court dès aujourd'hui et le premier prélèvement tombe 30 jours plus tard.
   if (await tabletteInstallee(fid)) {
     const session = await sessionPaiement({ formule: regles.formuleDeReprise(formule, fam.abonnement && fam.abonnement.formule), tablette, fid, email, client, dejaInstallee: true });
-    return { url: session.url };
+    return pageUnique(fid, session);
   }
   const reservation = await reserverTablette({ ip: `compte:${request.auth.uid}`, email });
   if (!reservation) throw stock.ERREUR_COMPLET();
   const session = await sessionPaiement({ formule, tablette, fid, email, client, reservation });
-  return { url: session.url };
+  return pageUnique(fid, session);
 });
 
 // La page Stripe du client (carte ou compte enregistré, adresse, factures, changer de moyen de paiement) : à celui qui
@@ -1187,7 +1301,7 @@ exports.payerRetard = onCall({ secrets: [STRIPE_SECRET], maxInstances: 2 }, asyn
   verifierSaCarte(fam);
   const id = fam.abonnement && fam.abonnement.stripeSubscriptionId;
   if (!id) throw new HttpsError('failed-precondition', "Cette famille n'a pas d'abonnement.");
-  const url = await require('./regler').page({ stripe: stripe(), ref: db.doc(`commandes/${id}`), retour: `${APPLI_FAMILLE}?regle=ok`, annule: APPLI_FAMILLE });
+  const url = await require('./regler').page({ stripe: stripe(), ref: db.doc(`commandes/${id}`), retour: `${APPLI_FAMILLE}?regle=ok&famille=${encodeURIComponent(request.data.fid)}`, annule: APPLI_FAMILLE });
   return { url, enRoute: !url && !!(await require('./regler').du(stripe(), id)) };
 });
 
@@ -1209,7 +1323,7 @@ exports.regler = onRequest({ secrets: [STRIPE_SECRET], maxInstances: 2 }, async 
   try {
     // Nouveau payeur, sa carte pas encore ajoutée : il l'ajoute dans l'appli (payerALaPlace), qui règle aussi le retard.
     const fam = snap.get('carteAttendue') && snap.get('fid') ? await db.doc(`families/${snap.get('fid')}`).get() : null;
-    if (fam && carteAttendue.deLaFamille(fam.data())) { res.redirect(303, `${APPLI_FAMILLE}?abonnement=1`); return; }
+    if (fam && carteAttendue.deLaFamille(fam.data())) { res.redirect(303, `${APPLI_FAMILLE}?abonnement=1&famille=${encodeURIComponent(snap.get('fid'))}`); return; }
     const url = await require('./regler').page({ stripe: stripe(), ref: snap.ref, retour: 'https://mapapote.fr/regler?fait=1', annule: lien(c, j) });
     if (url) res.redirect(303, url);
     else if (await require('./regler').du(stripe(), c)) res.status(200).type('html').send(petitePage('C\'est en cours', 'Votre banque traite déjà le prélèvement : comptez quelques jours. Rien d\'autre à faire.'));
@@ -1257,7 +1371,7 @@ exports.passerAuSepa = onCall({ secrets: [STRIPE_SECRET], maxInstances: 2 }, asy
     customer: abo.stripeCustomerId,
     locale: 'fr',
     metadata: { sepa: '1', fid, abonnement: abo.stripeSubscriptionId, code: (await db.doc(`commandes/${abo.stripeSubscriptionId}`).get()).get('code') || '' },
-    success_url: `${APPLI_FAMILLE}?sepa=ok`,
+    success_url: `${APPLI_FAMILLE}?sepa=ok&famille=${encodeURIComponent(fid)}`,
     cancel_url: APPLI_FAMILLE,
   });
   return { url: session.url };
@@ -1292,8 +1406,8 @@ exports.payerALaPlace = onCall({ secrets: [STRIPE_SECRET], maxInstances: 2 }, as
     customer: abo.stripeCustomerId,
     locale: 'fr',
     metadata: { payeur: '1', ...(retard ? { factures: retard.factures } : {}), fid, uid, abonnement: abo.stripeSubscriptionId },
-    success_url: `${APPLI_FAMILLE}?payeur=ok`,
-    cancel_url: `${APPLI_FAMILLE}?abonnement=1`,
+    success_url: `${APPLI_FAMILLE}?payeur=ok&famille=${encodeURIComponent(fid)}`,
+    cancel_url: `${APPLI_FAMILLE}?abonnement=1&famille=${encodeURIComponent(fid)}`,
   });
   return { url: session.url };
 });
@@ -1325,7 +1439,7 @@ async function abonnementVise(fid, fam, request) {
   return commande;
 }
 
-exports.resilierAbonnement = onCall({ secrets: [STRIPE_SECRET, MAIL_MOT_DE_PASSE] }, avecHistorique('resilierAbonnement', async (request) => {
+exports.resilierAbonnement = onCall({ secrets: [STRIPE_SECRET, MAIL_MOT_DE_PASSE, SENDCLOUD_API] }, avecHistorique('resilierAbonnement', async (request) => {
   const { fid } = request.data || {};
   const fam = await familleGeree(fid, request);
   const id = await abonnementVise(fid, fam, request);
@@ -1368,7 +1482,7 @@ exports.resilierAbonnement = onCall({ secrets: [STRIPE_SECRET, MAIL_MOT_DE_PASSE
 // Réponse identique quand l'adresse ou le numéro ne correspondent pas : rien n'apprend qu'une commande existe.
 // 20 essais par jour et par adresse IP (limites/resiliation-{ip haché}).
 const RESILIATIONS_PAR_JOUR = 20;
-exports.resilierSansCompte = onRequest({ cors: [/mapapote\.fr$/, /papote\.web\.app$/], maxInstances: 2, secrets: [STRIPE_SECRET, MAIL_MOT_DE_PASSE] }, async (req, res) => {
+exports.resilierSansCompte = onRequest({ cors: [/mapapote\.fr$/, /papote\.web\.app$/], maxInstances: 2, secrets: [STRIPE_SECRET, MAIL_MOT_DE_PASSE, SENDCLOUD_API] }, async (req, res) => {
   const d = req.method === 'POST' && req.body && typeof req.body === 'object' ? req.body : {};
   const email = emailValide(d.email);
   const code = regles.normaliserCode(typeof d.code === 'string' ? d.code : '');
@@ -1617,9 +1731,9 @@ async function mailArret(commandeId, fam, faire, auteur = null) {
   const commun = { famille: require('./nom-famille').nomDonne(fam), tablettePretee: fam.abonnement && fam.abonnement.tablette !== 'achetee' };
   for (const d of regles.destinatairesArret(c.exists && c.get('email'), auteur)) {
     try {
-      await envoyerMail(d.email, faire(d.copie
+      await envoyerMail(d.email, mail.pourFamille(faire(d.copie
         ? { ...commun, nom: auteur.prenom || null, copie: true, payeur: nom }
-        : { ...commun, nom, par: d.par }));
+        : { ...commun, nom, par: d.par }), c.exists && c.get('fid')));
     } catch (e) {
       logger.error(`Commande ${commandeId} : e-mail d'arrêt non parti${d.copie ? ' (copie au responsable)' : ''}`, e.message);
     }
@@ -1902,9 +2016,15 @@ async function pausesHospitalisation() {
 
 // ---------- Rétractation et fin de contrat ----------
 
-// Factures payées de l'abonnement (mise en service de 60 €, mois déjà prélevés).
+// Factures payées de l'abonnement (mise en service de 60 €, mois déjà prélevés, dernier mois).
 async function facturesPayees(abonnementId) {
   const { data } = await stripe().invoices.list({ subscription: abonnementId, status: 'paid', limit: 100 });
+  // Dernier mois prélevé à l'arrêt (prelevementDernierMois) : facture à part, que la liste de l'abonnement ne contient pas.
+  const aPart = (await db.doc(`commandes/${abonnementId}`).get()).get('dernierMois.facture');
+  if (aPart && !data.some((f) => f.id === aPart)) {
+    const f = await stripe().invoices.retrieve(aPart);
+    if (f.status === 'paid') data.push(f);
+  }
   return data.filter((f) => f.amount_paid > 0 && f.payment_intent);
 }
 
@@ -1922,13 +2042,18 @@ async function rembourser(abonnementId, retenue = 0) {
   let total = 0;
   let aRetenir = retenue;
   let conteste = null;
+  const lues = [];
   for (const f of await facturesPayees(abonnementId)) {
     const pi = await stripe().paymentIntents.retrieve(typeof f.payment_intent === 'string' ? f.payment_intent : f.payment_intent.id,
       { expand: ['latest_charge'] });
-    const charge = pi.latest_charge && typeof pi.latest_charge === 'object' ? pi.latest_charge : null;
+    lues.push({ f, pi, charge: pi.latest_charge && typeof pi.latest_charge === 'object' ? pi.latest_charge : null });
+  }
+  // Paiement contesté en dernier : ce qui est retenu l'est d'abord sur l'argent que Papote a encore.
+  lues.sort((x, y) => Boolean(x.charge && x.charge.disputed) - Boolean(y.charge && y.charge.disputed));
+  for (const { f, pi, charge } of lues) {
     const paye = charge ? charge.amount : f.amount_paid;
     const deja = (charge && charge.amount_refunded) || 0;
-    const garde = Math.min(aRetenir, paye);
+    const garde = Math.min(aRetenir, paye - deja); // un mois déjà rendu ne peut plus rien garder
     aRetenir -= garde;
     const reste = paye - garde - deja;
     total += deja;
@@ -1936,7 +2061,7 @@ async function rembourser(abonnementId, retenue = 0) {
     try {
       const r = await stripe().refunds.create({
         payment_intent: pi.id, amount: reste, reason: 'requested_by_customer', metadata: { commande: abonnementId, motif: 'annulation' },
-      }, { idempotencyKey: `retractation-${f.id}-${reste}` });
+      }, { idempotencyKey: `retractation-${f.id}-${deja}-${reste}` }); // deja : deux parts égales le même jour partent toutes les deux
       total += r.amount;
     } catch (e) {
       // Un paiement contesté n'empêche pas de rendre les autres ; il est signalé une fois tout le reste rendu.
@@ -1945,6 +2070,17 @@ async function rembourser(abonnementId, retenue = 0) {
     }
   }
   if (conteste) throw conteste;
+  return total;
+}
+
+// Payé pour cet abonnement et pas encore rendu, sans les paiements repris par la banque (centimes).
+async function payeNonRendu(abonnementId) {
+  let total = 0;
+  for (const f of await facturesPayees(abonnementId)) {
+    const pi = await stripe().paymentIntents.retrieve(typeof f.payment_intent === 'string' ? f.payment_intent : f.payment_intent.id, { expand: ['latest_charge'] });
+    const charge = pi.latest_charge && typeof pi.latest_charge === 'object' ? pi.latest_charge : null;
+    if (!(charge && charge.disputed)) total += charge ? charge.amount - (charge.amount_refunded || 0) : f.amount_paid;
+  }
   return total;
 }
 
@@ -1985,7 +2121,7 @@ async function commandeCiblee(request) {
 
 // Annulation dans les 30 jours : l'abonnement s'arrête tout de suite. Tablette pas encore partie :
 // remboursement immédiat. Déjà partie : remboursement dès son retour (voir commandeModifiee).
-exports.retracter = onCall({ secrets: [STRIPE_SECRET, MAIL_MOT_DE_PASSE] }, avecHistorique('retracter', async (request) => {
+exports.retracter = onCall({ secrets: [STRIPE_SECRET, MAIL_MOT_DE_PASSE, SENDCLOUD_API] }, avecHistorique('retracter', async (request) => {
   const cible = await commandeCiblee(request);
   return annulerSurDemande({ id: cible.id, ref: cible.ref, fid: cible.fid || (request.data || {}).fid });
 }));
@@ -1998,11 +2134,16 @@ const annulable = (c) => Boolean(c) && !c.offerte && (regles.retractationPossibl
 async function annulerSurDemande({ id, ref, fid, deces = false }) {
   const dejaPaye = await montantPaye(id);
   const maintenant = Date.now();
+  // Colis au point relais, « Colis déposé » pas encore touché dans l'admin : la commande est partie, on suit le retour.
+  const depose = await gestion.colisDepose((await ref.get()).data());
   // La commande est notée annulée avant l'appel à Stripe (le message « abonnement supprimé » arrive en une seconde
   // et ne doit pas prélever de dernier mois), avec retractation.enCours : si Stripe ne répond pas, la même demande
   // se rejoue telle quelle au lieu d'être refusée « délai dépassé » (audit argent, 11/11, A1).
   const { partie, montant } = await db.runTransaction(async (tx) => {
-    const c = (await tx.get(ref)).data();
+    const lue = (await tx.get(ref)).data();
+    const parti = depose && lue.expedition === 'a-preparer' && !lue.retractation
+      ? { expedition: 'envoyee', suivi: lue.etiquettes.aller.suivi || null, envoyeeLe: Timestamp.fromMillis(maintenant) } : {};
+    const c = { ...lue, ...parti };
     if (regles.retractationARefaire(c)) {
       if (regles.retractationOccupee(c, maintenant)) throw new HttpsError('already-exists', 'L\'annulation est déjà en cours, un instant.');
       tx.update(ref, { 'retractation.enCours': maintenant });
@@ -2011,13 +2152,21 @@ async function annulerSurDemande({ id, ref, fid, deces = false }) {
     if (!regles.retractationPossible(c, maintenant)) {
       throw new HttpsError('failed-precondition', 'Le délai de 30 jours pour annuler la commande est dépassé.');
     }
+    // Papote l'annule au même instant dans l'admin (gestionAnnulerCommande) : c'est lui qui rembourse, un seul e-mail part.
+    if (c.annulationEnCours && maintenant - c.annulationEnCours < 5 * 60 * 1000) throw new HttpsError('already-exists', 'L\'annulation est déjà en cours, un instant.');
     // Paiement SEPA pas encore confirmé : la tablette n'est pas partie non plus, rien à rendre.
     const envoyee = regles.materielParti(c);
+    const retour = c.restitution || {};
     const retractation = { le: Timestamp.fromMillis(maintenant), montant: dejaPaye, enCours: maintenant };
     tx.update(ref, envoyee ? {
+      ...parti,
       retractation,
       remboursement: { statut: 'au-retour', montant: dejaPaye },
-      ...champsDebutRestitution(c, { statut: 'attendue', motif: 'retractation', avant: versTimestamp(regles.limiteRestitution(maintenant, { deces })) }),
+      // Arrêtée avant par Papote : tablette déjà reçue, rien à redemander ; retour commencé, son QR code reste le bon.
+      ...(retour.recueLe || retour.statut === 'rendue' ? {} : retour.statut === 'attendue' ? {
+        'restitution.motif': 'retractation', 'restitution.anticipe': FieldValue.delete(),
+        'restitution.avant': versTimestamp(Math.max(regles.enMillis(retour.avant) || 0, regles.limiteRestitution(maintenant, { deces }))),
+      } : champsDebutRestitution(c, { statut: 'attendue', motif: 'retractation', avant: versTimestamp(regles.limiteRestitution(maintenant, { deces })) })),
     } : {
       retractation,
       expedition: 'annulee',
@@ -2046,6 +2195,13 @@ async function annulerSurDemande({ id, ref, fid, deces = false }) {
   if (fid) await appliquer(fid, id).catch((e) => logger.error(`Commande ${id} : annulée, famille ${fid} pas remise à jour`, e.message));
   if (partie) {
     await ref.update({ 'retractation.enCours': FieldValue.delete() });
+    if (depose) await gestion.tabletteDeposee(id, maintenant).catch((e) => logger.error(`Commande ${id} : tablette partie, stock pas à jour`, e.message));
+    // Tablette déjà revenue : rendu tout de suite (sinon repris dans l'heure, reprendreCeQuiEstEnPlan).
+    const apres = await ref.get();
+    if (apres.get('restitution.statut') === 'rendue') {
+      await finirRetour(apres).catch((e) => logger.error(`Commande ${id} : remboursement repris plus tard`, e.message));
+      if ((await ref.get()).get('remboursement.statut') === 'fait') return { ok: true, remboursement: 'fait', montant };
+    }
     return { ok: true, remboursement: 'au-retour', montant };
   }
 
@@ -2066,6 +2222,7 @@ async function annulerSurDemande({ id, ref, fid, deces = false }) {
     logger.error(`Commande ${id} : annulation interrompue avant le remboursement`, e.message);
     throw new HttpsError('unavailable', 'L\'annulation n\'a pas pu se terminer. Réessayez dans un instant : rien ne sera prélevé ni remboursé deux fois.');
   }
+  await gestion.annulerEtiquetteAller(ref, 'commande annulée par le client');
   try {
     const rembourse = await rembourser(id);
     await ref.update({ remboursement: { statut: 'fait', montant: rembourse, le: FieldValue.serverTimestamp() }, 'retractation.enCours': FieldValue.delete() });
@@ -2077,6 +2234,12 @@ async function annulerSurDemande({ id, ref, fid, deces = false }) {
       .forEach((r) => logger.error(`Commande ${id} : e-mail d'annulation non parti`, r.reason));
     return { ok: true, remboursement: 'fait', montant: rembourse };
   } catch (e) {
+    // Stripe en panne un instant : repris tout seul dans l'heure (reprendreCeQuiEstEnPlan), rien à faire à la main.
+    if (gestion.stripeSansReponse(e)) {
+      await ref.update({ 'retractation.enCours': 0 }).catch(() => null);
+      logger.error(`Commande ${id} : annulée, remboursement repris plus tard`, e.message);
+      throw new HttpsError('unavailable', 'La commande est annulée. Le remboursement partira tout seul, sans rien faire de plus.');
+    }
     logger.error(`Commande ${id} : remboursement refusé`, e.message);
     await ref.update({ 'remboursement.statut': 'echec', 'remboursement.erreur': e.message, 'retractation.enCours': FieldValue.delete() });
     // Papote est prévenu (audit argent, 11/11, A2) : le client vient de lire « nous le faisons à la main ».
@@ -2099,7 +2262,7 @@ async function reprendreCeQuiEstEnPlan() {
   }
   // Tablette revenue, remboursement jamais parti (suiviRetour coupé au milieu).
   for (const d of (await db.collection('commandes').where('remboursement.statut', '==', 'au-retour').get()).docs) {
-    if (d.get('restitution.statut') !== 'rendue' || maintenant - (d.get('restitution.recueLe') || 0) < 30 * 60 * 1000) continue;
+    if (d.get('restitution.statut') !== 'rendue' || casse.attendAnnonce(d.data()) || maintenant - (d.get('restitution.recueLe') || 0) < 30 * 60 * 1000) continue;
     logger.warn(`Commande ${d.id} : tablette revenue, remboursement resté en plan, repris.`);
     await finirRetour(d).catch((e) => logger.error(`Commande ${d.id} : remboursement au retour toujours en plan`, e.message));
   }
@@ -2289,6 +2452,17 @@ async function codeDe(abonnementId) {
   });
 }
 
+// Ce que la page « Merci » dit du code promo : { regle, ensuite, offert }, ou rien sans code.
+async function promoPourMerci(session, commande) {
+  if (!(session.total_details && session.total_details.amount_discount)) return {};
+  // Le message de Stripe n'est parfois pas encore arrivé quand la page s'ouvre : le code est alors lu chez Stripe.
+  const promo = (commande && commande.codePromo) || await codePromoDe(session)
+    .catch((e) => { logger.warn('Page Merci : code promo illisible', e.message); return null; });
+  // Code illisible : aucun prix affirmé, l'e-mail de confirmation le dira.
+  return { promo: promo ? mail.textesCodePromo(promo, session.amount_total, (session.metadata || {}).formule, session.created * 1000)
+    : { regle: null, ensuite: 'le détail est dans votre e-mail de confirmation', offert: false } };
+}
+
 exports.codeCommande = onRequest({ secrets: [STRIPE_SECRET], cors: true }, async (req, res) => {
   const session = String(req.query.session || '');
   if (!/^cs_[A-Za-z0-9_]+$/.test(session)) {
@@ -2310,7 +2484,11 @@ exports.codeCommande = onRequest({ secrets: [STRIPE_SECRET], cors: true }, async
       res.status(404).json({ erreur: 'Paiement inconnu' });
       return;
     }
-    let famille = await lienFamille(commande).catch(() => null);
+    // Prélèvement SEPA : la banque répond quelques jours après. D'ici là rien n'est payé et la famille n'existe pas encore :
+    // la page « Merci » le dit, au lieu d'envoyer dans l'appli (31/12). Commande annulée depuis : elle le dit aussi.
+    const etat = commande && commande.expedition === 'annulee' ? (commande.annulation === 'sepa-refuse' ? 'refusee' : 'annulee')
+      : s.payment_status === 'unpaid' ? 'attente' : 'payee';
+    let famille = etat === 'payee' ? await lienFamille(commande).catch(() => null) : null;
     // Celui qui vient de payer entre sans se connecter (connexion.js, billet de la page « Merci »).
     if (famille) {
       const billet = await require('./connexion').donnerBillet({ db, auth: admin.auth(), logger },
@@ -2324,13 +2502,20 @@ exports.codeCommande = onRequest({ secrets: [STRIPE_SECRET], cors: true }, async
       email: details.email || s.customer_email || null,
       formule: meta.formule || null,
       payeCentimes: s.amount_total,
+      etat,
+      // Code promo : les mêmes mots que l'e-mail de confirmation. Avant (31/12), la page annonçait « 29,90 € par mois » à
+      // quelqu'un dont le code rend tout gratuit.
+      ...(await promoPourMerci(s, commande)),
       relais: livraison.relaisDepuisMeta(meta),
       // null tant que le paiement n'a pas encore créé la famille : la page redemande quelques secondes plus tard.
       famille,
     });
   } catch (e) {
     logger.warn('codeCommande', e.message);
-    res.status(404).json({ erreur: 'Paiement inconnu' });
+    // Stripe ou la base coupés un instant : 503, la page « Merci » redemande. Avant (01/01), elle lisait « inconnu » et
+    // n'affichait ni code, ni récapitulatif, ni entrée directe dans l'appli.
+    const inconnu = e.statusCode === 404 || e.code === 'resource_missing';
+    res.status(inconnu ? 404 : 503).json({ erreur: inconnu ? 'Paiement inconnu' : 'Réessayez dans un instant' });
   }
 });
 
@@ -2506,6 +2691,7 @@ async function paiementTermine(session) {
       // Reprise d'un abonnement résilié (C3) : pas de mise en service, pas de délai pour changer d'avis.
       ...(meta.reprise === '1' ? { reprise: true } : {}),
       delai: meta.delai || null,
+      ...(meta.demande ? { demande: meta.demande } : {}),
       // Réglé sur la page de paiement (centimes) : 6000 d'habitude, moins avec un code promo, 0 pour une reprise.
       payeAujourdhui: typeof session.amount_total === 'number' ? session.amount_total : null,
       stripeCustomerId: session.customer,
@@ -2536,6 +2722,7 @@ async function paiementTermine(session) {
   });
   if (!paye) {
     await prevenirPrelevementsEnAttente().catch((e) => logger.warn('Prélèvements en attente non comptés', e.message));
+    await direCommandeRecue(ref, email, code);
     return;
   }
   await verifierRisque(ref, session).catch(async (e) => {
@@ -2543,11 +2730,16 @@ async function paiementTermine(session) {
     await ref.update({ risqueAVerifier: session.id });
   });
   // Commande annulée pendant que la banque confirmait le prélèvement SEPA : remboursée, pas confirmée.
-  if (existante.exists && existante.get('expedition') === 'annulee') {
-    await paiementApresAnnulation(ref, existante);
+  // Relue maintenant : annulée pendant les quelques secondes de ce traitement, elle repartait « à préparer » (01/01).
+  const actuelle = await db.runTransaction(async (tx) => {
+    const snap = await tx.get(ref);
+    if (snap.get('expedition') === 'paiement-en-attente' && meta.dejaInstallee !== '1') tx.update(ref, { expedition: 'a-preparer', paiementConfirmeLe: FieldValue.serverTimestamp() });
+    return snap;
+  });
+  if (actuelle.get('expedition') === 'annulee') {
+    await paiementApresAnnulation(ref, actuelle);
     return;
   }
-  if (existante.exists && existante.get('expedition') === 'paiement-en-attente' && meta.dejaInstallee !== '1') await ref.update({ expedition: 'a-preparer', paiementConfirmeLe: FieldValue.serverTimestamp() });
   // Commande du site : sa famille est préparée tout de suite (plus de recherche par l'e-mail du client, A14-1).
   const fid = meta.fid || (existante.exists && existante.get('fid')) || await famillePreparee.creer(ref, meta);
   if (fid) await appliquer(fid, session.subscription);
@@ -2560,6 +2752,21 @@ async function paiementTermine(session) {
   }
   if (fid && meta.dejaInstallee === '1') await relierTabletteInstallee(fid, session.subscription, { reprise: meta.reprise === '1' });
   await confirmerCommande(ref, email, code);
+}
+
+// Commande payée par prélèvement SEPA, la banque n'a pas encore répondu : un e-mail tout de suite, une seule fois (31/12).
+// Avant, le client ne recevait rien pendant plusieurs jours. La confirmation (confirmerCommande) part à l'accord de la
+// banque. Rien pour un abonnement pris dans l'appli, tablette déjà installée : rien n'est à envoyer.
+async function direCommandeRecue(ref, email, code) {
+  const c = await db.runTransaction(async (t) => {
+    const x = (await t.get(ref)).data();
+    if (x.mailRecue || x.mailConfirmation || x.expedition !== 'paiement-en-attente') return null;
+    t.update(ref, { mailRecue: FieldValue.serverTimestamp() });
+    return x;
+  });
+  if (!c || !email) return;
+  await envoyerMail(email, mail.commandeRecue({ nom: c.nom, code, relais: c.livraison, formule: c.formule, codePromo: c.codePromo || null, payeAujourdhui: c.payeAujourdhui }))
+    .catch((e) => logger.error(`E-mail « commande reçue » non envoyé (${ref.id})`, e.message));
 }
 
 // Code promo d'une page de paiement : la remise de la session (ancienne forme : coupon et promotion_code en
@@ -2626,10 +2833,12 @@ async function remisesDe(abo, avecCode = false) {
 async function paiementApresAnnulation(ref, snap, avant = 0) {
   let detail;
   try {
-    const rembourse = await rembourser(ref.id, snap.get('restitution.retenue') || 0);
+    const rembourse = await rembourser(ref.id, casse.retenueTotale(snap.data()));
     await ref.update({ remboursement: { statut: 'fait', montant: rembourse, le: FieldValue.serverTimestamp() } });
     detail = `${mail.euros(rembourse - avant)} remboursés automatiquement`;
   } catch (e) {
+    // Panne de Stripe, pas un refus : il renvoie son message plus tard, et le remboursement se refait tout seul.
+    if (gestion.stripeSansReponse(e)) throw e;
     logger.error(`Commande ${ref.id} : remboursement après annulation refusé`, e.message);
     await ref.update({ 'remboursement.statut': 'echec', 'remboursement.erreur': e.message });
     detail = 'le remboursement automatique a échoué : à faire à la main dans Stripe';
@@ -2741,13 +2950,25 @@ async function refusSurLaPage(paiement) {
 async function paiementSepaRefuse(session) {
   if (!session.subscription) return;
   const ref = db.doc(`commandes/${session.subscription}`);
-  const snap = await ref.get();
-  if (!snap.exists) return;
+  const meta = session.metadata || {};
   // Abonnement pris dans l'appli, tablette déjà chez le proche : la commande est notée « envoyée » dès la page de paiement.
-  const installee = (session.metadata || {}).dejaInstallee === '1' && snap.get('expedition') === 'envoyee' && !snap.get('retractation');
-  if (snap.get('expedition') !== 'paiement-en-attente' && !installee) return;
-  await ref.update({ expedition: 'annulee', annulation: 'sepa-refuse', annuleeLe: FieldValue.serverTimestamp() });
-  await stripe().subscriptions.cancel(session.subscription).catch((e) => logger.warn('Annulation SEPA', e.message));
+  const estInstallee = (c) => meta.dejaInstallee === '1' && c.get('expedition') === 'envoyee' && !c.get('retractation');
+  // sepaRefusEnCours : reste tant que l'abonnement n'est pas arrêté chez Stripe. Avant (01/01), Stripe coupé à ce moment-là
+  // laissait l'abonnement vivant derrière une commande annulée : les mois auraient été prélevés.
+  const { snap, aFaire, installee } = await db.runTransaction(async (tx) => {
+    const c = await tx.get(ref);
+    // Refus reçu avant la commande (messages de Stripe en retard) : Stripe le renverra, la commande sera là.
+    if (meta.formule && !c.get('expedition')) throw new Error('Refus reçu avant la commande : Stripe le renverra');
+    if (c.get('sepaRefusEnCours')) return { snap: c, aFaire: true, installee: c.get('sepaRefusEnCours') === 'installee' };
+    const deja = estInstallee(c);
+    if (c.get('expedition') !== 'paiement-en-attente' && !deja) return { aFaire: false };
+    tx.update(ref, { expedition: 'annulee', annulation: 'sepa-refuse', annuleeLe: FieldValue.serverTimestamp(), sepaRefusEnCours: deja ? 'installee' : 'oui' });
+    return { snap: c, aFaire: true, installee: deja };
+  });
+  if (!aFaire) return;
+  const abo = await stripe().subscriptions.retrieve(session.subscription);
+  if (!['canceled', 'incomplete_expired'].includes(abo.status)) await stripe().subscriptions.cancel(session.subscription);
+  await ref.update({ sepaRefusEnCours: FieldValue.delete() });
   // La facture refusée ne doit plus pouvoir être payée (abonnement arrêté), ni compter comme une dette si le client revient.
   try {
     const { data } = await stripe().invoices.list({ subscription: session.subscription, status: 'open', limit: 10 });
@@ -3035,6 +3256,8 @@ async function paiementAPart(type, objet) {
     if (echec && (await stripe().invoices.retrieve(objet.id)).status === 'paid') return;
     await ref.update({
       'dernierMois.statut': echec ? 'echec' : 'fait',
+      // Notée ici aussi : la réponse de Stripe a pu se perdre à l'arrêt, et une annulation doit retrouver ce mois pour le rendre.
+      'dernierMois.facture': objet.id,
       'dernierMois.erreur': echec ? erreurPaiement(objet.last_finalization_error || null) || 'Prélèvement refusé par la banque' : FieldValue.delete(),
     });
     if (echec) {
@@ -3101,8 +3324,10 @@ async function moisRefuseApresLaFin(facture) {
 // Commande annulée et remboursée pendant qu'un mois était encore à la banque (SEPA) : il vient d'arriver, il est rendu aussi.
 // Remboursement qui attend le retour de la tablette (« au-retour ») : ce mois en fera partie.
 async function moisPayeApresAnnulation(facture) {
-  const id = abonnementDe(facture);
-  if (!id || facture.billing_reason !== 'subscription_cycle') return;
+  const meta = facture.metadata || {};
+  const dernierMois = meta.dernierMois === '1' && /^sub_[A-Za-z0-9_]{1,80}$/.test(meta.commande || '');
+  const id = dernierMois ? meta.commande : abonnementDe(facture);
+  if (!id || !(dernierMois || facture.billing_reason === 'subscription_cycle')) return;
   const ref = db.doc(`commandes/${id}`);
   const c = (await ref.get()).data();
   if (!c || !(c.retractation || c.expedition === 'annulee')) return;
@@ -3141,38 +3366,106 @@ async function fraudeSignalee(avis) {
 
 const erreurPaiement = (e) => (e && (e.message || e.code)) || null;
 
+// Centimes déjà remboursés par Papote sur ce paiement (0 si Stripe ne répond pas).
+async function dejaRembourse(paiement) {
+  try {
+    const pi = await stripe().paymentIntents.retrieve(typeof paiement === 'string' ? paiement : paiement.id, { expand: ['latest_charge'] });
+    return (pi.latest_charge && pi.latest_charge.amount_refunded) || 0;
+  } catch (e) {
+    logger.warn('Contestation : remboursement déjà fait illisible', e.message);
+    return 0;
+  }
+}
+
 // Prélèvement contesté par le client auprès de sa banque (SEPA : 8 semaines sans motif, 13 mois sinon), puis l'issue du
 // litige (contestations.js). En SEPA il n'y a pas de défense possible : le litige arrive déjà perdu.
 async function contestation(litige) {
   const commande = await commandeDuPaiement(litige.payment_intent);
-  const { snap, issue, change } = commande ? await contestations.noter(db, db.doc(`commandes/${commande}`), litige) : { snap: null, issue: null, change: true };
+  // Déjà remboursé par Papote, puis repris par la banque : le client a l'argent deux fois.
+  const rendu = await dejaRembourse(litige.payment_intent);
+  const { snap, issue, change } = commande ? await contestations.noter(db, db.doc(`commandes/${commande}`), litige, { rendu }) : { snap: null, issue: null, change: true };
   if (!change) return;
   const qui = snap ? snap.get('nom') || snap.get('email') || snap.id : 'commande inconnue';
   const somme = mail.euros(litige.amount);
+  const dejaDit = `Papote avait déjà remboursé ${mail.euros(rendu)} sur ce paiement.`;
   if (issue === 'gagnee') {
+    const du = snap ? await rendreApresLitige(snap.ref, litige) : null;
+    if (du) {
+      await prevenirPapote(`Litige gagné, somme due au client (${mail.euros(du.montant)}) : ${qui}`, snap,
+        [du.fait ? 'Rien à faire : Papote vient de la lui rendre.' : 'Rendre cette somme au client depuis Stripe, si vous ne l\'avez pas déjà fait autrement.',
+          'La banque a rendu l\'argent à Papote, mais la commande était annulée, ou la tablette déjà rendue.']);
+      return;
+    }
     await prevenirPapote(`Litige gagné (${somme}) : ${qui}`, snap, ['Rien à faire : l\'argent reste chez Papote.', 'La banque a donné raison à Papote.']);
     return;
   }
-  const annulee = snap && snap.get('expedition') === 'annulee';
+  const annulee = snap && snap.get('expedition') === 'annulee' && !rendu;
   const aFaire = snap && PAS_PARTIE.includes(snap.get('expedition')) ? 'N\'envoyez pas la tablette. ' : '';
   await prevenirPapote(issue === 'perdue' ? `Paiement repris par la banque (${somme}) : ${qui}` : `Prélèvement contesté (${somme}) : ${qui}`, snap,
     issue === 'perdue'
       ? [`${aFaire}${annulee ? 'Rien à récupérer : la commande est annulée.' : 'Appelez le client : cette somme reste à payer. La ligne reste dans « À faire » jusqu\'à « C\'est réglé » sur sa commande.'}`,
-        'Le client a contesté un prélèvement auprès de sa banque, qui a repris l\'argent pour de bon.']
-      : [`${aFaire}Répondre au litige dans Stripe.`, 'Le client a contesté un prélèvement auprès de sa banque, qui reprend l\'argent.']);
+        'Le client a contesté un prélèvement auprès de sa banque, qui a repris l\'argent pour de bon.', rendu && dejaDit]
+      : [`${aFaire}Répondre au litige dans Stripe.`, 'Le client a contesté un prélèvement auprès de sa banque, qui reprend l\'argent.', rendu && dejaDit]);
+}
+
+// Litige gagné : l'argent revient chez Papote. S'il était dû au client (tablette rendue ou abonnement repris après le
+// prélèvement des 200 €, commande annulée), le remboursement impossible pendant le litige reprend. → { montant, fait } ou null.
+async function rendreApresLitige(ref, litige) {
+  const paiement = typeof litige.payment_intent === 'string' ? litige.payment_intent : (litige.payment_intent || {}).id;
+  const c = (await ref.get()).data() || {};
+  const m = (c.restitution || {}).rembourse || {};
+  if (paiement && m.paiement === paiement && m.conteste) {
+    await ref.update({ 'restitution.rembourse': { statut: 'a-faire', paiement, motif: m.motif || 'rendue' } });
+    const montant = await rembourserMaterielRepris(ref);
+    return montant === 0 ? null : { montant: montant || litige.amount, fait: montant != null };
+  }
+  // Casse « remboursée » pendant le litige (casse.js) : la banque avait rendu la somme au client, elle vient de la reprendre.
+  const cassee = c.casse || {};
+  if (paiement && cassee.paiement === paiement) {
+    if (cassee.statut !== 'remboursee' || !cassee.repriseParBanque) return null;
+    let fait = true;
+    try {
+      await stripe().refunds.create({ payment_intent: paiement, reason: 'requested_by_customer', metadata: { commande: ref.id, casse: `casse-${ref.id}` } },
+        { idempotencyKey: `casse-litige-${ref.id}-${paiement}` });
+    } catch (e) {
+      logger.error(`Commande ${ref.id} : litige gagné sur la casse, remboursement refusé`, e.message);
+      fait = false;
+    }
+    await ref.update({ 'casse.repriseParBanque': FieldValue.delete() });
+    return { montant: litige.amount, fait };
+  }
+  // Le reste d'une commande annulée se rend au retour de la tablette : rien ici tant qu'elle est attendue.
+  if (!paiement || !(c.expedition === 'annulee' || (c.retractation && (c.restitution || {}).statut === 'rendue'))) return null;
+  // Matériel revenu abîmé, casse pas encore annoncée : la somme à rendre attend, comme au retour (casse.js).
+  if (casse.attendAnnonce(c)) return null;
+  try {
+    const avant = await dejaRembourse(paiement);
+    const total = await rembourser(ref.id, casse.retenueTotale(c));
+    const montant = await dejaRembourse(paiement) - avant;
+    if (montant <= 0) return null;
+    await ref.update({ remboursement: { statut: 'fait', montant: total, le: FieldValue.serverTimestamp() } });
+    return { montant, fait: true };
+  } catch (e) {
+    logger.error(`Commande ${ref.id} : litige gagné, remboursement refusé`, e.message);
+    await ref.update({ 'remboursement.statut': 'echec', 'remboursement.erreur': e.message, 'remboursement.montant': litige.amount });
+    return { montant: litige.amount, fait: false };
+  }
 }
 
 // Remboursement accepté par Stripe puis refusé plus tard par la banque du client (carte ou compte fermé) : Stripe garde
 // l'argent, il faut le rendre autrement. Celui d'une annulation de commande repasse « à faire » (« À faire » de l'admin).
+// Compte Stripe de Papote vide (virement de la semaine déjà parti) : Stripe abandonne aussi le remboursement.
 async function remboursementRefuse(remb) {
+  const vide = remb.failure_reason === 'insufficient_funds';
   const id = (remb.metadata || {}).commande;
   const snap = id && /^[A-Za-z0-9_]{5,80}$/.test(id) ? await db.doc(`commandes/${id}`).get() : null;
   const c = snap && snap.exists ? snap : null;
   if (c && remb.metadata.motif === 'annulation' && c.get('remboursement.statut') === 'fait') {
-    await c.ref.update({ 'remboursement.statut': 'echec', 'remboursement.erreur': 'refusé par la banque du client' });
+    await c.ref.update({ 'remboursement.statut': 'echec', 'remboursement.erreur': vide ? 'pas assez d\'argent sur le compte Stripe' : 'refusé par la banque du client' });
   }
-  await prevenirPapote(`Remboursement refusé par la banque (${mail.euros(remb.amount)}) : ${c ? c.get('nom') || c.get('email') || c.id : 'commande inconnue'}`,
-    c, ['Demander un autre compte au client, puis lui rendre la somme par virement.', 'La banque du client n\'a pas accepté le remboursement : l\'argent est revenu chez Stripe.']);
+  await prevenirPapote(`${vide ? 'Remboursement pas parti' : 'Remboursement refusé par la banque'} (${mail.euros(remb.amount)}) : ${c ? c.get('nom') || c.get('email') || c.id : 'commande inconnue'}`,
+    c, vide ? ['Alimenter le compte Stripe (Soldes, « Ajouter des fonds »), puis refaire ce remboursement depuis Stripe.', 'Le compte Stripe de Papote n\'avait pas assez d\'argent disponible. La banque du client n\'y est pour rien.']
+      : ['Demander un autre compte au client, puis lui rendre la somme par virement.', 'La banque du client n\'a pas accepté le remboursement : l\'argent est revenu chez Stripe.']);
 }
 
 async function prevenirPapote(titre, snap, detail) {
@@ -3200,6 +3493,10 @@ async function infosConfirmation(premier, code) {
 // (Stripe peut renvoyer le même événement). Un échec d'envoi ne fait pas échouer le paiement.
 const EMAIL_PAPOTE = 'contact@mapapote.fr';
 async function confirmerCommande(ref, email, code) {
+  const avant = (await ref.get()).data();
+  if (avant.mailConfirmation) return;
+  // Préparé AVANT de noter l'envoi : une lecture ratée ici laissait la commande « confirmée » sans aucun e-mail (01/01).
+  const infos = await infosConfirmation(avant, code);
   const premier = await db.runTransaction(async (t) => {
     const snap = await t.get(ref);
     if (snap.get('mailConfirmation')) return null;
@@ -3208,7 +3505,6 @@ async function confirmerCommande(ref, email, code) {
   });
   if (!premier) return;
   await compterEtape('paye').catch((e) => logger.warn('Statistiques', e.message));
-  const infos = await infosConfirmation(premier, code);
   const envois = [envoyerMail(EMAIL_PAPOTE, mail.nouvelleCommande({ ...infos, email, telephone: premier.telephone, commande: ref.id }))];
   if (email) envois.push(envoyerMail(email, mail.commandeConfirmee(infos)));
   const resultats = await Promise.allSettled(envois);
@@ -3567,6 +3863,7 @@ async function prelevementDernierMois(abo) {
   const sansPause = regles.apresRemises(plein, await remisesDe(abo, Boolean(commandeDoc.get('codePromo'))), finMs, produitAbonnement(abo));
   const { montant, jours: joursPause } = pauseImpaye.auProrata(sansPause, finMs, pauseImpaye.joursEnPause(commandeDoc.data()),
     abo.current_period_start || item.current_period_start);
+  const libelle = `Dernier mois d'abonnement Papote (mois écoulé${sansPause < plein ? ', code promo déduit' : ''}${joursPause ? `, sans les ${joursPause} jours de pause` : ''})`;
   const famille = commandeDoc.exists && commandeDoc.get('fid') ? await db.doc(`families/${commandeDoc.get('fid')}`).get() : null;
   if (famille && famille.exists && famille.get('abonnement.statut') === 'suspendu') {
     logger.info(`Commande ${abo.id} : famille suspendue, pas de dernier mois.`);
@@ -3588,29 +3885,50 @@ async function prelevementDernierMois(abo) {
       tx.set(ref, { dernierMois: { statut: 'aucun', montant: 0, motif: 'hospitalisation de plus de 2 semaines dans le mois', le: FieldValue.serverTimestamp() } }, { merge: true });
       return false;
     }
+    // Arrêté pendant que le colis roule, colis jamais retiré : la tablette n'a servi à personne.
+    if (colisPasRetire(c) && regles.colisEncoreAttendu(c, Date.now())) {
+      tx.set(ref, { dernierMois: { statut: 'aucun', montant: 0, motif: 'colis jamais retiré', le: FieldValue.serverTimestamp() } }, { merge: true });
+      return false;
+    }
     if (montant === 0) {
       tx.set(ref, { dernierMois: { statut: 'aucun', montant: 0, motif: sansPause ? 'en pause tout le mois' : 'code promo', le: FieldValue.serverTimestamp() } }, { merge: true });
       return false;
     }
-    tx.set(ref, { dernierMois: { statut: 'en-cours', montant, le: FieldValue.serverTimestamp() } }, { merge: true });
+    tx.set(ref, { dernierMois: { statut: 'en-cours', montant, libelle, le: FieldValue.serverTimestamp() } }, { merge: true });
     return true;
   });
-  if (!aPrelever) return;
+  if (aPrelever) await facturerDernierMois(ref, abo, { montant, libelle });
+}
+
+// La facture du dernier mois, puis son prélèvement. essai > 0 : reprise du matin, ce que Stripe avait déjà fait est gardé.
+async function facturerDernierMois(ref, abo, { montant, libelle, essai = 0 }) {
+  const reprise = essai ? `-${essai}` : '';
   try {
     const client = typeof abo.customer === 'string' ? abo.customer : abo.customer.id;
     const moyen = abo.default_payment_method
       && (typeof abo.default_payment_method === 'string' ? abo.default_payment_method : abo.default_payment_method.id);
-    await stripe().invoiceItems.create({
-      customer: client, amount: montant, currency: item.price.currency,
-      description: `Dernier mois d'abonnement Papote (mois écoulé${sansPause < plein ? ', code promo déduit' : ''}${joursPause ? `, sans les ${joursPause} jours de pause` : ''})`, metadata: { commande: abo.id },
-    }, { idempotencyKey: `dernier-mois-ligne-${abo.id}` });
-    const facture = await stripe().invoices.create({
-      customer: client, collection_method: 'charge_automatically', pending_invoice_items_behavior: 'include',
-      ...(moyen ? { default_payment_method: moyen } : {}), metadata: { commande: abo.id, dernierMois: '1' },
-    }, { idempotencyKey: `dernier-mois-facture-${abo.id}` });
-    await stripe().invoices.finalizeInvoice(facture.id);
+    let facture = essai ? (await stripe().invoices.list({ customer: client, limit: 50 })).data
+      .find((f) => (f.metadata || {}).dernierMois === '1' && f.metadata.commande === abo.id) : null;
+    if (facture && facture.status === 'void') {
+      await ref.update({ 'dernierMois.statut': 'aucun', 'dernierMois.motif': 'facture annulée dans Stripe', 'dernierMois.facture': facture.id, 'dernierMois.erreur': FieldValue.delete() });
+      return;
+    }
+    const ligneFaite = !facture && essai && (await stripe().invoiceItems.list({ customer: client, pending: true, limit: 50 })).data
+      .some((l) => (l.metadata || {}).commande === abo.id);
+    if (!facture && !ligneFaite) {
+      await stripe().invoiceItems.create({
+        customer: client, amount: montant, currency: 'eur', description: libelle, metadata: { commande: abo.id },
+      }, { idempotencyKey: `dernier-mois-ligne-${abo.id}${reprise}` });
+    }
+    if (!facture) {
+      facture = await stripe().invoices.create({
+        customer: client, collection_method: 'charge_automatically', pending_invoice_items_behavior: 'include',
+        ...(moyen ? { default_payment_method: moyen } : {}), metadata: { commande: abo.id, dernierMois: '1' },
+      }, { idempotencyKey: `dernier-mois-facture-${abo.id}${reprise}` });
+    }
+    if (facture.status === 'draft') facture = await stripe().invoices.finalizeInvoice(facture.id);
     // Prélèvement SEPA : la banque confirme (ou refuse) quelques jours plus tard, voir paiementAPart.
-    const payee = await stripe().invoices.pay(facture.id)
+    const payee = facture.status === 'paid' ? facture : await stripe().invoices.pay(facture.id)
       .catch((e) => { logger.warn(`Commande ${abo.id} : dernier mois en attente`, e.message); return null; });
     // Le message de Stripe (payé ou refusé, paiementAPart) a pu arriver avant : sa réponse compte.
     await db.runTransaction(async (tx) => {
@@ -3622,6 +3940,29 @@ async function prelevementDernierMois(abo) {
     // Commande effacée entre-temps : ne pas faire échouer tout le message (Stripe le renverrait pendant 3 jours).
     await ref.update({ 'dernierMois.statut': 'echec', 'dernierMois.erreur': e.message })
       .catch((err) => logger.warn(`Commande ${abo.id} : échec du dernier mois non noté`, err.message));
+  }
+}
+
+// Chaque matin : un dernier mois sans facture (Stripe ne répondait pas, ou serveur coupé au milieu) est repris, trois matins de
+// suite au plus ; ensuite « À faire » le dit (gestion.js). Un refus de la banque a sa facture : réclamé par dette.js.
+async function derniersMoisARefaire(maintenant = Date.now()) {
+  const rates = await db.collection('commandes').where('dernierMois.statut', 'in', ['echec', 'en-cours']).get();
+  for (const snap of rates.docs) {
+    try {
+      const d = await db.runTransaction(async (tx) => {
+        const c = (await tx.get(snap.ref)).data();
+        if (!c || !regles.dernierMoisARefaire(c, maintenant)) return null;
+        const essai = (c.dernierMois.essais || 0) + 1;
+        tx.update(snap.ref, { 'dernierMois.statut': 'en-cours', 'dernierMois.essais': essai, 'dernierMois.essaiLe': maintenant, 'dernierMois.erreur': FieldValue.delete() });
+        return { ...c.dernierMois, essai };
+      });
+      if (!d) continue;
+      await facturerDernierMois(snap.ref, await stripe().subscriptions.retrieve(snap.id), { montant: d.montant, libelle: d.libelle || "Dernier mois d'abonnement Papote (mois écoulé)", essai: d.essai });
+      // Refusé tout de suite, ou coupé pendant le prélèvement : réclamé comme les autres mois dus.
+      await noterDetteALaFin(snap.ref);
+    } catch (e) {
+      logger.error(`Commande ${snap.id} : dernier mois non repris`, e.message);
+    }
   }
 }
 
@@ -3846,6 +4187,14 @@ async function relancesSepa() {
   return { n };
 }
 
+// Tablette reçue depuis moins de 30 jours → date voulue du premier prélèvement (ms), sinon null.
+function aRecaler(c, maintenant) {
+  const recue = regles.receptionDe(c);
+  if (c.expedition !== 'envoyee' || !c.envoyeeLe || recue == null || c.retractation) return null;
+  const fin = regles.limiteRetractation(regles.enMillis(c.creeLe), regles.enMillis(c.envoyeeLe), recue);
+  return fin > maintenant + 60 * 60 * 1000 ? fin : null;
+}
+
 // Commande payée, tablette pas encore partie ou colis pas encore retiré, premier prélèvement dans moins de 7 jours (A4) : repoussé, et Tanguy
 // le voit dans « À faire » (premierRepousseLe). Lancée chaque matin avec restitutions.
 async function premiersPrelevementsRepousses() {
@@ -3853,11 +4202,21 @@ async function premiersPrelevementsRepousses() {
   const enAttente = await db.collection('commandes').where('expedition', 'in', ['a-preparer', 'paiement-en-attente', 'envoyee']).get();
   for (const snap of enAttente.docs) {
     if (!snap.id.startsWith('sub_') || snap.get('offerte')) continue;
-    if (snap.get('expedition') === 'envoyee' && !(colisPasRetire(snap.data()) && regles.colisEncoreAttendu(snap.data(), maintenant))) continue;
+    // Reçue, et Stripe coupé à ce moment-là (debutApresReception) : la date est restée celle estimée à l'envoi, trop tôt.
+    const recue = aRecaler(snap.data(), maintenant);
+    if (!recue && snap.get('expedition') === 'envoyee' && !(colisPasRetire(snap.data()) && regles.colisEncoreAttendu(snap.data(), maintenant))) continue;
     try {
       const abo = await stripe().subscriptions.retrieve(snap.id);
       if (abo.cancel_at) continue; // arrêt déjà demandé : sa date ne bouge pas
-      const nouveau = regles.premierARepousser(snap.data(), regles.premierPrelevementDe(abo, maintenant), maintenant);
+      const premier = regles.premierPrelevementDe(abo, maintenant);
+      if (recue) {
+        // Jamais avancée : une date plus lointaine a pu être choisie dans Stripe.
+        if (!premier || recue - premier < 60 * 60 * 1000) continue;
+        await stripe().subscriptions.update(snap.id, { trial_end: Math.ceil(recue / 1000), proration_behavior: 'none' });
+        logger.warn(`Commande ${snap.id} : premier prélèvement recalé sur la réception, au ${new Date(recue).toISOString()}.`);
+        continue;
+      }
+      const nouveau = regles.premierARepousser(snap.data(), premier, maintenant);
       if (!nouveau) continue;
       await stripe().subscriptions.update(snap.id, { trial_end: Math.ceil(nouveau / 1000), proration_behavior: 'none' });
       await snap.ref.update({ premierRepousseLe: maintenant, premierRepousseAu: Timestamp.fromMillis(nouveau) });
@@ -3874,6 +4233,7 @@ async function restitutions() {
   const prelevements = !(await interrupteurs.lire(db)).coupees.materiel;
   await siAllumee('impayes', async () => {
     const n = await arretsImpayes();
+    await derniersMoisARefaire().catch((e) => logger.error('Derniers mois à reprendre : rien fait', e.message));
     // Mois impayés après l'arrêt : nouvel essai et rappel à J+7 et J+21, Papote prévenu à J+30 (dette.js, Tanguy 10/12).
     await require('./dette').reclamer({ db, stripe: stripe(), mail, envoyerMail, prevenirPapote, logger })
       .catch((e) => logger.error('Mois impayés : relances non faites', e.message));
@@ -3892,6 +4252,7 @@ async function restitutions() {
     const casses = await gestion.casses.preleverDues().catch((e) => { logger.error('Casses à prélever : rien fait', e.message); return null; });
     preleves += (casses && casses.preleves) || 0;
   }
+  await gestion.casses.rendreOubliees().catch((e) => logger.error('Casses jamais annoncées : rien rendu', e.message));
   const maintenant = Date.now();
   const attendues = await db.collection('commandes').where('restitution.statut', '==', 'attendue').get();
   for (const snap of attendues.docs) {
@@ -3899,6 +4260,8 @@ async function restitutions() {
     // Annulée pendant que le colis roule, colis pas encore retiré : ni rappel ni prélèvement (Tanguy, 10/12). Retiré,
     // le mode d'emploi part et la date limite repart (suiviRetour) ; jamais retiré, il revient seul chez Papote.
     if (r.mailAuRetrait && !r.mailLe) continue;
+    // Commande annulée, colis revenu chez Papote : plus rien à rendre.
+    if (snap.get('expedition') === 'annulee') continue;
     // Noté avant l'envoi (tâche lancée deux fois au même instant : un seul e-mail) ; pas parti, la note est retirée.
     if (regles.rappelRestitutionDu(r, maintenant) && snap.get('email') && await db.runTransaction(async (tx) => {
       const actuelle = (await tx.get(snap.ref)).get('restitution');
@@ -3928,6 +4291,19 @@ async function restitutions() {
         await snap.ref.update({ 'restitution.sansFraisLe': FieldValue.serverTimestamp() });
         await prevenirPapote(`Rien prélevé, la tablette de remplacement est chez vous : ${snap.get('nom') || snap.get('email') || snap.id}`, snap,
           ['Sur la commande, toucher « Matériel reçu », sans rien cocher : la tablette revient au stock.', 'L\'abonnement s\'est arrêté avant le départ de la tablette de remplacement. Le client n\'a rien à payer pour elle.'])
+          .catch((e) => logger.warn(`Commande ${snap.id} : Papote non prévenu`, e.message));
+      }
+      continue;
+    }
+    // Tablette notée « Revenue » sur sa propre page (perdue puis retrouvée), « Matériel reçu » jamais touché : elle est chez
+    // Papote, 200 € partaient quand même (5e semaine jouée, 01/01).
+    const fiches = await db.collection('stock').where('commande', '==', snap.id).get();
+    const ici = fiches.docs.find((t) => ['revenue', 'a-reparer'].includes(t.get('etat')));
+    if (ici) {
+      if (!r.sansFraisLe) {
+        await snap.ref.update({ 'restitution.sansFraisLe': FieldValue.serverTimestamp() });
+        await prevenirPapote(`Rien prélevé, la tablette est chez vous : ${snap.get('nom') || snap.get('email') || snap.id}`, snap,
+          ['Sur la commande, toucher « Matériel reçu » et cocher ce qui est dans le colis.', `La tablette ${ici.get('ref') || ''} est notée revenue dans le stock, mais le retour n'est pas noté sur la commande.`.replace('  ', ' ')])
           .catch((e) => logger.warn(`Commande ${snap.id} : Papote non prévenu`, e.message));
       }
       continue;
@@ -3978,7 +4354,8 @@ async function restitutions() {
     // prélèvement est passé (marque « restitution »), pour ne jamais prélever deux fois ni conclure à tort à un refus.
     const tentative = await db.runTransaction(async (tx) => {
       const c = (await tx.get(snap.ref)).get('restitution') || {};
-      if (c.statut !== 'attendue') return null;
+      // Date relue : « Laisser plus de temps » a pu être touché depuis le début de la tâche.
+      if (!regles.restitutionEchue(c, maintenant)) return null;
       if (c.prelevementTenteLe) {
         return c.prelevementTenteLe.toMillis && maintenant - c.prelevementTenteLe.toMillis() >= 60 * 60e3 ? 'reprise' : null;
       }
@@ -4011,7 +4388,13 @@ async function restitutions() {
       // Deux tâches en même temps : Stripe n'a prélevé qu'une fois (même clé), et seule la première note
       // « facturée » et prévient le client.
       const premiere = await db.runTransaction(async (tx) => {
-        if ((await tx.get(snap.ref)).get('restitution.statut') !== 'attendue') return false;
+        const vu = (await tx.get(snap.ref)).get('restitution') || {};
+        // Tablette reçue, ou abonnement repris, pendant le prélèvement : rendu tout de suite.
+        if (['rendue', 'annulee'].includes(vu.statut) && (vu.rembourse || {}).paiement !== paiement.id) {
+          tx.update(snap.ref, { 'restitution.rembourse': { statut: 'a-faire', paiement: paiement.id, motif: vu.statut === 'rendue' ? 'rendue' : 'reprise' } });
+          return 'a-rendre';
+        }
+        if (vu.statut !== 'attendue') return false;
         tx.update(snap.ref, {
           'restitution.statut': 'facturee',
           'restitution.paiement': paiement.id,
@@ -4019,7 +4402,8 @@ async function restitutions() {
         });
         return true;
       });
-      if (!premiere) continue;
+      if (premiere === 'a-rendre') await rembourserMaterielRepris(snap.ref);
+      if (premiere !== true) continue;
       preleves += 1;
       logger.info(`Commande ${snap.id} : tablette non rendue, ${mail.euros(regles.penaliteRestitution(snap.data()))} prélevés.`);
       // Le client sait ce qui a été prélevé et pourquoi (2026-10-30).
@@ -4029,11 +4413,13 @@ async function restitutions() {
       }
     } catch (e) {
       // Carte expirée ou refusée : à relancer à la main, depuis le tableau de bord Stripe. Tanguy est prévenu (2026-10-30).
-      await snap.ref.update({
-        'restitution.statut': 'echec',
-        'restitution.erreur': e.message,
-        'restitution.majLe': FieldValue.serverTimestamp(),
+      // Tablette reçue ou abonnement repris pendant l'essai : plus rien à réclamer.
+      const note = await db.runTransaction(async (tx) => {
+        if ((await tx.get(snap.ref)).get('restitution.statut') !== 'attendue') return false;
+        tx.update(snap.ref, { 'restitution.statut': 'echec', 'restitution.erreur': e.message, 'restitution.majLe': FieldValue.serverTimestamp() });
+        return true;
       });
+      if (!note) continue;
       logger.warn(`Commande ${snap.id} : prélèvement de la tablette non rendue refusé`, e.message);
       // Mise en demeure au client (Tanguy, 11/11) : rendre la tablette ou régler sous 8 jours.
       if (snap.get('email')) {
@@ -4072,6 +4458,7 @@ async function manquantsPreleves(id) {
 // manquants (facultatif) : éléments absents du colis retour, parmi 'tablette', 'chargeur', 'cable', 'sim'.
 // Chacun est prélevé à son prix (chargeur 5 €, câble 5 €, carte SIM 10 € ; tablette : abonnement.js, prixManquants).
 // vol (facultatif) : la tablette manque parce qu'elle a été volée, dépôt de plainte reçu (150 € et pas 200 €).
+// abimee (facultatif) : revenue abîmée ; la somme à rendre d'un changement d'avis attend « Facturer la casse » (casse.js).
 // retrouves (facultatif) : après un refus de la banque, éléments notés manquants qui sont finalement là. Un élément déjà
 // noté manquant et absent des deux listes est un oubli : rien n'est enregistré, la somme reste due.
 exports.tabletteRendue = onCall({ secrets: [STRIPE_SECRET, MAIL_MOT_DE_PASSE] }, avecHistorique('tabletteRendue', async (request) => {
@@ -4117,13 +4504,26 @@ exports.tabletteRendue = onCall({ secrets: [STRIPE_SECRET, MAIL_MOT_DE_PASSE] },
       throw new HttpsError('unavailable', `Impossible de vérifier chez Stripe si le matériel a été prélevé (${e.message}) : réessayez.`);
     }
   }
+  // Il manque quelque chose : gardé sur la somme à rendre, au lieu de tout rendre puis de prélever de nouveau.
+  let garde = 0;
   if (dejaPreleve) {
     avant.paiement = dejaPreleve;
     try {
       // Prélèvement SEPA encore à la banque : pas remboursable. Le retour s'enregistre, la tâche du matin rend la somme
       // une fois arrivée (rembourserMaterielRepris).
-      if ((await stripe().paymentIntents.retrieve(avant.paiement)).status === 'processing') {
+      const pi = await stripe().paymentIntents.retrieve(avant.paiement, { expand: ['latest_charge'] });
+      const charge = (typeof pi.latest_charge === 'object' && pi.latest_charge) || {};
+      if (pi.status === 'processing') {
         restitution.rembourse = { statut: 'a-faire', paiement: avant.paiement, motif: 'rendue' };
+      } else if (montant > 0 && !charge.disputed && montant <= charge.amount && [0, charge.amount - montant].includes(charge.amount_refunded || 0)) {
+        const rendre = charge.amount - montant;
+        // Déjà rendu par un essai coupé avant d'être noté : pas une deuxième fois.
+        if (rendre && !charge.amount_refunded) {
+          await stripe().refunds.create({ payment_intent: avant.paiement, amount: rendre, reason: 'requested_by_customer', metadata: { commande: snap.id } },
+            { idempotencyKey: `restitution-rendue-${snap.id}-${rendre}` });
+        }
+        garde = montant;
+        restitution.rembourse = { statut: 'fait', montant: rendre, garde, le: FieldValue.serverTimestamp(), paiement: avant.paiement };
       } else {
       const r = await stripe().refunds.create({ payment_intent: avant.paiement, reason: 'requested_by_customer', metadata: { commande: snap.id } },
         { idempotencyKey: `restitution-rendue-${snap.id}` });
@@ -4141,9 +4541,17 @@ exports.tabletteRendue = onCall({ secrets: [STRIPE_SECRET, MAIL_MOT_DE_PASSE] },
   // « Matériel reçu » retouché après un refus de la banque : la somme gardée la première fois compte toujours.
   const remb = snap.get('remboursement') || {};
   const apresRefus = avant.statut === 'echec';
-  const aRendre = remb.statut === 'au-retour' ? remb.montant || 0 : apresRefus ? avant.retenue || 0 : 0;
-  const retenue = Math.min(montant, aRendre);
-  const reste = montant - retenue;
+  let aRendre = remb.statut === 'au-retour' ? remb.montant || 0 : apresRefus ? avant.retenue || 0 : 0;
+  // Somme contestée, reprise par la banque : rien ne peut y être gardé, ce qui manque se prélève à part.
+  if (montant > garde && aRendre && remb.statut === 'au-retour' && snap.id.startsWith('sub_')) {
+    try {
+      aRendre = Math.min(aRendre, await payeNonRendu(snap.id));
+    } catch (e) {
+      throw new HttpsError('unavailable', `Impossible de vérifier chez Stripe la somme à rendre (${e.message}) : réessayez.`);
+    }
+  }
+  const retenue = Math.min(montant - garde, aRendre);
+  const reste = montant - garde - retenue;
   if (apresRefus) for (const cle of ['manquants', 'montant', 'vol', 'retenue', 'erreur', 'paiement']) restitution[cle] = FieldValue.delete();
   // Prélèvement déjà passé (réponse de Stripe perdue, relance faite dans Stripe) : gardé s'il est du bon montant, rendu
   // sinon. Jamais deux prélèvements pour le même retour.
@@ -4191,6 +4599,8 @@ exports.tabletteRendue = onCall({ secrets: [STRIPE_SECRET, MAIL_MOT_DE_PASSE] },
   const finRemboursement = retenue && restitution.statut === 'echec'
     ? { remboursement: { statut: 'fait', montant: 0, le: FieldValue.serverTimestamp() } }
     : aRendre && remb.statut !== 'au-retour' ? { remboursement: { statut: 'au-retour', montant: aRendre } } : {};
+  if ((request.data || {}).abimee === true && !perduEnRoute && !regles.materielOffert(snap.data()) && restitution.statut === 'rendue' && aRendre > retenue
+    && liste.length < regles.materielPrete(snap.data()).length) restitution.abimeeLe = Date.now();
   await ref.set({ restitution, ...finPanne, ...finRemboursement }, { merge: true });
   // Carte SIM pas revenue (2e passe, 10/12) : la ligne reste payée et utilisable par qui a la carte. Elle passe
   // « suspendue » (à suspendre puis résilier chez l'opérateur, comme la carte d'une tablette perdue) et quitte la
@@ -4202,6 +4612,9 @@ exports.tabletteRendue = onCall({ secrets: [STRIPE_SECRET, MAIL_MOT_DE_PASSE] },
         // Partie avec la tablette perdue : si elle est retrouvée, sa carte la suit (perdreSim).
         if (liste.includes('tablette')) await gestion.perdreSim(t.id, request.auth.token.email || 'admin');
         else await gestion.enregistrerSim(t.get('simId'), { statut: 'suspendue', tablette: null }, request.auth.token.email || 'admin');
+        // Notée « Perdue » par l'admin juste après : son ordre de verrouillage passe par cette carte, pas encore à arrêter
+        // chez l'opérateur (gestion.js perdreSim).
+        if (liste.includes('tablette') && t.get('fid')) await db.doc(`sims/${t.get('simId')}`).update({ attendVerrou: { tablette: t.id, le: Date.now() } });
       }
     } catch (e) {
       logger.warn(`Commande ${snap.id} : carte SIM non rendue pas suspendue dans le stock (${e.message}) : à faire dans Stock, Cartes SIM.`);
@@ -4471,21 +4884,28 @@ exports.tabletteEnvoyee = onCall(avecHistorique('tabletteEnvoyee', async (reques
   // s'échangent pas (la tablette entre seule dans la famille de SA commande).
   const refusTablette = statuts.refusAutreTablette((request.data || {}).tablette, fiches.docs.map((d) => d.data()));
   if (refusTablette) throw new HttpsError('failed-precondition', refusTablette);
+  // Relu au moment d'écrire : une commande annulée (ou en train de l'être) entre-temps ne part plus (01/01).
+  const noter = (champs) => db.runTransaction(async (tx) => {
+    const c = (await tx.get(ref)).data() || {};
+    const refus = statuts.refusEnvoi(c, { mainPropre: mainPropre === true });
+    if (refus) throw new HttpsError('failed-precondition', refus);
+    tx.update(ref, champs(c));
+  });
   if (mainPropre === true) {
     const maintenant = Date.now();
-    await ref.update({
+    await noter(() => ({
       expedition: 'envoyee', remise: 'main-propre', suivi: FieldValue.delete(),
       envoyeeLe: Timestamp.fromMillis(maintenant), rappels: snap.get('rappels') || 0,
       'preparation.recuLe': maintenant, 'preparation.recuPar': 'remise en main propre',
-    });
+    }));
     return { ok: true, lien: null };
   }
-  await ref.update({
+  await noter((c) => ({
     expedition: 'envoyee',
     suivi,
-    envoyeeLe: snap.get('envoyeeLe') || FieldValue.serverTimestamp(),
-    rappels: snap.get('rappels') || 0,
-  });
+    envoyeeLe: c.envoyeeLe || FieldValue.serverTimestamp(),
+    rappels: c.rappels || 0,
+  }));
   return { ok: true, lien: livraison.lienSuivi(suivi, snap.get('livraison.cp')) };
 }));
 
@@ -4503,6 +4923,9 @@ exports.commandeModifiee = onDocumentUpdated(
     await mailEnvoi(event, avant, apres);
     await tabletteRepartie(event, avant.remplacement || {}, apres);
     await tabletteAuDepart(event, avant, apres);
+    if (apres.expedition === 'annulee' && avant.expedition === 'a-preparer') {
+      await gestion.etiquetteDAnnulee(event.params.id).catch((e) => logger.error(`Commande ${event.params.id} : étiquette d'envoi pas annulée`, e.message));
+    }
     if (reglesFamille.commandeRelie(avant, apres)) await relierTablette(event.params.id, null, event);
     await adresseCorrigee(event, avant, apres);
     await debutApresReception(event, avant, apres);
@@ -4558,7 +4981,7 @@ async function adresseCorrigee(event, avant, apres) {
 // la vraie date dès qu'on la connaît : preparation.recuLe). Le premier prélèvement tombe à la fin des
 // 30 jours pour changer d'avis (même date que limiteRetractation), pas avant.
 async function debutApresReception(event, avant, apres) {
-  if (!apres.envoyeeLe || !apres.stripeCustomerId) return;
+  if (!apres.envoyeeLe || !apres.stripeCustomerId || (apres.retractation && !avant.envoyeeLe)) return;
   const recue = regles.receptionDe(apres);
   if (avant.envoyeeLe && (recue == null || recue === regles.receptionDe(avant))) return;
   const fin = regles.limiteRetractation(apres.creeLe && apres.creeLe.toMillis(), apres.envoyeeLe.toMillis(), recue);
@@ -4579,6 +5002,8 @@ async function debutApresReception(event, avant, apres) {
 
 async function mailEnvoi(event, avant, apres) {
   if (apres.expedition !== 'envoyee' || !apres.email) return;
+  // Partie et annulée en même temps (annulerSurDemande) : pas de « votre tablette est en route ».
+  if (apres.retractation && avant.expedition !== 'envoyee') return;
   // Colis repris puis redéposé avec le même numéro (gestionReprendreColis) : le client a déjà son e-mail.
   const dejaDit = apres.colisRepris && apres.colisRepris.mailSuivi;
   if (dejaDit && dejaDit === (apres.remise === 'main-propre' ? 'main-propre' : apres.suivi)) return;
@@ -4677,7 +5102,7 @@ async function suiviRetour(event, rAvant, r, c) {
   if (r.statut === 'attendue' && rAvant.statut !== 'attendue' && !r.mailLe && colisPasRetire(c)) {
     await ref.update({ 'restitution.mailAuRetrait': true });
     await avisResiliation(id, c, retractation);
-  } else if (r.statut === 'attendue' && r.mailAuRetrait && !r.mailLe && !colisPasRetire(c)) {
+  } else if (r.statut === 'attendue' && r.mailAuRetrait && !r.mailLe && c.expedition !== 'annulee' && !colisPasRetire(c)) {
     const avant = Math.max(r.avant ? r.avant.toMillis() : 0, regles.limiteRestitution(Date.now(), { deces: c.motif === 'deces' }));
     await ref.update({ 'restitution.mailLe': FieldValue.serverTimestamp(), 'restitution.avant': versTimestamp(avant) });
     if (c.email && !r.etiquette) {
@@ -4740,30 +5165,37 @@ async function suiviRetour(event, rAvant, r, c) {
 }
 
 // Tablette revenue : ce qui est à rendre est remboursé, puis le client reçoit « tablette reçue ».
-async function finirRetour(snap) {
+// prevenir : false quand l'e-mail de la casse dit déjà ce qui est rendu (casse.js).
+async function finirRetour(snap, { prevenir = true } = {}) {
   const { ref, id } = snap;
   const c = snap.data();
   const r = c.restitution;
+  if (casse.attendAnnonce(c)) return;
+  const retenue = casse.retenueTotale(c);
   const retractation = c.remboursement && c.remboursement.statut === 'au-retour' ? c.remboursement.montant : null;
   let rembourse = 0;
   if (retractation != null) {
     try {
-      rembourse = await rembourser(id, r.retenue || 0);
+      rembourse = await rembourser(id, retenue);
       await ref.update({ remboursement: { statut: 'fait', montant: rembourse, le: FieldValue.serverTimestamp() } });
     } catch (e) {
       logger.error(`Commande ${id} : remboursement refusé`, e.message);
-      const aRendre = retractation - (r.retenue || 0);
+      if (gestion.stripeSansReponse(e)) return; // panne de Stripe, pas un refus : repris dans l'heure (reprendreCeQuiEstEnPlan)
+      const aRendre = retractation - retenue;
+      if (retenue && aRendre <= 0 && !gestion.repriseParLaBanque(e)) return; // rien à rendre à la main : repris plus tard
       await ref.update({ 'remboursement.statut': 'echec', 'remboursement.erreur': e.message, 'remboursement.montant': aRendre });
       await prevenirPapote(`Remboursement à faire à la main : ${c.nom || c.email || id}`, snap,
         gestion.repriseParLaBanque(e) ? DEJA_REPRIS : [`Rembourser ${mail.euros(aRendre)} depuis Stripe.`, `La tablette est revenue, mais Stripe a refusé le remboursement (${e.message}).`]);
       return;
     }
   }
+  // Matériel prélevé avant le retour (200 €), rendu à l'instant par tabletteRendue : dit aussi.
+  if (r.rembourse && r.rembourse.statut === 'fait') rembourse += r.rembourse.montant || 0;
   // Commande offerte (famille supprimée, matériel repris par Papote) : pas d'e-mail au proche.
-  if (!c.email || c.offerte) return;
+  if (!prevenir || !c.email || c.offerte || retenue > (r.retenue || 0)) return;
   try {
     await envoyerMail(c.email, mail.tabletteRecue({
-      compte: carteAttendue.compteDe(c), nom: c.nom, rembourse, manquants: (r.manquants || []).map((m) => regles.NOMS_MATERIEL[m] || m), montant: r.montant || 0, retenue: r.retenue || 0, perduEnRoute: r.perduEnRoute === true,
+      compte: carteAttendue.compteDe(c), nom: c.nom, rembourse, manquants: (r.manquants || []).map((m) => regles.NOMS_MATERIEL[m] || m), montant: r.montant || 0, retenue: (r.retenue || 0) + ((r.rembourse || {}).garde || 0), perduEnRoute: r.perduEnRoute === true,
       deces: c.motif === 'deces', dette: await require('./dette').pourMail(ref, c),
     }));
   } catch (e) {
@@ -4921,7 +5353,7 @@ exports.tabletteVolee = onCall({ maxInstances: 1 }, async (request) => {
   const r = await tabletteVolee.revoquer({
     db, auth: admin.auth(), qui: request.auth.uid, maintenant: () => Date.now(),
     supprimerChamp: () => FieldValue.delete(), ajouterHistorique: (x) => FieldValue.arrayUnion(x),
-    horodatage: () => FieldValue.serverTimestamp(),
+    horodatage: () => FieldValue.serverTimestamp(), preparerReveil: (fid) => require('./reveil').preparerReveil(db, fid),
   }, request.data || {});
   if (!r.ok) throw new HttpsError('failed-precondition', r.erreur);
   // Sa carte SIM est partie avec elle.
@@ -4977,6 +5409,8 @@ exports.tabletteVoleeSuite = onDocumentUpdated(
     const uid = tabletteVolee.apresOrdre(event.data.before.data(), event.data.after.data());
     if (!uid) return;
     await admin.auth().updateUser(uid, { disabled: true }).catch((e) => logger.error(`Révocation ${uid} : ${e.message}`));
+    await tabletteVolee.retirerCles(db, event.data.after.get('serie'));
+    await tabletteVolee.noterSuite(db, event.data.after.ref.path, event.data.after.data(), Date.now());
   });
 
 // Stock de tablettes, commandes, factures et comptabilité (page web/gestion.html, admin).
@@ -4985,7 +5419,8 @@ exports.adminPersonnes = onCall(droitsAdmin.brancherPersonnes({ db: () => db, au
 exports.adminActiver = onCall({ maxInstances: 2 }, droitsAdmin.brancherActiver({ db: () => db, auth: () => admin.auth(), HttpsError }));
 const gestion = require('./gestion');
 // Le jumelage d'une tablette du stock relie sa commande à la famille (gestion.gestionJumelage).
-gestion.brancher({ appliquer });
+gestion.brancher({ appliquer, payeNonRendu,
+  finirRemboursement: async (id, options) => finirRetour(await db.doc(`commandes/${id}`).get(), { prevenir: false, ...options }) });
 exports.gestionDonnees = gestion.gestionDonnees;
 exports.gestionStock = gestion.gestionStock;
 exports.gestionDepense = gestion.gestionDepense;

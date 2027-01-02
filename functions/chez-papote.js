@@ -285,7 +285,7 @@ async function encoreIci({ db }, commande, qui, maintenant = Date.now()) {
       if (siennes.some(([, e]) => e.motif === 'preparation') && c.expedition === 'envoyee') return non('Ce colis est noté parti : touchez « Reprendre le colis ».');
       const lignes = siennes.map(([k, { renvoyeeLe, ...e }]) => [k, { ...e, encoreIciLe: maintenant }]);
       tx.update(famRef, { chezPapote: { ...fam.data().chezPapote, ...Object.fromEntries(lignes) }, rev: FieldValue.increment(1) });
-      tx.update(cRef, oubliee);
+      tx.update(cRef, { ...oubliee, ...(r.renvoyeeLe ? { 'remplacement.encoreIciLe': maintenant } : {}) });
       // Réparée notée partie : elle n'est plus « envoyée », elle est sur l'établi.
       if (sRef && r.recueLe && fiche.exists && fiche.get('etat') === 'envoyee' && fiche.get('commande') === commande) {
         tx.update(sRef, {
@@ -293,6 +293,11 @@ async function encoreIci({ db }, commande, qui, maintenant = Date.now()) {
           historique: FieldValue.arrayUnion({ le: maintenant, etat: 'en-retour', par: qui || null, commande, motif: 'encore chez Papote' }),
         });
       }
+      return { ok: true };
+    }
+    // Partie éteinte, jamais allumée, revenue sans être retirée (ou « Colis déposé » touché trop tôt) : elle peut repartir.
+    if (repart && r.renvoyeeLe && !r.arriveeLe) {
+      tx.update(cRef, { ...oubliee, 'remplacement.encoreIciLe': maintenant });
       return { ok: true };
     }
     if (!repart || !(maintenant - ms(r.arriveeLe) < RATTRAPAGE_MS)) return non('Cette tablette est notée chez le client.');

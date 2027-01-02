@@ -689,3 +689,16 @@ test('les conditions de vente disent les mêmes montants que le code', () => {
   assert.ok(cgv.includes(`Perte : facturée ${euros(a.montantRemplacement('perte', sim))} avec la carte SIM, ou ${euros(a.montantRemplacement('perte', box))} sur la box`));
   assert.ok(cgv.includes(`Vol : facturé ${euros(a.montantRemplacement('vol', sim))} avec la carte SIM, ou ${euros(a.montantRemplacement('vol', box))} sur la box, si vous nous envoyez une copie de votre dépôt de plainte`));
 });
+
+test('dernier mois sans facture (Stripe coupé) : repris le matin, trois fois au plus, jamais s\'il est refusé par la banque ou déjà réclamé', () => {
+  const T = Date.UTC(2027, 0, 1, 9);
+  const c = (d, autres = {}) => a.dernierMoisARefaire({ dernierMois: { montant: 2990, ...d }, ...autres }, T);
+  assert.ok(c({ statut: 'echec' }));
+  assert.ok(c({ statut: 'en-cours', le: T - 2 * 3600e3 }));
+  assert.ok(!c({ statut: 'en-cours', le: T - 60e3 }));
+  assert.ok(!c({ statut: 'en-cours', le: T - 864e5, essaiLe: T - 60e3 }));
+  assert.ok(!c({ statut: 'echec', facture: 'in_1' }));
+  assert.ok(!c({ statut: 'echec', essais: 3 }));
+  assert.ok(!c({ statut: 'aucun', montant: 0 }));
+  for (const x of [{ dette: {} }, { offerte: true }, { retractation: {} }, { expedition: 'annulee' }]) assert.ok(!c({ statut: 'echec' }, x));
+});

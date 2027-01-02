@@ -73,11 +73,11 @@ async function demander({ db, mail, envoyerMail, logger, commandeId, relance = f
   const fam = c.fid ? await db.doc(`families/${c.fid}`).get() : null;
   let erreur = null;
   try {
-    await envoyerMail(n.email, mail.carteDemandee({
+    await envoyerMail(n.email, mail.pourFamille(mail.carteDemandee({
       nom: n.prenom || n.nom, famille: fam && fam.exists ? require('./nom-famille').nomDonne(fam.data()) : null, ancien: n.ancien.prenom || n.ancien.nom,
       code: c.code ? require('./abonnement').afficherCode(c.code) : null, relance,
       retard: Boolean(fam && fam.exists && ['impaye', 'suspendu'].includes(fam.get('abonnement.statut'))),
-    }));
+    }), c.fid));
   } catch (e) {
     erreur = e.message;
     logger.error(`Commande ${commandeId} : e-mail « ajoutez votre carte » non parti`, erreur);
