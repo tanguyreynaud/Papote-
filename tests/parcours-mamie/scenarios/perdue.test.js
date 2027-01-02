@@ -91,11 +91,15 @@ test('Éteinte et sans réseau pendant l\'ordre, rallumée sans réseau, puis r�
 
 test('Ordre lu AVANT d\'être sortie de la famille : photos effacées quand même', { timeout: 300_000, skip }, async () => {
   const { mamie, tab, fid } = await chezElle();
-  await s.db.collection(`families/${fid}/commands`).add({ type: 'verrouiller', target: tab.tabletUid, serie: tab.serie, state: 'pending', revoquer: true, createdBy: 'x', createdAt: s.FieldValue.serverTimestamp() });
+  // L'ordre et sa trace sur la fiche, écrits ensemble comme par « Déclarer perdue » : le serveur refuse alors son prochain code.
+  const ordre = await s.db.collection(`families/${fid}/commands`).add({ type: 'verrouiller', target: tab.tabletUid, serie: tab.serie, state: 'pending', revoquer: true, createdBy: 'x', createdAt: s.FieldValue.serverTimestamp() });
+  await s.db.doc(`stock/${tab.fiche}`).update({ revocation: { le: Date.now(), par: 'x', fid, tabletUid: tab.tabletUid, callsUid: tab.callsUid, ordre: ordre.path } });
   await s.db.doc(`families/${fid}`).update({ rev: s.FieldValue.increment(1) });
   await mamie.pont('changed');
   await g.attendreBase(async () => (await mamie.pont('perdue')) === true, 'verrouillée', 30_000);
   for (const u of [tab.tabletUid, tab.callsUid]) await s.db.doc(`families/${fid}/members/${u}`).delete();
+  await chezMamie(mamie, '.perdue-screen', 20_000);
+  await mamie.page.waitForTimeout(2000); // elle repart à neuf : la rallumer pendant ce temps la fige, dans le banc
   await mamie.rallumer();
   await mamie.pont('changed');
   await verrouilleeEtVide(mamie, tab);

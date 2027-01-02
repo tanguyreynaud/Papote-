@@ -20,7 +20,7 @@ test('admin : « Déclarer perdue » demande le numéro, puis la page dit si la 
   await a.installer(paul, tablette);
   await s.calme();
   const fiche = () => s.lire(`stock/${tablette.fiche}`);
-  const { ref, fid } = await fiche();
+  const { ref, fid, tabletUid } = await fiche();
   assert.ok(fid);
 
   await banc.admin.auth().createUser({ uid: a.TANGUY.uid, email: a.TANGUY.email, emailVerified: true, displayName: 'Tanguy' }).catch(() => {});
@@ -38,17 +38,25 @@ test('admin : « Déclarer perdue » demande le numéro, puis la page dit si la 
   const capture = async (nom) => { if (process.env.PAPOTE_CAPTURE) { await p.waitForTimeout(600); await p.screenshot({ path: `${process.env.PAPOTE_CAPTURE}/${nom}.png` }); } };
   await p.locator('#dt-infos', { hasText: 'Carte SIM' }).waitFor();
   const fenetre = p.locator('.dialog-back:not(.closing) .dialog');
-  const declarer = async (saisie) => {
+  const declarer = async (saisie, texte) => {
     await p.waitForFunction(() => !document.querySelector('.dialog-back'));
     // Un seul menu ⋮ une fois la famille de la tablette chargée : chaque geste est rangé dans son groupe.
     await p.locator('#dt-agir-menu button.menu-points-bouton').click();
     await p.locator('.menu-points-groupe:visible', { hasText: 'La fiche' }).click();
     await p.locator('.menu-points-item:visible', { hasText: 'Déclarer perdue' }).click();
+    if (texte) await fenetre.getByText(texte).waitFor();
     await fenetre.locator('input').fill(saisie);
     await capture(`perdue-1-${saisie}`);
     await fenetre.getByRole('button', { name: 'Déclarer perdue' }).click();
   };
-  await declarer('T-999');
+  // Version d'avant la 2.99.155 : sortie de sa famille, elle ne lirait plus l'ordre ; la question ne promet rien de plus.
+  const version = async (v) => { await s.db.doc(`families/${fid}/members/${tabletUid}`).update({ appVersion: v }); await p.getByText(v).first().waitFor({ state: 'attached' }); };
+  await version('2.99.147');
+  await declarer('T-998', /Verrouillez-la d'abord/);
+  await fenetre.getByText('Ce n\'est pas le bon numéro').waitFor();
+  await fenetre.getByRole('button').last().click();
+  await version('2.99.155');
+  await declarer('T-999', /Elle se verrouille, efface les photos/);
   await fenetre.getByText('Ce n\'est pas le bon numéro').waitFor();
   assert.strictEqual((await fiche()).etat, 'chez-client', 'mauvais numéro : rien n\'est fait');
   await fenetre.getByRole('button').last().click();

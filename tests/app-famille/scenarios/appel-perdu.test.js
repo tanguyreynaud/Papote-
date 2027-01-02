@@ -98,19 +98,20 @@ test('« Raccrocher » pendant « Connexion… » : le SOS continue de sonner ch
   const un = await tablette.appeler(mamie, { sos: 1 });
   await sonne(julie);
   await page.click('#incoming-answer');
+  await page.waitForFunction(() => window.__micro); // le micro est demandé : c'est là qu'on raccroche
   await page.locator('#call-hangup:not([disabled])').click({ timeout: 6_000 });
   await page.locator('#call').waitFor({ state: 'hidden' });
   await mamie.arreterRelais();
   const deux = await tablette.appeler(mamie, { sos: 2 });
   await sonne(julie, 6_000); // le micro du 1er n'est toujours pas ouvert : rien ne bloque
-  await page.evaluate(() => window.__micro());
+  await page.evaluate(() => { const ouvrir = window.__micro; window.__micro = null; ouvrir(); });
   await page.waitForTimeout(2500);
   const d = await etatDe(mamie, un);
   assert.strictEqual(d.state, 'ringing', 'personne n\'a parlé à Mamie : son SOS n\'est pas fini');
   assert.ok(!d.answer, 'aucune réponse écrite');
   assert.ok(await page.locator('#incoming').isVisible(), 'le 2e essai sonne toujours');
   await page.click('#incoming-answer');
-  await page.waitForTimeout(300);
+  await page.waitForFunction(() => window.__micro);
   await page.evaluate(() => window.__micro());
   await tablette.prendreReponse(mamie, deux);
   await page.locator('#call-timer', { hasText: /0:0\d/ }).waitFor();
